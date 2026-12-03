@@ -344,7 +344,13 @@ def test_marcador_do_xls_mostra_a_coleta_123_em_a16_b17():
     ws = _gerado()["CONTROLE"]
     assert [ws[c].value for c in ("A16", "B16", "A17", "B17")] == [
         "Modelo de Coleta", COLETA_VERSION, "Gerado pelo Cl8us", CL8US_VERSION]
-    assert all(ws[c].value is None for c in ("A24", "B24", "A25", "B25"))
+    # As antigas coordenadas de carimbo agora pertencem ao Orientador.
+    assert ws["A24"].value == "Aditivos/supressões no período"
+    assert ws["A25"].value == "Pedido de reajuste?"
+    assert ws["B24"].value is None and ws["B25"].value is None
+    for rotulo, coord in (("Modelo de Coleta", "A16"), ("Gerado pelo Cl8us", "A17")):
+        assert [c.coordinate for row in ws.iter_rows() for c in row
+                if c.value == rotulo] == [coord]
     assert not ws.row_dimensions[16].hidden and not ws.row_dimensions[17].hidden
 
 
