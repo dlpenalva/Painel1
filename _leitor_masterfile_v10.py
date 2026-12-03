@@ -3877,6 +3877,78 @@ def _ler_coleta_version(wb) -> str | None:
 # Entrada publica
 # ---------------------------------------------------------------------------
 
+def _ler_historico_valor_contratual(wb):
+    """Le dados opcionais do documento, sem consultar ou alterar o VTA."""
+    c = wb["CONTROLE"]
+    if c["A19"].value == "HISTÓRICO DO VALOR CONTRATUAL (OPCIONAL)":
+        from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+
+        def dinheiro_positivo(valor):
+            if isinstance(valor, bool) or not isinstance(valor, (int, float)):
+                return None
+            try:
+                numero = Decimal(str(valor))
+                if not numero.is_finite() or numero <= 0:
+                    return None
+                return float(numero.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+            except (InvalidOperation, ValueError, OverflowError):
+                return None
+
+        resposta = _norm(c["B20"].value or "")
+        anterior = None
+        referencia = None
+        if resposta == "sim":
+            anterior = dinheiro_positivo(c["B21"].value)
+            ref = c["B22"].value
+            referencia = str(ref).strip() if ref is not None and anterior is not None else None
+        elif resposta == "nao" and "itens_Remanesc" in wb.sheetnames:
+            # Base original por item (quantidade original x VU original).
+            # Sem alteracoes anteriores declaradas, a base C0 representa o
+            # contrato original. Nao usar saldo, PCs ou total executado.
+            ir = wb["itens_Remanesc"]
+            # Os cabecalhos A1 e B1 do XLS oficial incluem orientacoes
+            # em linhas seguintes. Conferir a primeira linha nas coordenadas
+            # canonicas, sem alterar o mapeador global dos demais leitores.
+            def cabecalho(coluna):
+                linhas = str(ir.cell(1, coluna).value or "").splitlines()
+                return _norm(linhas[0]) if linhas else ""
+
+            col_item = 1 if cabecalho(1) == "item" else None
+            col_qtd = 2 if cabecalho(2) == "qtd_base_original" else None
+            col_vu = 3 if cabecalho(3) == "vu_original" else None
+            if col_item and col_qtd and col_vu:
+                parcelas = []
+                vistos = set()
+                for linha in range(2, 201):
+                    item = str(ir.cell(linha, col_item).value or "").strip().upper()
+                    if not item:
+                        continue
+                    qtd = ir.cell(linha, col_qtd).value
+                    vu = ir.cell(linha, col_vu).value
+                    if item in vistos or not isinstance(qtd, (int, float)) or isinstance(qtd, bool) or not isinstance(vu, (int, float)) or isinstance(vu, bool):
+                        parcelas = []
+                        break
+                    vistos.add(item)
+                    try:
+                        q, u = Decimal(str(qtd)), Decimal(str(vu))
+                        if not q.is_finite() or not u.is_finite() or q < 0 or u < 0:
+                            parcelas = []
+                            break
+                        parcelas.append((q * u).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+                    except (InvalidOperation, ValueError, OverflowError):
+                        parcelas = []
+                        break
+                if parcelas:
+                    anterior = dinheiro_positivo(float(sum(parcelas)))
+        if anterior is not None and anterior > 0:
+            return {
+                "valor_formalizado_anterior": anterior,
+                "origem": "informado" if resposta == "sim" else "base_original",
+                "instrumento_referencia": referencia,
+            }
+    return None
+
+
 def ler_masterfile_v10(
     origem: bytes | str,
     *,
@@ -4110,6 +4182,10 @@ def ler_masterfile_v10(
         "indice":        str(indice or "").strip(),
         "versao":        res["versao_detectada"],
     }
+
+    historico_valor = _ler_historico_valor_contratual(wb)
+    if historico_valor is not None:
+        res["controle"]["historico_valor_contratual"] = historico_valor
 
     # Integracao cobertura_temporal (aba de diagnostico GCC). Expoe a fonte
     # canonica para o motor: data_analise em controle e confirmacoes GCC em

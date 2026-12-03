@@ -1975,6 +1975,55 @@ def _validar_estrutura_itens_pc(wb) -> None:
         )
 
 
+def _garantir_historico_valor_contratual(wb) -> None:
+    """Bloco documental opcional; nenhuma formula financeira alterada."""
+    from openpyxl.styles import Alignment, Font, PatternFill, Protection
+    from openpyxl.worksheet.datavalidation import DataValidation
+    from openpyxl.formatting.rule import FormulaRule
+
+    ws = wb["CONTROLE"]
+    for row in ws.iter_rows(min_row=19, max_row=23, min_col=1, max_col=2):
+        for cell in row:
+            if cell.value is not None or any(cell.coordinate in m for m in ws.merged_cells.ranges):
+                raise ValueError("Area opcional CONTROLE!A19:B23 ocupada.")
+            if any(cell.coordinate in dv for dv in ws.data_validations.dataValidation):
+                raise ValueError("Validacao existente na area opcional CONTROLE!A19:B23.")
+    ws.merge_cells("A19:B19")
+    ws["A19"] = "HISTÓRICO DO VALOR CONTRATUAL (OPCIONAL)"
+    ws["A19"].fill = PatternFill("solid", fgColor="DCE8F0")
+    ws["A19"].font = Font(name="Calibri", size=11, bold=True, color="25465C")
+    for linha, rotulo in (
+        (20, "Houve alteração anterior do valor contratual?"),
+        (21, "Último valor total formalizado (R$)"),
+        (22, "Instrumento de referência (opcional)"),
+    ):
+        ws.cell(linha, 1, rotulo)
+        ws.cell(linha, 1).font = Font(name="Calibri", size=11, color="25465C")
+        ws.cell(linha, 1).alignment = Alignment(wrap_text=True, vertical="center")
+        cel = ws.cell(linha, 2)
+        cel.fill = PatternFill("solid", fgColor="FFF4D6")
+        cel.protection = Protection(locked=False)
+        cel.alignment = Alignment(vertical="center", wrap_text=True)
+    ws["B21"].number_format = '#,##0.00'
+    ws["B22"].number_format = "@"
+    ws.merge_cells("A23:B23")
+    ws["A23"] = "Não: utiliza a base original, se disponível. Sim: informe o último valor global formalizado. Em branco: segue sem comparação."
+    ws["A23"].font = Font(name="Calibri", size=10, italic=True, color="536675")
+    ws["A23"].alignment = Alignment(wrap_text=True, vertical="center")
+    # Alturas originais de 30 pontos preservadas (painel adjacente).
+    escolha = DataValidation(type="list", formula1='"Sim,Não"', allow_blank=True, showErrorMessage=True)
+    escolha.error = "Selecione Sim, Não ou deixe em branco."
+    ws.add_data_validation(escolha)
+    escolha.add(ws["B20"])
+    valor = DataValidation(type="decimal", operator="greaterThan", formula1="0", allow_blank=True, showErrorMessage=True)
+    valor.error = "Informe um valor positivo ou deixe em branco."
+    ws.add_data_validation(valor)
+    valor.add(ws["B21"])
+    ws.conditional_formatting.add("B21:B22", FormulaRule(
+        formula=['$B$20<>"Sim"'], fill=PatternFill("solid", fgColor="EEEEEE")
+    ))
+
+
 def obter_coleta_oficial_bytes() -> bytes:
     """Retorna o novo XLS Coleta oficial em branco (estrutura integral).
 
@@ -2023,6 +2072,7 @@ def obter_coleta_oficial_bytes() -> bytes:
     from _conferencias_execucao import aplicar_conferencias
     aplicar_conferencias(wb)
     registrar_versoes_coleta(wb)
+    _garantir_historico_valor_contratual(wb)
 
     wb.calculation.calcMode = "auto"
     wb.calculation.fullCalcOnLoad = True
