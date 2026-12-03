@@ -3906,10 +3906,7 @@ def _ler_historico_valor_contratual(wb):
             # Sem alteracoes anteriores declaradas, a base C0 representa o
             # contrato original. Nao usar saldo, PCs ou total executado.
             ir = wb["itens_Remanesc"]
-            mapa_base = _mapear_colunas_por_cabecalho(ir)
-            col_item = _col(mapa_base, "ITEM")
-            col_qtd = _col(mapa_base, "QTD_BASE_ORIGINAL")
-            col_vu = _col(mapa_base, "VU_ORIGINAL")
+            # Os cabecalhos A1 e B1 do XLS oficial incluem orientacoes\n            # em linhas seguintes. Conferir a primeira linha nas coordenadas\n            # canonicas, sem alterar o mapeador global dos demais leitores.\n            def cabecalho(coluna):\n                linhas = str(ir.cell(1, coluna).value or "").splitlines()\n                return _norm(linhas[0]) if linhas else ""\n\n            col_item = 1 if cabecalho(1) == "item" else None\n            col_qtd = 2 if cabecalho(2) == "qtd_base_original" else None\n            col_vu = 3 if cabecalho(3) == "vu_original" else None
             if col_item and col_qtd and col_vu:
                 parcelas = []
                 vistos = set()
