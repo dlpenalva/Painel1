@@ -3880,7 +3880,15 @@ def _ler_coleta_version(wb) -> str | None:
 def _ler_historico_valor_contratual(wb):
     """Le dados opcionais do documento, sem consultar ou alterar o VTA."""
     c = wb["CONTROLE"]
-    if c["A19"].value == "HISTÓRICO DO VALOR CONTRATUAL (OPCIONAL)":
+    titulo = "HISTÓRICO DO VALOR CONTRATUAL (OPCIONAL)"
+    # Coleta 12.11: quadro ao lado do resumo; 12.10: quadro abaixo.
+    if c["D5"].value == titulo:
+        campos = ("G7", "G8", "G9")
+    elif c["A19"].value == titulo:
+        campos = ("B20", "B21", "B22")
+    else:
+        campos = None
+    if campos is not None:
         from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
         def dinheiro_positivo(valor):
@@ -3894,12 +3902,12 @@ def _ler_historico_valor_contratual(wb):
             except (InvalidOperation, ValueError, OverflowError):
                 return None
 
-        resposta = _norm(c["B20"].value or "")
+        resposta = _norm(c[campos[0]].value or "")
         anterior = None
         referencia = None
         if resposta == "sim":
-            anterior = dinheiro_positivo(c["B21"].value)
-            ref = c["B22"].value
+            anterior = dinheiro_positivo(c[campos[1]].value)
+            ref = c[campos[2]].value
             referencia = str(ref).strip() if ref is not None and anterior is not None else None
         elif resposta == "nao" and "itens_Remanesc" in wb.sheetnames:
             # Base original por item (quantidade original x VU original).
