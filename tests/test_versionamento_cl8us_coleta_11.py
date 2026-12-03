@@ -286,6 +286,13 @@ def test_historico_valor_contratual_opcional():
     dados = {"historico_valor_contratual": _ler_historico_valor_contratual(wb), "vta": 1100}
     assert dados["historico_valor_contratual"]["valor_formalizado_anterior"] == 1000
     assert "passa de" in _texto_comparacao_valor_contratual(dados)
+    assert "referência: 2º Termo Aditivo" in _texto_comparacao_valor_contratual(dados)
+    assert "referência: 2º Termo Aditivo" in _texto_comparacao_valor_contratual(dados, despacho=True)
+    assert _texto_comparacao_valor_contratual(dict(dados, _modo_branco=True)) == ""
+    sem_referencia = dict(dados, historico_valor_contratual={
+        "valor_formalizado_anterior": 1000, "origem": "informado",
+    })
+    assert "referência:" not in _texto_comparacao_valor_contratual(sem_referencia)
     assert "anteriormente formalizado" in _texto_comparacao_valor_contratual(dados, despacho=True)
     assert _texto_comparacao_valor_contratual(dict(dados, vta=None, vta_previa=1100)) == ""
     assert "potencial" in _texto_comparacao_valor_contratual(dict(dados, vta_tem_parcela_potencial=True))
