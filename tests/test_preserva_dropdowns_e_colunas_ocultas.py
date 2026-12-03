@@ -269,6 +269,16 @@ def test_nenhuma_validacao_do_template_desaparece(entrega):
     _dados, base, runtime = entrega
     esperadas = _faixas_de_validacao(base)
     encontradas = _faixas_de_validacao(runtime)
+    # Coleta 12.11: apenas estas tres validacoes mudam de coordenada.
+    # Verifica a assinatura integral antes de remapear as chaves esperadas.
+    relocadas = {"E8": "D23", "E9": "D24", "E11:H11": "D26:G26"}
+    for anterior, atual in relocadas.items():
+        origem = ("CONTROLE", anterior)
+        destino = ("CONTROLE", atual)
+        assert origem in esperadas and destino in encontradas
+        assert origem not in encontradas
+        assert encontradas[destino] == esperadas[origem], destino
+        esperadas[destino] = esperadas.pop(origem)
     assert not (set(esperadas) - set(encontradas))
     assert {chave: encontradas[chave][0] for chave in esperadas} == {
         chave: assinatura[0] for chave, assinatura in esperadas.items()

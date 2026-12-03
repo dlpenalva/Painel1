@@ -1975,52 +1975,170 @@ def _validar_estrutura_itens_pc(wb) -> None:
         )
 
 
+# Coleta 12.11: somente geometria do Orientador; auxiliares J:L e resumo A:B fixos.
+_CONTROLE_ORIENTADOR_COLUNAS = {"D": "A", "E": "D", "F": "E", "G": "F", "H": "G"}
+_CONTROLE_ORIENTADOR_DESLOCAMENTO = 15
+
+
+def _controle_orientador_ref(ref: str) -> str:
+    """Remapeia uma referencia A1 local, preservando ancoras absolutas."""
+    import re
+    m = re.fullmatch(r"(\$?)([D-H])(\$?)(\d+)", ref)
+    if not m or not 5 <= int(m[4]) <= 34:
+        return ref
+    return f"{m[1]}{_CONTROLE_ORIENTADOR_COLUNAS[m[2]]}{m[3]}{int(m[4]) + _CONTROLE_ORIENTADOR_DESLOCAMENTO}"
+
+
+def _controle_orientador_formula(formula: str) -> str:
+    """Atualiza somente operandos A1 locais; nao altera textos ou referencias externas."""
+    from openpyxl.formula import Tokenizer
+
+    tokens = Tokenizer(formula).items
+    return "=" + "".join(
+        ":".join(_controle_orientador_ref(p) for p in t.value.split(":"))
+        if t.type == "OPERAND" and t.subtype == "RANGE" and "!" not in t.value
+        else t.value
+        for t in tokens
+    )
+
+
+def _reorganizar_orientador_controle(wb) -> None:
+    from copy import copy
+    ws = wb["CONTROLE"]
+    if ws["D5"].value != "ORIENTADOR DA COLETA — O QUE PEDIR AO FISCAL":
+        raise ValueError("Geometria original do Orientador nao reconhecida.")
+
+    # Antes de mover, protege contra qualquer futura ocupacao da area de destino.
+    def origem(c):
+        return 5 <= c.row <= 34 and 4 <= c.column <= 8
+
+    for row in ws.iter_rows(min_row=20, max_row=49, min_col=1, max_col=8):
+        for c in row:
+            if not origem(c) and (c.value is not None or
+                    any(c.coordinate in m for m in ws.merged_cells.ranges) or
+                    any(c.coordinate in dv for dv in ws.data_validations.dataValidation)):
+                raise ValueError(f"Destino do Orientador ocupado: {c.coordinate}")
+
+    alturas = {n: ws.row_dimensions[n].height for n in range(5, 35)}
+    mesclas = [str(m) for m in ws.merged_cells.ranges
+               if 5 <= m.min_row <= m.max_row <= 34
+               and 4 <= m.min_col <= m.max_col <= 8]
+    # Snapshot dos estilos e dos valores, antes de desfazer mesclas.
+    from openpyxl.cell.cell import MergedCell
+    dados = [(c.coordinate, c.value, copy(c._style), copy(c.comment), copy(c.hyperlink))
+             for row in ws.iter_rows(min_row=5, max_row=34, min_col=4, max_col=8)
+             for c in row if not isinstance(c, MergedCell)]
+    for m in mesclas:
+        ws.unmerge_cells(m)
+    for row in range(5, 35):
+        for col in range(4, 9):
+            ws._cells.pop((row, col), None)
+
+    # As formulas nas auxiliares ocultas referem-se aos novos campos,
+    # mas suas coordenadas J:L permanecem intactas.
+    for c in list(ws._cells.values()):
+        if c.column in (10, 11, 12) and c.data_type == "f" and isinstance(c.value, str):
+            nova = _controle_orientador_formula(c.value)
+            if nova != c.value:
+                c.value = nova
+    for coord, valor, estilo, comentario, link in dados:
+        c = ws[_controle_orientador_ref(coord)]
+        c.value = _controle_orientador_formula(valor) if isinstance(valor, str) and valor.startswith("=") else valor
+        c._style = estilo
+        if comentario is not None:
+            c.comment = comentario
+        if link is not None:
+            c.hyperlink = link
+
+    for m in mesclas:
+        ini, fim = m.split(":")
+        ini, fim = _controle_orientador_ref(ini), _controle_orientador_ref(fim)
+        # A ultima coluna H original ocupa G:H no novo quadro.
+        if m.split(":")[1].startswith("H"):
+            fim = "H" + fim[1:]
+        ws.merge_cells(f"{ini}:{fim}")
+
+    # A:C forma a coluna larga de rotulos; D:G mantem os quatro ciclos contiguos.
+    for linha in (22, 23, 24, 25, 26, 31, *range(32, 39)):
+        ws.merge_cells(start_row=linha, start_column=1, end_row=linha, end_column=3)
+    for linha, altura in alturas.items():
+        novo = ws.row_dimensions[linha + 15]
+        novo.height = altura if altura is not None else 24
+        novo.hidden = False
+    ws.row_dimensions[19].height = 12
+    for linha in range(41, 50):
+        ws.row_dimensions[linha].height = 24
+
+    # Preserva integralmente as regras de validacao, mudando somente a faixa.
+    for dv in ws.data_validations.dataValidation:
+        antigo = str(dv.sqref)
+        if antigo in ("E8", "E9", "E11:H11"):
+            dv.sqref = ":".join(_controle_orientador_ref(p) for p in antigo.split(":"))
+
+    # O codigo de status continua em J17:J23; a ancora relativa parte de J17.
+    for faixa in list(ws.conditional_formatting):
+        if str(faixa.sqref) == "E17:E23":
+            regras = list(faixa.rules)
+            del ws.conditional_formatting[str(faixa.sqref)]
+            for regra in regras:
+                ws.conditional_formatting.add("D32:D38", regra)
+
+
 def _garantir_historico_valor_contratual(wb) -> None:
-    """Bloco documental opcional; nenhuma formula financeira alterada."""
-    from openpyxl.styles import Alignment, Font, PatternFill, Protection
+    """Bloco documental opcional ao lado do resumo; sem formulas financeiras."""
+    from openpyxl.styles import Alignment, Border, Font, PatternFill, Protection, Side
     from openpyxl.worksheet.datavalidation import DataValidation
     from openpyxl.formatting.rule import FormulaRule
 
     ws = wb["CONTROLE"]
-    for row in ws.iter_rows(min_row=19, max_row=23, min_col=1, max_col=2):
+    for row in ws.iter_rows(min_row=5, max_row=12, min_col=4, max_col=8):
         for cell in row:
             if cell.value is not None or any(cell.coordinate in m for m in ws.merged_cells.ranges):
-                raise ValueError("Area opcional CONTROLE!A19:B23 ocupada.")
+                raise ValueError("Area opcional CONTROLE!D5:H12 ocupada.")
             if any(cell.coordinate in dv for dv in ws.data_validations.dataValidation):
-                raise ValueError("Validacao existente na area opcional CONTROLE!A19:B23.")
-    ws.merge_cells("A19:B19")
-    ws["A19"] = "HISTÓRICO DO VALOR CONTRATUAL (OPCIONAL)"
-    ws["A19"].fill = PatternFill("solid", fgColor="DCE8F0")
-    ws["A19"].font = Font(name="Calibri", size=11, bold=True, color="25465C")
+                raise ValueError("Validacao existente na area opcional CONTROLE!D5:H12.")
+
+    borda = Side(style="thin", color="D7E0E7")
+    for cell in ws[5][3:8]:
+        cell.fill = PatternFill("solid", fgColor="DCE8F0")
+    ws.merge_cells("D5:H5")
+    ws["D5"] = "HISTÓRICO DO VALOR CONTRATUAL (OPCIONAL)"
+    ws["D5"].font = Font(name="Calibri", size=11, bold=True, color="25465C")
+    ws["D5"].alignment = Alignment(vertical="center", indent=1)
+
     for linha, rotulo in (
-        (20, "Houve alteração anterior do valor contratual?"),
-        (21, "Último valor total formalizado (R$)"),
-        (22, "Instrumento de referência (opcional)"),
+        (7, "Houve alteração anterior do valor contratual?"),
+        (8, "Último valor total formalizado (R$)"),
+        (9, "Instrumento de referência (opcional)"),
     ):
-        ws.cell(linha, 1, rotulo)
-        ws.cell(linha, 1).font = Font(name="Calibri", size=11, color="25465C")
-        ws.cell(linha, 1).alignment = Alignment(wrap_text=True, vertical="center")
-        cel = ws.cell(linha, 2)
+        for cell in ws[linha][3:8]:
+            cell.border = Border(bottom=borda)
+        ws.merge_cells(start_row=linha, start_column=4, end_row=linha, end_column=6)
+        rot = ws.cell(linha, 4, rotulo)
+        rot.font = Font(name="Calibri", size=11, color="25465C")
+        rot.alignment = Alignment(wrap_text=True, vertical="center", indent=1)
+        cel = ws.cell(linha, 7)
         cel.fill = PatternFill("solid", fgColor="FFF4D6")
         cel.protection = Protection(locked=False)
-        cel.alignment = Alignment(vertical="center", wrap_text=True)
-    ws["B21"].number_format = '#,##0.00'
-    ws["B22"].number_format = "@"
-    ws.merge_cells("A23:B23")
-    ws["A23"] = "Não: utiliza a base original, se disponível. Sim: informe o último valor global formalizado. Em branco: segue sem comparação."
-    ws["A23"].font = Font(name="Calibri", size=10, italic=True, color="536675")
-    ws["A23"].alignment = Alignment(wrap_text=True, vertical="center")
-    # Alturas originais de 30 pontos preservadas (painel adjacente).
+        cel.alignment = Alignment(vertical="center", wrap_text=True, indent=1)
+        ws.cell(linha, 8).fill = PatternFill("solid", fgColor="FFF4D6")
+        ws.merge_cells(start_row=linha, start_column=7, end_row=linha, end_column=8)
+    ws["G8"].number_format = '#,##0.00'
+    ws["G9"].number_format = "@"
+    ws.merge_cells("D10:H12")
+    ws["D10"] = "Não: utiliza a base original, se disponível. Sim: informe o último valor global formalizado. Em branco: segue sem comparação."
+    ws["D10"].font = Font(name="Calibri", size=10, italic=True, color="536675")
+    ws["D10"].alignment = Alignment(wrap_text=True, vertical="center", indent=1)
     escolha = DataValidation(type="list", formula1='"Sim,Não"', allow_blank=True, showErrorMessage=True)
     escolha.error = "Selecione Sim, Não ou deixe em branco."
     ws.add_data_validation(escolha)
-    escolha.add(ws["B20"])
+    escolha.add(ws["G7"])
     valor = DataValidation(type="decimal", operator="greaterThan", formula1="0", allow_blank=True, showErrorMessage=True)
     valor.error = "Informe um valor positivo ou deixe em branco."
     ws.add_data_validation(valor)
-    valor.add(ws["B21"])
-    ws.conditional_formatting.add("B21:B22", FormulaRule(
-        formula=['$B$20<>"Sim"'], fill=PatternFill("solid", fgColor="EEEEEE")
+    valor.add(ws["G8"])
+    ws.conditional_formatting.add("G8:H9", FormulaRule(
+        formula=['$G$7<>"Sim"'], fill=PatternFill("solid", fgColor="EEEEEE")
     ))
 
 
@@ -2072,6 +2190,7 @@ def obter_coleta_oficial_bytes() -> bytes:
     from _conferencias_execucao import aplicar_conferencias
     aplicar_conferencias(wb)
     registrar_versoes_coleta(wb)
+    _reorganizar_orientador_controle(wb)
     _garantir_historico_valor_contratual(wb)
 
     wb.calculation.calcMode = "auto"
