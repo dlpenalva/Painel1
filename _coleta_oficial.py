@@ -2004,9 +2004,6 @@ def _controle_orientador_formula(formula: str) -> str:
 
 def _reorganizar_orientador_controle(wb) -> None:
     from copy import copy
-    from openpyxl.styles import Alignment
-    from openpyxl.utils.cell import range_boundaries
-
     ws = wb["CONTROLE"]
     if ws["D5"].value != "ORIENTADOR DA COLETA — O QUE PEDIR AO FISCAL":
         raise ValueError("Geometria original do Orientador nao reconhecida.")
@@ -2040,8 +2037,10 @@ def _reorganizar_orientador_controle(wb) -> None:
     # As formulas nas auxiliares ocultas referem-se aos novos campos,
     # mas suas coordenadas J:L permanecem intactas.
     for c in list(ws._cells.values()):
-        if c.data_type == "f" and isinstance(c.value, str):
-            c.value = _controle_orientador_formula(c.value)
+        if c.column in (10, 11, 12) and c.data_type == "f" and isinstance(c.value, str):
+            nova = _controle_orientador_formula(c.value)
+            if nova != c.value:
+                c.value = nova
     for coord, valor, estilo, comentario, link in dados:
         c = ws[_controle_orientador_ref(coord)]
         c.value = _controle_orientador_formula(valor) if isinstance(valor, str) and valor.startswith("=") else valor
@@ -2076,7 +2075,7 @@ def _reorganizar_orientador_controle(wb) -> None:
         if antigo in ("E8", "E9", "E11:H11"):
             dv.sqref = ":".join(_controle_orientador_ref(p) for p in antigo.split(":"))
 
-    # O codigo de status continua em J17:J23; a formula relativa permanece igual.
+    # O codigo de status continua em J17:J23; a ancora relativa parte de J17.
     for faixa in list(ws.conditional_formatting):
         if str(faixa.sqref) == "E17:E23":
             regras = list(faixa.rules)
