@@ -107,11 +107,11 @@ def test_versoes_publicas_e_politica_preparada() -> None:
     # Cl8us 12.21: sem projecao implicita da media quando historico e irregular.
     # Cl8us 12.22: textos de ajuda com diagnostico legivel e alerta vermelho.
     # Cl8us 12.25: comunicacao preliminar detalhada (so aplicativo).
-    assert CL8US_VERSION == "12.26"
-    assert COLETA_VERSION == "12.10"
+    assert CL8US_VERSION == "12.27"
+    assert COLETA_VERSION == "12.11"
     assert COLETA_VERSOES_ACEITAS == (
         "11.0", "11.1", "11.2", "11.3", "11.4", "11.5", "11.6", "11.7", "11.8", "11.9",
-        "12.0", "12.1", "12.2", "12.3", "12.4", "12.5", "12.6", "12.7", "12.8", "12.9", "12.10",
+        "12.0", "12.1", "12.2", "12.3", "12.4", "12.5", "12.6", "12.7", "12.8", "12.9", "12.10", "12.11",
     )
     assert CL8US_VERSION != COLETA_VERSION
     assert COLETA_COMPATIBILIDADE_ANTERIORES == 2
@@ -135,8 +135,8 @@ def test_sidebar_exibe_as_duas_versoes_da_fonte_unica(monkeypatch) -> None:
 
     assert legendas == [
         "Última atualização publicada em 30/09/2026 12:00",
-        "Cl8us 12.26",
-        "Modelo de Coleta 12.10",
+        "Cl8us 12.27",
+        "Modelo de Coleta 12.11",
     ]
     assert containers == ["cl8us_version_sidebar"]
 
@@ -264,25 +264,37 @@ def test_coleta_11_2_e_11_3_com_detalhe_sao_aceitas(marcador) -> None:
     assert exige_resultados_detalhe(wb)
 
 
-def test_historico_valor_contratual_opcional():
-    from _coleta_oficial import _garantir_historico_valor_contratual
+@pytest.mark.parametrize("layout", ["12.10", "12.11"])
+def test_historico_valor_contratual_opcional(layout):
+    from _coleta_oficial import _garantir_historico_valor_contratual, _reorganizar_orientador_controle
     from _leitor_masterfile_v10 import _ler_historico_valor_contratual
     from _templates_documentos import _texto_comparacao_valor_contratual
 
     wb = load_workbook(TEMPLATE_COLETA_OFICIAL, data_only=False)
     ws = wb["CONTROLE"]
     assert _ler_historico_valor_contratual(wb) is None
+    if layout == "12.11":
+        _reorganizar_orientador_controle(wb)
+        campos = ("G7", "G8", "G9")
+    else:
+        campos = ("B20", "B21", "B22")
     formulas = {c.coordinate: c.value for row in ws.iter_rows() for c in row
                 if c.data_type == "f"}
-    _garantir_historico_valor_contratual(wb)
+    if layout == "12.11":
+        _garantir_historico_valor_contratual(wb)
+    else:
+        ws["A19"] = "HISTÓRICO DO VALOR CONTRATUAL (OPCIONAL)"
+        from openpyxl.styles import Protection
+        for campo in campos:
+            ws[campo].protection = Protection(locked=False)
     assert {c.coordinate: c.value for row in ws.iter_rows() for c in row
             if c.data_type == "f"} == formulas
-    assert all(not ws[f"B{n}"].protection.locked for n in (20, 21, 22))
+    assert all(not ws[campo].protection.locked for campo in campos)
     assert _ler_historico_valor_contratual(wb) is None
-    ws["B20"] = "Sim"
+    ws[campos[0]] = "Sim"
     assert _ler_historico_valor_contratual(wb) is None
-    ws["B21"] = 1000
-    ws["B22"] = "2º Termo Aditivo"
+    ws[campos[1]] = 1000
+    ws[campos[2]] = "2º Termo Aditivo"
     dados = {"historico_valor_contratual": _ler_historico_valor_contratual(wb), "vta": 1100}
     assert dados["historico_valor_contratual"]["valor_formalizado_anterior"] == 1000
     assert "passa de" in _texto_comparacao_valor_contratual(dados)
@@ -296,7 +308,7 @@ def test_historico_valor_contratual_opcional():
     assert "anteriormente formalizado" in _texto_comparacao_valor_contratual(dados, despacho=True)
     assert _texto_comparacao_valor_contratual(dict(dados, vta=None, vta_previa=1100)) == ""
     assert "potencial" in _texto_comparacao_valor_contratual(dict(dados, vta_tem_parcela_potencial=True))
-    ws["B20"] = "Não"
+    ws[campos[0]] = "Não"
     ir = wb["itens_Remanesc"]
     for row in ir.iter_rows(min_row=2, max_row=200, min_col=1, max_col=3):
         for cell in row:
