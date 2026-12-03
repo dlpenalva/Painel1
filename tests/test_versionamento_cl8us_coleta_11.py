@@ -262,3 +262,41 @@ def test_coleta_11_2_e_11_3_com_detalhe_sao_aceitas(marcador) -> None:
     assert deteccao["codigo"] == LINHAGEM_COLETA_11
     assert deteccao["marcador_publico"] == marcador
     assert exige_resultados_detalhe(wb)
+
+
+def test_historico_valor_contratual_opcional():
+    from _coleta_oficial import _garantir_historico_valor_contratual
+    from _leitor_masterfile_v10 import _ler_historico_valor_contratual
+    from _templates_documentos import _texto_comparacao_valor_contratual
+
+    wb = load_workbook(TEMPLATE_COLETA_OFICIAL, data_only=False)
+    ws = wb["CONTROLE"]
+    assert _ler_historico_valor_contratual(wb) is None
+    formulas = {c.coordinate: c.value for row in ws.iter_rows() for c in row
+                if c.data_type == "f"}
+    _garantir_historico_valor_contratual(wb)
+    assert {c.coordinate: c.value for row in ws.iter_rows() for c in row
+            if c.data_type == "f"} == formulas
+    assert all(not ws[f"B{n}"].protection.locked for n in (20, 21, 22))
+    assert _ler_historico_valor_contratual(wb) is None
+    ws["B20"] = "Sim"
+    assert _ler_historico_valor_contratual(wb) is None
+    ws["B21"] = 1000
+    ws["B22"] = "2º Termo Aditivo"
+    dados = {"historico_valor_contratual": _ler_historico_valor_contratual(wb), "vta": 1100}
+    assert dados["historico_valor_contratual"]["valor_formalizado_anterior"] == 1000
+    assert "passa de" in _texto_comparacao_valor_contratual(dados)
+    assert "anteriormente formalizado" in _texto_comparacao_valor_contratual(dados, despacho=True)
+    assert _texto_comparacao_valor_contratual(dict(dados, vta=None, vta_previa=1100)) == ""
+    assert "potencial" in _texto_comparacao_valor_contratual(dict(dados, vta_tem_parcela_potencial=True))
+    ws["B20"] = "Não"
+    ir = wb["itens_Remanesc"]
+    for row in ir.iter_rows(min_row=2, max_row=200, min_col=1, max_col=3):
+        for cell in row:
+            cell.value = None
+    ir["A2"] = "001"
+    ir["B2"] = 10
+    ir["C2"] = 100
+    assert _ler_historico_valor_contratual(wb)["valor_formalizado_anterior"] == 1000
+    ir["C2"] = None
+    assert _ler_historico_valor_contratual(wb) is None
