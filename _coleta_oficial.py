@@ -2079,7 +2079,7 @@ def _reorganizar_orientador_controle(wb) -> None:
     for faixa in list(ws.conditional_formatting):
         if str(faixa.sqref) == "E17:E23":
             regras = list(faixa.rules)
-            del ws.conditional_formatting[faixa]
+            del ws.conditional_formatting[str(faixa.sqref)]
             for regra in regras:
                 ws.conditional_formatting.add("D32:D38", regra)
 
