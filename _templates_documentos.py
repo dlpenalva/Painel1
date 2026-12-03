@@ -197,24 +197,31 @@ def _vta_texto_doc(dados: dict) -> str:
 def _texto_comparacao_valor_contratual(dados: dict, *, despacho: bool = False) -> str:
     """Comparacao documental opcional: nunca altera o VTA ou o retroativo."""
     from math import isfinite
+    if dados.get("_modo_branco"):
+        return ""
     historico = dados.get("historico_valor_contratual") or {}
     anterior = _num_ou_none(historico.get("valor_formalizado_anterior"))
     novo = _num_ou_none(dados.get("vta"))
     if anterior is None or novo is None or not isfinite(anterior) or not isfinite(novo) or anterior <= 0 or novo <= 0:
         return ""
+    valor_anterior = formatar_moeda(anterior)
+    if historico.get("origem") == "informado":
+        referencia = " ".join(str(historico.get("instrumento_referencia") or "").split())
+        if referencia:
+            valor_anterior += f" (referência: {referencia})"
     if dados.get("vta_tem_parcela_potencial"):
         return (
-            f"O valor total anteriormente formalizado do Contrato era de {formatar_moeda(anterior)}. "
+            f"O valor total anteriormente formalizado do Contrato era de {valor_anterior}. "
             f"O Valor Total Atualizado apurado corresponde a {formatar_moeda(novo)}, "
             "incluída a parcela de natureza potencial, conforme discriminada neste documento."
         )
     if despacho:
         return (
-            f"O valor total anteriormente formalizado do Contrato era de {formatar_moeda(anterior)} "
+            f"O valor total anteriormente formalizado do Contrato era de {valor_anterior} "
             f"e o Valor Total Atualizado apurado corresponde a {formatar_moeda(novo)}."
         )
     return (
-        f"O valor total do Contrato passa de {formatar_moeda(anterior)} "
+        f"O valor total do Contrato passa de {valor_anterior} "
         f"para {formatar_moeda(novo)}."
     )
 
