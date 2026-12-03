@@ -194,6 +194,31 @@ def _vta_texto_doc(dados: dict) -> str:
     return ""
 
 
+def _texto_comparacao_valor_contratual(dados: dict, *, despacho: bool = False) -> str:
+    """Comparacao documental opcional: nunca altera o VTA ou o retroativo."""
+    from math import isfinite
+    historico = dados.get("historico_valor_contratual") or {}
+    anterior = _num_ou_none(historico.get("valor_formalizado_anterior"))
+    novo = _num_ou_none(dados.get("vta"))
+    if anterior is None or novo is None or not isfinite(anterior) or not isfinite(novo) or anterior <= 0 or novo <= 0:
+        return ""
+    if dados.get("vta_tem_parcela_potencial"):
+        return (
+            f"O valor total anteriormente formalizado do Contrato era de {formatar_moeda(anterior)}. "
+            f"O Valor Total Atualizado apurado corresponde a {formatar_moeda(novo)}, "
+            "incluída a parcela de natureza potencial, conforme discriminada neste documento."
+        )
+    if despacho:
+        return (
+            f"O valor total anteriormente formalizado do Contrato era de {formatar_moeda(anterior)} "
+            f"e o Valor Total Atualizado apurado corresponde a {formatar_moeda(novo)}."
+        )
+    return (
+        f"O valor total do Contrato passa de {formatar_moeda(anterior)} "
+        f"para {formatar_moeda(novo)}."
+    )
+
+
 def _set_highlight(run, cor: str = "yellow") -> None:
     rPr = run._r.get_or_add_rPr()
     highlight = OxmlElement("w:highlight")
@@ -603,6 +628,7 @@ def _extrair_dados(leitura_ou_objeto: dict, identificacao: dict | None) -> dict:
     return {
         "disponivel": True,
         "id_apuracao": dados.get("id_apuracao"),
+        "historico_valor_contratual": controle_operacional.get("historico_valor_contratual") or {},
         "ciclos": ciclos,
         "ciclos_reajuste": ciclos_reajuste,
         "ciclos_computados": ciclos_computados,
@@ -2353,6 +2379,10 @@ def _ta_secao3_composicao_vta(doc: Document, dados: dict) -> None:
                       linhas_destaque=destaque_potencial,
                       destacar_placeholders=branco)
 
+    comparacao = _texto_comparacao_valor_contratual(dados)
+    if comparacao:
+        _adicionar_run(par(), comparacao)
+
     if branco:
         p = par()
         _adicionar_run(p,
@@ -3193,6 +3223,11 @@ def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
             destacar_placeholders_embutidos=True,
             linhas_destaque=destaque_sintese,
         )
+    comparacao = _texto_comparacao_valor_contratual(dados, despacho=True)
+    if comparacao:
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        _adicionar_run(p, comparacao)
     _paragrafo_parcela_potencial(doc, dados)
     doc.add_paragraph()
     _adicionar_box_retroativos(doc, dados, saneador=True)
