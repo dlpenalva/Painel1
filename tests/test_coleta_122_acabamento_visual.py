@@ -364,12 +364,33 @@ def test_leitura_do_marcador_por_rotulo_vale_para_a_nova_e_as_anteriores():
 import aplicar_coleta_122_orientador_controle as orc  # noqa: E402
 
 
+def _coord_orientador(wb, coord):
+    # Mapa independente da implementacao, para verificar equivalencia.
+    if wb is _template():
+        return coord
+    import re
+    m = re.fullmatch(r"([D-H])(\d+)", coord)
+    if m and 5 <= int(m[2]) <= 34:
+        return dict(D="A", E="D", F="E", G="F", H="G")[m[1]] + str(int(m[2]) + 15)
+    return coord
+
+
+def _formula_orientador(wb, formula):
+    if wb is _template():
+        return formula
+    import re
+    # O descritor tem apenas referencias locais nas colunas E:H e linhas 8:11.
+    return re.sub(r"(?<![A-Z0-9_])([\$]?)([E-H])([\$]?)(8|9|11)(?!\d)",
+                  lambda m: m[1] + dict(E="D", F="E", G="F", H="G")[m[2]]
+                  + m[3] + str(int(m[4]) + 15), formula)
+
+
 def test_orientador_formulas_batem_com_o_descritor_e_sao_ascii():
     orc.validar_ascii_e_parenteses()
     for wb in (_template(), _gerado()):
         ws = wb["CONTROLE"]
         for celula, formula in orc.formulas().items():
-            assert ws[celula].value == formula, celula
+            assert ws[_coord_orientador(wb, celula)].value == _formula_orientador(wb, formula), celula
         for linha, (chave, texto) in orc.CONSTANTES.items():
             assert (ws[f"J{linha}"].value, ws[f"K{linha}"].value) == (chave, texto), linha
 
@@ -380,7 +401,6 @@ def test_orientador_le_somente_o_metodo_fora_da_controle():
         externas |= {ref.split("!")[0] for ref in formula.replace("(", " ").replace(",", " ")
                      .replace("&", " ").replace("=", " ").split() if "!" in ref}
     assert externas == {"MEMORIA_RESULTADOS"}
-    # So leitura: nenhuma formula de outra aba aponta para o orientador.
     for aba in _template().worksheets:
         if aba.title == "CONTROLE":
             continue
@@ -394,43 +414,44 @@ def test_orientador_le_somente_o_metodo_fora_da_controle():
 def test_orientador_textos_fixos_e_layout():
     for wb in (_template(), _gerado()):
         ws = wb["CONTROLE"]
+        def v(coord):
+            return ws[_coord_orientador(wb, coord)].value
         assert ws["C3"].value is None
         assert ws["D4"].value == "Data-limite considerada nos cálculos e resultados."
-        assert ws["D5"].value == "ORIENTADOR DA COLETA — O QUE PEDIR AO FISCAL"
-        assert ws["D6"].value.startswith("Use este quadro para definir o mínimo necessário")
+        assert v("D5") == "ORIENTADOR DA COLETA — O QUE PEDIR AO FISCAL"
+        assert v("D6").startswith("Use este quadro para definir o mínimo necessário")
         assert ws["A5"].value == "RESUMO DO REAJUSTE"
         assert ws["B5"].value == "VALOR"
         assert ws["A6"].value is None and ws["B6"].value is None
-        assert [ws[f"{c}7"].value for c in "DEF"] == [
+        assert [v(f"{c}7") for c in "DEF"] == [
             "PARÂMETRO COMPLEMENTAR", "SELEÇÃO", "COMO ISSO MUDA O PEDIDO AO FISCAL"]
-        assert ws["D8"].value == "Histórico da execução está completo?"
-        assert ws["D9"].value == "Aditivos/supressões no período"
-        assert [ws[f"{c}10"].value for c in "EFGH"] == ["C1", "C2", "C3", "C4"]
-        assert ws["D10"].value == "Pedido de reajuste?"
-        assert ws["D11"].value == "Situação"
-        assert ws["D12"].value == "Ciclos com pedido nesta análise"
-        assert [ws[f"{c}16"].value for c in "DEF"] == [
+        assert v("D8") == "Histórico da execução está completo?"
+        assert v("D9") == "Aditivos/supressões no período"
+        assert [v(f"{c}10") for c in "EFGH"] == ["C1", "C2", "C3", "C4"]
+        assert v("D10") == "Pedido de reajuste?"
+        assert v("D11") == "Situação"
+        assert v("D12") == "Ciclos com pedido nesta análise"
+        assert [v(f"{c}16") for c in "DEF"] == [
             "INFORMAÇÃO", "STATUS", "POR QUE / PARA QUE SERVE"]
-        assert ws["D25"].value == "O QUE VOCÊ VAI PEDIR AO FISCAL"
-        assert "CHAR(10)&CHAR(10)" in ws["D26"].value
-        assert "$K$96" in ws["D26"].value
-        assert "D26:H34" in {str(r) for r in ws.merged_cells.ranges}
+        assert v("D25") == "O QUE VOCÊ VAI PEDIR AO FISCAL"
+        assert "CHAR(10)&CHAR(10)" in v("D26")
+        assert "$K$96" in v("D26")
+        caixa = "D26:H34" if wb is _template() else "A41:H49"
+        assert caixa in {str(r) for r in ws.merged_cells.ranges}
         assert not any(str(r) in {f"D{x}:H{x}" for x in range(26, 35)}
-                       for r in ws.merged_cells.ranges)
+                       for r in ws.merged_cells.ranges) if wb is _template() else True
         conteudo = str([c.value for linha in ws.iter_rows() for c in linha])
         for texto_obsoleto in (
             "Leitura automática (parametros)", "Informar, se não houver leitura", "Considerado"
         ):
             assert texto_obsoleto not in conteudo
-        assert "Base histórica do método" not in str(
-            [c.value for linha in ws.iter_rows() for c in linha])
+        assert "Base histórica do método" not in conteudo
         assert ws.column_dimensions["C"].width < 4
-        # J:L podem vir agrupadas num unico <col min..max>: confere pela faixa.
         ocultas = {i for d in ws.column_dimensions.values() if d.hidden
                    for i in range(d.min, d.max + 1)}
         assert {10, 11, 12} <= ocultas and not {4, 5, 6, 7, 8} & ocultas
         assert ws.sheet_view.showGridLines is False
-        for linha in (4, 15, 16, 17, 18):
+        for linha in ((4, 15, 16, 17, 18) if wb is _template() else (4, 30, 31, 32, 33)):
             assert not ws.row_dimensions[linha].hidden, linha
 
 
@@ -438,27 +459,47 @@ def test_orientador_dropdowns_e_campos_editaveis():
     for wb in (_template(), _gerado()):
         ws = wb["CONTROLE"]
         dvs = {str(dv.sqref): dv for dv in ws.data_validations.dataValidation}
-        assert (dvs["E8"].type, dvs["E8"].formula1) == ("list", "$K$56:$K$58")
-        assert (dvs["E9"].type, dvs["E9"].formula1) == ("list", "$K$60:$K$62")
-        assert (dvs["E11:H11"].type, dvs["E11:H11"].formula1) == ("list", "$K$64:$K$65")
+        def novo(faixa):
+            return ":".join(_coord_orientador(wb, c) for c in faixa.split(":"))
+        assert (dvs[novo("E8")].type, dvs[novo("E8")].formula1) == ("list", "$K$56:$K$58")
+        assert (dvs[novo("E9")].type, dvs[novo("E9")].formula1) == ("list", "$K$60:$K$62")
+        assert (dvs[novo("E11:H11")].type, dvs[novo("E11:H11")].formula1) == ("list", "$K$64:$K$65")
         assert [ws[f"K{r}"].value for r in (56, 57, 58)] == ["Sim", "Parcialmente", "Não confirmado"]
         assert [ws[f"K{r}"].value for r in (60, 61, 62)] == ["Não", "Sim", "Não sei"]
         assert [ws[f"K{r}"].value for r in (64, 65)] == ["Sim", "Não"]
         for celula in ("E8", "E9", "E11", "F11", "G11", "H11"):
-            assert ws[celula].protection.locked is False, celula
-            assert ws[celula].fill.fgColor.rgb.endswith("FFF2CC"), celula
+            c = ws[novo(celula)]
+            assert c.protection.locked is False, celula
+            assert c.fill.fgColor.rgb.endswith("FFF2CC"), celula
         for celula in ("D26", "G12", "E17", "J48"):
-            assert ws[celula].protection.locked is not False, celula
+            assert ws[novo(celula)].protection.locked is not False, celula
 
 
 def test_orientador_status_coloridos_pelo_codigo_oculto():
     for wb in (_template(), _gerado()):
         ws = wb["CONTROLE"]
+        alvo = "E17:E23" if wb is _template() else "D32:D38"
         regras = {r.formula[0] for faixa in ws.conditional_formatting
-                  if str(faixa.sqref) == "E17:E23" for r in faixa.rules}
+                  if str(faixa.sqref) == alvo for r in faixa.rules}
         assert regras == {f"$J17={codigo}" for codigo in orc.CORES_STATUS}
         assert [ws[f"K{r}"].value for r in range(50, 55)] == [
             "OBRIGATÓRIO", "COMPLEMENTAR", "DISPENSÁVEL", "VERIFICAR", "NÃO SE APLICA"]
+
+
+def test_controle_1211_preserva_aviso_e_campos_principais():
+    antigo, novo = _template()["CONTROLE"], _gerado()["CONTROLE"]
+    assert novo["C1"].value == antigo["C1"].value
+    for alvo in ("C1", "C1:H1"):
+        def regras(ws):
+            return [(r.formula, r.dxfId) for f in ws.conditional_formatting
+                    if str(f.sqref) == alvo for r in f.rules]
+        assert regras(novo) == regras(antigo)
+    assert novo["D5"].value == "HISTÓRICO DO VALOR CONTRATUAL (OPCIONAL)"
+    assert novo["A20"].value == antigo["D5"].value
+    assert {"D5:H5", "G7:H7", "G8:H8", "G9:H9", "D10:H12", "A41:H49"} <= {
+        str(m) for m in novo.merged_cells.ranges}
+    assert all(not novo[c].protection.locked for c in ("G7", "G8", "G9"))
+    assert all(not novo.row_dimensions[n].hidden for n in range(20, 50))
 
 
 def test_orientador_regra_abertura_nunca_dispensada_e_sem_literal_de_ano():
@@ -513,18 +554,18 @@ def cenarios_excel(tmp_path_factory):
                 ws.Unprotect()
                 ws.Range("B1").Value = metodo
                 ws.Range("B3").Value = datetime(2027, 8, 31)
-                ws.Range("E8").Value = hist
-                ws.Range("E9").Value = adt
-                ws.Range("E11").Value = pedidos
-                for coluna in "FGH":                       # C2..C4 sem pedido
-                    ws.Range(f"{coluna}11").Value = "Não" if pedidos else None
+                ws.Range("D23").Value = hist
+                ws.Range("D24").Value = adt
+                ws.Range("D26").Value = pedidos
+                for coluna in "EFG":                       # C2..C4 sem pedido
+                    ws.Range(f"{coluna}26").Value = "Não" if pedidos else None
                 excel.CalculateFull()
                 return {
                     "ciclo": ws.Range("B2").Text,
                     "corte": ws.Range("B3").Value,
-                    "saida": [linha for linha in ws.Range("D26").Text.splitlines() if linha],
-                    "ciclos_pedido": ws.Range("G12").Text,
-                    "status": [ws.Range(f"E{r}").Text for r in range(17, 24)],
+                    "saida": [linha for linha in ws.Range("A41").Text.splitlines() if linha],
+                    "ciclos_pedido": ws.Range("F27").Text,
+                    "status": [ws.Range(f"D{r}").Text for r in range(32, 39)],
                     "c1": ws.Range("C1").Text,
                 }
             leituras[nome] = _tentar(pythoncom, passo)
