@@ -60,7 +60,10 @@ jobs:
         if: (github.event_name == 'pull_request' && github.event.pull_request.number == 212) || (github.event_name == 'workflow_dispatch' && github.ref_name == 'ajuste/consumo-pagamento-pendente')
         env:
           CL8US_BASELINE_REGRESSAO: "96540728bfbcd5a706bef16d6d7411097a02dc8a"
-        run: python -m pytest -q tests/test_consumo_pendente_isolamento.py
+        run: |
+          git fetch --no-tags --depth=1 origin "$CL8US_BASELINE_REGRESSAO"
+          git cat-file -e "${CL8US_BASELINE_REGRESSAO}:_objeto_processo_reajuste.py"
+          python -m pytest -q tests/test_consumo_pendente_isolamento.py
 
       - name: Testes dirigidos Adequação Orçamentária
         run: |
@@ -87,6 +90,7 @@ jobs:
             tests/test_aditivos_dropdown_h.py \
             tests/test_preserva_dropdowns_e_colunas_ocultas.py \
             tests/test_seguranca_xlsx.py \
+            tests/test_upload_planilha1_vazia.py \
             tests/test_geometria_workbook_p0.py \
             tests/test_contexto_coleta_perf_arch.py \
             tests/test_diagnostico_indices.py \
