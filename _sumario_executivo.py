@@ -124,8 +124,11 @@ def montar_dados_sumario_executivo(
     )
 
     ciclos_sec = _montar_secao_ciclos(parametros, resultados, identificacao)
+    pendencia_experimental = _dados_pagamento_pendente_experimental(memoria_ciclo, campos_nc)
 
     return {
+        **({"pagamento_pendente_experimental": pendencia_experimental}
+           if pendencia_experimental else {}),
         "disponivel": True,
         "id_apuracao": leitura.get("id_apuracao"),
         "identificacao": _montar_identificacao(
@@ -154,6 +157,32 @@ def montar_dados_sumario_executivo(
         # Tres referencias do VTA (auditoria): posicao atual / ultima abertura /
         # integral reajustado. Espelho de RESULTADOS!Tabela 1; nunca oficial.
         "referencias_vta": leitura.get("referencias_vta") or {},
+    }
+
+
+def _dados_pagamento_pendente_experimental(memoria: dict, campos_nc) -> dict | None:
+    """Somente projeta a memoria do motor; nunca calcula ou valida pagamento."""
+    resumo = (memoria.get("ajustes_execucao_resumo") or {}).get("pagamento_pendente")
+    if not resumo:
+        return None
+    negativa = bool(resumo.get("potencial_negativo_pendente_decisao"))
+    disponivel = bool(resumo.get("disponivel")) and not bool(campos_nc)
+    registros = memoria.get("ajustes_execucao_por_ciclo") or {}
+    linhas = []
+    for ciclo in resumo.get("ciclos") or []:
+        registro = registros.get(ciclo) or {}
+        linha = {"ciclo": ciclo, "status": registro.get("status")}
+        if disponivel and registro.get("status") == "AJUSTE APLICADO":
+            for campo in ("valor_pago_considerado", "glosa", "principal_pendente",
+                          "retroativo", "retroativo_potencial_apurado"):
+                linha[campo] = registro.get(campo)
+        linhas.append(linha)
+    return {
+        "disponivel": disponivel,
+        "potencial_negativo_pendente_decisao": negativa,
+        "linhas": linhas,
+        "principal_pendente": resumo.get("principal_pendente") if disponivel else None,
+        "retroativo_potencial_apurado": resumo.get("retroativo_potencial_apurado") if disponivel else None,
     }
 
 
@@ -1115,6 +1144,13 @@ def gerar_sumario_executivo_pdf(dados: dict[str, Any]) -> bytes:
         doc.build(historia, onFirstPage=rodape, onLaterPages=rodape)
         return buffer.getvalue()
 
+    if dados.get("pagamento_pendente_experimental"):
+        _bloco_identificacao(historia, dados, estilos)
+        _bloco_pagamento_pendente_experimental(historia, dados, estilos)
+        rodape = _rodape_factory(dados)
+        doc.build(historia, onFirstPage=rodape, onLaterPages=rodape)
+        return buffer.getvalue()
+
     _bloco_identificacao(historia, dados, estilos)
     _bloco_sintese(historia, dados, estilos)
     # VTA-U2 (regra global): o Sumario apresenta UM unico VTA oficial. O
@@ -1133,6 +1169,46 @@ def gerar_sumario_executivo_pdf(dados: dict[str, Any]) -> bytes:
     rodape = _rodape_factory(dados)
     doc.build(historia, onFirstPage=rodape, onLaterPages=rodape)
     return buffer.getvalue()
+
+
+def _bloco_pagamento_pendente_experimental(historia, dados, estilos) -> None:
+    """Prévia segregada: não publica VTA oficial ou retroativo a pagar."""
+    pendencia = dados["pagamento_pendente_experimental"]
+    historia.append(_paragrafo("PRÉVIA EXPERIMENTAL — NÃO UTILIZAR PARA FORMALIZAÇÃO", estilos["secao"]))
+    historia.append(_paragrafo(
+        "Itens consumidos com pagamento pendente. Os valores abaixo são "
+        "informativos, sujeitos à confirmação da área gestora e à homologação "
+        "da apuração. Não constituem reconhecimento administrativo de obrigação "
+        "nem autorizam pagamento.", estilos["normal"],
+    ))
+    if not pendencia["disponivel"]:
+        historia.append(_paragrafo(
+            "Base indisponível ou inconsistente. Valores não publicados.", estilos["normal"],
+        ))
+        return
+    if pendencia["potencial_negativo_pendente_decisao"]:
+        historia.append(_paragrafo(
+            "Potencial negativo: tratamento pendente de decisão. VTA não publicado.",
+            estilos["normal"],
+        ))
+    largura = _largura_util()
+    campos = (
+        ("valor_pago_considerado", "Pago considerado"),
+        ("glosa", "Glosa"),
+        ("principal_pendente", "Principal pendente"),
+        ("retroativo", "Retroativo sobre valor pago"),
+        ("retroativo_potencial_apurado", "Retroativo potencial apurado"),
+    )
+    for linha in pendencia["linhas"]:
+        historia.append(_paragrafo(f"Ciclo {linha['ciclo']}", estilos["subsecao"]))
+        linhas = [["Indicador", "Valor"]]
+        linhas += [[rotulo, formatar_moeda(linha.get(chave))] for chave, rotulo in campos]
+        historia.append(_tabela(linhas, [largura * .65, largura * .35], estilos))
+    historia.append(_paragrafo(
+        "O principal pendente não é saldo físico a executar. O retroativo "
+        "potencial não equivale a retroativo reconhecido a pagar. Não somar "
+        "novamente valores já incorporados à execução econômica.", estilos["normal"],
+    ))
 
 
 def _estilos_pdf() -> dict[str, Any]:
