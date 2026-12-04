@@ -111,3 +111,63 @@ def test_composicao_pc_residual_nao_substitui_consumidos():
     m = calcular(dados)
     assert m["vta"]["metodo"] == "consumidos"
     assert m["vta"]["valor_total_atualizado"] == 162000
+
+
+def _objeto_documental(dados):
+    return {
+        "tipo": "OBJETO_PROCESSO_REAJUSTE",
+        "disponivel": True,
+        "dados_operacionais": {"controle": dados["controle"],
+                              "parametros_v10": dados["parametros_v10"]},
+        "memoria_por_ciclo": calcular(dados),
+    }
+
+
+@pytest.mark.parametrize("pago,principal,retro,potencial", [
+    (90000, 10000, 7200, 800),
+    (0, 100000, 0, 8000),
+    (100000, 0, 8000, 0),
+])
+def test_previa_documental_segrega_parcelas(pago, principal, retro, potencial):
+    from _sumario_executivo import montar_dados_sumario_executivo, gerar_sumario_executivo_pdf
+    obj = _objeto_documental(leitura(pago=pago))
+    dados = montar_dados_sumario_executivo(obj)
+    pendencia = dados["pagamento_pendente_experimental"]
+    assert pendencia["disponivel"]
+    linha = pendencia["linhas"][0]
+    assert linha["principal_pendente"] == principal
+    assert linha["retroativo"] == retro
+    assert linha["retroativo_potencial_apurado"] == potencial
+    assert gerar_sumario_executivo_pdf(dados).startswith(b"%PDF")
+
+
+@pytest.mark.parametrize("entrada", [
+    leitura(),
+    leitura(pago=95000, tipo=OPCOES_PENDENCIA[1], glosa=10000),
+    leitura(taxa=-.05),
+])
+def test_emissao_formal_bloqueada_sem_homologacao(entrada):
+    from _templates_documentos import gerar_termo_apostila, gerar_despacho_saneador
+    obj = _objeto_documental(entrada)
+    for gerador in (gerar_termo_apostila, gerar_despacho_saneador):
+        with pytest.raises(ValueError, match="Emissão bloqueada"):
+            gerador(obj)
+
+
+def test_previa_invalida_nao_publica_zero():
+    from _sumario_executivo import montar_dados_sumario_executivo
+    obj = _objeto_documental(leitura(pago=95000, tipo=OPCOES_PENDENCIA[1], glosa=10000))
+    pendencia = montar_dados_sumario_executivo(obj)["pagamento_pendente_experimental"]
+    assert not pendencia["disponivel"]
+    assert pendencia["principal_pendente"] is None
+    assert pendencia["retroativo_potencial_apurado"] is None
+    assert "retroativo" not in pendencia["linhas"][0]
+
+
+def test_documentacao_legada_sem_nova_modalidade():
+    from _sumario_executivo import montar_dados_sumario_executivo
+    from _templates_documentos import gerar_modelo_branco_termo, gerar_modelo_branco_despacho
+    obj = _objeto_documental(leitura(pago=90000, tipo="Valor pago"))
+    assert "pagamento_pendente_experimental" not in montar_dados_sumario_executivo(obj)
+    assert gerar_modelo_branco_termo().startswith(b"PK")
+    assert gerar_modelo_branco_despacho().startswith(b"PK")
