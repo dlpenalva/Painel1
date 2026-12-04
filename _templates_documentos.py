@@ -634,6 +634,8 @@ def _extrair_dados(leitura_ou_objeto: dict, identificacao: dict | None) -> dict:
 
     return {
         "disponivel": True,
+        **({"pagamento_pendente_experimental": True}
+           if dados.get("pagamento_pendente_experimental") else {}),
         "id_apuracao": dados.get("id_apuracao"),
         "historico_valor_contratual": controle_operacional.get("historico_valor_contratual") or {},
         "ciclos": ciclos,
@@ -1220,6 +1222,10 @@ def gerar_termo_apostila(
     if campos_manuais is None:
         campos_manuais = {}
     dados = _extrair_dados(leitura_ou_objeto, identificacao)
+    if dados.get("pagamento_pendente_experimental"):
+        raise ValueError(
+            "Emissão bloqueada: pagamento pendente experimental aguarda homologação documental."
+        )
     dados["_modo_branco"] = bool(modo_modelo_em_branco)
     doc = _configurar_documento()
 
@@ -2713,6 +2719,10 @@ def gerar_despacho_saneador(
     if campos_manuais is None:
         campos_manuais = {}
     dados = _extrair_dados(leitura_ou_objeto, identificacao)
+    if dados.get("pagamento_pendente_experimental"):
+        raise ValueError(
+            "Emissão bloqueada: pagamento pendente experimental aguarda homologação documental."
+        )
     dados["_modo_branco"] = bool(modo_modelo_em_branco)
     doc = _configurar_documento()
 
