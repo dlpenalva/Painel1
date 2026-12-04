@@ -219,11 +219,26 @@ def validar_geometria_workbook(wb) -> None:
     geometria de cada aba e, por último, a área acumulada.
     """
     abas = wb.sheetnames
-    if len(abas) > MAX_ABAS_WORKBOOK:
-        raise XlsxLimiteError(MENSAGEM_LIMITE_XLSX)
-
+    # Uma aba padrão acidental do Excel pode acompanhar a Coleta.
+    # A exceção é limitada a uma única aba visível, sem células materializadas
+    # nem objetos; todos os limites de geometria continuam sendo aplicados.
     nao_permitidas = [aba for aba in abas if aba not in ABAS_PERMITIDAS]
-    if nao_permitidas:
+    extra_vazia = False
+    if nao_permitidas == ["Planilha1"]:
+        ws_extra = wb["Planilha1"]
+        extra_vazia = (
+            ws_extra.sheet_state == "visible"
+            and ws_extra.max_row == 1
+            and ws_extra.max_column == 1
+            and getattr(ws_extra, "_cells", None) == {}
+            and not ws_extra.merged_cells.ranges
+            and not ws_extra._charts
+            and not ws_extra._images
+            and not ws_extra.tables
+        )
+    if len(abas) > MAX_ABAS_WORKBOOK + int(extra_vazia):
+        raise XlsxLimiteError(MENSAGEM_LIMITE_XLSX)
+    if nao_permitidas and not extra_vazia:
         raise XlsxEstruturaError(MENSAGEM_ESTRUTURA_XLSX)
 
     area_total = 0
