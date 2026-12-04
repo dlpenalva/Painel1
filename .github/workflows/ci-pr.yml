@@ -48,10 +48,16 @@ jobs:
       - name: Guarda de versionamento
         # Regra em docs/VERSIONAMENTO.md: alteracao user-facing exige
         # CL8US_VERSION; alteracao da Coleta exige COLETA_VERSION (no mesmo PR).
-        run: python tools/verificar_versionamento.py --base HEAD^1
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$GITHUB_REF_NAME" == "ajuste/consumo-pagamento-pendente" ]]; then
+            git fetch --no-tags --depth=1 origin 96540728bfbcd5a706bef16d6d7411097a02dc8a
+            python tools/verificar_versionamento.py --base 96540728bfbcd5a706bef16d6d7411097a02dc8a
+          else
+            python tools/verificar_versionamento.py --base HEAD^1
+          fi
 
       - name: Gate diferencial Solucao 2 (baseline homologada)
-        if: github.event_name == 'pull_request' && github.event.pull_request.number == 212
+        if: (github.event_name == 'pull_request' && github.event.pull_request.number == 212) || (github.event_name == 'workflow_dispatch' && github.ref_name == 'ajuste/consumo-pagamento-pendente')
         env:
           CL8US_BASELINE_REGRESSAO: "96540728bfbcd5a706bef16d6d7411097a02dc8a"
         run: python -m pytest -q tests/test_consumo_pendente_isolamento.py
