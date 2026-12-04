@@ -50,6 +50,12 @@ jobs:
         # CL8US_VERSION; alteracao da Coleta exige COLETA_VERSION (no mesmo PR).
         run: python tools/verificar_versionamento.py --base HEAD^1
 
+      - name: Gate diferencial Solucao 2 (baseline homologada)
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 212
+        env:
+          CL8US_BASELINE_REGRESSAO: "96540728bfbcd5a706bef16d6d7411097a02dc8a"
+        run: python -m pytest -q tests/test_consumo_pendente_isolamento.py
+
       - name: Testes dirigidos Adequação Orçamentária
         run: |
           python -m pytest -q \
