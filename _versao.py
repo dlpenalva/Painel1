@@ -145,7 +145,8 @@ from pathlib import Path
 # 12.25: comunicacao preliminar com admissibilidade por ciclo; Coleta inalterada.
 # 12.26 / Coleta 12.10: historico opcional do valor contratual; somente documentos.
 # 12.27 / Coleta 12.11: reorganizacao visual de CONTROLE; leitura 12.10 preservada.
-CL8US_VERSION = "12.27"
+# 12.28: Solucao 2 em desenvolvimento; conciliacao do consumo e pagamento pendente.
+CL8US_VERSION = "12.28"
 COLETA_VERSION = "12.11"
 # Modelos de Coleta da familia 11.x aceitos SEM adaptacao: o 11.1 so acrescentou
 # um quadro informativo na RESULTADOS/MEMORIA_RESULTADOS (formulas); a Coleta 11.0
@@ -193,7 +194,7 @@ COLETA_COMPATIBILIDADE_ANTERIORES = 2
 
 # Fallback conservador da ultima publicacao confirmada antes deste hotfix.
 # Quando o Git esta disponivel, este valor nunca prevalece sobre o commit real.
-ATUALIZADO_EM_FALLBACK = "03/12/2026 15:22"
+ATUALIZADO_EM_FALLBACK = "03/12/2026 22:02"
 
 
 def _data_ultimo_commit() -> str | None:
