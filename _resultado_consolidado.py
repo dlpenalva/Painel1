@@ -255,6 +255,8 @@ def montar_resultado_consolidado(
     totais_pc = resultado.get("totais_canonicos_pc") or {}
     controle = resultado.get("controle") or {}
     memoria = resultado.get("memoria_por_ciclo") or {}
+    from _apresentacao_pagamento_pendente import MOTIVO_PREVIA, projetar_pagamento_pendente
+    previa = projetar_pagamento_pendente(memoria, resultado.get("campos_nao_confiaveis_documentos") or [])
     referencias_vta = resultado.get("referencias_vta") or {}
 
     metodo_controle = _normalizar_metodo(controle.get("modo"))
@@ -373,6 +375,8 @@ def montar_resultado_consolidado(
     }
 
     bloqueios = _unicos(list(resultado.get("bloqueios_formalizacao") or []))
+    if previa:
+        bloqueios = _unicos([MOTIVO_PREVIA, *bloqueios])
     bloqueado = bool(resultado.get("formalizacao_bloqueada")) or bool(bloqueios)
 
     pendencias_politica = list(politica.get("pendencias") or [])
@@ -633,6 +637,7 @@ def montar_resultado_consolidado(
     frase_potencial = " ".join(frases)
 
     return {
+        **({"pagamento_pendente_experimental": previa} if previa else {}),
         "vta": vta,
         "vta_origem": vta_origem,
         # VTA-POT-1: os tres conceitos verificaveis do VTA no metodo PC.

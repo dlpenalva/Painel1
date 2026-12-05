@@ -736,6 +736,8 @@ def _processar_com_contexto(
     capacidades = resultado.get("capacidades") or {}
     bloqueios_duros = mensagens_bloqueio_documental_duro(leitura)
     aplicar_bloqueio_documental(capacidades, bloqueios, bloqueios_duros)
+    from _apresentacao_pagamento_pendente import bloquear_saidas_experimentais
+    bloquear_saidas_experimentais(capacidades, (leitura.get("objeto_processo") or {}).get("memoria_por_ciclo") or {})
 
     resultado.update({
         "capacidades": capacidades,

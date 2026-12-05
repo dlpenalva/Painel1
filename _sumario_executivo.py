@@ -161,29 +161,8 @@ def montar_dados_sumario_executivo(
 
 
 def _dados_pagamento_pendente_experimental(memoria: dict, campos_nc) -> dict | None:
-    """Somente projeta a memoria do motor; nunca calcula ou valida pagamento."""
-    resumo = (memoria.get("ajustes_execucao_resumo") or {}).get("pagamento_pendente")
-    if not resumo:
-        return None
-    negativa = bool(resumo.get("potencial_negativo_pendente_decisao"))
-    disponivel = bool(resumo.get("disponivel")) and not bool(campos_nc)
-    registros = memoria.get("ajustes_execucao_por_ciclo") or {}
-    linhas = []
-    for ciclo in resumo.get("ciclos") or []:
-        registro = registros.get(ciclo) or {}
-        linha = {"ciclo": ciclo, "status": registro.get("status")}
-        if disponivel and registro.get("status") == "AJUSTE APLICADO":
-            for campo in ("valor_pago_considerado", "glosa", "principal_pendente",
-                          "retroativo", "retroativo_potencial_apurado"):
-                linha[campo] = registro.get(campo)
-        linhas.append(linha)
-    return {
-        "disponivel": disponivel,
-        "potencial_negativo_pendente_decisao": negativa,
-        "linhas": linhas,
-        "principal_pendente": resumo.get("principal_pendente") if disponivel else None,
-        "retroativo_potencial_apurado": resumo.get("retroativo_potencial_apurado") if disponivel else None,
-    }
+    from _apresentacao_pagamento_pendente import projetar_pagamento_pendente
+    return projetar_pagamento_pendente(memoria, campos_nc)
 
 
 def _ultimo_ciclo_analisado(ciclos: list[dict[str, Any]]) -> int:

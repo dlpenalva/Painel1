@@ -5153,6 +5153,42 @@ def render_resultado_consolidado(resultado, diagnostico):
         resultado["resultado_consolidado"] = consolidado
 
     st.markdown(_CSS_RESULTADO_CONSOLIDADO, unsafe_allow_html=True)
+    previa = consolidado.get("pagamento_pendente_experimental")
+    if previa:
+        with st.container(border=True):
+            st.markdown("**Pagamento pendente — prévia experimental**")
+            st.warning("Não utilizar para formalização. As parcelas abaixo dependem de homologação.")
+            if not previa.get("disponivel"):
+                st.error("Base indisponível ou inconsistente. Valores não exibidos.")
+            else:
+                col1, col2 = st.columns(2)
+                with col1:
+                    _celula_resultado("Principal pendente", _moeda_resultado(previa.get("principal_pendente")), potencial=True)
+                with col2:
+                    pot = previa.get("retroativo_potencial_apurado")
+                    _celula_resultado("Retroativo potencial", _moeda_resultado(pot),
+                                      potencial=True, deducao=isinstance(pot, (int, float)) and pot < 0)
+                for linha in previa.get("linhas") or []:
+                    st.caption(f"Ciclo {linha.get('ciclo')} · {linha.get('status')}")
+                    campos = (
+                        ("Valor pago considerado", linha.get("valor_pago_considerado"), False),
+                        ("Outros", -linha["glosa"] if isinstance(linha.get("glosa"), (int, float)) else None, False),
+                        ("Principal pendente", linha.get("principal_pendente"), True),
+                        ("Retroativo sobre valor pago", linha.get("retroativo"), False),
+                        ("Retroativo potencial", linha.get("retroativo_potencial_apurado"), True),
+                    )
+                    cols = st.columns(2)
+                    for i, (rotulo, valor, potencial) in enumerate(campos):
+                        with cols[i % 2]:
+                            _celula_resultado(rotulo, _moeda_resultado(valor), potencial=potencial,
+                                              deducao=isinstance(valor, (int, float)) and valor < 0)
+                    st.markdown('<div class="resultado-divisor"></div>', unsafe_allow_html=True)
+                if previa.get("potencial_negativo_pendente_decisao"):
+                    st.error("Potencial negativo apurado: VTA indisponível; tratamento pendente de decisão.")
+                else:
+                    st.caption("O principal pendente não é saldo físico a executar. Nenhum retroativo potencial representa valor definitivo a pagar.")
+            st.caption("Formalização bloqueada. Consulte o Sumário Executivo para a prévia.")
+        return
     # STATUS-CANON-1: o selo principal reproduz a conclusao da aba RESULTADOS.
     # Bloqueio deixou de ser status DA APURACAO e passou a ser lido do eixo
     # separado de FORMALIZACAO — por isso `status_em_conferencia` nao olha mais
