@@ -106,6 +106,7 @@ jobs:
             tests/test_consumo_glosa_dv_1.py \
             tests/test_consumo_pagamento_pendente.py \
             tests/test_consumo_pendente_integracao.py \
+            tests/test_coleta_pagamento_pendente.py \
             tests/test_percentual_oficial_duas_casas.py \
             tests/test_protecao_formulas_itens_pc.py \
             tests/test_termo_apostila_ajustes_consolidados.py \

@@ -683,13 +683,16 @@ def _ler_itens_consumidos_v10(wb) -> dict[str, Any]:
 _TIPOS_AJUSTE_EXECUCAO = {
     "valor pago": "Valor pago",
     "glosa": "Glosa",
+    "outros": "Glosa",
 }
 
 # Fonte unica dos rotulos oferecidos pelo dropdown de itens_Consumidos!Z2:Z6.
 # O gerador da Coleta (_coleta_oficial._garantir_dropdown_ajuste_tipo) le daqui,
 # para que a lista ofertada ao fiscal e a lista aceita pelo leitor nao possam
 # divergir.
-OPCOES_AJUSTE_TIPO = tuple(_TIPOS_AJUSTE_EXECUCAO.values())
+from _consumo_pagamento_pendente import OPCOES_PENDENCIA_VISIVEIS, normalizar_tipo_pendencia
+
+OPCOES_AJUSTE_TIPO = ("Valor pago", "Outros", *OPCOES_PENDENCIA_VISIVEIS)
 
 
 def _ler_ajustes_execucao_consumidos(ws, mapa: dict[str, int]) -> dict[str, Any]:
@@ -709,6 +712,7 @@ def _ler_ajustes_execucao_consumidos(ws, mapa: dict[str, int]) -> dict[str, Any]
     col_ciclo = mapa.get(_norm("AJUSTE_CICLO"))
     col_tipo = mapa.get(_norm("AJUSTE_TIPO"))
     col_valor = mapa.get(_norm("AJUSTE_VALOR_INFORMADO"))
+    col_outros = mapa.get(_norm("AJUSTE_OUTROS_INFORMADOS"))
     if not (col_ciclo and col_tipo and col_valor):
         return {}
 
@@ -727,14 +731,19 @@ def _ler_ajustes_execucao_consumidos(ws, mapa: dict[str, int]) -> dict[str, Any]
         # A conversao para numero fica a cargo do motor, que aplica validacao
         # ESTRITA (nunca coage texto nem booleano).
         valor_vazio = valor_bruto is None or valor_bruto == ""
-        if not tipo_txt and valor_vazio:
+        outros = ws.cell(linha, col_outros).value if col_outros else None
+        if not tipo_txt and valor_vazio and outros in (None, ""):
             continue
+        tipo = _TIPOS_AJUSTE_EXECUCAO.get(tipo_txt.lower())
+        if col_outros and tipo is None:
+            tipo = normalizar_tipo_pendencia(tipo_txt)
         ajustes[ciclo] = {
             "ciclo": ciclo,
             "tipo_bruto": tipo_txt,
-            "tipo": _TIPOS_AJUSTE_EXECUCAO.get(tipo_txt.lower()),
+            "tipo": tipo,
             "valor_bruto": valor_bruto,
             "valor_vazio": valor_vazio,
+            **({"glosa_bruta": outros} if col_outros else {}),
         }
     return ajustes
 

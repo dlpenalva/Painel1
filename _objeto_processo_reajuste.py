@@ -1326,7 +1326,7 @@ def _aplicar_ajustes_execucao_consumidos(
     VAZIO != ZERO: sem tipo e sem valor o ciclo nao tem ajuste algum;
     "valor pago = 0" e um ajuste valido (glosa integral do ciclo).
     """
-    from _consumo_pagamento_pendente import OPCOES_PENDENCIA, conciliar_consumo_pendente
+    from _consumo_pagamento_pendente import OPCOES_PENDENCIA, conciliar_consumo_pendente, normalizar_tipo_pendencia
 
     brutos = (
         (leitura.get("itens_consumidos_v10") or {}).get("ajustes_execucao") or {}
@@ -1388,11 +1388,11 @@ def _aplicar_ajustes_execucao_consumidos(
 
         # Solucao 2: entrada estruturada experimental; o XLS ainda nao oferece
         # estas modalidades. Nao altera a semantica de Valor pago ou Glosa.
-        if tipo in OPCOES_PENDENCIA or tipo_bruto in OPCOES_PENDENCIA:
+        if tipo in OPCOES_PENDENCIA or normalizar_tipo_pendencia(tipo_bruto):
             pendencias_experimentais.append(nome)
             registro["natureza_ajuste"] = "PAGAMENTO_PENDENTE"
             modo = (leitura.get("controle") or {}).get("modo")
-            if modo != "d" or tipo != tipo_bruto:
+            if modo != "d" or tipo != normalizar_tipo_pendencia(tipo_bruto):
                 novo = {"status": "REVISAR", "motivo": "Modalidade exige Itens Consumidos e tipo valido."}
             else:
                 novo = conciliar_consumo_pendente(
@@ -1427,7 +1427,9 @@ def _aplicar_ajustes_execucao_consumidos(
 
         # Mesma cascata de validacao da coluna AJUSTE_STATUS do XLS, na mesma
         # ordem, para que as duas superficies digam exatamente a mesma coisa.
-        if not tipo_bruto:
+        if bruto.get("glosa_bruta") not in (None, ""):
+            status = "REVISAR: OUTROS INFORMADOS FORA DO TIPO MISTO"
+        elif not tipo_bruto:
             status = "REVISAR: VALOR INFORMADO SEM TIPO DE AJUSTE"
         elif tipo is None:
             status = "REVISAR: TIPO DE AJUSTE INVALIDO"

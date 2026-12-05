@@ -2192,6 +2192,8 @@ def obter_coleta_oficial_bytes() -> bytes:
     registrar_versoes_coleta(wb)
     _reorganizar_orientador_controle(wb)
     _garantir_historico_valor_contratual(wb)
+    from _coleta_pagamento_pendente import aplicar_pagamento_pendente
+    aplicar_pagamento_pendente(wb)
 
     wb.calculation.calcMode = "auto"
     wb.calculation.fullCalcOnLoad = True

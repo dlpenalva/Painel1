@@ -250,6 +250,8 @@ def avaliar_entrega_segura(
 
     pend_obj = objeto.get("pendencias") or {}
     bloqueios = list(pend_obj.get("bloqueantes") or [])
+    if (memoria.get("ajustes_execucao_resumo") or {}).get("pagamento_pendente"):
+        bloqueios.append("Pagamento pendente experimental: emissão formal bloqueada até homologação integrada.")
     pendencias = list(pend_obj.get("advertencias") or [])
     pendencias.extend(pend_obj.get("ressalvas") or [])
     # Fatos apurados que merecem ser ditos, mas que nao sao pendencia nenhuma.

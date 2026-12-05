@@ -4958,6 +4958,7 @@ _CSS_RESULTADO_CONSOLIDADO = """
     margin-top:0.28rem;
 }
 .resultado-valor-potencial { color:#9A6700; }
+.resultado-valor-deducao { color:#C00000; }
 /* VTA-POT-1: amarelo-palha muito claro, o mesmo do XLS (#FFF4CC). Destaca a
    parcela POTENCIAL sem alarmar e sem colorir o VTA inteiro. */
 .resultado-potencial-inclusao {
@@ -5054,6 +5055,7 @@ def _celula_resultado(
     principal=False,
     potencial=False,
     ultima_posicao=False,
+    deducao=False,
     nota=None,
 ):
     classes = ["resultado-valor"]
@@ -5063,6 +5065,8 @@ def _celula_resultado(
         classes.append("resultado-valor-potencial")
     if ultima_posicao:
         classes.append("resultado-valor-ultima-posicao")
+    if deducao:
+        classes.append("resultado-valor-deducao")
     nota_html = (
         f'<div class="resultado-nota-vta">{html.escape(str(nota))}</div>'
         if nota else ""
@@ -5094,7 +5098,7 @@ _NOTAS_SEGUNDA_LINHA = {
 }
 
 # CONSUMO-GLOSA-1: rótulo do card opcional do método Itens consumidos.
-_ROTULO_GLOSA_EXECUCAO = "Glosa da execução"
+_ROTULO_GLOSA_EXECUCAO = "Outros"
 
 
 def _nota_glosa_execucao(ajustes: dict) -> str:
@@ -5104,8 +5108,8 @@ def _nota_glosa_execucao(ajustes: dict) -> str:
     disponível, só a definição é exibida.
     """
     texto = (
-        "Diferença entre o valor calculado pelos itens consumidos e o valor "
-        "pago considerado na execução."
+        "Dedução da base de execução apurada conforme a modalidade de ajuste. "
+        "Não representa saldo físico a executar."
     )
     considerado = ajustes.get("valor_pago_considerado")
     if isinstance(considerado, (int, float)):
@@ -5294,7 +5298,7 @@ def render_resultado_consolidado(resultado, diagnostico):
         if _ajustes.get("aplicavel"):
             colunas_segunda_linha.append((
                 _ROTULO_GLOSA_EXECUCAO,
-                _moeda_resultado(_ajustes.get("glosa")),
+                _moeda_resultado(-_ajustes["glosa"]),
             ))
         formalizacao_exibicao = formalizacao.get("status") or "—"
         if status_em_conferencia and formalizacao_exibicao == "BLOQUEADA":
@@ -5309,7 +5313,8 @@ def render_resultado_consolidado(resultado, diagnostico):
         for coluna, (rotulo, valor) in zip(colunas, colunas_segunda_linha):
             with coluna:
                 _celula_resultado(
-                    rotulo, valor, nota=notas_segunda_linha.get(rotulo)
+                    rotulo, valor, nota=notas_segunda_linha.get(rotulo),
+                    deducao=rotulo == _ROTULO_GLOSA_EXECUCAO,
                 )
 
         st.markdown(
