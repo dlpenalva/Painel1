@@ -31,7 +31,7 @@ def main():
     casos = [
         ("pago_parcial", leitura(), ["R$ 90.000,00", "R$ 10.000,00", "R$ 7.200,00", "R$ 800,00"]),
         ("misto", leitura(pago=85000, tipo=OPCOES_PENDENCIA[1], glosa=5000),
-         ["R$ 85.000,00", "R$ 5.000,00", "R$ 10.000,00", "R$ 6.800,00", "R$ 800,00"]),
+         ["R$ 85.000,00", "R$ -5.000,00", "R$ 10.000,00", "R$ 6.800,00", "R$ 800,00"]),
         ("zero_pago", leitura(pago=0), ["R$ 0,00", "R$ 100.000,00", "R$ 8.000,00"]),
         ("invalido", leitura(pago=95000, tipo=OPCOES_PENDENCIA[1], glosa=10000),
          ["Base indisponível ou inconsistente"]),
@@ -46,8 +46,17 @@ def main():
         for esperado in esperados:
             assert esperado in texto, (nome, esperado, texto)
         assert "Valor total atualizado (VTA)" not in texto, nome
+        assert not re.search(r"\bconciliad[oa]s?\b", texto, re.IGNORECASE), nome
         if nome == "invalido":
-            assert not re.search(r"R\$\s*\d", texto), nome
+            assert not re.search(r"R\$\s*-?\d", texto), nome
+        else:
+            assert "Outros" in texto and not re.search(r"\bGlosa\b", texto), nome
+        if nome == "misto":
+            assert re.search(r"Outros\s+R\$ -5\.000,00", texto), texto
+        if nome == "pago_parcial":
+            assert re.search(r"Outros\s+R\$ 0,00", texto), texto
+        if nome == "potencial_negativo":
+            assert "R$ -500,00" in texto, texto
         for gerador in (gerar_termo_apostila, gerar_despacho_saneador):
             try:
                 gerador(objeto)
@@ -67,6 +76,7 @@ def main():
         texto = pdf_text(pdf)
         assert "NÃO UTILIZAR PARA FORMALIZAÇÃO" not in texto, nome
         assert "Documento não gerado" not in texto, nome
+        assert not re.search(r"\bconciliad[oa]s?\b", texto, re.IGNORECASE), nome
         (OUT / f"termo_{nome}.docx").write_bytes(gerar_termo_apostila(dados, campos_manuais=CAMPOS_TERMO))
         (OUT / f"saneador_{nome}.docx").write_bytes(gerar_despacho_saneador(dados, campos_manuais=CAMPOS_SANEADOR))
         print(f"OK documentos legados: {nome}")

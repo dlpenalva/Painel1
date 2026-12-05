@@ -370,7 +370,7 @@ def _aplicar_previa_vta(
     VTA-M5: o gate deixou de usar status_resultados["geral"] (RESULTADOS!B3,
     agregado que inclui eixos alheios ao VTA — ex.: H33/posicao fisica atual)
     e passou a usar exclusivamente o selo especifico do VTA_FINAL (H8, via
-    status_resultados["vta"]/MEMORIA_RESULTADOS!E26). Um VTA conciliado e
+    status_resultados["vta"]/MEMORIA_RESULTADOS!E26). Um VTA com valores conferentes e
     especificamente validado deixa de ser rebaixado so porque outro
     componente da apuracao esta ESTIMADO/REVISE.
     """
@@ -1194,7 +1194,7 @@ def _bloco_pagamento_pendente_experimental(historia, dados, estilos) -> None:
     largura = _largura_util()
     campos = (
         ("valor_pago_considerado", "Pago considerado"),
-        ("glosa", "Glosa"),
+        ("glosa", "Outros"),
         ("principal_pendente", "Principal pendente"),
         ("retroativo", "Retroativo sobre valor pago"),
         ("retroativo_potencial_apurado", "Retroativo potencial apurado"),
@@ -1202,10 +1202,23 @@ def _bloco_pagamento_pendente_experimental(historia, dados, estilos) -> None:
     for linha in pendencia["linhas"]:
         historia.append(_paragrafo(f"Ciclo {linha['ciclo']}", estilos["subsecao"]))
         linhas = [["Indicador", "Valor"]]
-        linhas += [[rotulo, formatar_moeda(linha.get(chave))] for chave, rotulo in campos]
-        historia.append(_tabela(linhas, [largura * .65, largura * .35], estilos))
+        reducoes = set()
+        for chave, rotulo in campos:
+            valor = _num_ou_none(linha.get(chave))
+            # G e magnitude positiva no motor (N = B - P - G). O sinal
+            # negativo nesta linha e APENAS de apresentacao da deducao.
+            if chave == "glosa" and valor is not None and valor > 0:
+                valor = -valor
+            if valor is not None and valor < 0:
+                reducoes.add((len(linhas), 1))
+            linhas.append([rotulo, formatar_moeda(valor)])
+        historia.append(_tabela(
+            linhas, [largura * .65, largura * .35], estilos,
+            alinhamentos_direita={1}, celulas_negativas=reducoes,
+        ))
     historia.append(_paragrafo(
-        "O principal pendente não é saldo físico a executar. O retroativo "
+        "Outros: deduções definitivas da base do consumo, quando informadas "
+        "nessa apuração. O principal pendente não é saldo físico a executar. O retroativo "
         "potencial não equivale a retroativo reconhecido a pagar. Não somar "
         "novamente valores já incorporados à execução econômica.", estilos["normal"],
     ))
@@ -1297,6 +1310,7 @@ def _tabela(
     alturas: list[float] | None = None,
     linha_total: bool = False,
     linhas_destaque: set[int] | None = None,
+    celulas_negativas: set[tuple[int, int]] | None = None,
 ) -> Any:
     """LongTable com cabecalho repetido nas quebras de pagina.
 
@@ -1307,6 +1321,7 @@ def _tabela(
     devem sair no amarelo-palha da parcela POTENCIAL (VTA-POT-1).
     """
     from reportlab.lib import colors
+    from reportlab.lib.styles import ParagraphStyle
     from reportlab.platypus import LongTable, Paragraph, Table, TableStyle
 
     direita = alinhamentos_direita or set()
@@ -1323,6 +1338,8 @@ def _tabela(
                 estilo = estilos["total_dir" if j in direita else "total"]
             else:
                 estilo = estilos["celula_dir" if j in direita else "celula"]
+            if (i, j) in (celulas_negativas or ()):
+                estilo = ParagraphStyle("deducao", parent=estilo, textColor="#C00000")
             conv.append(Paragraph(_escapar(celula), estilo))
         corpo.append(conv)
 
@@ -1418,7 +1435,7 @@ def _bloco_sintese(historia, dados, estilos) -> None:
         ["Método aplicável", _texto_ou_nao_informado(sintese.get("metodo_vta"))],
     ]
     if not detalhar_vta:
-        # Sem composicao conciliada, o VTA continua sendo apresentado aqui,
+        # Sem composicao com valores conferentes, o VTA continua sendo apresentado aqui,
         # exatamente como antes.
         linhas.append(["Valor total atualizado (VTA)", vta_txt])
     linhas += [

@@ -357,7 +357,7 @@ def montar_resultado_consolidado(
     if composicao_exibivel:
         mensagem_composicao = ""
     elif composicao_disponivel:
-        mensagem_composicao = "A composição detalhada não está conciliada."
+        mensagem_composicao = "A composição detalhada não corresponde ao valor total atualizado."
     else:
         mensagem_composicao = "A composição detalhada do VTA não está disponível."
     composicao = {
