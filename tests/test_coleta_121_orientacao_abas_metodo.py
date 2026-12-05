@@ -202,7 +202,8 @@ def test_geometria_cabe_no_gate_de_upload():
 
     wb = _gerado()
     assert wb["itens_PC"].max_column == 35
-    assert wb["itens_Consumidos"].max_column == 38
+    assert _template()["itens_Consumidos"].max_column == 38
+    assert wb["itens_Consumidos"].max_column == 42  # extensão AM:AP; A:AL intacto
     assert wb["financeiro"].max_column <= 13
     assert max(ws.max_column for ws in wb.worksheets) <= MAX_COLUNAS_POR_ABA
     assert sum(ws.max_row * ws.max_column for ws in wb.worksheets) < MAX_AREA_TOTAL_WORKBOOK

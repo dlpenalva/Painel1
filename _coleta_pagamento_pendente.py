@@ -1,7 +1,6 @@
 """Extensão experimental do bloco de consumo. Não altera o template binário."""
 from copy import copy
 
-from openpyxl.comments import Comment
 from openpyxl.styles import PatternFill, Font, Protection
 
 # Valores positivos de dedução são magnitudes no motor; o sinal é visual.
@@ -28,17 +27,7 @@ def aplicar_pagamento_pendente(wb):
         ws[f"{col}1"]._style = copy(ws["AA1"]._style if col == "AM" else ws["AE1"]._style)
         ws[f"{col}1"] = header
         ws.column_dimensions[col].width = 24
-    ws["AM1"].comment = Comment(
-        "Somente em Pago + outros + pendência. Informe a dedução definitiva como magnitude positiva, inclusive zero se comprovado. Não confundir com pagamento pendente.",
-        "Cl8us",
-    )
     ws["AC1"] = "AJUSTE_OUTROS"
-    ws["AC1"].comment = Comment("Dedução da base; o sinal negativo é apenas de apresentação. A magnitude interna permanece positiva.", "Cl8us")
-    ws["Z1"].comment = Comment(
-        "Valor pago: regra histórica, diferença excluída. Outros: dedução definitiva. "
-        "Pago + pendência: diferença permanece pendente. Pago + outros + pendência: informe a dedução em AM.",
-        "Cl8us",
-    )
     for r in range(2, 7):
         z, aa, am, y, ad, ag, ab, ac, an, ao, ap = (f"${col}{r}" for col in ("Z","AA","AM","Y","AD","AG","AB","AC","AN","AO","AP"))
         misto = f'OR({z}="Pago + outros + pendência",{z}="Pago + glosa + pendência")'
@@ -115,6 +104,18 @@ def aplicar_pagamento_pendente(wb):
     ws["AM8"] = '=IF(COUNTIF($AO$2:$AO$6,"<0")>0,"Potencial negativo: VTA indisponível; tratamento pendente.","")'
     ws.merge_cells("AM8:AP8")
     ws["AM8"].font = Font(color="FFC00000", bold=True)
+    # O leitor oficial rejeita comentários de célula. Orientações em texto
+    # ficam restritas ao novo bloco, sem alterar a altura da grade de itens.
+    for linha, texto in (
+        (9, "Valor pago: regra histórica; diferença excluída. Outros: dedução definitiva."),
+        (10, "Pago + pendência: diferença permanece pendente; deixe AM vazio."),
+        (11, "Pago + outros + pendência: informe em AM a dedução positiva, inclusive zero."),
+        (12, "Outros calculados: sinal negativo apenas visual; não confundir com saldo físico."),
+    ):
+        ws[f"AM{linha}"] = texto
+        ws.merge_cells(f"AM{linha}:AP{linha}")
+        ws[f"AM{linha}"].font = Font(name="Calibri", size=10, color="FF475569")
+        ws[f"AM{linha}"].protection = Protection(locked=True)
     # Preserva a conclusão homologada em todos os casos sem nova modalidade.
     status = res["B3"].value
     if not isinstance(status,str) or not status.startswith("="):

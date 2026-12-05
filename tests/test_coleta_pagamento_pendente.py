@@ -61,9 +61,17 @@ def test_outros_preserva_regra_historica(tipo):
 
 
 def test_coleta_gerada_usa_formulas_e_protecao_do_bloco_novo():
-    wb = load_workbook(BytesIO(obter_coleta_oficial_bytes()), data_only=False)
+    from _seguranca_xlsx import garantir_xlsx_validado, validar_geometria_workbook
+    conteudo = obter_coleta_oficial_bytes()
+    garantir_xlsx_validado(conteudo)
+    wb = load_workbook(BytesIO(conteudo), data_only=False)
     try:
         ws = wb["itens_Consumidos"]
+        validar_geometria_workbook(wb)
+        assert ws.max_column == 42
+        assert all(c.comment is None for aba in wb.worksheets for row in aba.iter_rows() for c in row)
+        assert ws["AM9"].value.startswith("Valor pago:")
+        assert "informe em AM" in ws["AM11"].value
         assert ws["AC1"].value == "AJUSTE_OUTROS"
         assert ws["AM1"].value == "AJUSTE_OUTROS_INFORMADOS"
         for r in range(2,7):
