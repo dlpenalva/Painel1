@@ -1030,8 +1030,13 @@ def _montar_memoria_por_ciclo(
                 original_consumidos,
                 round(original_consumidos * fator_vigente_consumidos, 2),
             )
+    pendencia_consumidos = ajustes_resumo.get("pagamento_pendente") or {}
+    # Nao adotar politica de potencial negativo por analogia com PC.
+    # Enquanto nao homologada, manter apuracao informativa e fechar o VTA.
+    pendencia_negativa = bool(pendencia_consumidos.get("potencial_negativo_pendente_decisao"))
     falha_consumidos_geral = (
         consumidos_falha_completude or remanescente_consumidos == "FALHA"
+        or pendencia_negativa
     )
     # Competencia paga sem EFEITO_FINANCEIRO valido nao comprova retroativo
     # zero: o metodo Financeiro fecha inteiro (fail-closed), como no XLS (B44).
@@ -1039,6 +1044,8 @@ def _montar_memoria_por_ciclo(
     conferencias = []
     for metodo in ("financeiro", "pc", "consumidos"):
         executado = round(sum(c["retroativo"][metodo]["valor_atualizado"] for c in ciclos.values()), 2)
+        if metodo == "consumidos" and pendencia_consumidos.get("disponivel"):
+            executado = round(executado + pendencia_consumidos["pendente_atualizado"], 2)
         evidencias = sum(c["retroativo"][metodo]["evidencias"] for c in ciclos.values())
         bloqueado_metodo = (
             (metodo == "consumidos" and falha_consumidos_geral)
@@ -1090,7 +1097,10 @@ def _montar_memoria_por_ciclo(
     _metodo_configurado = {"principal": "financeiro", "pc": "pc", "d": "consumidos"}.get(
         str((leitura.get("controle") or {}).get("modo") or "")
     )
-    if _metodo_configurado == "consumidos" and any(
+    if _metodo_configurado == "consumidos" and pendencia_consumidos and falha_consumidos_geral:
+        # Nao permitir que dados residuais de outro metodo contornem a trava.
+        metodo_escolhido = "consumidos"
+    elif _metodo_configurado == "consumidos" and any(
         c["metodo"] == "consumidos" and c["disponivel"] for c in conferencias
     ):
         metodo_escolhido = "consumidos"
@@ -1119,7 +1129,8 @@ def _montar_memoria_por_ciclo(
     ), None)
     vta_pc_fail_closed = metodo_escolhido == "pc"
     composicao = leitura.get("composicao_vta") or {}
-    if (str(composicao.get("metodo") or "").lower() == "pc"
+    if (not (_metodo_configurado == "consumidos" and pendencia_consumidos)
+            and str(composicao.get("metodo") or "").lower() == "pc"
             and composicao.get("disponivel")
             and _f_none(composicao.get("vta_composicao")) is not None):
         # A composicao PC e o espelho do XLS: PCs anteriores ao ciclo vigente
@@ -1188,6 +1199,10 @@ def _montar_memoria_por_ciclo(
                 "ou Nao): retroativo nao comprovado; VTA Financeiro "
                 "indisponivel (fail-closed)."
                 if metodo_escolhido == "financeiro" and falha_financeiro_efeito else
+                "Politica de potencial negativo de Consumidos ainda nao homologada."
+                if metodo_escolhido == "consumidos" and pendencia_negativa else
+                "Ajuste de pagamento pendente invalido ou base incompleta."
+                if metodo_escolhido == "consumidos" and pendencia_consumidos and falha_consumidos_geral else
                 "Potencial restante nao informado; ha apenas execucao atualizada."
                 if metodo_escolhido else "Metodologia sem evidencias suficientes."
             )
@@ -1311,9 +1326,12 @@ def _aplicar_ajustes_execucao_consumidos(
     VAZIO != ZERO: sem tipo e sem valor o ciclo nao tem ajuste algum;
     "valor pago = 0" e um ajuste valido (glosa integral do ciclo).
     """
+    from _consumo_pagamento_pendente import OPCOES_PENDENCIA, conciliar_consumo_pendente, normalizar_tipo_pendencia
+
     brutos = (
         (leitura.get("itens_consumidos_v10") or {}).get("ajustes_execucao") or {}
     )
+    pendencias_experimentais = []
 
     por_ciclo: dict[str, Any] = {}
     invalidos = False
@@ -1368,9 +1386,50 @@ def _aplicar_ajustes_execucao_consumidos(
         registro["tipo_ajuste"] = tipo
         registro["valor_informado"] = valor
 
+        # Solucao 2: entrada estruturada experimental; o XLS ainda nao oferece
+        # estas modalidades. Nao altera a semantica de Valor pago ou Glosa.
+        if tipo in OPCOES_PENDENCIA or normalizar_tipo_pendencia(tipo_bruto):
+            pendencias_experimentais.append(nome)
+            registro["natureza_ajuste"] = "PAGAMENTO_PENDENTE"
+            modo = (leitura.get("controle") or {}).get("modo")
+            if modo != "d" or tipo != normalizar_tipo_pendencia(tipo_bruto):
+                novo = {"status": "REVISAR", "motivo": "Modalidade exige Itens Consumidos e tipo valido."}
+            else:
+                novo = conciliar_consumo_pendente(
+                    base=valor_calculado, pago=bruto.get("valor_bruto"),
+                    fator_novo=fator, tipo=tipo, glosa=bruto.get("glosa_bruta"),
+                )
+            if novo["status"] != "OK":
+                registro["status"] = "REVISAR: " + novo["motivo"]
+                invalidos = True
+                motivos.append(f"{nome}: {registro['status']}")
+                por_ciclo[nome] = registro
+                continue
+            registro.update({
+                "status": "AJUSTE APLICADO",
+                "valor_pago_considerado": novo["pago"],
+                "glosa": novo["glosa"],
+                "valor_pago_atualizado": novo["pago_atualizado"],
+                "retroativo": novo["retroativo_reconhecido"],
+                "principal_pendente": novo["principal_pendente"],
+                "pendente_atualizado": novo["pendente_atualizado"],
+                "retroativo_potencial_apurado": novo["retroativo_potencial_apurado"],
+                "retroativo_total_apurado": novo["retroativo_total_apurado"],
+            })
+            por_ciclo[nome] = registro
+            aplicados.append(nome)
+            # Mantem o bloco de retroativo existente limitado ao pago;
+            # a parcela pendente e acrescida somente na conferencia economica.
+            bloco["base_original"] = novo["pago"]
+            bloco["valor_atualizado"] = novo["pago_atualizado"]
+            bloco["retroativo"] = novo["retroativo_reconhecido"]
+            continue
+
         # Mesma cascata de validacao da coluna AJUSTE_STATUS do XLS, na mesma
         # ordem, para que as duas superficies digam exatamente a mesma coisa.
-        if not tipo_bruto:
+        if bruto.get("glosa_bruta") not in (None, ""):
+            status = "REVISAR: OUTROS INFORMADOS FORA DO TIPO MISTO"
+        elif not tipo_bruto:
             status = "REVISAR: VALOR INFORMADO SEM TIPO DE AJUSTE"
         elif tipo is None:
             status = "REVISAR: TIPO DE AJUSTE INVALIDO"
@@ -1454,6 +1513,18 @@ def _aplicar_ajustes_execucao_consumidos(
             "incide sobre ele, nunca sobre a parcela glosada"
         ),
     }
+    if pendencias_experimentais:
+        validas = [por_ciclo[c] for c in pendencias_experimentais
+                   if por_ciclo[c]["status"] == "AJUSTE APLICADO"]
+        negativos = any(r["retroativo_potencial_apurado"] < 0 for r in validas)
+        resumo["pagamento_pendente"] = {
+            "ciclos": pendencias_experimentais,
+            "disponivel": not invalidos,
+            "principal_pendente": round(sum(r["principal_pendente"] for r in validas), 2) if not invalidos else None,
+            "pendente_atualizado": round(sum(r["pendente_atualizado"] for r in validas), 2) if not invalidos else None,
+            "retroativo_potencial_apurado": round(sum(r["retroativo_potencial_apurado"] for r in validas), 2) if not invalidos else None,
+            "potencial_negativo_pendente_decisao": negativos,
+        }
     return por_ciclo, resumo, invalidos
 
 

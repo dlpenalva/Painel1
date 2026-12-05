@@ -124,8 +124,11 @@ def montar_dados_sumario_executivo(
     )
 
     ciclos_sec = _montar_secao_ciclos(parametros, resultados, identificacao)
+    pendencia_experimental = _dados_pagamento_pendente_experimental(memoria_ciclo, campos_nc)
 
     return {
+        **({"pagamento_pendente_experimental": pendencia_experimental}
+           if pendencia_experimental else {}),
         "disponivel": True,
         "id_apuracao": leitura.get("id_apuracao"),
         "identificacao": _montar_identificacao(
@@ -155,6 +158,11 @@ def montar_dados_sumario_executivo(
         # integral reajustado. Espelho de RESULTADOS!Tabela 1; nunca oficial.
         "referencias_vta": leitura.get("referencias_vta") or {},
     }
+
+
+def _dados_pagamento_pendente_experimental(memoria: dict, campos_nc) -> dict | None:
+    from _apresentacao_pagamento_pendente import projetar_pagamento_pendente
+    return projetar_pagamento_pendente(memoria, campos_nc)
 
 
 def _ultimo_ciclo_analisado(ciclos: list[dict[str, Any]]) -> int:
@@ -341,7 +349,7 @@ def _aplicar_previa_vta(
     VTA-M5: o gate deixou de usar status_resultados["geral"] (RESULTADOS!B3,
     agregado que inclui eixos alheios ao VTA — ex.: H33/posicao fisica atual)
     e passou a usar exclusivamente o selo especifico do VTA_FINAL (H8, via
-    status_resultados["vta"]/MEMORIA_RESULTADOS!E26). Um VTA conciliado e
+    status_resultados["vta"]/MEMORIA_RESULTADOS!E26). Um VTA com valores conferentes e
     especificamente validado deixa de ser rebaixado so porque outro
     componente da apuracao esta ESTIMADO/REVISE.
     """
@@ -1115,6 +1123,13 @@ def gerar_sumario_executivo_pdf(dados: dict[str, Any]) -> bytes:
         doc.build(historia, onFirstPage=rodape, onLaterPages=rodape)
         return buffer.getvalue()
 
+    if dados.get("pagamento_pendente_experimental"):
+        _bloco_identificacao(historia, dados, estilos)
+        _bloco_pagamento_pendente_experimental(historia, dados, estilos)
+        rodape = _rodape_factory(dados)
+        doc.build(historia, onFirstPage=rodape, onLaterPages=rodape)
+        return buffer.getvalue()
+
     _bloco_identificacao(historia, dados, estilos)
     _bloco_sintese(historia, dados, estilos)
     # VTA-U2 (regra global): o Sumario apresenta UM unico VTA oficial. O
@@ -1133,6 +1148,59 @@ def gerar_sumario_executivo_pdf(dados: dict[str, Any]) -> bytes:
     rodape = _rodape_factory(dados)
     doc.build(historia, onFirstPage=rodape, onLaterPages=rodape)
     return buffer.getvalue()
+
+
+def _bloco_pagamento_pendente_experimental(historia, dados, estilos) -> None:
+    """Prévia segregada: não publica VTA oficial ou retroativo a pagar."""
+    pendencia = dados["pagamento_pendente_experimental"]
+    historia.append(_paragrafo("PRÉVIA EXPERIMENTAL — NÃO UTILIZAR PARA FORMALIZAÇÃO", estilos["secao"]))
+    historia.append(_paragrafo(
+        "Itens consumidos com pagamento pendente. Os valores abaixo são "
+        "informativos, sujeitos à confirmação da área gestora e à homologação "
+        "da apuração. Não constituem reconhecimento administrativo de obrigação "
+        "nem autorizam pagamento.", estilos["normal"],
+    ))
+    if not pendencia["disponivel"]:
+        historia.append(_paragrafo(
+            "Base indisponível ou inconsistente. Valores não publicados.", estilos["normal"],
+        ))
+        return
+    if pendencia["potencial_negativo_pendente_decisao"]:
+        historia.append(_paragrafo(
+            "Potencial negativo: tratamento pendente de decisão. VTA não publicado.",
+            estilos["normal"],
+        ))
+    largura = _largura_util()
+    campos = (
+        ("valor_pago_considerado", "Pago considerado"),
+        ("glosa", "Outros"),
+        ("principal_pendente", "Principal pendente"),
+        ("retroativo", "Retroativo sobre valor pago"),
+        ("retroativo_potencial_apurado", "Retroativo potencial apurado"),
+    )
+    for linha in pendencia["linhas"]:
+        historia.append(_paragrafo(f"Ciclo {linha['ciclo']}", estilos["subsecao"]))
+        linhas = [["Indicador", "Valor"]]
+        reducoes = set()
+        for chave, rotulo in campos:
+            valor = _num_ou_none(linha.get(chave))
+            # G e magnitude positiva no motor (N = B - P - G). O sinal
+            # negativo nesta linha e APENAS de apresentacao da deducao.
+            if chave == "glosa" and valor is not None and valor > 0:
+                valor = -valor
+            if valor is not None and valor < 0:
+                reducoes.add((len(linhas), 1))
+            linhas.append([rotulo, formatar_moeda(valor)])
+        historia.append(_tabela(
+            linhas, [largura * .65, largura * .35], estilos,
+            alinhamentos_direita={1}, celulas_negativas=reducoes,
+        ))
+    historia.append(_paragrafo(
+        "Outros: deduções definitivas da base do consumo, quando informadas "
+        "nessa apuração. O principal pendente não é saldo físico a executar. O retroativo "
+        "potencial não equivale a retroativo reconhecido a pagar. Não somar "
+        "novamente valores já incorporados à execução econômica.", estilos["normal"],
+    ))
 
 
 def _estilos_pdf() -> dict[str, Any]:
@@ -1221,6 +1289,7 @@ def _tabela(
     alturas: list[float] | None = None,
     linha_total: bool = False,
     linhas_destaque: set[int] | None = None,
+    celulas_negativas: set[tuple[int, int]] | None = None,
 ) -> Any:
     """LongTable com cabecalho repetido nas quebras de pagina.
 
@@ -1231,6 +1300,7 @@ def _tabela(
     devem sair no amarelo-palha da parcela POTENCIAL (VTA-POT-1).
     """
     from reportlab.lib import colors
+    from reportlab.lib.styles import ParagraphStyle
     from reportlab.platypus import LongTable, Paragraph, Table, TableStyle
 
     direita = alinhamentos_direita or set()
@@ -1247,6 +1317,8 @@ def _tabela(
                 estilo = estilos["total_dir" if j in direita else "total"]
             else:
                 estilo = estilos["celula_dir" if j in direita else "celula"]
+            if (i, j) in (celulas_negativas or ()):
+                estilo = ParagraphStyle("deducao", parent=estilo, textColor="#C00000")
             conv.append(Paragraph(_escapar(celula), estilo))
         corpo.append(conv)
 
@@ -1342,7 +1414,7 @@ def _bloco_sintese(historia, dados, estilos) -> None:
         ["Método aplicável", _texto_ou_nao_informado(sintese.get("metodo_vta"))],
     ]
     if not detalhar_vta:
-        # Sem composicao conciliada, o VTA continua sendo apresentado aqui,
+        # Sem composicao com valores conferentes, o VTA continua sendo apresentado aqui,
         # exatamente como antes.
         linhas.append(["Valor total atualizado (VTA)", vta_txt])
     linhas += [
