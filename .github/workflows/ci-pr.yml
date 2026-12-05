@@ -121,3 +121,38 @@ jobs:
             tests/test_status_conferir_base_insuficiente.py \
             tests/test_retro_pc_classificacao.py
 
+  evidencia-documental-solucao-2:
+    name: Evidência documental Solução 2
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 212
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Preparar dependências de renderização
+        run: |
+          python -m pip install --disable-pip-version-check -r requirements.txt pytest==8.4.1
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libreoffice-writer poppler-utils
+      - name: Gerar amostras e conferir texto e bloqueios
+        run: python tools/homologar_documentos_solucao2.py
+      - name: Renderizar páginas para revisão visual
+        run: |
+          set -euo pipefail
+          cd evidencias_documentais
+          libreoffice -env:UserInstallation=file:///tmp/cl8us-docs-ci --headless --convert-to pdf --outdir . *.docx
+          for doc in *.docx; do test -s "${doc%.docx}.pdf"; done
+          for pdf in *.pdf; do
+            pdftoppm -r 150 -png "$pdf" "${pdf%.pdf}"
+            test -s "${pdf%.pdf}-1.png" || ls "${pdf%.pdf}"-*.png
+          done
+      - name: Disponibilizar evidências
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: homologacao-documental-solucao2
+          path: evidencias_documentais/
+          if-no-files-found: error
+          retention-days: 14
