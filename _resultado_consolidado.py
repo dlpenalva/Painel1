@@ -256,7 +256,15 @@ def montar_resultado_consolidado(
     controle = resultado.get("controle") or {}
     memoria = resultado.get("memoria_por_ciclo") or {}
     from _apresentacao_pagamento_pendente import MOTIVO_PREVIA, projetar_pagamento_pendente
-    previa = projetar_pagamento_pendente(memoria, resultado.get("campos_nao_confiaveis_documentos") or [])
+    campos_pendente = resultado.get("campos_nao_confiaveis_documentos") or []
+    previa = projetar_pagamento_pendente(memoria, campos_pendente)
+    from _validacao_pagamento_pendente import obter_composicao_documental_pendente
+    comp_pendente = obter_composicao_documental_pendente(
+        resultado.get("objeto_processo") or {}, campos_pendente)
+    if comp_pendente and not resultado.get("formalizacao_bloqueada") and not resultado.get("bloqueios_formalizacao"):
+        previa = None
+    else:
+        comp_pendente = None
     referencias_vta = resultado.get("referencias_vta") or {}
 
     metodo_controle = _normalizar_metodo(controle.get("modo"))
@@ -638,6 +646,7 @@ def montar_resultado_consolidado(
 
     return {
         **({"pagamento_pendente_experimental": previa} if previa else {}),
+        **({"pagamento_pendente_documental": comp_pendente} if comp_pendente else {}),
         "vta": vta,
         "vta_origem": vta_origem,
         # VTA-POT-1: os tres conceitos verificaveis do VTA no metodo PC.

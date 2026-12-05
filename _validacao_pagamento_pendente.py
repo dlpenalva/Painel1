@@ -24,7 +24,10 @@ def _decimal(valor):
 
 def _centavos(valor):
     d = _decimal(valor)
-    return d.quantize(_CENT, rounding=ROUND_HALF_UP) if d is not None else None
+    try:
+        return d.quantize(_CENT, rounding=ROUND_HALF_UP) if d is not None else None
+    except InvalidOperation:
+        return None
 
 
 def _iguais(a, b):
@@ -192,6 +195,10 @@ def avaliar_liberacao_documental_pendente(prova: dict | None, politica: dict | N
     motivos.extend(politica.get("bloqueios") or [])
     if not politica.get("pode_confirmar"):
         motivos.append("A política de apuração não permite confirmação.")
+    if (politica.get("retroativo") or {}).get("ciclos_sem_evidencia"):
+        motivos.append("Há ciclos de apuração sem evidência suficiente de execução.")
+    # CONFERIR e BASE INSUFICIENTE são classificações informativas do
+    # XLS vigente. Só são elegíveis sem lacunas materiais e com prova por parcela.
     if str(status_xls or "").strip().upper() not in (
         "VALIDADO", "VALIDADO COM RESSALVAS", "CONFERIR", "BASE INSUFICIENTE"
     ):

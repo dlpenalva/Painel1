@@ -61,5 +61,6 @@ def bloquear_saidas_experimentais(capacidades: dict, memoria: dict, gate: dict |
                        motivo=MOTIVO_PREVIA)
     resumo = capacidades.get("resumo")
     if isinstance(resumo, dict):
-        resumo["apuracao_integral"] = False
+        if not liberada:
+            resumo["apuracao_integral"] = False
         resumo["documentos_habilitados"] = sum(bool(doc.get("habilitado")) for doc in documentos.values())

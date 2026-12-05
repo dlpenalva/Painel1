@@ -52,3 +52,29 @@ def test_gate_nao_contorna_bloqueios(status,bloqueios):
     for gerador in (gerar_termo_apostila,gerar_despacho_saneador):
         with pytest.raises(ValueError,match="Emissão bloqueada"):
             gerador(obj)
+
+
+def test_gate_recusa_ciclo_sem_evidencia_e_memoria_desatualizada():
+    from _validacao_pagamento_pendente import obter_composicao_documental_pendente
+    obj = _objeto()
+    comp = obj["liberacao_documental_pagamento_pendente"]["composicao"]
+    gate = avaliar_liberacao_documental_pendente(
+        {"valido":True, "composicao":comp},
+        {"pode_confirmar":True, "retroativo":{"ciclos_sem_evidencia":["C2"]}},
+        "VALIDADO")
+    assert not gate["liberada"]
+    obj["memoria_por_ciclo"]["vta"]["valor_total_atualizado"] += 1
+    assert obter_composicao_documental_pendente(obj) is None
+
+
+def test_painel_usa_mesma_composicao_documental():
+    from _resultado_consolidado import montar_resultado_consolidado
+    obj = _objeto()
+    resultado = {"objeto_processo":obj, "memoria_por_ciclo":obj["memoria_por_ciclo"],
+                 "controle":{"modo":"d"}}
+    comp = montar_resultado_consolidado(resultado)["pagamento_pendente_documental"]
+    assert comp == obj["liberacao_documental_pagamento_pendente"]["composicao"]
+    resultado["formalizacao_bloqueada"] = True
+    bloqueado = montar_resultado_consolidado(resultado)
+    assert "pagamento_pendente_documental" not in bloqueado
+    assert bloqueado["pagamento_pendente_experimental"]
