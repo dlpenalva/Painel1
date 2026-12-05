@@ -75,6 +75,6 @@ def test_coleta_gerada_usa_formulas_e_protecao_do_bloco_novo():
             assert "[Red]" in ws[f"AC{r}"].number_format
             assert f"itens_Consumidos!$AP${r}" in wb["MEMORIA_RESULTADOS"]["F20"].value
         assert '"<0"' in wb["MEMORIA_RESULTADOS"]["F20"].value
-        assert '"REVISE"' in wb["RESULTADOS"]["B3"].value
+        assert '"REVISE"' in wb["RESULTADOS_DETALHE"]["B3"].value
     finally:
         wb.close()

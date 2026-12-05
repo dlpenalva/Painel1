@@ -12,7 +12,8 @@ FMT_MOEDA = '#,##0.00;[Red]-#,##0.00;0.00'
 def aplicar_pagamento_pendente(wb):
     ws = wb["itens_Consumidos"]
     mem = wb["MEMORIA_RESULTADOS"]
-    res = wb["RESULTADOS"]
+    from _resultados_abas import aba_resultados_tecnica
+    res = wb[aba_resultados_tecnica(wb)]
     # AM:AP fica depois da área existente A:AL. Falhar se houver colisão.
     for row in ws.iter_rows(min_row=1, max_row=ws.max_row, min_col=39, max_col=42):
         if any(c.value is not None for c in row):
@@ -113,6 +114,6 @@ def aplicar_pagamento_pendente(wb):
     # Preserva a conclusão homologada em todos os casos sem nova modalidade.
     status = res["B3"].value
     if not isinstance(status,str) or not status.startswith("="):
-        raise ValueError("RESULTADOS!B3 não é a fórmula de conclusão homologada.")
+        raise ValueError("RESULTADOS_DETALHE!B3 não é a fórmula de conclusão homologada.")
     gatilho = 'OR(COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + pendência")>0,COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + outros + pendência")>0,COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + glosa + pendência")>0,COUNTA(itens_Consumidos!$AM$2:$AM$6)>0)'
     res["B3"] = f'=IF({gatilho},"REVISE",{status[1:]})'

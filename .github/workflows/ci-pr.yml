@@ -79,6 +79,10 @@ jobs:
       - name: Testes dirigidos Comunicação à Contratada
         run: python -m pytest -q tests/test_email_contratada.py
 
+      - name: Gate rápido de geração da Coleta 12.12
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 212
+        run: python -m pytest -q tests/test_coleta_pagamento_pendente.py tests/test_consumo_glosa_dv_1.py
+
       - name: Executar testes sentinela
         run: |
           python -m pytest -q \
