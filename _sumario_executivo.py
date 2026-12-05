@@ -125,10 +125,20 @@ def montar_dados_sumario_executivo(
 
     ciclos_sec = _montar_secao_ciclos(parametros, resultados, identificacao)
     pendencia_experimental = _dados_pagamento_pendente_experimental(memoria_ciclo, campos_nc)
+    from _validacao_pagamento_pendente import obter_composicao_documental_pendente
+    pendencia_documental = obter_composicao_documental_pendente(objeto, campos_nc)
+    if pendencia_documental:
+        pendencia_experimental = None
+        # Não propagar totais Financeiro/PC de abas residuais para este método.
+        sintese["vta"] = pendencia_documental["total"]
+        sintese["vta_previa"] = None
+        sintese["metodo_vta"] = "Itens Consumidos"
+        sintese["retroativo_total"] = None
 
     return {
         **({"pagamento_pendente_experimental": pendencia_experimental}
            if pendencia_experimental else {}),
+        **({"pagamento_pendente_documental": pendencia_documental} if pendencia_documental else {}),
         "disponivel": True,
         "id_apuracao": leitura.get("id_apuracao"),
         "identificacao": _montar_identificacao(
@@ -1131,6 +1141,14 @@ def gerar_sumario_executivo_pdf(dados: dict[str, Any]) -> bytes:
         return buffer.getvalue()
 
     _bloco_identificacao(historia, dados, estilos)
+    if dados.get("pagamento_pendente_documental"):
+        _bloco_pagamento_pendente_documental(historia, dados, estilos)
+        _bloco_ciclos(historia, dados, estilos)
+        _bloco_itens(historia, dados, estilos)
+        _bloco_aditivos(historia, dados, estilos)
+        rodape = _rodape_factory(dados)
+        doc.build(historia, onFirstPage=rodape, onLaterPages=rodape)
+        return buffer.getvalue()
     _bloco_sintese(historia, dados, estilos)
     # VTA-U2 (regra global): o Sumario apresenta UM unico VTA oficial. O
     # quadro de referencias auditaveis (posicao atual / ultima abertura /
@@ -1148,6 +1166,53 @@ def gerar_sumario_executivo_pdf(dados: dict[str, Any]) -> bytes:
     rodape = _rodape_factory(dados)
     doc.build(historia, onFirstPage=rodape, onLaterPages=rodape)
     return buffer.getvalue()
+
+
+def _bloco_pagamento_pendente_documental(historia, dados, estilos) -> None:
+    comp = dados["pagamento_pendente_documental"]
+    largura = _largura_util()
+    historia.append(_paragrafo("2. Síntese da apuração — Itens Consumidos", estilos["secao"]))
+    linhas = [["Componente", "Valor"]]
+    destaque = set()
+    for r in comp["componentes"]:
+        if r["potencial"]:
+            destaque.add(len(linhas))
+        linhas.append([r["descricao"], formatar_moeda(r["valor"])])
+    linhas.append([ROTULO_TOTAL_VTA, formatar_moeda(comp["total"])])
+    historia.append(_tabela(linhas, [largura*.68, largura*.32], estilos,
+                           alinhamentos_direita={1}, linha_total=True, linhas_destaque=destaque))
+    historia.append(_paragrafo("Parcelas declaradas por ciclo", estilos["subsecao"]))
+    for r in comp["linhas"]:
+        historia.append(_paragrafo(f"Ciclo {r['ciclo']}", estilos["subsecao"]))
+        linhas = [["Indicador", "Valor"]]
+        negativos, destaque = set(), set()
+        for chave, rotulo in CAMPOS_PAGAMENTO_PENDENTE_DOCUMENTAL:
+            valor = -r[chave] if chave == "glosa" else r[chave]
+            if valor < 0:
+                negativos.add((len(linhas), 1))
+            if chave in ("principal_pendente", "retroativo_potencial_apurado"):
+                destaque.add(len(linhas))
+            linhas.append([rotulo, formatar_moeda(valor)])
+        historia.append(_tabela(linhas, [largura*.68, largura*.32], estilos,
+                               alinhamentos_direita={1}, celulas_negativas=negativos,
+                               linhas_destaque=destaque))
+    historia.append(_paragrafo(TEXTO_NATUREZA_PAGAMENTO_PENDENTE, estilos["normal"]))
+
+
+CAMPOS_PAGAMENTO_PENDENTE_DOCUMENTAL = (
+    ("valor_calculado_execucao", "Base do consumo antes do reajuste"),
+    ("valor_pago_considerado", "Valor pago considerado"),
+    ("glosa", "Outros"),
+    ("principal_pendente", "Principal pendente"),
+    ("retroativo", "Retroativo sobre valor pago"),
+    ("retroativo_potencial_apurado", "Retroativo potencial"),
+)
+TEXTO_NATUREZA_PAGAMENTO_PENDENTE = (
+    "O principal pendente corresponde a consumo já realizado e não a saldo físico a executar. "
+    "O retroativo potencial integra o VTA, mas não integra o valor reconhecido a pagar. "
+    "A área gestora deverá confirmar a execução, o pagamento informado e a exigibilidade das parcelas, "
+    "observada a instrução do processo. Os valores já incorporados ao VTA não são somados novamente."
+)
 
 
 def _bloco_pagamento_pendente_experimental(historia, dados, estilos) -> None:

@@ -157,3 +157,55 @@ def auditar_pagamento_pendente(wb, memoria: dict, resultados_xls: dict | None = 
     conferir("VTA_FINAL", ((resultados_xls or {}).get("valores") or {}).get("VTA_FINAL"), comp["total"])
     saida["valido"] = not saida["motivos"]
     return saida
+
+
+def composicao_vta_pendente_para_runtime(prova: dict) -> dict:
+    """Projeção da composição comprovada, em contrato consumido pelos painéis."""
+    comp = prova.get("composicao") or {}
+    ok = bool(prova.get("valido")) and bool(comp.get("disponivel"))
+    linhas = [
+        {"descricao": r["descricao"], "valor_atualizado": r["valor"],
+         "natureza": "POTENCIAL" if r["potencial"] else "EXECUCAO",
+         "ref": chr(65+i)}
+        for i,r in enumerate(comp.get("componentes") or [])
+    ] if ok else []
+    return {"metodo": "consumidos", "disponivel": ok, "linhas": linhas,
+            "vta_composicao": comp.get("total") if ok else None,
+            "total_execucao_atualizada": comp.get("execucao_atualizada") if ok else None,
+            "saldo_remanescente": {"valor_atualizado": comp.get("saldo_remanescente")} if ok else None,
+            "bloqueia_formalizacao": not ok, "alertas": list(prova.get("motivos") or []),
+            "motivo": "" if ok else "Parcelas do pagamento pendente não comprovadas."}
+
+
+def avaliar_liberacao_documental_pendente(prova: dict | None, politica: dict | None,
+                                           status_xls: str | None) -> dict:
+    """Gate único: prova por parcela + política preexistente + conclusão XLS.
+
+    Libera geração de MINUTAS, não assinatura ou autorização de pagamento.
+    O estado REVISE da Coleta 12.12 não é convertido em aprovação.
+    """
+    prova = prova or {}
+    politica = politica or {}
+    motivos = list(prova.get("motivos") or [])
+    if not prova.get("valido") or not (prova.get("composicao") or {}).get("disponivel"):
+        motivos.append("Valores do consumo pendente não comprovados no Excel e no Python.")
+    motivos.extend(politica.get("bloqueios") or [])
+    if not politica.get("pode_confirmar"):
+        motivos.append("A política de apuração não permite confirmação.")
+    if str(status_xls or "").strip().upper() not in (
+        "VALIDADO", "VALIDADO COM RESSALVAS", "CONFERIR", "BASE INSUFICIENTE"
+    ):
+        motivos.append("Conclusão do XLS pendente de revisão ou ausente.")
+    return {"liberada": not motivos, "motivos": list(dict.fromkeys(motivos)),
+            "status_xls": status_xls,
+            "composicao": prova.get("composicao") if not motivos else None}
+
+
+def obter_composicao_documental_pendente(objeto: dict, campos_nc=()) -> dict | None:
+    """Consumidores só leem a decisão materializada pelo leitor."""
+    gate = objeto.get("liberacao_documental_pagamento_pendente") or {}
+    if campos_nc or not gate.get("liberada"):
+        return None
+    comp = projetar_composicao_pendente(objeto.get("memoria_por_ciclo") or {})
+    # Não usar decisão antiga para outra memória.
+    return comp if comp and comp.get("disponivel") and comp == gate.get("composicao") else None

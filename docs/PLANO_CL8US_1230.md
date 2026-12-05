@@ -14,3 +14,6 @@ Baseline publicada: Cl8us 12.29 / Coleta 12.12, 60a738031f8706225b929411e5cc1898
 
 ## Estado
 A primeira implementação adiciona prova de valores e decomposição da memória, incorporadas ao leitor oficial, e acabamento local das duas áreas de planilha. A emissão formal continua bloqueada até a integração completa. Não confundir prova numérica com confirmação administrativa. C5, C6 e Cn continuam fora do escopo.
+
+## Integração documental em desenvolvimento
+A decisão central exige prova por parcela, ausência de bloqueios da política e conclusão efetiva do XLS. As três minutas consomem o mesmo quadro de parcelas, com VTA e deduções demonstrados. Arquivos 12.12 que conservam a conclusão REVISE não são aprovados automaticamente. As demais saídas continuam protegidas. Resta homologar o status na Coleta nova, a integração dos consumidores WEB e os documentos renderizados.
