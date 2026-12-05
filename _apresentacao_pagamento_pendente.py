@@ -33,7 +33,7 @@ def projetar_pagamento_pendente(memoria: dict, campos_nc) -> dict | None:
     }
 
 
-def bloquear_saidas_experimentais(capacidades: dict, memoria: dict) -> None:
+def bloquear_saidas_experimentais(capacidades: dict, memoria: dict, gate: dict | None = None) -> None:
     """A única saída financeira habilitada nesta fase é a prévia do Sumário.
 
     Preserva bloqueios preexistentes, inclusive bloqueio duro do Sumário.
@@ -42,7 +42,11 @@ def bloquear_saidas_experimentais(capacidades: dict, memoria: dict) -> None:
     if not (memoria.get("ajustes_execucao_resumo") or {}).get("pagamento_pendente"):
         return
     documentos = capacidades.get("documentos") or {}
+    liberada = bool((gate or {}).get("liberada"))
     for chave, doc in documentos.items():
+        if liberada and chave in ("sumario_executivo", "termo_apostila", "despacho_saneador"):
+            # Preserva o estado prévio, inclusive bloqueios documentais duros.
+            continue
         if chave == "sumario_executivo":
             if doc.get("habilitado"):
                 doc.update(estado="parcial", rotulo="Prévia experimental",
@@ -57,5 +61,6 @@ def bloquear_saidas_experimentais(capacidades: dict, memoria: dict) -> None:
                        motivo=MOTIVO_PREVIA)
     resumo = capacidades.get("resumo")
     if isinstance(resumo, dict):
-        resumo["apuracao_integral"] = False
+        if not liberada:
+            resumo["apuracao_integral"] = False
         resumo["documentos_habilitados"] = sum(bool(doc.get("habilitado")) for doc in documentos.values())

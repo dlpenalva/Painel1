@@ -4525,6 +4525,35 @@ def ler_masterfile_v10(
         res["compatibilidade_formalizacao"] = decisao
         aplicar_reclassificacao(res["reconciliacao_xls_python"], decisao)
 
+    # Modalidades novas: prova explícita das parcelas, inclusive caches que
+    # ainda não possuem nomes definidos. Não altera a leitura legada.
+    from _validacao_pagamento_pendente import auditar_pagamento_pendente
+    prova_pendente = auditar_pagamento_pendente(
+        wb, (res.get("objeto_processo") or {}).get("memoria_por_ciclo") or {},
+        res.get("resultados_xls"),
+    )
+    if prova_pendente is not None:
+        res["validacao_pagamento_pendente"] = prova_pendente
+        res["objeto_processo"]["validacao_pagamento_pendente"] = prova_pendente
+        from _validacao_pagamento_pendente import (
+            composicao_vta_pendente_para_runtime, avaliar_liberacao_documental_pendente,
+        )
+        # A composição genérica anterior não conhece o principal pendente.
+        # Substituição local apenas na modalidade explícita, pela memória
+        # comprovada; não altera reconciliação de evidências nem outros métodos.
+        if (res.get("controle") or {}).get("modo") == "d":
+            comp = composicao_vta_pendente_para_runtime(prova_pendente)
+            res["composicao_vta"] = comp
+            res["objeto_processo"]["dados_operacionais"]["composicao_vta"] = comp
+        from _politica_entrega_segura import avaliar_entrega_segura
+        from _resultados_abas import aba_resultados_tecnica
+        status_xls = wb[aba_resultados_tecnica(wb)]["B3"].value
+        gate = avaliar_liberacao_documental_pendente(
+            prova_pendente, avaliar_entrega_segura(res), status_xls,
+        )
+        res["liberacao_documental_pagamento_pendente"] = gate
+        res["objeto_processo"]["liberacao_documental_pagamento_pendente"] = gate
+
     if isinstance(origem, (bytes, bytearray)):
         res["_bytes_arquivo"] = bytes(origem)
     return res

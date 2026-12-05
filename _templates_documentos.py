@@ -636,6 +636,8 @@ def _extrair_dados(leitura_ou_objeto: dict, identificacao: dict | None) -> dict:
         "disponivel": True,
         **({"pagamento_pendente_experimental": True}
            if dados.get("pagamento_pendente_experimental") else {}),
+        **({"pagamento_pendente_documental": dados["pagamento_pendente_documental"]}
+           if dados.get("pagamento_pendente_documental") else {}),
         "id_apuracao": dados.get("id_apuracao"),
         "historico_valor_contratual": controle_operacional.get("historico_valor_contratual") or {},
         "ciclos": ciclos,
@@ -1096,6 +1098,9 @@ def _composicao_didatica_vta(dados: dict) -> list[tuple[str, float | None]]:
     no saldo —, e a conferencia de fechamento passa a considerar as tres
     parcelas. O valor vem pronto da cadeia canonica; aqui nada e recalculado.
     """
+    comp_pendente = dados.get("pagamento_pendente_documental")
+    if comp_pendente:
+        return [(r["descricao"], r["valor"]) for r in comp_pendente["componentes"]]
     executado = _num_ou_none(dados.get("vta_execucao_atualizada"))
     saldo = _num_ou_none(dados.get("vta_saldo_remanescente_atualizado"))
     potencial = _num_ou_none(dados.get("vta_retroativo_potencial")) or 0.0
@@ -1936,7 +1941,10 @@ def _ta_secao2_retroativo(doc: Document, dados: dict, cm: dict) -> None:
         else:
             _ta_secao2_pc_sem_consolidacao(doc)
     elif metodo == "d":
-        _ta_secao2_consumidos(doc, dados)
+        if dados.get("pagamento_pendente_documental"):
+            _ta_secao2_pagamento_pendente(doc, dados)
+        else:
+            _ta_secao2_consumidos(doc, dados)
     elif metodo == "principal":
         _ta_secao2_financeiro(doc, dados, cm)
     else:
@@ -2246,6 +2254,31 @@ def _ta_secao2_financeiro(doc: Document, dados: dict, cm: dict) -> None:
     doc.add_paragraph()
 
 
+def _quadro_pagamento_pendente_docx(doc: Document, dados: dict) -> None:
+    from _sumario_executivo import CAMPOS_PAGAMENTO_PENDENTE_DOCUMENTAL, TEXTO_NATUREZA_PAGAMENTO_PENDENTE
+    comp = dados["pagamento_pendente_documental"]
+    for r in comp["linhas"]:
+        _titulo_quadro(doc, f"Ciclo {r['ciclo']} — consumo e pagamento")
+        linhas = [[rotulo, formatar_moeda(-r[chave] if chave == "glosa" else r[chave])]
+                  for chave, rotulo in CAMPOS_PAGAMENTO_PENDENTE_DOCUMENTAL]
+        destaques = {i for i,(chave, _) in enumerate(CAMPOS_PAGAMENTO_PENDENTE_DOCUMENTAL)
+                     if chave in ("principal_pendente", "retroativo_potencial_apurado")}
+        _adicionar_tabela(doc, ["Indicador", "Valor"], linhas, linhas_destaque=destaques)
+    _adicionar_run(doc.add_paragraph(), TEXTO_NATUREZA_PAGAMENTO_PENDENTE)
+
+
+def _ta_secao2_pagamento_pendente(doc: Document, dados: dict) -> None:
+    _adicionar_run(_ta_par(doc, "2.1"),
+        "A apuração considera as quantidades consumidas informadas, os valores unitários "
+        "aplicáveis e as parcelas de pagamento declaradas por ciclo. Não presume "
+        "pagamento integral a partir do consumo físico.")
+    _adicionar_run(_ta_par(doc, "2.2"),
+        "Os valores das modalidades de pagamento pendente constam dos quadros seguintes, "
+        "distinguindo as deduções definitivas, o principal pendente e o retroativo potencial.")
+    _quadro_pagamento_pendente_docx(doc, dados)
+    doc.add_paragraph()
+
+
 def _ta_secao2_consumidos(doc: Document, dados: dict) -> None:
     """Metodo Itens Consumidos: consumo itemizado, sem base mensal nem PC.
 
@@ -2370,6 +2403,8 @@ def _ta_secao3_composicao_vta(doc: Document, dados: dict) -> None:
     else:
         for i, (desc, valor) in enumerate(_composicao_didatica_vta(dados)):
             rotulo = desc
+            if dados.get("pagamento_pendente_documental") and dados["pagamento_pendente_documental"]["componentes"][i]["potencial"]:
+                destaque_potencial.add(i)
             if desc == ROTULO_PARCELA_POTENCIAL:
                 # Nome documental do Termo: caixa baixa, sem sufixo em caixa alta.
                 rotulo = ROTULO_POTENCIAL_TERMO
@@ -2403,6 +2438,9 @@ def _ta_secao3_composicao_vta(doc: Document, dados: dict) -> None:
             "considerado na composição do Quadro 3, deverá ser registrado que "
             "ele não é somado novamente como parcela separada, vedada a dupla "
             "contagem do mesmo valor.")
+    elif dados.get("pagamento_pendente_documental"):
+        from _sumario_executivo import TEXTO_NATUREZA_PAGAMENTO_PENDENTE
+        _adicionar_run(par(), TEXTO_NATUREZA_PAGAMENTO_PENDENTE)
     else:
         incorporado, _apurado, _dif = _ta_potenciais(dados)
         vta_txt = _vta_texto_doc(dados)
@@ -3146,6 +3184,15 @@ def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
         _texto_ou_marcador(p, memoria_ref, "Referencia da memoria de calculo")
         _adicionar_run(p, ", a apuração apresentou os resultados abaixo.")
 
+    if dados.get("pagamento_pendente_documental"):
+        comp = dados["pagamento_pendente_documental"]
+        _ds_titulo_quadro(doc, "Quadro 2 - Composição financeira")
+        linhas = [[r["descricao"], formatar_moeda(r["valor"])] for r in comp["componentes"]]
+        linhas.append(["Valor Total Atualizado do Contrato", formatar_moeda(comp["total"])])
+        _adicionar_tabela(doc, ["Resultado", "Valor"], linhas,
+                          linhas_destaque={i for i,r in enumerate(comp["componentes"]) if r["potencial"]})
+        _quadro_pagamento_pendente_docx(doc, dados)
+        return
     tipo = (_ds_tipo_atualizacao(dados, cm) or "").strip().lower()
     rotulo_devido = (
         "Valor devido após o reajuste"
@@ -3404,7 +3451,9 @@ def _ds_secao6_pendencias(doc: Document, dados: dict, cm: dict) -> None:
     ha_providencia = _ds_ha_providencia_gestora(dados)
     # A frase padrao AFIRMA ausencia de pendencias: no documento processado
     # ela nao pode conviver com uma providencia real da area gestora.
-    omitir_frase_padrao = ha_providencia
+    omitir_frase_padrao = ha_providencia or bool(dados.get("pagamento_pendente_documental"))
+    if dados.get("pagamento_pendente_documental"):
+        _adicionar_run(doc.add_paragraph(), "PROVIDÊNCIA DA ÁREA GESTORA: confirmar as parcelas declaradas e sua exigibilidade. O retroativo potencial não constitui reconhecimento de obrigação a pagar.")
 
     def _ressalva_documental(paragrafo, iniciar: bool = False) -> None:
         texto = (
@@ -3586,6 +3635,8 @@ def _ds_secao7_conclusao(doc: Document, dados: dict, cm: dict) -> None:
             "A instrução deverá ser complementada quanto às pendências acima "
             "antes do prosseguimento para formalização.",
         )
+    elif dados.get("pagamento_pendente_documental"):
+        _adicionar_run(p, "A geração da minuta não substitui a validação da área gestora e da GCC. Após a conferência das informações e documentos, avaliar o prosseguimento para formalização.")
     elif _ds_pendencias_tecnicas(dados, cm) or _ds_ha_pendencia_documental(dados, cm):
         _adicionar_run(
             p,

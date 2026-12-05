@@ -5153,6 +5153,38 @@ def render_resultado_consolidado(resultado, diagnostico):
         resultado["resultado_consolidado"] = consolidado
 
     st.markdown(_CSS_RESULTADO_CONSOLIDADO, unsafe_allow_html=True)
+    comp_pendente = consolidado.get("pagamento_pendente_documental")
+    if comp_pendente:
+        with st.container(border=True):
+            st.markdown('<div class="resultado-cabecalho">Resultado da apuração</div>', unsafe_allow_html=True)
+            st.caption("Itens Consumidos · parcelas conferidas entre Excel e Python")
+            col1, col2, col3 = st.columns([1.45, 1, 1])
+            with col1:
+                _celula_resultado("Valor Total Atualizado", _moeda_resultado(comp_pendente["total"]))
+            with col2:
+                _celula_resultado("Principal pendente", _moeda_resultado(comp_pendente["principal_pendente"]), potencial=True)
+            with col3:
+                _celula_resultado("Retroativo potencial", _moeda_resultado(comp_pendente["retroativo_potencial"]), potencial=True)
+            st.markdown("**Composição do valor contratual**")
+            for componente in comp_pendente["componentes"]:
+                col_rot, col_val = st.columns([2.5, 1])
+                with col_rot:
+                    st.write(componente["descricao"])
+                with col_val:
+                    _celula_resultado("Valor", _moeda_resultado(componente["valor"]), potencial=componente["potencial"])
+            with st.expander("Detalhamento dos pagamentos por ciclo"):
+                from _sumario_executivo import CAMPOS_PAGAMENTO_PENDENTE_DOCUMENTAL
+                for linha in comp_pendente["linhas"]:
+                    st.markdown(f"**Ciclo {linha['ciclo']}**")
+                    cols = st.columns(3)
+                    for i, (chave, rotulo) in enumerate(CAMPOS_PAGAMENTO_PENDENTE_DOCUMENTAL):
+                        valor = -linha[chave] if chave == "glosa" else linha[chave]
+                        with cols[i % 3]:
+                            _celula_resultado(rotulo, _moeda_resultado(valor),
+                                potencial=chave in ("principal_pendente", "retroativo_potencial_apurado"),
+                                deducao=valor < 0)
+            st.caption("A geração das minutas não substitui a confirmação da área gestora e da GCC. O retroativo potencial não constitui valor reconhecido a pagar.")
+        return
     previa = consolidado.get("pagamento_pendente_experimental")
     if previa:
         with st.container(border=True):
