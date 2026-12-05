@@ -66,6 +66,20 @@ def main():
                 raise AssertionError(f"{nome}: emissão não bloqueada")
         print(f"OK prévia e bloqueio: {nome}")
 
+    # Evidências de renderização das novas minutas; prova simulada apenas
+    # para a homologação dos renderizadores (Excel real permanece obrigatório).
+    from test_minutas_pagamento_pendente import _objeto as objeto_minuta
+    objeto = objeto_minuta()
+    pdf = OUT / "sumario_pendente_misto.pdf"
+    pdf.write_bytes(gerar_sumario_executivo(objeto))
+    texto = pdf_text(pdf)
+    for valor in ("85.000,00", "-5.000,00", "10.000,00", "6.800,00", "800,00", "156.600,00"):
+        assert valor in texto, valor
+    assert "NÃO UTILIZAR PARA FORMALIZAÇÃO" not in texto
+    (OUT / "termo_pendente_misto.docx").write_bytes(gerar_termo_apostila(objeto, campos_manuais=CAMPOS_TERMO))
+    (OUT / "saneador_pendente_misto.docx").write_bytes(gerar_despacho_saneador(objeto, campos_manuais=CAMPOS_SANEADOR))
+    print("OK minutas candidatas: caso misto")
+
     for nome, dados in (
         ("financeiro", _leitura_financeiro()),
         ("pc", _leitura_pc_sem_potencial()),
