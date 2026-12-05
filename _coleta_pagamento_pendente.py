@@ -2,7 +2,7 @@
 from copy import copy
 
 from openpyxl.comments import Comment
-from openpyxl.styles import PatternFill, Font
+from openpyxl.styles import PatternFill, Font, Protection
 
 # Valores positivos de dedução são magnitudes no motor; o sinal é visual.
 FMT_DEDUCAO = '[Red]"-"#,##0.00;[Red]-#,##0.00;0.00'
@@ -81,7 +81,11 @@ def aplicar_pagamento_pendente(wb):
         for col, src in (("AM", "AA"), ("AN", "AE"), ("AO", "AF"), ("AP", "AE")):
             ws[f"{col}{r}"]._style = copy(ws[f"{src}{r}"]._style)
             ws[f"{col}{r}"].number_format = FMT_MOEDA
-            if col != "AM":
+            if col == "AM":
+                ws[f"{col}{r}"].protection = Protection(locked=False)
+                ws[f"{col}{r}"].fill = PatternFill("solid", fgColor="FFFFF2CC")
+            else:
+                ws[f"{col}{r}"].protection = Protection(locked=True)
                 ws[f"{col}{r}"].fill = PatternFill("solid", fgColor="FFFFEB9C")
         ws[f"AN{r}"] = f'=IF(AND({novo},{ag}="AJUSTE APLICADO"),ROUND({y}-{ab}-{ac},2),"")'
         ws[f"AP{r}"] = f'=IF(ISNUMBER({an}),ROUND({an}*{ad},2),"")'
