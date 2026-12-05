@@ -76,7 +76,7 @@ def aplicar_pagamento_pendente(wb):
             else:
                 ws[f"{col}{r}"].protection = Protection(locked=True)
                 ws[f"{col}{r}"].fill = PatternFill("solid", fgColor="FFFFEB9C")
-        ws[f"AN{r}"] = f'=IF(AND({novo},{ag}="AJUSTE APLICADO"),ROUND({y}-{ab}-{ac},2),"")'
+        ws[f"AN{r}"] = f'=IF(AND({novo},{ag}="AJUSTE APLICADO"),ROUND(ROUND({y},2)-{ab}-{ac},2),"")'
         ws[f"AP{r}"] = f'=IF(ISNUMBER({an}),ROUND({an}*{ad},2),"")'
         ws[f"AO{r}"] = f'=IF(ISNUMBER({ap}),ROUND({ap}-{an},2),"")'
     f20 = mem["F20"].value
@@ -98,7 +98,7 @@ def aplicar_pagamento_pendente(wb):
     mem["S71"] = "Outros — total de deduções"
     # S71/T71 continua armazenando a magnitude utilizada pelos consumidores.
     mem["T71"].number_format = FMT_DEDUCAO
-    ws["AM7"] = "Prévia experimental: não utilizar para formalização."
+    ws["AM7"] = "Parcelas pendentes: conferir no Cl8us antes da formalização."
     ws["AM7"].font = Font(color="FF9A5B00", bold=True)
     ws.merge_cells("AM7:AP7")
     ws["AM8"] = '=IF(COUNTIF($AO$2:$AO$6,"<0")>0,"Potencial negativo: VTA indisponível; tratamento pendente.","")'
@@ -121,4 +121,6 @@ def aplicar_pagamento_pendente(wb):
     if not isinstance(status,str) or not status.startswith("="):
         raise ValueError("RESULTADOS_DETALHE!B3 não é a fórmula de conclusão homologada.")
     gatilho = 'OR(COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + pendência")>0,COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + outros + pendência")>0,COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + glosa + pendência")>0,COUNTA(itens_Consumidos!$AM$2:$AM$6)>0)'
-    res["B3"] = f'=IF({gatilho},"REVISE",{status[1:]})'
+    # Mantém a conclusão homologada, sem fabricar VALIDADO.
+    erros = 'OR(COUNTIF(itens_Consumidos!$AG$2:$AG$6,"REVISAR*")>0,COUNTIF(itens_Consumidos!$AO$2:$AO$6,"<0")>0,NOT(ISNUMBER(MEMORIA_RESULTADOS!$B$26)))'
+    res["B3"] = f'=IF(AND({gatilho},{erros}),"REVISE",{status[1:]})'

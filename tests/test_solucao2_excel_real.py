@@ -136,7 +136,7 @@ def test_excel_real_solucao2(tmp_path, tipo, entrada, outros, taxa, pago,
             assert status == "AJUSTE APLICADO"
         _valor(mem["F20"].value, execucao, "execução econômica")
         _valor(mem["B26"].value, vta, "VTA XLS")
-        if tipo and tipo.startswith("Pago +"):
+        if tipo and tipo.startswith("Pago +") and vta is None:
             assert wb["RESULTADOS_DETALHE"]["B3"].value == "REVISE"
     finally:
         wb.close()
@@ -150,3 +150,17 @@ def test_excel_real_solucao2(tmp_path, tipo, entrada, outros, taxa, pago,
                                 "retroativo": retro, "principal_pendente": principal,
                                 "retroativo_potencial_apurado": potencial}.items():
             _valor(reg.get(chave), esperado, chave)
+
+    if tipo and tipo.startswith("Pago +"):
+        prova = leitura["validacao_pagamento_pendente"]
+        gate = leitura["liberacao_documental_pagamento_pendente"]
+        if vta is None:
+            assert not gate["liberada"]
+        else:
+            assert prova["valido"], prova["motivos"]
+            assert gate["liberada"], gate["motivos"]
+            from _templates_documentos import gerar_termo_apostila, gerar_despacho_saneador
+            from _sumario_executivo import gerar_sumario_executivo
+            assert gerar_termo_apostila(leitura).startswith(b"PK")
+            assert gerar_despacho_saneador(leitura).startswith(b"PK")
+            assert gerar_sumario_executivo(leitura).startswith(b"%PDF")
