@@ -4525,6 +4525,17 @@ def ler_masterfile_v10(
         res["compatibilidade_formalizacao"] = decisao
         aplicar_reclassificacao(res["reconciliacao_xls_python"], decisao)
 
+    # Modalidades novas: prova explícita das parcelas, inclusive caches que
+    # ainda não possuem nomes definidos. Não altera a leitura legada.
+    from _validacao_pagamento_pendente import auditar_pagamento_pendente
+    prova_pendente = auditar_pagamento_pendente(
+        wb, (res.get("objeto_processo") or {}).get("memoria_por_ciclo") or {},
+        res.get("resultados_xls"),
+    )
+    if prova_pendente is not None:
+        res["validacao_pagamento_pendente"] = prova_pendente
+        res["objeto_processo"]["validacao_pagamento_pendente"] = prova_pendente
+
     if isinstance(origem, (bytes, bytearray)):
         res["_bytes_arquivo"] = bytes(origem)
     return res
