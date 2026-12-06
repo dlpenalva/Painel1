@@ -92,8 +92,32 @@ def test_conferencia_temporal_preserva_regra_anterior():
     assert '$B$4="Itens"' in f and '$F$44=0' in f and '$H$44=0' in f
     assert "'CICLO_EM_EXECUCAO'!$D$5=CONTROLE!$B$3" in f
     assert 'posicao_referencia!$I$10="VALIDADO"' in f
-    assert 'COUNTIF(' in f and 'SUMIF(' in f
+    assert 'COUNTIF(' in f and '$AH$2:$AH$200' in f and '$AI$2:$AI$200' in f
+    assert 'SUMPRODUCT' not in f
     assert f.count("(") == f.count(")")
     assert len(f) < 8192
     with pytest.raises(ValueError):
         _formula_conferencia_remanescente_pendente('=1', 'TRUE')
+
+
+def test_conferencia_por_item_escalar():
+    from _coleta_pagamento_pendente import _formulas_conferencia_item
+    for r in (2, 200):
+        consumo, posicao = _formulas_conferencia_item(r)
+        for formula in (consumo, posicao):
+            assert formula.startswith("=IF(")
+            assert formula.count("(") == formula.count(")")
+            assert "SUMPRODUCT" not in formula
+            assert "REVISE" in formula
+        assert f"itens_Consumidos!A{r}" in consumo
+        assert f"'CICLO_EM_EXECUCAO'!A{r+11}" in posicao
+        assert "SUMIF(" in consumo and "ISNUMBER(" in consumo
+    wb=load_workbook(BytesIO(obter_coleta_oficial_bytes()))
+    try:
+        mem=wb["MEMORIA_RESULTADOS"]
+        assert mem["AH2"].value.startswith("=")
+        assert mem["AI200"].value.startswith("=")
+        assert mem.column_dimensions["AH"].hidden
+        assert mem.column_dimensions["AI"].hidden
+    finally:
+        wb.close()

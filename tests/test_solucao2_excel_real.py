@@ -170,7 +170,7 @@ def test_excel_real_solucao2(tmp_path, tipo, entrada, outros, taxa, pago,
                 assert detalhe["B3"].value == "REVISE"
             else:
                 assert detalhe["H33"].value == "VALIDADO", (detalhe["B7"].value, [detalhe[f"B{i}"].value for i in range(35,39)])
-                assert detalhe["B3"].value in ("VALIDADO", "VALIDADO COM RESSALVAS", "CONFERIR", "BASE INSUFICIENTE"), (detalhe["B3"].value, detalhe["B7"].value)
+                assert detalhe["B3"].value in ("VALIDADO", "VALIDADO COM RESSALVAS", "CONFERIR", "BASE INSUFICIENTE"), (detalhe["B3"].value, detalhe["B7"].value, mem["F36"].value, mem["AH2"].value, mem["AI2"].value)
     finally:
         wb.close()
     leitura = ler_masterfile_v10(caminho.read_bytes(), exigir_modelo_oficial=True)
