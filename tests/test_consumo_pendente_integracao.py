@@ -171,3 +171,39 @@ def test_documentacao_legada_sem_nova_modalidade():
     assert "pagamento_pendente_experimental" not in montar_dados_sumario_executivo(obj)
     assert gerar_modelo_branco_termo().startswith(b"PK")
     assert gerar_modelo_branco_despacho().startswith(b"PK")
+
+
+@pytest.mark.parametrize("campo,valor", [
+    ("QTD_REM_OFICIAL", 1500),
+    ("REM_BASE_OFICIAL", 150000),
+    ("REM_ATUALIZADO_OFICIAL", 162000),
+    ("QTD_REM_OFICIAL", None),
+])
+def test_conferencia_saldo_pos_consumo_recusa_divergencia(campo, valor):
+    from _reconciliacao_xls_python import reconciliar_xls_python
+    dados = leitura()
+    m = calcular(dados)
+    # Abertura é uma fotografia válida, mas não é o saldo pós-consumo.
+    m["ciclos"][1]["residuais"] = {
+        "itens": 1, "quantidade": 1500, "valor_original": 150000,
+        "valor_atualizado": 162000,
+    }
+    assert m["saldo_consumidos_pendente"] == {
+        "quantidade": 500, "valor_original": 50000,
+        "valor_atualizado": 54000, "itens": 1,
+    }
+    dados["objeto_processo"] = {"memoria_por_ciclo": m}
+    valores = {"QTD_REM_OFICIAL": 500, "REM_BASE_OFICIAL": 50000,
+               "REM_ATUALIZADO_OFICIAL": 54000, "VTA_FINAL": 162000}
+    dados["resultados_xls"] = {"disponivel": True, "nomes_presentes": list(valores),
+                              "valores": valores}
+    assert not reconciliar_xls_python(dados)["divergencias_relevantes"]
+    valores[campo] = valor
+    assert [x["campo"] for x in reconciliar_xls_python(dados)["divergencias_relevantes"]] == [campo]
+    del m["saldo_consumidos_pendente"]
+    assert reconciliar_xls_python(dados)["divergencias_relevantes"]
+
+
+def test_saldo_pendente_nao_muda_metodos_legados():
+    assert "saldo_consumidos_pendente" not in calcular(leitura(ajuste=False))
+    assert "saldo_consumidos_pendente" not in calcular(leitura(95000, OPCOES_PENDENCIA[1], 10000))

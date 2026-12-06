@@ -73,6 +73,7 @@ def _excel(caminho: Path, tipo, entrada, outros):
     # nunca uma aprovação por skip.
     import pythoncom
     from win32com.client import DispatchEx
+    from test_coleta_118_excel_real import _tentar
 
     pythoncom.CoInitialize()
     excel = livro = None
@@ -123,13 +124,13 @@ def _excel(caminho: Path, tipo, entrada, outros):
         assert str(ws.Range("AO3").Formula).startswith("=")
         assert str(ws.Range("AP3").Formula).startswith("=")
         livro.Save()
-        livro.Close(False)
+        _tentar(pythoncom, lambda: livro.Close(False))
         livro = None
     finally:
         if livro is not None:
-            livro.Close(False)
+            _tentar(pythoncom, lambda: livro.Close(False))
         if excel is not None:
-            excel.Quit()
+            _tentar(pythoncom, excel.Quit)
         livro = excel = None
         gc.collect()
         pythoncom.CoUninitialize()

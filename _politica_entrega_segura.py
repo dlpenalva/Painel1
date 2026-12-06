@@ -250,10 +250,12 @@ def avaliar_entrega_segura(
     vta = _numero(potencial.get("valor_total_atualizado"))
     # No método Consumidos, o saldo vem da mesma base física do VTA.
     prova_pendente = leitura.get("validacao_pagamento_pendente") or {}
-    if prova_pendente.get("valido"):
+    remanescente_demonstrado = bool(itens_residuais)
+    if prova_pendente.get("valido") and metodo_apuracao == "consumidos":
         saldo = (prova_pendente.get("composicao") or {}).get("saldo_remanescente")
-        if saldo is not None:
-            itens_residuais = max(itens_residuais, 1)
+        saldo_motor = memoria.get("saldo_consumidos_pendente") or {}
+        if saldo is not None and saldo_motor.get("itens") and saldo == saldo_motor.get("valor_atualizado"):
+            remanescente_demonstrado = True
             valor_residual = saldo
 
     pend_obj = objeto.get("pendencias") or {}
@@ -349,7 +351,7 @@ def avaliar_entrega_segura(
             f"Não houve execução registrada em {ciclo}. Para a apuração, foi "
             "considerado R$ 0,00 no ciclo."
         )
-    if not itens_residuais:
+    if not remanescente_demonstrado:
         pendencias.append(
             "Remanescentes não demonstrados; o valor futuro e o VTA permanecem indisponíveis."
         )
@@ -385,7 +387,7 @@ def avaliar_entrega_segura(
         status = STATUS_BLOQUEADO
     elif not ciclos_apuracao or metodo is None:
         status = STATUS_INSUFICIENTE
-    elif ciclos_sem_evidencia or not itens_residuais or vta is None:
+    elif ciclos_sem_evidencia or not remanescente_demonstrado or vta is None:
         status = STATUS_PARCIAL
     else:
         status = STATUS_VALIDACAO
@@ -423,7 +425,7 @@ def avaliar_entrega_segura(
         },
         "remanescentes": {
             "itens_com_fotografia": itens_residuais,
-            "valor_atualizado_identificado": valor_residual if itens_residuais else None,
+            "valor_atualizado_identificado": valor_residual if remanescente_demonstrado else None,
             "vta_calculado": vta,
             "vta_divulgavel": vta if pode_formalizar else None,
         },
