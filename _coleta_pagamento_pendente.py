@@ -8,6 +8,52 @@ FMT_DEDUCAO = '[Red]"-"#,##0.00;[Red]-#,##0.00;0.00'
 FMT_MOEDA = '#,##0.00;[Red]-#,##0.00;0.00'
 
 
+def _formula_conferencia_remanescente_pendente(original, gatilho):
+    """Confere a mesma data física, sem confundir abertura e saldo pós-consumo.
+
+    Só acrescenta uma via de prova para as modalidades explícitas, quando a
+    comparação histórica F36 diverge. Preserva a fórmula anterior em todo
+    outro caso, inclusive erro de cadastro, ausência de saldo e métodos
+    legados. A alternativa exige fotografia atual validada, correspondência
+    biunívoca dos itens, mesma referência de ciclo e quantidades por item.
+    Não altera B32:D35, F20, B26 ou qualquer valor econômico.
+    """
+    if not isinstance(original, str) or not original.startswith("=") or "DIVERGENTE" not in original:
+        raise ValueError("F36 não contém a regra histórica de conferência.")
+    ic = lambda col: f"itens_Consumidos!${col}$2:${col}$200"
+    ce = lambda col: f"'CICLO_EM_EXECUCAO'!${col}$13:${col}$211"
+    re = lambda col: f"itens_Remanesc!${col}$2:${col}$200"
+    # SUMPRODUCT mascara linhas sem item; IFERROR rejeita dados não numéricos
+    # nas linhas reais, em vez de transformar falta de informação em zero.
+    def sem_erro_itens(teste, origem):
+        return f'SUMPRODUCT(--({origem}<>""),--IFERROR(({teste}),TRUE))=0'
+    condicoes = [
+        gatilho, '$B$4="Itens"', '$F$44=0', '$H$44=0',
+        'ISNUMBER($B$32)', 'ISNUMBER($C$32)', 'ISNUMBER($D$32)',
+        'ISNUMBER($B$33)', 'ISNUMBER($C$33)', 'ISNUMBER($D$33)',
+        'posicao_referencia!$I$10="VALIDADO"',
+        "ISNUMBER('CICLO_EM_EXECUCAO'!$D$5)",
+        "'CICLO_EM_EXECUCAO'!$D$5=CONTROLE!$B$3",
+        "'CICLO_EM_EXECUCAO'!$C$3=$F$4",
+        f'COUNTIF({ic("A")},"<>")>0',
+        sem_erro_itens(f'COUNTIF({ce("A")},{ic("A")})<>1', ic("A")),
+        sem_erro_itens(f'COUNTIF({ic("A")},{ce("A")})<>1', ce("A")),
+        sem_erro_itens(f'COUNTIF({re("A")},{ic("A")})<>1', ic("A")),
+        sem_erro_itens(f'{ce("K")}<>"OK"', ce("A")),
+        sem_erro_itens(f'{ce("R")}<>TRUE', ce("A")),
+        sem_erro_itens(f'{ce("N")}<>1', ce("A")),
+        sem_erro_itens(f'IFERROR(ABS({ce("M")}),1E99)>0.005', ce("A")),
+        sem_erro_itens(f'IFERROR(ABS({ic("B")}-{ic("O")}-SUMIF({ce("A")},{ic("A")},{ce("C")})),1E99)>0.005', ic("A")),
+        sem_erro_itens(f'IFERROR(ABS({ic("C")}-SUMIF({re("A")},{ic("A")},{re("C")})),1E99)>0.005', ic("A")),
+        f'ABS($B$33-SUM({ce("C")}))<=0.005',
+        f'ABS($D$33-SUM({ce("G")}))/MAX(ABS($D$33),1)<=$D$4',
+    ]
+    anterior = original[1:]
+    prova = "AND(" + ",".join(condicoes) + ")"
+    return (f'=IF(IFERROR(AND(ISNUMBER(SEARCH("DIVERGENTE",{anterior})),'
+            f'{prova}),FALSE),"CALCULADO - CONFERIR",{anterior})')
+
+
 def aplicar_pagamento_pendente(wb):
     ws = wb["itens_Consumidos"]
     mem = wb["MEMORIA_RESULTADOS"]
@@ -121,6 +167,9 @@ def aplicar_pagamento_pendente(wb):
     if not isinstance(status,str) or not status.startswith("="):
         raise ValueError("RESULTADOS_DETALHE!B3 não é a fórmula de conclusão homologada.")
     gatilho = 'OR(COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + pendência")>0,COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + outros + pendência")>0,COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + glosa + pendência")>0,COUNTA(itens_Consumidos!$AM$2:$AM$6)>0)'
+    # Prova física na data de corte, em vez de comparar uma fotografia
+    # de abertura com o saldo depois de executar o ciclo.
+    mem["F36"] = _formula_conferencia_remanescente_pendente(mem["F36"].value, gatilho)
     # Mantém a conclusão homologada, sem fabricar VALIDADO.
     erros = 'OR(COUNTIF(itens_Consumidos!$AG$2:$AG$6,"REVISAR*")>0,COUNTIF(itens_Consumidos!$AO$2:$AO$6,"<0")>0,NOT(ISNUMBER(MEMORIA_RESULTADOS!$B$26)))'
     res["B3"] = f'=IF(AND({gatilho},{erros}),"REVISE",{status[1:]})'

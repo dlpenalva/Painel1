@@ -105,6 +105,20 @@ def _excel(caminho: Path, tipo, entrada, outros):
         assert ciclo.Range("A13").Value2 == "I1"
         ciclo.Range("C13").Value2 = 500
         excel.CalculateFullRebuild()
+        if tipo == "Pago + pendência" and entrada == 90000 and outros is None:
+            # Contraexemplos na mesma sessão: uma fotografia válida de outra
+            # data ou quantidade inconsistente não pode liberar o saldo.
+            rd = livro.Worksheets("RESULTADOS_DETALHE")
+            corte = ciclo.Range("D5").Value2
+            ciclo.Range("C13").Value2 = 501
+            excel.CalculateFullRebuild()
+            assert rd.Range("H24").Value2 == "REVISE"
+            ciclo.Range("C13").Value2 = 500
+            ciclo.Range("D5").Value2 = corte - 1
+            excel.CalculateFullRebuild()
+            assert rd.Range("H24").Value2 == "REVISE"
+            ciclo.Range("D5").Value2 = corte
+            excel.CalculateFullRebuild()
         assert str(ws.Range("AN3").Formula).startswith("=")
         assert str(ws.Range("AO3").Formula).startswith("=")
         assert str(ws.Range("AP3").Formula).startswith("=")

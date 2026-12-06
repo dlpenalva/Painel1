@@ -81,3 +81,19 @@ def test_preserva_leiaute_coleta_1212():
         assert not controle["G9"].protection.locked
     finally:
         wb.close()
+
+
+def test_conferencia_temporal_preserva_regra_anterior():
+    from _coleta_pagamento_pendente import _formula_conferencia_remanescente_pendente
+    original = '=IF(B32=B33,"CALCULADO - CONFERIR","DIVERGENTE")'
+    f = _formula_conferencia_remanescente_pendente(original, '$B$1="novo"')
+    assert f.endswith("," + original[1:] + ")")
+    assert 'SEARCH("DIVERGENTE",' + original[1:] in f
+    assert '$B$4="Itens"' in f and '$F$44=0' in f and '$H$44=0' in f
+    assert "'CICLO_EM_EXECUCAO'!$D$5=CONTROLE!$B$3" in f
+    assert 'posicao_referencia!$I$10="VALIDADO"' in f
+    assert 'COUNTIF(' in f and 'SUMIF(' in f
+    assert f.count("(") == f.count(")")
+    assert len(f) < 8192
+    with pytest.raises(ValueError):
+        _formula_conferencia_remanescente_pendente('=1', 'TRUE')
