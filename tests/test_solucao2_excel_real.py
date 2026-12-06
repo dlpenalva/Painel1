@@ -90,6 +90,13 @@ def _excel(caminho: Path, tipo, entrada, outros):
                            "AA3": entrada, "AM3": outros}.items():
             if valor is not None:
                 ws.Range(cel).Value2 = valor
+        # Cadastro físico de referência: a lista automática de itens da
+        # posição atual deriva de itens_Remanesc, não de itens_Consumidos.
+        # C1 abre com as 1500 unidades (C0 sem consumo); C1 consome 1000.
+        # Não é fonte adicional de execução, apenas fotografia de abertura.
+        rem = livro.Worksheets("itens_Remanesc")
+        for cel, valor in {"A2": "I1", "B2": 1500, "C2": 100, "E2": 1500}.items():
+            rem.Range(cel).Value2 = valor
         # A fotografia do ciclo vigente é exigida pela conclusão H33/B3.
         # Mesmo item I1: 1500 contratados - 1000 consumidos = 500 restantes.
         ciclo = livro.Worksheets("CICLO_EM_EXECUCAO")
