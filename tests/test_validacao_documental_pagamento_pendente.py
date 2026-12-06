@@ -1,10 +1,9 @@
-"""Aceitação da evidência documental e invariância do layout."""
+"""Aceitação da evidência documental, preservando o layout vigente."""
 from copy import deepcopy
 from io import BytesIO
 import pytest
 from openpyxl import Workbook, load_workbook
 from _validacao_pagamento_pendente import auditar_pagamento_pendente, projetar_composicao_pendente
-from _leiaute_pagamento_pendente import aplicar_leiaute_pagamento_pendente
 from _coleta_oficial import obter_coleta_oficial_bytes
 from test_consumo_pendente_integracao import leitura, calcular
 from _consumo_pagamento_pendente import OPCOES_PENDENCIA
@@ -62,24 +61,23 @@ def test_negativo_invalido_e_legado():
     assert projetar_composicao_pendente(calcular(leitura(ajuste=False))) is None
 
 
-def test_leiaute_preserva_conteudo_validacoes_e_protecao():
+def test_preserva_leiaute_coleta_1212():
     wb=load_workbook(BytesIO(obter_coleta_oficial_bytes()))
-    def snapshot():
-        return {
-            nome: (
-                {c.coordinate:(c.value,c.number_format,c.protection.locked) for row in wb[nome].iter_rows() for c in row if c.value is not None},
-                str(wb[nome].data_validations), str(wb[nome].merged_cells),
-                str(wb[nome].auto_filter),wb[nome].freeze_panes,
-            ) for nome in ("itens_Consumidos","CONTROLE")
-        }
-    antes=snapshot()
-    aplicar_leiaute_pagamento_pendente(wb)
-    assert snapshot()==antes
-    ws=wb["itens_Consumidos"]
-    assert ws["AM2"].fill.fgColor.rgb.endswith("FFF4D6")
-    assert ws["AN2"].fill.fgColor.rgb.endswith("FFEBC6")
-    assert ws["AB2"].fill.fgColor.rgb.endswith("EAF1F6")
-    assert not ws["AM2"].protection.locked
-    assert ws["AN2"].protection.locked
-    assert ws.max_column==42
-    wb.close()
+    try:
+        ws=wb["itens_Consumidos"]
+        # Cores da Coleta 12.12, sem nova camada de estilo.
+        assert ws["AM2"].fill.fgColor.rgb.endswith("FFF2CC")
+        assert ws["AN2"].fill.fgColor.rgb.endswith("FFEB9C")
+        assert not ws["AM2"].protection.locked
+        assert ws["AN2"].protection.locked
+        assert ws.max_column==42
+        assert all(ws.column_dimensions[c].width==24 for c in ("AM","AN","AO","AP"))
+        controle=wb["CONTROLE"]
+        assert controle["D5"].fill.fgColor.rgb.endswith("DCE8F0")
+        assert controle["G7"].fill.fgColor.rgb.endswith("FFF4D6")
+        assert controle["G8"].fill.fgColor.rgb.endswith("FFF4D6")
+        assert not controle["G7"].protection.locked
+        assert not controle["G8"].protection.locked
+        assert not controle["G9"].protection.locked
+    finally:
+        wb.close()
