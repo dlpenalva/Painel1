@@ -195,7 +195,7 @@ COLETA_COMPATIBILIDADE_ANTERIORES = 2
 
 # Fallback conservador da ultima publicacao confirmada antes deste hotfix.
 # Quando o Git esta disponivel, este valor nunca prevalece sobre o commit real.
-ATUALIZADO_EM_FALLBACK = "04/12/2026 19:23"
+ATUALIZADO_EM_FALLBACK = "06/12/2026 12:00"
 
 
 def _data_ultimo_commit() -> str | None:
