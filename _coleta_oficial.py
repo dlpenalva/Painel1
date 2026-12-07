@@ -2198,6 +2198,8 @@ def obter_coleta_oficial_bytes() -> bytes:
     aplicar_guia_e_orientacao_vta(wb)
     from _previa_vta_formalizado import aplicar_previa_base_formalizada
     aplicar_previa_base_formalizada(wb)
+    from _conferencia_vta_financeiro import aplicar_conferencia_financeira
+    aplicar_conferencia_financeira(wb)
 
     wb.calculation.calcMode = "auto"
     wb.calculation.fullCalcOnLoad = True
