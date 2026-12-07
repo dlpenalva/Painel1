@@ -162,7 +162,39 @@ def alertar_resultados(wb):
         ws[f"E{r}"].number_format = PCT
 
 
+
+def formula_observacao_vta():
+    """Descreve a regra realmente usada em B26, não a referência preferida."""
+    mem = "MEMORIA_RESULTADOS!"
+    data_atual = 'TEXT(CICLO_EM_EXECUCAO!$D$5,"dd/mm/yyyy")'
+    data_abertura = 'IFERROR(TEXT(INDEX(parametros!$I$2:$I$6,MATCH(CONTROLE!$B$2,parametros!$B$2:$B$6,0)),"dd/mm/yyyy"),"não informada")'
+    atual = f'"Posição atual ("&{data_atual}&", CICLO_EM_EXECUCAO)"'
+    abertura = f'"Abertura de "&CONTROLE!$B$2&" ("&{data_abertura}&", itens_Remanesc)"'
+    fonte = f'IF({mem}$T$49=1,{atual},{abertura})'
+    fin = (f'"Financeiro: pagamentos informados + reajuste ainda devido + saldo de "&{fonte}'
+           f'&IF({mem}$T$49=1,". Confira se a execução corresponde à data da posição.",'
+           '". Confira se pagamentos posteriores à abertura já integram o saldo; não formalize com sobreposição.")')
+    pc = (f'"PCs: execução considerada pelo método + saldo de "&{fonte}'
+          '&" + parcela potencial, quando aplicável. Confira o alcance dos PCs e a referência."')
+    itens = '"Itens Consumidos: execução valorizada e remanescente calculado na própria aba itens_Consumidos. A fotografia atual é comparativa nesta regra."'
+    adicionais = f'&IF(OR(ISNUMBER({mem}$B$24),N({mem}$N$263)<>0)," Há ajustes adicionais na composição; confira a memória.","")'
+    return (f'=IF(NOT(ISNUMBER({mem}$B$26)),"VTA não determinado; confira as bases.",'
+            f'IF(ISNUMBER({mem}$B$25),"VTA informado por ajuste manual substitutivo; confira a justificativa.",'
+            f'IF({mem}$B$4="Financeiro",{fin},IF({mem}$B$4="PCs",{pc},IF({mem}$B$4="Itens",{itens},"Consulte a memória de composição.")))'
+            + adicionais + '))')
+
+
+def observar_vta_resultados(wb):
+    ws = wb["RESULTADOS"]
+    if ws["D20"].data_type != "f":
+        raise ValueError("RESULTADOS!D20 não reconhecida")
+    ws["D20"] = formula_observacao_vta()
+    ws["D20"].alignment = Alignment(vertical="center",wrap_text=True)
+    ws.row_dimensions[20].height = max(ws.row_dimensions[20].height or 0,76)
+
+
 def aplicar_guia_e_orientacao_vta(wb):
     criar_guia_visual(wb)
     orientar_parametros(wb)
     alertar_resultados(wb)
+    observar_vta_resultados(wb)
