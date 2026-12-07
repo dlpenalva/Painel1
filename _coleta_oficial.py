@@ -2194,6 +2194,8 @@ def obter_coleta_oficial_bytes() -> bytes:
     _garantir_historico_valor_contratual(wb)
     from _coleta_pagamento_pendente import aplicar_pagamento_pendente
     aplicar_pagamento_pendente(wb)
+    from _guia_visual_vta import aplicar_guia_e_orientacao_vta
+    aplicar_guia_e_orientacao_vta(wb)
 
     wb.calculation.calcMode = "auto"
     wb.calculation.fullCalcOnLoad = True
