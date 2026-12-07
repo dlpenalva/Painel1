@@ -46,7 +46,7 @@ def apurar_vta_por_base_formalizada(*, anterior, data_base, data_efeito,
     datas = (data_base, data_efeito, data_quantidades, data_corte)
     if any(not isinstance(d, date) for d in datas):
         return _indisponivel("Datas da base, efeito, quantidade ou corte ausentes.")
-    if not data_base <= data_efeito <= data_corte:
+    if not data_base <= data_efeito <= data_corte or data_quantidades > data_corte:
         return _indisponivel("Referências contratuais fora da ordem temporal.")
     if data_quantidades != data_efeito and sem_movimentos_entre_datas is not True:
         return _indisponivel("Quantidade elegível na data de início do efeito não comprovada.")
@@ -94,8 +94,8 @@ def apurar_execucao_financeira_antes(*, competencias, data_posicao,
 
     Contrato de entrada: uma linha por competência, valor econômico atualizado
     (não mero pago se ainda há ajuste devido). A posição é do início do dia.
-    Não divide o valor mensal por dias. Competências sem lançamento só podem
-    ser zero se a cobertura tiver sido confirmada e a linha informar zero.
+    Não divide o valor mensal por dias. Competências sem lançamento dentro
+    da cobertura integral confirmada podem ser zero; fora dela não são inferidas.
     Posição dentro do mês é indisponível com uma fonte exclusivamente mensal.
     """
     datas = (data_posicao, cobertura_confirmada_desde,
