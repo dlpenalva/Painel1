@@ -109,3 +109,24 @@ são comprovados e não há aditivo posterior à posição. Excel T49/T50 e Pyth
 usam a mesma condição; quando a prova falta, usam a abertura. O saldo zero
 explícito permanece número. Não se altera a regra de potencial positivo
 PC a PC, nem o caminho legado de ausência de abertura nesta rodada.
+
+
+## Ampliação solicitada — escopo de negócio e terminologia
+Na versão candidata, incluir execução comprovada ainda não paga no método
+Financeiro, distinguindo principal pendente, retroativo potencial e eventual
+glosa. Aproveitar a modalidade de pagamento pendente já existente em Itens
+Consumidos, preservando o tratamento dos PCs. Solicitação ainda não executada
+é compromisso do saldo, não execução nem retroativo reconhecido. A mudança
+de classificação no pagamento não pode acrescentar o mesmo principal ou
+retroativo novamente ao VTA. O tratamento do potencial negativo exige regra
+expressa e teste; não promover automaticamente a política PC aos demais
+métodos. Essas ampliações são requisitos pendentes, não entregas concluídas.
+
+Padronização de apresentação: usar “conferência de valores”, “conferência
+de evidências” ou “conferência de consistência”, conforme o objeto. Em
+diagnóstico de composições diferentes, usar “divergentes”. Chaves históricas,
+nomes de funções/módulos e códigos internos mantêm compatibilidade; não
+reescrever arquivos já emitidos nem alterar regras econômicas por troca de
+vocabulário. A geração da nova Coleta e os alertas identificados recebem
+essa padronização; a revisão integral dos documentos renderizados permanece
+no gate final.

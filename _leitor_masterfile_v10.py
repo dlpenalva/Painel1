@@ -4459,7 +4459,7 @@ def ler_masterfile_v10(
         res, carregar_decisoes(_hash_arquivo)
     )
     for alerta in res["reconciliacao"].get("alertas", []):
-        res["avisos"].append(f"reconciliacao: {alerta}")
+        res["avisos"].append(f"Conferência de valores: {alerta}")
 
     # RFC v10.5.4 — Reconciliacao de Evidencias (grao evidencia/execucao,
     # slice PC + Remanescentes). Sombra aditiva: nao altera VTA, vta_sombra,
@@ -4469,14 +4469,14 @@ def ler_masterfile_v10(
             res, decisoes=carregar_decisoes(_hash_arquivo)
         )
         for alerta in res["reconciliacao_evidencias_sombra"].get("alertas", []):
-            res["avisos"].append(f"reconciliacao_evidencias: {alerta}")
+            res["avisos"].append(f"Conferência de evidências: {alerta}")
     except Exception as exc:  # sombra nunca bloqueia o upload homologado
         res["reconciliacao_evidencias_sombra"] = {
             "ok": False,
-            "alertas": [f"Falha tecnica controlada na reconciliacao: {exc}"],
+            "alertas": [f"Falha técnica controlada na conferência de evidências: {exc}"],
         }
         res["avisos"].append(
-            f"reconciliacao_evidencias: falha tecnica controlada: {exc}"
+            f"Conferência de evidências: falha técnica controlada: {exc}"
         )
 
     # Motor de Composicao do VTA: quadro auditavel que espelha a memoria

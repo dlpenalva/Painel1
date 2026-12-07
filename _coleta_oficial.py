@@ -2205,6 +2205,8 @@ def obter_coleta_oficial_bytes() -> bytes:
     aplicar_conferencia_financeira(wb)
     from _pc_posicao_1214 import aplicar_prioridade_pc
     aplicar_prioridade_pc(wb)
+    from _terminologia_apresentacao import padronizar_textos_coleta
+    padronizar_textos_coleta(wb)
     if wb.sheetnames != ABAS_COLETA_GERADA:
         raise ValueError("Ordem das abas da Coleta gerada inesperada.")
 

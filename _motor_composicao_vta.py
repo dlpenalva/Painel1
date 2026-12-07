@@ -1011,7 +1011,7 @@ def montar_composicao_vta(leitura: dict[str, Any]) -> dict[str, Any]:
 
     if saida["bloqueia_formalizacao"]:
         alertas.append(
-            "Composicao VTA: ha ciclo DIVERGENTE na reconciliacao; o VTA "
+            "Composição VTA: há ciclo DIVERGENTE na conferência de valores; o VTA "
             "composto usa o valor prevalente e a formalizacao segue bloqueada "
             "ate decisao da GCC."
         )

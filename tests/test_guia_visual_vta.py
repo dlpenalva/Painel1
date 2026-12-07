@@ -88,3 +88,23 @@ def test_guia_sem_comentarios_e_mensagens_idempotentes(wb):
     aplicar_conferencias(wb)
     assert anterior==(wb["RESULTADOS"]["C13"].value,wb["RESULTADOS"]["D20"].value)
     assert anterior==(formula_alerta_vta(FORMULAS_MENSAGENS_RESULTADOS["C13"]),formula_observacao_vta())
+
+
+def test_terminologia_conferencia_preserva_chaves_e_formulas(wb):
+    from _terminologia_apresentacao import texto_conferencia, padronizar_textos_coleta
+    assert texto_conferencia("Reconciliação de valores")=="Conferência de valores"
+    assert texto_conferencia("RECONCILIACAO DE EVIDENCIAS")=="CONFERÊNCIA DE EVIDENCIAS"
+    assert texto_conferencia("reconciliações")=="conferências"
+    assert texto_conferencia("status_reconciliacao")=="status_reconciliacao"
+    assert texto_conferencia("RECONCILIACAO_MONETARIA_DIVERGENTE")=="RECONCILIACAO_MONETARIA_DIVERGENTE"
+    m=wb["MEMORIA_RESULTADOS"]
+    assert "NAO RECONCILIADAS" not in m["W52"].value
+    assert "DECOMPOSICOES DO VTA DIVERGENTES" in m["W52"].value
+    antes={c:m[c].value for c in ("B26","T49","T50","W52")}
+    padronizar_textos_coleta(wb)
+    assert antes=={c:m[c].value for c in antes}
+    for ws in wb.worksheets:
+        if ws.sheet_state=="visible":
+            for cel in ws._cells.values():
+                if cel.data_type=="s" and isinstance(cel.value,str):
+                    assert texto_conferencia(cel.value)==cel.value, f"{ws.title}!{cel.coordinate}"

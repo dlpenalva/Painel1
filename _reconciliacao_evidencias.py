@@ -198,7 +198,7 @@ def _evidencias_financeiro(res: dict[str, Any], processo_ref: str) -> list[dict[
             ),
             efeito_no_calculo=(
                 "Execucao financeira ja aceita; prevalece apenas sobre evidencias da "
-                "mesma grandeza e nao gera soma adicional na reconciliacao."
+                "mesma grandeza e nao gera soma adicional na conferência."
             ),
         ))
     return evidencias
@@ -602,7 +602,7 @@ def reconciliar_evidencias(
         },
     }
     if not isinstance(res_leitor, dict):
-        saida["alertas"].append("Saida do leitor ausente; reconciliacao nao gerada.")
+        saida["alertas"].append("Saída do leitor ausente; conferência de evidências não gerada.")
         return saida
 
     processo_ref = _txt(res_leitor.get("hash_entrada"))[:12] or "sem-hash"
