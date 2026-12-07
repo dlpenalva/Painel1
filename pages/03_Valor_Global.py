@@ -6335,6 +6335,17 @@ if resultado:
     if resultado.get("aviso_compatibilidade_coleta_125"):
         st.caption(f"ℹ️ {resultado['aviso_compatibilidade_coleta_125']}")
     render_resultado_consolidado(resultado, diagnostico_coleta)
+    conferencia_fin = resultado.get("conferencia_vta_financeiro") or {}
+    if conferencia_fin:
+        with st.expander("Conferência temporal do VTA Financeiro — em homologação"):
+            st.caption("Comparação técnica. Não substitui o VTA oficial nem libera documentos.")
+            if conferencia_fin.get("disponivel"):
+                st.metric("VTA pela referência compatível", moeda(conferencia_fin["valor"]))
+                st.caption(conferencia_fin["observacao"])
+            else:
+                st.warning(conferencia_fin.get("motivo") or "Base insuficiente.")
+            if conferencia_fin.get("referencias"):
+                st.dataframe(conferencia_fin["referencias"], hide_index=True, use_container_width=True)
     previa_vta = resultado.get("previa_vta_formalizado") or {}
     if previa_vta.get("selecionada"):
         with st.expander("Composição pelo último VTA — prévia em validação", expanded=True):
