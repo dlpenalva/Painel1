@@ -1,3 +1,4 @@
+import base64
 import re
 import html
 import unicodedata
@@ -5613,15 +5614,22 @@ def _render_comunicados_pos_documentos() -> None:
         st.markdown(_MARCADOR_COMUNICADO_FISCAL, unsafe_allow_html=True)
         st.code(TEXTO_EMAIL_REQUISICAO_SAP, language=None)
         if CAMINHO_ORIENTACAO_SAP.is_file():
-            st.download_button(
-                "Baixar orientação visual — Criar RC no SAP",
-                data=CAMINHO_ORIENTACAO_SAP.read_bytes(),
-                file_name="Orientacao_Criar_RC_no_SAP.png",
-                mime="image/png",
-                use_container_width=True,
-                on_click="ignore",  # Download independente do rerun da apuracao.
-                key="upload_docs_orientacao_requisicao_sap",
-            )
+            dados_png = CAMINHO_ORIENTACAO_SAP.read_bytes()
+            if dados_png.startswith(b"\x89PNG\r\n\x1a\n"):
+                imagem_b64 = base64.b64encode(dados_png).decode("ascii")
+                # Link nativo do navegador: sem MediaFileManager ou rerun.
+                components.html(
+                    '<a download="RC_imagem.png" '
+                    f'href="data:image/png;base64,{imagem_b64}" '
+                    'style="display:block;box-sizing:border-box;text-align:center;'
+                    'padding:8px;border:1px solid #C8D9E8;border-radius:8px;'
+                    'background:#EEF5FA;color:#183B56;text-decoration:none;'
+                    'font:500 14px system-ui,sans-serif;">'
+                    'Baixar orientação visual — Criar RC no SAP</a>',
+                    height=48,
+                )
+            else:
+                st.warning("Orientação visual do SAP inválida.")
         else:
             st.warning(
                 "Orientação visual do SAP indisponível nesta instalação."
