@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
-from _coleta_oficial import ABAS_COLETA_OFICIAL, gerar_coleta_oficial_preenchida
+from _coleta_oficial import ABAS_COLETA_GERADA, gerar_coleta_oficial_preenchida
 from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
 
 
@@ -545,7 +545,7 @@ def test_excel_com_efeito_f_abre_sem_reparo_e_preserva_estrutura(tmp_path: Path)
     # Fonte canonica das abas oficiais (evita hardcode duplicado). Continua
     # protegendo quantidade, nomes, ordem e estrutura: falha se uma aba oficial
     # sumir, surgir uma inesperada ou a ordem mudar sem atualizar a fonte.
-    assert nomes == ABAS_COLETA_OFICIAL
+    assert nomes == ABAS_COLETA_GERADA
     assert 'G2="Sim"' in formula_e2
     assert 'G73="Sim"' in formula_f73
     assert not novos_logs
