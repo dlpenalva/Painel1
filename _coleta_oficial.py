@@ -163,6 +163,9 @@ ABAS_COLETA_OFICIAL = [
     "RESULTADOS",
 ]
 
+# A guia é criada apenas na geração; os modelos antigos continuam válidos.
+ABAS_COLETA_GERADA = [*ABAS_COLETA_OFICIAL[:-1], "GUIA_VISUAL", ABAS_COLETA_OFICIAL[-1]]
+
 ABA_POSICAO_CONTRATUAL = "posicao_contratual"
 
 # Colunas oficiais de itens_PC (linha 1, A:L) — NUMERO_PC obrigatorio na
@@ -2200,6 +2203,8 @@ def obter_coleta_oficial_bytes() -> bytes:
     aplicar_previa_base_formalizada(wb)
     from _conferencia_vta_financeiro import aplicar_conferencia_financeira
     aplicar_conferencia_financeira(wb)
+    if wb.sheetnames != ABAS_COLETA_GERADA:
+        raise ValueError("Ordem das abas da Coleta gerada inesperada.")
 
     wb.calculation.calcMode = "auto"
     wb.calculation.fullCalcOnLoad = True
