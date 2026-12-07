@@ -5619,6 +5619,7 @@ def _render_comunicados_pos_documentos() -> None:
                 file_name="Orientacao_Criar_RC_no_SAP.png",
                 mime="image/png",
                 use_container_width=True,
+                on_click="ignore",  # Download independente do rerun da apuracao.
                 key="upload_docs_orientacao_requisicao_sap",
             )
         else:
