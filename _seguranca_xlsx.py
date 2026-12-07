@@ -241,7 +241,7 @@ def validar_geometria_workbook(wb) -> None:
     extra_guia = "GUIA_VISUAL" in abas
     if extra_guia:
         guia = wb["GUIA_VISUAL"]
-        if (guia.sheet_state != "visible" or guia.max_row > 56
+        if (guia.sheet_state != "visible" or guia.max_row > 67
                 or guia.max_column > 10 or guia._charts or guia._images or guia.tables):
             raise XlsxLimiteError(MENSAGEM_LIMITE_XLSX)
     if len(abas) > MAX_ABAS_WORKBOOK + int(extra_vazia) + int(extra_guia):
