@@ -72,6 +72,7 @@ ABAS_PERMITIDAS = frozenset(
         "cobertura_temporal",
         "MEMORIA_RESULTADOS",
         "CICLO_EM_EXECUCAO",
+        "GUIA_VISUAL",
     }
 )
 
@@ -236,7 +237,14 @@ def validar_geometria_workbook(wb) -> None:
             and not ws_extra._images
             and not ws_extra.tables
         )
-    if len(abas) > MAX_ABAS_WORKBOOK + int(extra_vazia):
+    # Uma aba de orientação delimitada, sem elevar o orçamento geral.
+    extra_guia = "GUIA_VISUAL" in abas
+    if extra_guia:
+        guia = wb["GUIA_VISUAL"]
+        if (guia.sheet_state != "visible" or guia.max_row > 56
+                or guia.max_column > 10 or guia._charts or guia._images or guia.tables):
+            raise XlsxLimiteError(MENSAGEM_LIMITE_XLSX)
+    if len(abas) > MAX_ABAS_WORKBOOK + int(extra_vazia) + int(extra_guia):
         raise XlsxLimiteError(MENSAGEM_LIMITE_XLSX)
     if nao_permitidas and not extra_vazia:
         raise XlsxEstruturaError(MENSAGEM_ESTRUTURA_XLSX)
