@@ -130,7 +130,8 @@ def montar_objeto_processo_reajuste(
     )
     from _classificacao_economica import classificar_metodo
     memoria_por_ciclo["classificacao_economica"] = classificar_metodo(
-        memoria_por_ciclo, leitura.get("composicao_vta") or {}, leitura.get("financeiro_pendente")
+        memoria_por_ciclo, leitura.get("composicao_vta") or {}, leitura.get("financeiro_pendente"),
+        leitura.get("comprometido_comum")
     )
     # Issue #195: painel e assistente nascem antes da memoria; recebem aqui o
     # VTA canonico ja apurado, para que os snapshots nao exibam R$ 0,00.

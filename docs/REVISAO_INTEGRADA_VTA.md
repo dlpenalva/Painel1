@@ -145,3 +145,6 @@ A aba passa a GRAFICOS, última, com três gráficos em células: percentual por
 
 
 Apresentação RESULTADOS diferencia principal pago/pendente e retroativos na composição financeira; sem nova entrada, preserva fórmulas anteriores. Retentativa COM limitada para chamadas rejeitadas/ocupadas; não suprimir falha original. A conferência local continua obrigatória.
+
+
+O saldo comprometido opcional passa a ser informado em CONTROLE!G28 para PCs/Itens, sem somar ao VTA; o Financeiro usa P. O quadro usa campos comuns e distingue subtotais pagos comprovados de execução sem evidência de pagamento. Testes da fronteira de leitura usam caches sintéticos identificados como tais e recusam valores adulterados, ausência de prova e duplicidade de referência. Incluído um novo gate nativo para execução financeira parcial e pendente. Não equivale à validação Excel real.

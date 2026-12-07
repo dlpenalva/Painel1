@@ -61,3 +61,72 @@ def test_estrutura_financeiro_preserva_roteiro_legado():
     assert "SUM(" in m["AL5"].value
     assert "RESULTADOS!D9" in m["T66"].value
     wb.close()
+
+
+def _cache_financeiro_sintetico():
+    """Cache construído do oráculo; teste de fronteira, não recálculo Excel."""
+    from openpyxl import Workbook
+    from datetime import date
+    from _financeiro_pendente_1214 import HEADERS
+    w=Workbook(); w.remove(w.active)
+    for n in ("financeiro","CONTROLE","MEMORIA_RESULTADOS","parametros","aditivos",
+              "cobertura_temporal","itens_Remanesc"):
+        w.create_sheet(n)
+    c=w["CONTROLE"]; m=w["MEMORIA_RESULTADOS"]; p=w["parametros"]; f=w["financeiro"]
+    corte=date(2024,12,31)
+    for k,v in dict(B2="C1",B3=corte,G17="Reconstrução histórica").items():
+        c[k]=v
+    p["C2"]=date(2023,1,1); p["A3"]="Sim"; p["E3"]=.10
+    w["cobertura_temporal"]["B13"]=corte
+    w["itens_Remanesc"]["A2"]="I1"; w["itens_Remanesc"]["C2"]=10
+    for k,v in dict(B4="Financeiro",T48=0,T58=0,N263=0,AL3=3200,AL4=1000,AL5=100,
+                    AL6=1000,AL7=0,AL8=10900,AL9="OK",AL10=3000,AL11=6600,
+                    AL12=6000,AL13=600,B26=10900).items():
+        m[k]=v
+    for i,h in enumerate(HEADERS,13):
+        f.cell(1,i,h)
+    for i in range(24):
+        r=i+2
+        for k,v in enumerate((date(2023+i//12,i%12+1,1),"c"+str(i//12),0,1 if i<12 else 1.1,0,0,"Nao"),1):
+            f.cell(r,k,v)
+    f["C13"]=1000; f["E13"]=1000
+    for k,v in dict(C25=2000,D25=1.1,E25=2200,F25=200,G25="Sim",
+                    M25=1000,N25="Sim",P25=1000,Q25=100,R25="OK",R76="Sim").items():
+        f[k]=v
+    leitura={"ciclo_em_execucao":{"valido":True,"completo":True,"ciclo":"C1","data_posicao":corte,
+             "total_valor_remanescente":6600,"itens":[{"item":"I1","remanescente_atual":600}]}}
+    return w,leitura
+
+
+def test_leitor_financeiro_independente_e_composicao():
+    from _financeiro_pendente_1214 import ler_financeiro_pendente,composicao_financeiro_pendente
+    w,l=_cache_financeiro_sintetico()
+    r=ler_financeiro_pendente(w,l)
+    assert r["disponivel"],r
+    assert (r["pago"],r["principal_pendente"],r["retroativo_reconhecido"],r["retroativo_potencial_vta"],r["vta"])==(3000,1000,200,100,10900)
+    c=composicao_financeiro_pendente(r)
+    assert sum(x["valor_atualizado"] for x in c["linhas"])==10900
+    assert c["vta_sem_potencial"]==10800
+
+
+@pytest.mark.parametrize("aba,cel,valor",[
+    ("financeiro","R76","Nao"),("financeiro","Q25",99),("financeiro","N25",None),
+    ("financeiro","P25",7000),("financeiro","M25",1000.001),("financeiro","C26",1),
+    ("MEMORIA_RESULTADOS","B26",10901),("MEMORIA_RESULTADOS","AL8",None),
+    ("aditivos","A2","I1"),("cobertura_temporal","B13",None),
+])
+def test_leitor_financeiro_recusa_cache_ou_base_invalida(aba,cel,valor):
+    from _financeiro_pendente_1214 import ler_financeiro_pendente
+    w,l=_cache_financeiro_sintetico()
+    w[aba][cel].value=valor
+    assert not ler_financeiro_pendente(w,l)["disponivel"]
+
+
+@pytest.mark.parametrize("metodo",["pc","consumidos"])
+def test_comprometido_comum_nao_altera_vta(metodo):
+    mem={"vta":{"metodo":metodo,"disponivel":True,"potencial_restante_atualizado":600,"valor_total_atualizado":1000}}
+    r=classificar_metodo(mem,{},comprometido=dict(ativo=True,valor=200,status="OK",cache_comprometido=200,cache_disponivel=400))
+    assert r["vta"]==1000 and r["saldo_comprometido"]==200 and r["saldo_disponivel"]==400
+    assert r["comprometido_disponivel"]
+    r=classificar_metodo(mem,{},comprometido=dict(ativo=True,valor=700,status="OK",cache_comprometido=700,cache_disponivel=-100))
+    assert not r["comprometido_disponivel"] and r["vta"]==1000

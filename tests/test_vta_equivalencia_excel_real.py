@@ -106,3 +106,35 @@ def test_excel_python_documentos_mesma_base(tmp_path,n,metodo,consumo):
     assert oficial==pytest.approx(esperado,abs=.005,rel=0), "VTA_FINAL não corresponde à base econômica"
     assert resultado["valor_atualizado_contrato"]==pytest.approx(esperado,abs=.005,rel=0)
     assert not any(d.get("campo")=="VTA_FINAL" for d in resultado["reconciliacao_xls_python"]["divergencias_relevantes"])
+
+
+def test_financeiro_pendente_excel_python(tmp_path):
+    """Gate nativo: principal pago, não pago, potencial e saldo no mesmo corte."""
+    from _previa_vta_formalizado import HISTORICO
+    wb=load_workbook(BytesIO(gerar_coleta_oficial_preenchida(_dados(1))))
+    _preencher(wb,1,ROTULO_PRINCIPAL,300)
+    wb["CONTROLE"]["G17"]=HISTORICO
+    wb["cobertura_temporal"]["B13"]=date(2024,12,31)
+    f=wb["financeiro"]
+    for r in range(2,74):
+        d=f.cell(r,1).value
+        if isinstance(d,date) and d.year==2024 and d.month==12:
+            f.cell(r,3,2000); f.cell(r,13,1000); f.cell(r,14,"Sim"); f.cell(r,16,1000)
+            break
+    else:
+        raise AssertionError("Competência de dezembro de 2024 ausente")
+    f["R76"]="Sim"
+    caminho=tmp_path/"financeiro_pendente.xlsx"
+    wb.save(caminho); wb.close()
+    _recalcular_excel(caminho)
+    cache=load_workbook(caminho,data_only=True)
+    m=cache["MEMORIA_RESULTADOS"]; res=cache["RESULTADOS"]
+    assert m["AL9"].value=="OK"
+    assert m["B26"].value==pytest.approx(10900,abs=.005)
+    assert res["C9"].value==pytest.approx(200,abs=.005)
+    assert res["D9"].value==pytest.approx(100,abs=.005)
+    cache.close()
+    leitura=ler_masterfile_v10(caminho.read_bytes(),exigir_modelo_oficial=True)
+    assert leitura["ok"]
+    assert leitura["financeiro_pendente"]["disponivel"],leitura["financeiro_pendente"]
+    assert leitura["composicao_vta"]["vta_composicao"]==pytest.approx(10900,abs=.005)

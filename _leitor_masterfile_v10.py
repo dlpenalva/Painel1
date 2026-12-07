@@ -4375,6 +4375,8 @@ def ler_masterfile_v10(
     res["prova_posicao_pc_1214"] = ler_prova_posicao_pc(wb)
     from _financeiro_pendente_1214 import ler_financeiro_pendente
     res["financeiro_pendente"] = ler_financeiro_pendente(wb,res)
+    from _classificacao_economica import ler_comprometido_comum
+    res["comprometido_comum"] = ler_comprometido_comum(wb)
     if res["ciclo_em_execucao"].get("utilizado"):
         for alerta in res["ciclo_em_execucao"].get("alertas", []):
             res["avisos"].append(alerta)

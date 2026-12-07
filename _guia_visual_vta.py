@@ -96,6 +96,7 @@ def criar_guia_visual(wb):
         barras(r,f"C{k-46}",v,escalar(refs),MOEDA)
     _bloco(ws,"A26:J26","Não equivale ao impacto total de cada reajuste; no método Itens, não comprova pagamento.",fundo=CINZA)
     _bloco(ws,"A27:J27",'=IF(ISNUMBER(RESULTADOS!D9),"Retroativo potencial apurado/considerado: R$ "&TEXT(RESULTADOS!D9,"#,##0.00")&". Não é pagamento reconhecido.",IF(ISNUMBER(RESULTADOS!B9),"Consulte RESULTADOS para a composição do VTA.","VTA ainda não demonstrado."))',fundo=AMBAR)
+    ws["A27"].value += '&IF(MEMORIA_RESULTADOS!$AL$9="OK"," Saldo comprometido: R$ "&TEXT(MEMORIA_RESULTADOS!$AL$6,"#,##0.00"),IF(MEMORIA_RESULTADOS!$AN$2="OK"," Saldo comprometido: R$ "&TEXT(MEMORIA_RESULTADOS!$AN$3,"#,##0.00"),""))'
     ws.row_dimensions[27].height=38
     _bloco(ws, "A29:J29", "5. Dados da própria Coleta — evolução do saldo (não é VTA)", fundo=AZUL, negrito=True)
     for faixa, t in (("A30:C30","Referência"),("D30:E30","Data"),("F30:H30","Saldo valorizado"),("I30:J30","Situação")):
