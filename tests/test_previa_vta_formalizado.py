@@ -224,3 +224,12 @@ def test_incremental_independe_de_aba_visual_e_preserva_divergencia():
     assert c["bloqueia_formalizacao"]
     m["B26"]=12440001
     assert not ler_previa_base_formalizada(w)["disponivel"]
+
+
+def test_legado_sem_memoria_incremental_e_sem_guia():
+    w=Workbook()
+    w.active.title="CONTROLE"
+    assert ler_previa_base_formalizada(w)=={}
+    w.create_sheet("MEMORIA_RESULTADOS")["AT1"]="VTA_INCREMENTAL_1214"
+    w["CONTROLE"]["G17"]=HISTORICO
+    assert ler_previa_base_formalizada(w)=={}

@@ -244,10 +244,12 @@ def _serializar(resultado):
 def ler_previa_base_formalizada(wb):
     from _guia_visual_vta import aba_graficos
     guia=aba_graficos(wb)
+    if "MEMORIA_RESULTADOS" not in wb.sheetnames or "CONTROLE" not in wb.sheetnames:
+        return {}
     c=wb["CONTROLE"]
     m=wb["MEMORIA_RESULTADOS"]
     integrado=m["AT1"].value=="VTA_INCREMENTAL_1214"
-    if guia is None and not integrado:
+    if guia is None and (not integrado or c["G17"].value not in (MODO,MODO_LEGADO)):
         return {}
     if c["G17"].value not in (MODO,MODO_LEGADO):
         return {"selecionada":False}

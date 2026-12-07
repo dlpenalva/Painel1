@@ -164,3 +164,5 @@ A escolha explícita Último VTA formalizado alimenta B26 por AT2:AT4, não por 
 
 ## Apresentação e orçamento
 GRAFICOS mantém o leiaute e troca a diferença de execução por impacto monetário elegível na data de cada efeito (AU:AX), com zero explícito e ausência distintos. Caso o próprio ciclo tenha aditivo antes/na fotografia sem abrangência demonstrada, o gráfico não fabrica valor; a fonte incremental comprovada pode suprir essa lacuna no ciclo vigente. Adequação lê retroativo potencial dos três métodos quando provado, principal pendente e saldo comprometido como informação; não soma principal nem saldo ao delta do reajuste. Consumidos com evidência de pagamento parcial não transformam o subtotal em reconhecimento integral. Novos testes da identidade de pagamento parcial/posterior e de orçamento. Emissão formal das novas modalidades segue bloqueada durante a homologação.
+
+CI #484: 136 + 26 + 261 aprovados, 9 falhas na leitura retrocompatível (oito arquivos sem MEMORIA_RESULTADOS e um sem guia em modo histórico). Guardas estruturais restauradas e teste explícito acrescentado; exige novo CI. Nenhum resultado dessa bateria autoriza publicação.
