@@ -580,6 +580,7 @@ def adaptar_coleta_reajuste_para_documentos(
             # apresentação pode selecionar a última posição disponível sem
             # recalcular o VTA nem alterar sua composição.
             "referencias_vta": leitura.get("referencias_vta") or {},
+            "previa_vta_formalizado": leitura.get("previa_vta_formalizado") or {},
             # Payload canonico unico dos PCs: as sete medidas separadas por
             # significado (informado, ate o corte, enquadrado nos ciclos, com
             # efeito, sem efeito no ciclo, intervalo precluso, retroativo). Os
