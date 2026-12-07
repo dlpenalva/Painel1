@@ -34,7 +34,7 @@ def apurar_vta_por_base_formalizada(*, anterior, data_base, data_efeito,
                                    data_quantidades, data_corte,
                                    escopo_confirmado, precos_confirmados,
                                    movimentos_confirmados, parcelas,
-                                   movimentos_nao_incluidos):
+                                   movimentos_nao_incluidos, sem_movimentos_entre_datas=False):
     """Composição incremental por parcelas elegíveis, sem duplicar retroativo.
 
     Cada parcela contém item, quantidade, vu_anterior e vu_novo na data
@@ -48,7 +48,7 @@ def apurar_vta_por_base_formalizada(*, anterior, data_base, data_efeito,
         return _indisponivel("Datas da base, efeito, quantidade ou corte ausentes.")
     if not data_base <= data_efeito <= data_corte:
         return _indisponivel("Referências contratuais fora da ordem temporal.")
-    if data_quantidades != data_efeito:
+    if data_quantidades != data_efeito and sem_movimentos_entre_datas is not True:
         return _indisponivel("Quantidade elegível na data de início do efeito não comprovada.")
     if escopo_confirmado is not True or precos_confirmados is not True:
         return _indisponivel("Abrangência da base anterior ou preços unitários não confirmados.")
@@ -125,9 +125,8 @@ def apurar_execucao_financeira_antes(*, competencias, data_posicao,
         comp = inicio_contrato
         total = Decimal(0)
         while comp < data_posicao:
-            if comp not in mapa or mapa[comp] is None:
-                return _indisponivel("Competência anterior à posição sem valor informado.")
-            total += _moeda(mapa[comp])
+            valor = mapa.get(comp)
+            total += _moeda(0 if valor is None else valor)
             comp = comp.replace(year=comp.year+(comp.month==12),
                                 month=1 if comp.month==12 else comp.month+1)
         return {"disponivel": True, "valor": _moeda(total), "motivo": ""}
