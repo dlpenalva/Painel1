@@ -1,7 +1,7 @@
 """Prévia incremental, deliberadamente NÃO oficial durante a homologação.
 
 Cobertura inicial: ciclo único vigente C1–C4, sem aditivos, fotografia na
-data do efeito, escopo e elegibilidade confirmados. Excel e Python conferem
+data do efeito ou ausência de movimentos no intervalo confirmada, escopo e elegibilidade confirmados. Excel e Python conferem
 a mesma base; histórico já formalizado não é somado outra vez.
 """
 from datetime import date, datetime
@@ -37,7 +37,7 @@ def formula_previa():
         f'{c}$G$9<>""', f'ISNUMBER({c}$G$14)',
         f'{c}$G$15="Sim"', f'{c}$G$16="Sim"',
         f'ISNUMBER({c}$B$3)', f'ISNUMBER({efeito})', f'ISNUMBER({foto})',
-        f'{foto}={efeito}', f'{c}$G$14<={efeito}', f'{efeito}<={c}$B$3',
+        f'OR({foto}={efeito},{c}$G$18="Sim")', f'{foto}<={c}$B$3', f'{c}$G$14<={efeito}', f'{efeito}<={c}$B$3',
         'COUNTIF(parametros!$A$2:$A$6,"Sim")=1', f'{alvo}="Sim"',
         f'{aditivos}=0', f'{n}>0', f'{validos}={n}', f'{duplicados}=0',
         'ISNUMBER(MEMORIA_RESULTADOS!$T$48)', 'MEMORIA_RESULTADOS!$T$48=0',
@@ -51,7 +51,7 @@ def formula_previa():
 
 def aplicar_previa_base_formalizada(wb):
     ws = wb["CONTROLE"]
-    for row in ws.iter_rows(min_row=13,max_row=18,min_col=4,max_col=8):
+    for row in ws.iter_rows(min_row=13,max_row=19,min_col=4,max_col=8):
         for c in row:
             if (c.value is not None or any(c.coordinate in m for m in ws.merged_cells.ranges)
                     or any(c.coordinate in dv for dv in ws.data_validations.dataValidation)):
@@ -86,10 +86,20 @@ def aplicar_previa_base_formalizada(wb):
             dv.add(ref)
     ws.conditional_formatting.add("G14:H16",FormulaRule(
         formula=[f'$G$17<>"{MODO}"'],fill=PatternFill("solid",fgColor="EEEEEE")))
-    ws.merge_cells("D18:H18")
-    ws["D18"] = "Prévia sem aditivos e sem alteração do VTA oficial. Ver GUIA_VISUAL."
+    ws.merge_cells("D18:F18")
+    ws["D18"] = "Sem consumo ou alteração entre início do efeito e fotografia de abertura? (se datas distintas)"
     ws["D18"].alignment = Alignment(wrap_text=True,vertical="center")
-    ws.row_dimensions[18].height = max(ws.row_dimensions[18].height or 0,30)
+    ws.merge_cells("G18:H18")
+    ws["G18"].protection = Protection(locked=False)
+    ws["G18"].fill = PatternFill("solid",fgColor="FFF2CC")
+    dv = DataValidation(type="list",formula1='"Sim,Não"',allow_blank=True,showErrorMessage=True,errorStyle="stop")
+    ws.add_data_validation(dv)
+    dv.add("G18")
+    ws.row_dimensions[18].height = max(ws.row_dimensions[18].height or 0,42)
+    ws.merge_cells("D19:H19")
+    ws["D19"] = "Prévia sem aditivos; não altera o VTA oficial. Ver GUIA_VISUAL."
+    ws["D19"].alignment = Alignment(wrap_text=True,vertical="center")
+    ws.row_dimensions[19].height = max(ws.row_dimensions[19].height or 0,30)
     guia = wb["GUIA_VISUAL"]
     from _guia_visual_vta import _bloco, AZUL, CINZA, AMBAR, MOEDA
     _bloco(guia,"A54:J54","7. Composição pelo último VTA — prévia em validação",fundo=AZUL,negrito=True)
@@ -157,6 +167,7 @@ def ler_previa_base_formalizada(wb):
         data_corte=_data(c["B3"].value),escopo_confirmado=c["G15"].value=="Sim",
         precos_confirmados=c["G15"].value=="Sim",movimentos_confirmados=c["G16"].value=="Sim",
         parcelas=parcelas,movimentos_nao_incluidos=0,
+        sem_movimentos_entre_datas=c["G18"].value=="Sim",
     )
     if not resultado["disponivel"]:
         return indisponivel(resultado["motivo"])
