@@ -211,8 +211,9 @@ def avaliar_entrega_segura(
     ciclos_execucao_zero: list[str] = []
     for ciclo in ciclos_apuracao:
         retro_metodos = (por_memoria.get(ciclo) or {}).get("retroativo") or {}
+        metodos_elegiveis = ("consumidos",) if (memoria.get("ajustes_execucao_resumo") or {}).get("pagamento_pendente") else _METODOS
         metodo_ciclo = next((
-            m for m in _METODOS
+            m for m in metodos_elegiveis
             if int((retro_metodos.get(m) or {}).get("evidencias") or 0) > 0
         ), None)
         if metodo_ciclo is None:
@@ -247,11 +248,23 @@ def avaliar_entrega_segura(
     valor_residual = round(sum(_numero(r.get("valor_atualizado")) or 0.0 for r in residuais), 2)
     potencial = memoria.get("vta") or {}
     vta = _numero(potencial.get("valor_total_atualizado"))
+    # No método Consumidos, o saldo vem da mesma base física do VTA.
+    prova_pendente = leitura.get("validacao_pagamento_pendente") or {}
+    remanescente_demonstrado = bool(itens_residuais)
+    if prova_pendente.get("valido") and metodo_apuracao == "consumidos":
+        saldo = (prova_pendente.get("composicao") or {}).get("saldo_remanescente")
+        saldo_motor = memoria.get("saldo_consumidos_pendente") or {}
+        if saldo is not None and saldo_motor.get("itens") and saldo == saldo_motor.get("valor_atualizado"):
+            remanescente_demonstrado = True
+            valor_residual = saldo
 
     pend_obj = objeto.get("pendencias") or {}
     bloqueios = list(pend_obj.get("bloqueantes") or [])
-    if (memoria.get("ajustes_execucao_resumo") or {}).get("pagamento_pendente"):
-        bloqueios.append("Pagamento pendente experimental: emissão formal bloqueada até homologação integrada.")
+    pendente = (memoria.get("ajustes_execucao_resumo") or {}).get("pagamento_pendente")
+    if pendente and not (leitura.get("validacao_pagamento_pendente") or {}).get("valido"):
+        bloqueios.append("Pagamento pendente: emissão bloqueada enquanto as parcelas não forem comprovadas.")
+    if pendente and metodo_apuracao != "consumidos":
+        bloqueios.append("Pagamento pendente exige o método Itens Consumidos.")
     pendencias = list(pend_obj.get("advertencias") or [])
     pendencias.extend(pend_obj.get("ressalvas") or [])
     # Fatos apurados que merecem ser ditos, mas que nao sao pendencia nenhuma.
@@ -338,7 +351,7 @@ def avaliar_entrega_segura(
             f"Não houve execução registrada em {ciclo}. Para a apuração, foi "
             "considerado R$ 0,00 no ciclo."
         )
-    if not itens_residuais:
+    if not remanescente_demonstrado:
         pendencias.append(
             "Remanescentes não demonstrados; o valor futuro e o VTA permanecem indisponíveis."
         )
@@ -360,6 +373,12 @@ def avaliar_entrega_segura(
     pode_confirmar = bool(
         ciclos_apuracao and not ciclos_indice_incompleto and metodo and not bloqueios
     )
+    # Esta política classifica a apuração; a liberação documental também
+    # exige a conclusão efetiva do XLS (materializada após a leitura).
+    gate_pendente = leitura.get("liberacao_documental_pagamento_pendente")
+    if pendente and isinstance(gate_pendente, dict) and not gate_pendente.get("liberada"):
+        bloqueios = _unicos(bloqueios + list(gate_pendente.get("motivos") or []))
+        pode_confirmar = False
     pode_formalizar = bool(pode_confirmar and confirmacao_fiscal and confirmacao_gcc)
 
     if pode_formalizar:
@@ -368,7 +387,7 @@ def avaliar_entrega_segura(
         status = STATUS_BLOQUEADO
     elif not ciclos_apuracao or metodo is None:
         status = STATUS_INSUFICIENTE
-    elif ciclos_sem_evidencia or not itens_residuais or vta is None:
+    elif ciclos_sem_evidencia or not remanescente_demonstrado or vta is None:
         status = STATUS_PARCIAL
     else:
         status = STATUS_VALIDACAO
@@ -406,7 +425,7 @@ def avaliar_entrega_segura(
         },
         "remanescentes": {
             "itens_com_fotografia": itens_residuais,
-            "valor_atualizado_identificado": valor_residual if itens_residuais else None,
+            "valor_atualizado_identificado": valor_residual if remanescente_demonstrado else None,
             "vta_calculado": vta,
             "vta_divulgavel": vta if pode_formalizar else None,
         },

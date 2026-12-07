@@ -1004,6 +1004,8 @@ def _montar_memoria_por_ciclo(
     fator_vigente_consumidos = (ciclos.get(vigente) or {}).get("fator_acumulado")
     if fator_vigente_consumidos is not None:
         original_consumidos = 0.0
+        quantidade_consumidos = 0.0
+        itens_saldo_consumidos = 0
         tem_item_real = False
         falha_remanescente = False
         for item in (leitura.get("itens_consumidos_v10") or {}).get("itens") or []:
@@ -1022,6 +1024,8 @@ def _montar_memoria_por_ciclo(
                 continue
             diferenca = qtd_contratada - qtd_total
             original_consumidos += max(diferenca, 0.0) * vu_original
+            quantidade_consumidos += max(diferenca, 0.0)
+            itens_saldo_consumidos += 1
         if falha_remanescente:
             remanescente_consumidos = "FALHA"
         elif tem_item_real:
@@ -1209,6 +1213,15 @@ def _montar_memoria_por_ciclo(
         }),
         "ajustes_execucao_por_ciclo": ajustes_execucao,
         "ajustes_execucao_resumo": ajustes_resumo,
+        # Expor o saldo que já integra o VTA, sem substituir as fotografias
+        # de abertura nem utilizar caches oficiais como entrada do motor.
+        **({"saldo_consumidos_pendente": {
+            "quantidade": round(quantidade_consumidos, 4),
+            "valor_original": remanescente_consumidos[0],
+            "valor_atualizado": remanescente_consumidos[1],
+            "itens": itens_saldo_consumidos,
+        }} if pendencia_consumidos and isinstance(remanescente_consumidos, tuple)
+              and not falha_consumidos_geral and metodo_escolhido == "consumidos" else {}),
         "definicao_vta": "execucao atualizada pelo metodo aplicavel + potencial restante atualizado",
         "hierarquia_retroativo": ["financeiro", "pc_pago_definitivo", "consumidos_pagos"],
         "controle_pcs": {

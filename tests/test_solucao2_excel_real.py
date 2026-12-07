@@ -1,4 +1,4 @@
-"""Gate opt-in: Coleta 12.12 gerada, recalculada, salva e relida no Excel COM.
+"""Gate opt-in: Coleta 12.13 gerada, recalculada, salva e relida no Excel COM.
 
 Executar no Windows, com Microsoft Excel e pywin32:
     set RUN_EXCEL_INTEGRATION=1
@@ -73,6 +73,7 @@ def _excel(caminho: Path, tipo, entrada, outros):
     # nunca uma aprovação por skip.
     import pythoncom
     from win32com.client import DispatchEx
+    from test_coleta_118_excel_real import _tentar
 
     pythoncom.CoInitialize()
     excel = livro = None
@@ -90,18 +91,46 @@ def _excel(caminho: Path, tipo, entrada, outros):
                            "AA3": entrada, "AM3": outros}.items():
             if valor is not None:
                 ws.Range(cel).Value2 = valor
+        # Cadastro físico de referência: a lista automática de itens da
+        # posição atual deriva de itens_Remanesc, não de itens_Consumidos.
+        # C1 abre com as 1500 unidades (C0 sem consumo); C1 consome 1000.
+        # Não é fonte adicional de execução, apenas fotografia de abertura.
+        rem = livro.Worksheets("itens_Remanesc")
+        for cel, valor in {"A2": "I1", "B2": 1500, "C2": 100, "E2": 1500}.items():
+            rem.Range(cel).Value2 = valor
+        # A fotografia do ciclo vigente é exigida pela conclusão H33/B3.
+        # Mesmo item I1: 1500 contratados - 1000 consumidos = 500 restantes.
+        ciclo = livro.Worksheets("CICLO_EM_EXECUCAO")
+        ciclo.Range("D5").Value2 = livro.Worksheets("CONTROLE").Range("B3").Value2
         excel.CalculateFullRebuild()
+        assert ciclo.Range("A13").Value2 == "I1"
+        ciclo.Range("C13").Value2 = 500
+        excel.CalculateFullRebuild()
+        if tipo == "Pago + pendência" and entrada == 90000 and outros is None:
+            # Contraexemplos na mesma sessão: uma fotografia válida de outra
+            # data ou quantidade inconsistente não pode liberar o saldo.
+            rd = livro.Worksheets("RESULTADOS_DETALHE")
+            corte = ciclo.Range("D5").Value2
+            ciclo.Range("C13").Value2 = 501
+            excel.CalculateFullRebuild()
+            assert rd.Range("H24").Value2 == "REVISE"
+            ciclo.Range("C13").Value2 = 500
+            ciclo.Range("D5").Value2 = corte - 1
+            excel.CalculateFullRebuild()
+            assert rd.Range("H24").Value2 == "REVISE"
+            ciclo.Range("D5").Value2 = corte
+            excel.CalculateFullRebuild()
         assert str(ws.Range("AN3").Formula).startswith("=")
         assert str(ws.Range("AO3").Formula).startswith("=")
         assert str(ws.Range("AP3").Formula).startswith("=")
         livro.Save()
-        livro.Close(False)
+        _tentar(pythoncom, lambda: livro.Close(False))
         livro = None
     finally:
         if livro is not None:
-            livro.Close(False)
+            _tentar(pythoncom, lambda: livro.Close(False))
         if excel is not None:
-            excel.Quit()
+            _tentar(pythoncom, excel.Quit)
         livro = excel = None
         gc.collect()
         pythoncom.CoUninitialize()
@@ -136,8 +165,13 @@ def test_excel_real_solucao2(tmp_path, tipo, entrada, outros, taxa, pago,
             assert status == "AJUSTE APLICADO"
         _valor(mem["F20"].value, execucao, "execução econômica")
         _valor(mem["B26"].value, vta, "VTA XLS")
+        detalhe = wb["RESULTADOS_DETALHE"]
         if tipo and tipo.startswith("Pago +"):
-            assert wb["RESULTADOS_DETALHE"]["B3"].value == "REVISE"
+            if vta is None:
+                assert detalhe["B3"].value == "REVISE"
+            else:
+                assert detalhe["H33"].value == "VALIDADO", (detalhe["B7"].value, [detalhe[f"B{i}"].value for i in range(35,39)])
+                assert detalhe["B3"].value in ("VALIDADO", "VALIDADO COM RESSALVAS", "CONFERIR", "BASE INSUFICIENTE"), (detalhe["B3"].value, detalhe["B7"].value, mem["F36"].value, mem["AH2"].value, mem["AI2"].value)
     finally:
         wb.close()
     leitura = ler_masterfile_v10(caminho.read_bytes(), exigir_modelo_oficial=True)
@@ -150,3 +184,19 @@ def test_excel_real_solucao2(tmp_path, tipo, entrada, outros, taxa, pago,
                                 "retroativo": retro, "principal_pendente": principal,
                                 "retroativo_potencial_apurado": potencial}.items():
             _valor(reg.get(chave), esperado, chave)
+
+    if tipo and tipo.startswith("Pago +"):
+        prova = leitura["validacao_pagamento_pendente"]
+        gate = leitura["liberacao_documental_pagamento_pendente"]
+        if vta is None:
+            assert not gate["liberada"]
+        else:
+            assert prova["valido"], prova["motivos"]
+            assert gate["liberada"], gate["motivos"]
+            from _templates_documentos import gerar_termo_apostila, gerar_despacho_saneador
+            from _sumario_executivo import gerar_sumario_executivo
+            from test_templates_documentos import CAMPOS_TERMO, CAMPOS_SANEADOR
+            objeto = leitura["objeto_processo"]
+            assert gerar_termo_apostila(objeto, campos_manuais=CAMPOS_TERMO).startswith(b"PK")
+            assert gerar_despacho_saneador(objeto, campos_manuais=CAMPOS_SANEADOR).startswith(b"PK")
+            assert gerar_sumario_executivo(objeto).startswith(b"%PDF")

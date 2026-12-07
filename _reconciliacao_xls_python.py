@@ -146,6 +146,17 @@ def reconciliar_xls_python(leitura: dict[str, Any]) -> dict[str, Any]:
 
     modo = str((leitura.get("controle") or {}).get("modo") or "").lower()
     compara_remanescente = modo != "pc"
+    # As novas modalidades usam saldo pós-consumo, não fotografia de abertura.
+    # A contraparte Python vem do MESMO cálculo canônico que compõe o VTA,
+    # independentemente dos resultados gravados no Excel.
+    pendente = bool(modo == "d" and
+        (memoria.get("ajustes_execucao_resumo") or {}).get("pagamento_pendente"))
+    campos_saldo = {"QTD_REM_OFICIAL", "REM_BASE_OFICIAL", "REM_ATUALIZADO_OFICIAL"}
+    if pendente:
+        saldo = memoria.get("saldo_consumidos_pendente") or {}
+        qtd_rem_py = _num(saldo.get("quantidade"))
+        rem_base_py = _num(saldo.get("valor_original"))
+        rem_atualizado_py = _num(saldo.get("valor_atualizado"))
     comparacoes = [
         ("RETRO_FIN", "Retroativo financeiro", retro_fin_py),
         ("RETRO_PC", "Retroativo por PCs", retro_pc_py),
@@ -158,10 +169,13 @@ def reconciliar_xls_python(leitura: dict[str, Any]) -> dict[str, Any]:
     ]
 
     for nome, rotulo, py in comparacoes:
-        if nome not in (rx.get("nomes_presentes") or []):
+        obrigatorio = pendente and nome in campos_saldo
+        presente = nome in (rx.get("nomes_presentes") or [])
+        if not presente and not obrigatorio:
             continue
-        xls = _num(valores.get(nome))
-        status = _classificar(xls, py, tolerancia)
+        xls = _num(valores.get(nome)) if presente else None
+        status = (STATUS_RELEVANTE if obrigatorio and (xls is None or py is None)
+                  else _classificar(xls, py, tolerancia))
         campo = {
             "campo": nome, "rotulo": rotulo, "xls": xls, "python": py,
             "status": status,
