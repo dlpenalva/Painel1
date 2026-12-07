@@ -4267,6 +4267,8 @@ def ler_masterfile_v10(
     res["referencias_vta"] = _ler_referencias_vta(wb)
     from _previa_vta_formalizado import ler_previa_base_formalizada
     res["previa_vta_formalizado"] = ler_previa_base_formalizada(wb)
+    from _conferencia_vta_financeiro import ler_conferencia_financeira
+    res["conferencia_vta_financeiro"] = ler_conferencia_financeira(wb)
 
     # Cadastro visivel de itens do contrato (fallback de VU/QTD_CONTRATADA
     # quando as abas ocultas nao vierem populadas pela Calculadora).
