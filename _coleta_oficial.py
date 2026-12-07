@@ -2196,6 +2196,8 @@ def obter_coleta_oficial_bytes() -> bytes:
     aplicar_pagamento_pendente(wb)
     from _guia_visual_vta import aplicar_guia_e_orientacao_vta
     aplicar_guia_e_orientacao_vta(wb)
+    from _previa_vta_formalizado import aplicar_previa_base_formalizada
+    aplicar_previa_base_formalizada(wb)
 
     wb.calculation.calcMode = "auto"
     wb.calculation.fullCalcOnLoad = True
