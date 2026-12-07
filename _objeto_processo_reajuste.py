@@ -128,6 +128,10 @@ def montar_objeto_processo_reajuste(
     memoria_por_ciclo = _montar_memoria_por_ciclo(
         leitura, resultados, pcs, assistente_base
     )
+    from _classificacao_economica import classificar_metodo
+    memoria_por_ciclo["classificacao_economica"] = classificar_metodo(
+        memoria_por_ciclo, leitura.get("composicao_vta") or {}, leitura.get("financeiro_pendente")
+    )
     # Issue #195: painel e assistente nascem antes da memoria; recebem aqui o
     # VTA canonico ja apurado, para que os snapshots nao exibam R$ 0,00.
     from _painel_executivo import vincular_vta_canonico
@@ -1172,6 +1176,19 @@ def _montar_memoria_por_ciclo(
                 "+ retroativo potencial dos mesmos PCs (criterio prudencial)"
             ),
         }
+    fin_pendente=leitura.get("financeiro_pendente") or {}
+    if fin_pendente.get("ativo"):
+        metodo_escolhido="financeiro"
+        selecao_automatica_unica=True
+        if _metodo_configurado=="financeiro" and fin_pendente.get("disponivel") and not falha_financeiro_efeito:
+            vta={"metodo":"financeiro","disponivel":True,
+                 "executado_atualizado":round(fin_pendente["vta"]-fin_pendente["saldo_remanescente"],2),
+                 "potencial_restante_atualizado":fin_pendente["saldo_remanescente"],
+                 "valor_total_atualizado":fin_pendente["vta"],
+                 "retroativo_potencial_apurado":fin_pendente["retroativo_potencial_apurado"],
+                 "retroativo_potencial_vta":fin_pendente["retroativo_potencial_vta"]}
+        else:
+            vta=None
     return {
         "ciclos": [ciclos[c] for c in ("C0", "C1", "C2", "C3", "C4")],
         "vu_itens": vu_itens,

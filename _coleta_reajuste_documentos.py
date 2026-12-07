@@ -410,7 +410,11 @@ def adaptar_coleta_reajuste_para_documentos(
     # MEMORIA_RESULTADOS!B26 como se fosse um calculo Python independente —
     # isso mascarava divergencias reais (Python=XLS so porque Python copiou
     # o XLS). Os demais metodos preservam o fallback existente.
-    if (metodo_python == "consumidos" and vta_python is None) or pendencia_efeito_financeiro:
+    fin_pendente=(leitura or {}).get("financeiro_pendente") or {}
+    if fin_pendente.get("ativo") and fin_pendente.get("disponivel"):
+        rem_original=fin_pendente["saldo_base"]
+        rem_atualizado=fin_pendente["saldo_remanescente"]
+    if (metodo_python == "consumidos" and vta_python is None) or pendencia_efeito_financeiro or (fin_pendente.get("ativo") and not fin_pendente.get("disponivel")):
         valor_total = None
     else:
         # P0-ROBUSTEZ-VALORES-1: idem para o VTA — ausencia de calculo canonico
@@ -582,6 +586,8 @@ def adaptar_coleta_reajuste_para_documentos(
             "referencias_vta": leitura.get("referencias_vta") or {},
             "previa_vta_formalizado": leitura.get("previa_vta_formalizado") or {},
             "conferencia_vta_financeiro": leitura.get("conferencia_vta_financeiro") or {},
+            "financeiro_pendente": leitura.get("financeiro_pendente") or {},
+            "classificacao_economica": memoria.get("classificacao_economica") or {},
             # Payload canonico unico dos PCs: as sete medidas separadas por
             # significado (informado, ate o corte, enquadrado nos ciclos, com
             # efeito, sem efeito no ciclo, intervalo precluso, retroativo). Os

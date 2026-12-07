@@ -618,8 +618,9 @@ def _remanescente_atualizado_vigente(
     """
     potencial = leitura.get("potencial_futuro") or {}
     if potencial.get("disponivel"):
-        atualizado = _tofl(potencial.get("valor_atualizado_vigente"), default=0.0)
-        if atualizado:
+        bruto = potencial.get("valor_atualizado_vigente")
+        atualizado = _tofl(bruto, default=0.0)
+        if bruto not in (None,"") and isinstance(bruto,(int,float)) and not isinstance(bruto,bool):
             return (
                 round(_tofl(potencial.get("saldo_remanescente_base")), 2),
                 round(atualizado, 2),
@@ -909,6 +910,9 @@ def montar_composicao_vta(leitura: dict[str, Any]) -> dict[str, Any]:
     # como camada de auditoria, sem gerar um segundo total concorrente.
     # PC e Consumido nao passam por aqui.
     if modo == "principal":
+        if (leitura.get("financeiro_pendente") or {}).get("ativo"):
+            from _financeiro_pendente_1214 import composicao_financeiro_pendente
+            return composicao_financeiro_pendente(leitura["financeiro_pendente"])
         fin = _composicao_vta_financeiro(leitura, por_ciclo, alertas)
         base_financeiro: dict[str, Any] = {
             "disponivel": False,

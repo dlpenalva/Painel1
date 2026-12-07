@@ -138,6 +138,8 @@ def mensagens_bloqueio_documental_duro(leitura: dict[str, Any]) -> list[str]:
         mensagens.append(MENSAGEM_COLETA_PRECISAO_ANTERIOR)
     if _metodo_da_apuracao(leitura) == "financeiro" and leitura.get("financeiro_efeito_pendente"):
         mensagens.append(MENSAGEM_EFEITO_FINANCEIRO_PENDENTE)
+    if (leitura.get("financeiro_pendente") or {}).get("ativo"):
+        mensagens.append("Execução pendente no Financeiro: modalidade candidata em homologação; emissão formal bloqueada.")
     return mensagens
 
 
