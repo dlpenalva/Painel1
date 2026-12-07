@@ -41,6 +41,7 @@ def formula_previa():
         'COUNTIF(parametros!$A$2:$A$6,"Sim")=1', f'{alvo}="Sim"',
         f'{aditivos}=0', f'{n}>0', f'{validos}={n}', f'{duplicados}=0',
         'MEMORIA_RESULTADOS!$T$48=0',
+        'SUMPRODUCT(--ISNUMBER(parametros!$E$3:$E$6),--(ABS(IFERROR(parametros!$E$3:$E$6-ROUND(parametros!$E$3:$E$6,4),0))>=0.0000000001))=0',
     ]
     impacto = f'SUMPRODUCT(IFERROR(ROUND({q}*{new},2)-ROUND({q}*{old},2),0),--({ids}<>""))'
     return '=IFERROR(IF(AND('+','.join(gates)+f'),ROUND({c}$G$8+{impacto},2),""),"")'
@@ -59,7 +60,7 @@ def aplicar_previa_base_formalizada(wb):
     ws["D13"].font = Font(name="Calibri",bold=True,color="25465C")
     for r, label in ((14,"Data do último valor formalizado"),
                      (15,"A base cobre ciclos anteriores e preços vigentes?"),
-                     (16,"Saldo na data do efeito é integralmente elegível?")):
+                     (16,"Saldo integralmente elegível, sem outros movimentos?")):
         ws.merge_cells(start_row=r,start_column=4,end_row=r,end_column=6)
         ws.cell(r,4,label).alignment = Alignment(vertical="center",wrap_text=True)
         ws.merge_cells(start_row=r,start_column=7,end_row=r,end_column=8)
@@ -124,6 +125,12 @@ def ler_previa_base_formalizada(wb):
         return indisponivel("A prévia exige somente o ciclo vigente em apuração.")
     if c["G7"].value!="Sim" or not c["G9"].value:
         return indisponivel("Último VTA ou instrumento não identificado.")
+    for row in range(3,n+3):
+        pct=p.cell(row,5).value
+        if not isinstance(pct,(int,float)) or isinstance(pct,bool):
+            return indisponivel("Percentual histórico ou atual ausente.")
+        if abs(pct-round(pct,4))>=1e-10:
+            return indisponivel("Percentual com precisão superior a duas casas.")
     a=wb["aditivos"]
     if any(a.cell(r,k).value not in (None,"") for r in range(2,201) for k in (1,2,4)):
         return indisponivel("Aditivos requerem conferência específica; prévia não disponível.")
