@@ -86,7 +86,7 @@ jobs:
           python -m pytest -q tests/test_coleta_121_orientacao_abas_metodo.py::test_geometria_cabe_no_gate_de_upload tests/test_painel_executivo_vta_canonico_195.py::test_vta_indisponivel_fica_indisponivel_e_bloqueio_preservado
 
       - name: Identidades econômicas do VTA
-        run: python -m pytest -q tests/test_vta_referencia_economica.py tests/test_guia_visual_vta.py tests/test_vta_ciclo_isolado.py
+        run: python -m pytest -q tests/test_vta_referencia_economica.py tests/test_guia_visual_vta.py tests/test_vta_ciclo_isolado.py tests/test_previa_vta_formalizado.py
 
       - name: Executar testes sentinela
         run: |
