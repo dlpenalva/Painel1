@@ -6335,6 +6335,16 @@ if resultado:
     if resultado.get("aviso_compatibilidade_coleta_125"):
         st.caption(f"ℹ️ {resultado['aviso_compatibilidade_coleta_125']}")
     render_resultado_consolidado(resultado, diagnostico_coleta)
+    previa_vta = resultado.get("previa_vta_formalizado") or {}
+    if previa_vta.get("selecionada"):
+        with st.expander("Composição pelo último VTA — prévia em validação", expanded=True):
+            st.caption("Referência experimental. Não altera o VTA oficial nem libera documentos.")
+            if previa_vta.get("disponivel"):
+                st.metric("Último VTA formalizado", moeda(previa_vta["base"]))
+                st.metric("Impacto econômico do ciclo", moeda(previa_vta["impacto"]))
+                st.metric("Novo VTA — prévia", moeda(previa_vta["valor"]))
+            else:
+                st.warning(previa_vta.get("motivo") or "Base insuficiente para a prévia.")
     if resultado.get("id_apuracao"):
         st.caption(f"ID da apuração: {resultado['id_apuracao']}")
     # Etapa 26H (limpeza da interface): expander de cobertura temporal
