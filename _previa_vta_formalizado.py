@@ -158,7 +158,6 @@ def aplicar_previa_base_formalizada(wb):
     ir["BJ1"].fill=PatternFill("solid",fgColor="DCE8F6")
     ir.column_dimensions["BJ"].width=24
     ir.column_dimensions["BJ"].hidden=False
-    ir["BJ1"].comment=Comment("Preencha somente no modo último VTA, quando a fotografia não permite provar a quantidade elegível na data dos efeitos. Informe a quantidade efetiva comprovada, já reconstruída com consumo e alterações. Zero explícito é válido para item não elegível. Não confunda com o saldo atual.","Cl8us")
     dv_q=DataValidation(type="decimal",operator="greaterThanOrEqual",formula1="0",allow_blank=True,showErrorMessage=True,errorStyle="stop")
     ir.add_data_validation(dv_q)
     dv_q.add("BJ2:BJ200")
