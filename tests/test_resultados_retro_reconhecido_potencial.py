@@ -189,7 +189,13 @@ def test_descritor_bate_com_template_e_coleta_gerada():
             c.coordinate: c.value for linha in ws.iter_rows() for c in linha
             if isinstance(c.value, str) and c.value.startswith("=")
         }
-        assert formulas == esperado
+        if "GUIA_VISUAL" in wb.sheetnames:
+            from _guia_visual_vta import formula_alerta_vta, formula_observacao_vta
+            esperado_gerado = dict(esperado, C13=formula_alerta_vta(esperado["C13"]),
+                                   D20=formula_observacao_vta())
+        else:
+            esperado_gerado = esperado
+        assert formulas == esperado_gerado
     novo.validar_ascii_e_parenteses(legado)
     # Texto em portugues pode conter acentos; sintaxe e referencias continuam ASCII.
     novo.validar_ascii_e_parenteses({

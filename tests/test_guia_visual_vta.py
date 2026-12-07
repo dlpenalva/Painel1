@@ -75,3 +75,16 @@ def test_guia_tem_orcamento_proprio_restrito(violacao):
         guia.sheet_state = "hidden"
     with pytest.raises(XlsxLimiteError):
         validar_geometria_workbook(plan)
+
+
+def test_guia_sem_comentarios_e_mensagens_idempotentes(wb):
+    from _conferencias_execucao import aplicar_conferencias
+    from _guia_visual_vta import formula_alerta_vta, formula_observacao_vta
+    from _conferencias_execucao import FORMULAS_MENSAGENS_RESULTADOS
+    assert wb["CONTROLE"]["G18"].comment is None
+    assert wb["CONTROLE"]["G19"].comment is None
+    assert wb["itens_Remanesc"]["BJ1"].comment is None
+    anterior=(wb["RESULTADOS"]["C13"].value,wb["RESULTADOS"]["D20"].value)
+    aplicar_conferencias(wb)
+    assert anterior==(wb["RESULTADOS"]["C13"].value,wb["RESULTADOS"]["D20"].value)
+    assert anterior==(formula_alerta_vta(FORMULAS_MENSAGENS_RESULTADOS["C13"]),formula_observacao_vta())

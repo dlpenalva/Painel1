@@ -9,7 +9,6 @@ a mesma base; histórico já formalizado não é somado outra vez.
 from datetime import date, datetime
 from decimal import Decimal
 from openpyxl.styles import Alignment, Font, PatternFill, Protection
-from openpyxl.comments import Comment
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.formatting.rule import FormulaRule
 from _vta_ciclo_isolado import apurar_vta_por_base_formalizada
@@ -129,7 +128,10 @@ def aplicar_previa_base_formalizada(wb):
     dv = DataValidation(type="list",formula1='"Abertura,Atual,Não"',allow_blank=True,showErrorMessage=True,errorStyle="stop")
     ws.add_data_validation(dv)
     dv.add("G18")
-    ws["G18"].comment = Comment("Selecione Abertura ou Atual somente quando não houve consumo nem alteração entre a fotografia escolhida e o início do efeito. Se houve movimentos, informe a quantidade elegível comprovada na coluna BJ de itens_Remanesc.","Cl8us")
+    dv.showInputMessage=True
+    dv.promptTitle="Fotografia alternativa"
+    dv.prompt="Escolha a fotografia somente se não houve movimentos entre sua data e o início dos efeitos. Havendo movimentos, informe a quantidade elegível comprovada em itens_Remanesc!BJ."
+
     ws.row_dimensions[18].height = max(ws.row_dimensions[18].height or 0,42)
     ws.merge_cells("D19:F19")
     ws["D19"] = "Movimentos líquidos não incorporados ao último VTA (R$)"
@@ -138,8 +140,13 @@ def aplicar_previa_base_formalizada(wb):
     ws["G19"].protection = Protection(locked=False)
     ws["G19"].fill = PatternFill("solid",fgColor="FFF2CC")
     ws["G19"].number_format = '"R$" #,##0.00;[Red]-"R$" #,##0.00'
-    ws["G19"].comment = Comment("Com aditivos, informe o valor líquido comprovado ainda não incorporado no último VTA nem no impacto do novo reajuste. Use sinal negativo para supressões e zero quando todos os movimentos já estiverem abrangidos. Sem aditivos, vazio equivale a zero. A memória de cálculo deve identificar instrumentos, datas e preços; não some o retroativo novamente.","Cl8us")
+
     ws.row_dimensions[19].height = max(ws.row_dimensions[19].height or 0,36)
+    dv_mov=DataValidation(type="decimal",operator="between",formula1="-1E15",formula2="1E15",allow_blank=True,showErrorMessage=True,showInputMessage=True,errorStyle="stop")
+    dv_mov.promptTitle="Movimentos ainda não incluídos"
+    dv_mov.prompt="Informe apenas o valor líquido comprovado ainda não incorporado na base anterior nem no impacto do reajuste. Supressões: negativo. Zero: todos já incluídos. Não some o retroativo novamente."
+    ws.add_data_validation(dv_mov)
+    dv_mov.add("G19")
     ws.conditional_formatting.add("G18:H19",FormulaRule(
         formula=[f'$G$17<>"{MODO}"'],fill=PatternFill("solid",fgColor="EEEEEE")))
     ir=wb["itens_Remanesc"]
@@ -155,6 +162,9 @@ def aplicar_previa_base_formalizada(wb):
     dv_q=DataValidation(type="decimal",operator="greaterThanOrEqual",formula1="0",allow_blank=True,showErrorMessage=True,errorStyle="stop")
     ir.add_data_validation(dv_q)
     dv_q.add("BJ2:BJ200")
+    dv_q.showInputMessage=True
+    dv_q.promptTitle="Quantidade elegível"
+    dv_q.prompt="Somente se necessário: quantidade comprovada na data de início dos efeitos, reconstituída com consumo e alterações. Zero explícito é válido para item não elegível."
     for r in range(2,201):
         q=ir[f"BJ{r}"]
         q.number_format="#,##0.00"

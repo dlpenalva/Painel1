@@ -151,10 +151,8 @@ def orientar_parametros(wb):
 
 def alertar_resultados(wb):
     ws = wb["RESULTADOS"]
-    c = ws["C13"]
-    if c.data_type != "f":
-        raise ValueError("RESULTADOS!C13 não reconhecida")
-    c.value = c.value + '&IF(AND(ISNUMBER(MEMORIA_RESULTADOS!$W$51),IFERROR(ABS(MEMORIA_RESULTADOS!$W$51)>MEMORIA_RESULTADOS!$D$4,FALSE))," VTA: as referências temporais divergem; confira execução e saldo na mesma data antes da formalização. Ver GUIA_VISUAL.","")'
+    from _conferencias_execucao import FORMULAS_MENSAGENS_RESULTADOS
+    ws["C13"] = formula_alerta_vta(FORMULAS_MENSAGENS_RESULTADOS["C13"])
     ws.row_dimensions[13].height = max(ws.row_dimensions[13].height or 0, 56)
     for r in (6, 9):
         ws[f"{'F' if r == 6 else 'G'}{r}"].number_format = PCT
@@ -163,11 +161,16 @@ def alertar_resultados(wb):
 
 
 
+def formula_alerta_vta(base):
+    return base + '&IF(AND(ISNUMBER(MEMORIA_RESULTADOS!$W$51),IFERROR(ABS(MEMORIA_RESULTADOS!$W$51)>MEMORIA_RESULTADOS!$D$4,FALSE))," VTA: as referências temporais divergem; confira execução e saldo na mesma data antes da formalização. Ver GUIA_VISUAL.","")'
+
+
 def formula_observacao_vta():
     """Descreve a regra realmente usada em B26, não a referência preferida."""
     mem = "MEMORIA_RESULTADOS!"
     data_atual = 'TEXT(CICLO_EM_EXECUCAO!$D$5,"dd/mm/yyyy")'
-    data_abertura = 'IFERROR(TEXT(INDEX(parametros!$I$2:$I$6,MATCH(CONTROLE!$B$2,parametros!$B$2:$B$6,0)),"dd/mm/yyyy"),"não informada")'
+    foto = 'INDEX(parametros!$I$2:$I$6,MATCH(CONTROLE!$B$2,parametros!$B$2:$B$6,0))'
+    data_abertura = f'IFERROR(IF(AND(ISNUMBER({foto}),{foto}>0),TEXT({foto},"dd/mm/yyyy"),"não informada"),"não informada")'
     atual = f'"Posição atual ("&{data_atual}&", CICLO_EM_EXECUCAO)"'
     abertura = f'"Abertura de "&CONTROLE!$B$2&" ("&{data_abertura}&", itens_Remanesc)"'
     fonte = f'IF({mem}$T$49=1,{atual},{abertura})'

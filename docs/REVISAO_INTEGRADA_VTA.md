@@ -83,3 +83,13 @@ homologação, não resultados já aprovados. Não publicar dados contratuais
 reais no repositório.
 
 A memória da composição incremental é itemizada em BK:BL de itens_Remanesc (ocultas e protegidas), preservando o limite nativo de 8.192 caracteres por fórmula Excel e a distinção entre zero e célula sem dado. A prova de posição atual também exige o ciclo da fotografia compatível com o vigente.
+
+
+## Regressão geral CI 470 (base 7a25eb0)
+Resultado efetivo: 806 aprovados, 6 falhas, 56 skips. As falhas registradas
+foram tratadas sem relaxar a segurança de upload: comentários substituídos
+por mensagens de validação de dados, apresentação de RESULTADOS idempotente,
+descritor da apresentação 12.14 separado do template legado e simulações
+11.2/11.3 sem a guia introduzida na 12.14. A regressão precisa ser reexecutada
+na revisão corrigida. CI 471 não criou jobs (startup_failure); tentativa de
+reexecução retornou 403. Não há aprovação de regressão até execução concluída.
