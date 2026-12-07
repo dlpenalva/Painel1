@@ -25,7 +25,7 @@ def test_guia_visual_real_preserva_resultados(wb):
     guia = wb["GUIA_VISUAL"]
     assert guia.sheet_state == "visible"
     assert guia.protection.sheet
-    assert guia.max_row <= 56 and guia.max_column <= 10
+    assert guia.max_row <= 67 and guia.max_column <= 10
     assert "10.000.000" in guia["A7"].value
     assert "3 mi" in guia["A9"].value and "7 mi" in guia["D9"].value
     assert "Financeiro" in guia["A25"].value
@@ -70,7 +70,7 @@ def test_guia_tem_orcamento_proprio_restrito(violacao):
     if violacao == "coluna":
         guia["K1"] = "fora"
     elif violacao == "linha":
-        guia["A57"] = "fora"
+        guia["A68"] = "fora"
     else:
         guia.sheet_state = "hidden"
     with pytest.raises(XlsxLimiteError):
