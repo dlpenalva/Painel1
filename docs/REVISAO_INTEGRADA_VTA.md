@@ -25,3 +25,12 @@ O campo CONTROLE!G8 atualmente é documental; _ler_historico_valor_contratual n�
 
 ## Limites
 Nenhum valor de VTA é declarado correto apenas porque uma fórmula o produz. Oráculo não é motor produtivo, não inclui automaticamente as regras específicas de cada método, e não substitui homologação Excel/Web.
+
+
+## Diretriz autorizada: prioridade das fotografias e cobertura financeira
+
+1. Reconstrução histórica, nos três métodos: priorizar CICLO_EM_EXECUCAO quando a fotografia for válida, completa e compatível com a execução da mesma referência. Na ausência ou invalidade, usar a última abertura válida de itens_Remanesc, ajustando a execução àquela referência, sem dupla contagem. Se nenhuma base for suficiente, VTA indisponível. Não substituir execução financeira por consumo físico silenciosamente.
+2. Último VTA formalizado: mesma preferência de fonte física, mas reconstruir o saldo elegível na data dos efeitos do novo reajuste quando a fotografia for posterior ou anterior. Não aplicar o novo índice ao saldo atual isoladamente se houve consumo elegível desde a abertura. Aceitar fotografia de outra data se houver confirmação de ausência de movimentos no intervalo ou evidência dos movimentos para reconstrução. Não inferir ausência de consumo de ausência de pagamento.
+3. R$ 0,00 é entrada válida. Competências vazias dentro de período confirmado como completo podem ser tratadas como zero, respeitando o escopo da confirmação. Fora da cobertura, ausência não significa zero. Não exigir consumo ou pagamento mensal uniforme.
+4. Exibir referência escolhida e motivo da alternativa, com as datas. Comparar as duas fotografias somente quando suas decomposições forem compatíveis. Não promover divergência ao valor oficial automaticamente.
+5. Testes de homologação obrigatórios: ambas as fotografias válidas; somente abertura; posição atual inválida; nenhuma válida; saldo zero; consumo integral no último mês; ausência de movimento entre datas distintas; movimentos comprovados entre datas distintas; pagamentos zero ou competências vazias sob cobertura confirmada; ausência de cobertura. Manter os três métodos, retroativo independente e a base de último VTA. Sem entrega ou merge parcial.
