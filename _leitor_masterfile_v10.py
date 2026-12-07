@@ -4265,6 +4265,8 @@ def ler_masterfile_v10(
     # Tres referencias do VTA (auditoria/apresentacao): posicao atual, ultima
     # abertura e integral reajustado. Nunca substitui o VTA oficial (B26).
     res["referencias_vta"] = _ler_referencias_vta(wb)
+    from _previa_vta_formalizado import ler_previa_base_formalizada
+    res["previa_vta_formalizado"] = ler_previa_base_formalizada(wb)
 
     # Cadastro visivel de itens do contrato (fallback de VU/QTD_CONTRATADA
     # quando as abas ocultas nao vierem populadas pela Calculadora).
