@@ -241,9 +241,11 @@ class TestFluxoUploadDocs(unittest.TestCase):
         contratada = secao.index("E-mail à contratada")
         bloco_rc = secao[rc:contratada]
         self.assertIn("CAMINHO_ORIENTACAO_SAP.read_bytes()", bloco_rc)
-        self.assertIn('mime="image/png"', bloco_rc)
-        self.assertIn('on_click="ignore"', bloco_rc)
-        self.assertIn('file_name="Orientacao_Criar_RC_no_SAP.png"', bloco_rc)
+        self.assertIn('href="data:image/png;base64,', bloco_rc)
+        self.assertIn("base64.b64encode(dados_png)", bloco_rc)
+        self.assertIn("components.html(", bloco_rc)
+        self.assertNotIn("st.download_button(", bloco_rc)
+        self.assertIn('download="RC_imagem.png"', bloco_rc)
         self.assertNotIn(".txt", bloco_rc)
         self.assertIn(
             "Orientação visual do SAP indisponível nesta instalação.", bloco_rc
@@ -394,8 +396,8 @@ class TestFluxoUploadDocs(unittest.TestCase):
         self.assertIn(
             "Baixar orientação visual — Criar RC no SAP", PAGINA
         )
-        self.assertIn('mime="image/png"', PAGINA)
-        self.assertIn('file_name="Orientacao_Criar_RC_no_SAP.png"', PAGINA)
+        self.assertIn('href="data:image/png;base64,', PAGINA)
+        self.assertIn('download="RC_imagem.png"', PAGINA)
         self.assertNotIn("Atualização", PAGINA[PAGINA.index(
             "def _render_comunicados_pos_documentos()"
         ):PAGINA.index("def render_documentos_funcionais_upload(")])
