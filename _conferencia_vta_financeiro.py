@@ -57,10 +57,12 @@ def execucao_na_referencia(registros, inicio, foto, confirmado_ate, *, abertura)
     while comp<fim:
         pago,atual=mapa.get(comp,(None,None))
         if comp==limite and parcial:
-            if not confirmado_ate or confirmado_ate<foto:
-                return None
-            if (pago not in (None,"",0) or atual not in (None,"",0)) and confirmado_ate!=foto:
-                return None
+            zero_explicito=_num(pago) and _num(atual) and pago==0 and atual==0
+            if not zero_explicito:
+                if not confirmado_ate or confirmado_ate<foto:
+                    return None
+                if (pago not in (None,"",0) or atual not in (None,"",0)) and confirmado_ate!=foto:
+                    return None
             fim_cobertura=foto
         else:
             fim_cobertura=_proximo(comp)-timedelta(days=1)
@@ -105,7 +107,8 @@ def _formula_execucao(row, abertura, coluna):
     fim_cob=f'IF({parcial},{d},{fim}-1)'
     cobertura=f'OR({meses}=0,{validos}={meses},AND(ISNUMBER({conf}),{conf}>={fim_cob}))'
     pagamento_mes=f'OR(SUMIF({a},{mes},{c})<>0,SUMIF({a},{mes},{e})<>0)'
-    gate_parcial=f'OR(NOT({parcial}),AND(ISNUMBER({conf}),{conf}>={d},OR(NOT({pagamento_mes}),{conf}={d})))'
+    zero_explicito=f'SUMPRODUCT(--({a}={mes}),--ISNUMBER({c}),--ISNUMBER({e}),--({c}=0),--({e}=0))=1'
+    gate_parcial=f'OR(NOT({parcial}),{zero_explicito},AND(ISNUMBER({conf}),{conf}>={d},OR(NOT({pagamento_mes}),{conf}={d})))'
     gates=[f'ISNUMBER({d})',f'ISNUMBER({inicio})',f'DAY({inicio})=1',f'{d}>={inicio}',
            f'{d}<=CONTROLE!$B$3',f'{dupl}=0',f'{fora_dia}=0',f'{erro_pago}=0',
            f'{erro_vazio}=0',cobertura,gate_parcial]

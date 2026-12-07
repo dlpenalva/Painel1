@@ -89,3 +89,35 @@ def test_coleta_gerada_contem_previa_sem_mudar_b26():
     assert wb["GUIA_VISUAL"]["G55"].value==formula_previa()
     assert "GUIA_VISUAL" not in wb["MEMORIA_RESULTADOS"]["B26"].value
     assert "G55" not in wb["MEMORIA_RESULTADOS"]["B26"].value
+
+def test_aditivos_com_movimento_liquido_comprovado():
+    w=_wb()
+    w["aditivos"]["A2"]="1"
+    w["aditivos"]["B2"]=date(2026,9,1)
+    w["CONTROLE"]["G19"]=-1000
+    w["GUIA_VISUAL"]["G55"]=12439000
+    r=ler_previa_base_formalizada(w)
+    assert r["disponivel"] and r["valor"]==12439000
+    assert r["movimentos"]==-1000 and r["impacto"]==440000
+
+
+def test_quantidade_elegivel_comprovada_dispensa_coincidencia_de_datas():
+    w=_wb()
+    w["parametros"]["I6"]=date(2026,8,13)
+    w["itens_Remanesc"]["K2"]=999000
+    w["itens_Remanesc"]["BJ2"]=1000000
+    r=ler_previa_base_formalizada(w)
+    assert r["disponivel"] and r["valor"]==12440000
+    assert r["fontes"]==["quantidade elegível comprovada"]
+
+
+def test_posicao_atual_tem_prioridade_quando_comprovada():
+    w=_wb()
+    w.create_sheet("CICLO_EM_EXECUCAO")
+    w["CICLO_EM_EXECUCAO"]["D5"]=date(2026,8,1)
+    w["CICLO_EM_EXECUCAO"]["A13"]="1"
+    w["CICLO_EM_EXECUCAO"]["C13"]=1000000
+    w["MEMORIA_RESULTADOS"]["W49"]=1
+    w["itens_Remanesc"]["K2"]=950000
+    r=ler_previa_base_formalizada(w)
+    assert r["disponivel"] and r["fontes"]==["CICLO_EM_EXECUCAO"]

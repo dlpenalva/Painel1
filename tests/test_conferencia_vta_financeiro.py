@@ -70,3 +70,7 @@ def test_estrutura_integrada_coleta():
     assert "cobertura_temporal!$B$13" in guia["F65"].value
     assert "J65" in guia["G66"].value
     assert "G66" not in wb["MEMORIA_RESULTADOS"]["B26"].value
+
+def test_zero_explicito_na_competencia_parcial_e_valido():
+    r=execucao_na_referencia(REGS,INICIO,date(2026,9,7),None,abertura=False)
+    assert r["atualizado"]==Decimal("310.00")

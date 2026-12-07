@@ -1,12 +1,15 @@
 """Prévia incremental, deliberadamente NÃO oficial durante a homologação.
 
-Cobertura inicial: ciclo único vigente C1–C4, sem aditivos, fotografia na
-data do efeito ou ausência de movimentos no intervalo confirmada, escopo e elegibilidade confirmados. Excel e Python conferem
+Cobertura: ciclo único vigente C1–C4, base formalizada e elegibilidade
+confirmadas; fotografia na data do efeito, ausência de movimentos confirmada
+ou quantidade elegível comprovada por item. Alterações contratuais não
+incluídas na base entram por valor líquido explicitamente comprovado. Excel e Python conferem
 a mesma base; histórico já formalizado não é somado outra vez.
 """
 from datetime import date, datetime
 from decimal import Decimal
 from openpyxl.styles import Alignment, Font, PatternFill, Protection
+from openpyxl.comments import Comment
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.formatting.rule import FormulaRule
 from _vta_ciclo_isolado import apurar_vta_por_base_formalizada
@@ -24,11 +27,21 @@ def formula_previa():
     efeito = f'INDEX(parametros!$H$1:$H$6,{row})'
     foto = f'INDEX(parametros!$I$1:$I$6,{row})'
     ids = 'itens_Remanesc!$A$2:$A$200'
-    q = f'CHOOSE({ciclo},itens_Remanesc!$E$2:$E$200,itens_Remanesc!$G$2:$G$200,itens_Remanesc!$I$2:$I$200,itens_Remanesc!$K$2:$K$200)'
+    q_abertura = f'CHOOSE({ciclo},itens_Remanesc!$E$2:$E$200,itens_Remanesc!$G$2:$G$200,itens_Remanesc!$I$2:$I$200,itens_Remanesc!$K$2:$K$200)'
+    direta = 'itens_Remanesc!$BJ$2:$BJ$200'
+    data_atual = 'INDIRECT("CICLO_EM_EXECUCAO!$D$5")'
+    ids_atual = 'INDIRECT("CICLO_EM_EXECUCAO!$A$13:$A$211")'
+    qtd_atual = 'INDIRECT("CICLO_EM_EXECUCAO!$C$13:$C$211")'
+    atual_ok = f'IFERROR(AND(MEMORIA_RESULTADOS!$W$49=1,ISNUMBER({data_atual}),{data_atual}<={c}$B$3,OR({data_atual}={efeito},{c}$G$18="Atual")),FALSE)'
+    abertura_ok = f'AND(ISNUMBER({foto}),{foto}<={c}$B$3,OR({foto}={efeito},{c}$G$18="Sim",{c}$G$18="Abertura"))'
+    # A quantidade direta é evidência independente da fotografia. Quando
+    # ausente, prioriza-se a posição atual compatível, depois a abertura.
+    q = f'IF({direta}<>"",{direta},IF({atual_ok},{qtd_atual},IF({abertura_ok},{q_abertura},"")))'
+    comprovada = f'IF({direta}<>"",ISNUMBER({direta}),IF({atual_ok},({ids_atual}={ids})*ISNUMBER({qtd_atual}),IF({abertura_ok},ISNUMBER({q_abertura}),FALSE)))'
     old = f'CHOOSE({ciclo},historico_VU!$C$2:$C$200,historico_VU!$D$2:$D$200,historico_VU!$E$2:$E$200,historico_VU!$F$2:$F$200)'
     new = f'CHOOSE({ciclo},historico_VU!$D$2:$D$200,historico_VU!$E$2:$E$200,historico_VU!$F$2:$F$200,historico_VU!$G$2:$G$200)'
     n = f'COUNTIF({ids},"<>")'
-    validos = f'SUMPRODUCT(--({ids}<>""),--ISNUMBER({q}),--ISNUMBER({old}),--ISNUMBER({new}),--({q}>=0),--({old}>=0),--({new}>=0))'
+    validos = f'SUMPRODUCT(--({ids}<>""),--({comprovada}),--ISNUMBER({q}),--({q}>=0),--((({q}=0)+ISNUMBER({old})*ISNUMBER({new})*({old}>=0)*({new}>=0))>0))'
     duplicados = f'SUMPRODUCT(--({ids}<>""),--(COUNTIF({ids},{ids})>1))'
     aditivos = 'COUNTA(aditivos!$A$2:$A$200,aditivos!$B$2:$B$200,aditivos!$D$2:$D$200)'
     gates = [
@@ -36,17 +49,18 @@ def formula_previa():
         f'{c}$G$7="Sim"', f'ISNUMBER({c}$G$8)', f'{c}$G$8>0',
         f'{c}$G$9<>""', f'ISNUMBER({c}$G$14)',
         f'{c}$G$15="Sim"', f'{c}$G$16="Sim"',
-        f'ISNUMBER({c}$B$3)', f'ISNUMBER({efeito})', f'ISNUMBER({foto})',
-        f'OR({foto}={efeito},{c}$G$18="Sim")', f'{foto}<={c}$B$3', f'{c}$G$14<={efeito}', f'{efeito}<={c}$B$3',
+        f'ISNUMBER({c}$B$3)', f'ISNUMBER({efeito})',
+        f'{c}$G$14<={efeito}', f'{efeito}<={c}$B$3',
         'COUNTIF(parametros!$A$2:$A$6,"Sim")=1', f'{alvo}="Sim"',
-        f'{aditivos}=0', f'{n}>0', f'{validos}={n}', f'{duplicados}=0',
+        f'OR(AND({aditivos}=0,{c}$G$19=""),ISNUMBER({c}$G$19))',
+        f'{n}>0', f'{validos}={n}', f'{duplicados}=0',
         'ISNUMBER(MEMORIA_RESULTADOS!$T$48)', 'MEMORIA_RESULTADOS!$T$48=0',
         f'COUNT(parametros!$E$3:INDEX(parametros!$E$1:$E$6,{row}))={ciclo}',
         f'SUMPRODUCT(--({ids}<>""),--(historico_VU!$A$2:$A$200={ids}))={n}',
         'SUMPRODUCT(--ISNUMBER(parametros!$E$3:$E$6),--(ABS(IFERROR(parametros!$E$3:$E$6-ROUND(parametros!$E$3:$E$6,4),0))>=0.0000000001))=0',
     ]
     impacto = f'SUMPRODUCT(IFERROR(ROUND({q}*{new},2)-ROUND({q}*{old},2),0),--({ids}<>""))'
-    return '=IFERROR(IF(AND('+','.join(gates)+f'),ROUND({c}$G$8+{impacto},2),""),"")'
+    return '=IFERROR(IF(AND('+','.join(gates)+f'),ROUND({c}$G$8+{impacto}+N({c}$G$19),2),""),"")'
 
 
 def aplicar_previa_base_formalizada(wb):
@@ -62,7 +76,7 @@ def aplicar_previa_base_formalizada(wb):
     ws["D13"].font = Font(name="Calibri",bold=True,color="25465C")
     for r, label in ((14,"Data do último valor formalizado"),
                      (15,"A base cobre ciclos anteriores e preços vigentes?"),
-                     (16,"Saldo integralmente elegível, sem outros movimentos?")):
+                     (16,"Elegibilidade e movimentos conferidos, sem dupla contagem?")):
         ws.merge_cells(start_row=r,start_column=4,end_row=r,end_column=6)
         ws.cell(r,4,label).alignment = Alignment(vertical="center",wrap_text=True)
         ws.merge_cells(start_row=r,start_column=7,end_row=r,end_column=8)
@@ -87,25 +101,51 @@ def aplicar_previa_base_formalizada(wb):
     ws.conditional_formatting.add("G14:H16",FormulaRule(
         formula=[f'$G$17<>"{MODO}"'],fill=PatternFill("solid",fgColor="EEEEEE")))
     ws.merge_cells("D18:F18")
-    ws["D18"] = "Sem consumo ou alteração entre início do efeito e fotografia de abertura? (se datas distintas)"
+    ws["D18"] = "Sem movimentos entre início do efeito e qual fotografia? (somente se as datas diferirem)"
     ws["D18"].alignment = Alignment(wrap_text=True,vertical="center")
     ws.merge_cells("G18:H18")
     ws["G18"].protection = Protection(locked=False)
     ws["G18"].fill = PatternFill("solid",fgColor="FFF2CC")
-    dv = DataValidation(type="list",formula1='"Sim,Não"',allow_blank=True,showErrorMessage=True,errorStyle="stop")
+    dv = DataValidation(type="list",formula1='"Abertura,Atual,Não"',allow_blank=True,showErrorMessage=True,errorStyle="stop")
     ws.add_data_validation(dv)
     dv.add("G18")
+    ws["G18"].comment = Comment("Selecione Abertura ou Atual somente quando não houve consumo nem alteração entre a fotografia escolhida e o início do efeito. Se houve movimentos, informe a quantidade elegível comprovada na coluna BJ de itens_Remanesc.","Cl8us")
     ws.row_dimensions[18].height = max(ws.row_dimensions[18].height or 0,42)
-    ws.merge_cells("D19:H19")
-    ws["D19"] = "Prévia sem aditivos; não altera o VTA oficial. Ver GUIA_VISUAL."
+    ws.merge_cells("D19:F19")
+    ws["D19"] = "Movimentos líquidos não incorporados ao último VTA (R$)"
     ws["D19"].alignment = Alignment(wrap_text=True,vertical="center")
-    ws.row_dimensions[19].height = max(ws.row_dimensions[19].height or 0,30)
+    ws.merge_cells("G19:H19")
+    ws["G19"].protection = Protection(locked=False)
+    ws["G19"].fill = PatternFill("solid",fgColor="FFF2CC")
+    ws["G19"].number_format = '"R$" #,##0.00;[Red]-"R$" #,##0.00'
+    ws["G19"].comment = Comment("Com aditivos, informe o valor líquido comprovado ainda não incorporado no último VTA nem no impacto do novo reajuste. Use sinal negativo para supressões e zero quando todos os movimentos já estiverem abrangidos. Sem aditivos, vazio equivale a zero. A memória de cálculo deve identificar instrumentos, datas e preços; não some o retroativo novamente.","Cl8us")
+    ws.row_dimensions[19].height = max(ws.row_dimensions[19].height or 0,36)
+    ws.conditional_formatting.add("G18:H19",FormulaRule(
+        formula=[f'$G$17<>"{MODO}"'],fill=PatternFill("solid",fgColor="EEEEEE")))
+    ir=wb["itens_Remanesc"]
+    if ir["BJ1"].value is not None:
+        raise ValueError("Coluna BJ de itens_Remanesc já ocupada.")
+    ir["BJ1"]="QTD ELEGÍVEL NO INÍCIO DO EFEITO (somente quando necessário)"
+    ir["BJ1"].font=Font(name="Calibri",bold=True,color="25465C")
+    ir["BJ1"].alignment=Alignment(wrap_text=True,vertical="center")
+    ir["BJ1"].fill=PatternFill("solid",fgColor="DCE8F6")
+    ir.column_dimensions["BJ"].width=24
+    ir.column_dimensions["BJ"].hidden=False
+    ir["BJ1"].comment=Comment("Preencha somente no modo último VTA, quando a fotografia não permite provar a quantidade elegível na data dos efeitos. Informe a quantidade efetiva comprovada, já reconstruída com consumo e alterações. Zero explícito é válido para item não elegível. Não confunda com o saldo atual.","Cl8us")
+    dv_q=DataValidation(type="decimal",operator="greaterThanOrEqual",formula1="0",allow_blank=True,showErrorMessage=True,errorStyle="stop")
+    ir.add_data_validation(dv_q)
+    dv_q.add("BJ2:BJ200")
+    for r in range(2,201):
+        q=ir[f"BJ{r}"]
+        q.number_format="#,##0.00"
+        q.protection=Protection(locked=False)
+        q.fill=PatternFill("solid",fgColor="FFF2CC")
     guia = wb["GUIA_VISUAL"]
     from _guia_visual_vta import _bloco, AZUL, CINZA, AMBAR, MOEDA
     _bloco(guia,"A54:J54","7. Composição pelo último VTA — prévia em validação",fundo=AZUL,negrito=True)
     _bloco(guia,"A55:F55","Novo VTA pela base formalizada (não oficial)")
     _bloco(guia,"G55:J55",formula_previa(),fundo=CINZA).number_format = MOEDA
-    _bloco(guia,"A56:J56",f'=IF(CONTROLE!$G$17<>"{MODO}","Prévia não selecionada.",IF(ISNUMBER(G55),"Prévia calculada. Não substitui o VTA oficial.","BASE INSUFICIENTE: confira o instrumento, a data, o saldo elegível, o ciclo único e a ausência de aditivos."))',fundo=AMBAR)
+    _bloco(guia,"A56:J56",f'=IF(CONTROLE!$G$17<>"{MODO}","Prévia não selecionada.",IF(ISNUMBER(G55),"Prévia calculada. Não substitui o VTA oficial.","BASE INSUFICIENTE: confira instrumento, data, quantidade elegível, ciclo único e valor líquido de movimentos."))',fundo=AMBAR)
     guia.row_dimensions[56].height = 40
     guia.print_area = "A1:J56"
 
@@ -144,30 +184,59 @@ def ler_previa_base_formalizada(wb):
         if abs(pct-round(pct,4))>=1e-10:
             return indisponivel("Percentual com precisão superior a duas casas.")
     a=wb["aditivos"]
-    if any(a.cell(r,k).value not in (None,"") for r in range(2,201) for k in (1,2,4)):
-        return indisponivel("Aditivos requerem conferência específica; prévia não disponível.")
+    tem_aditivos=any(a.cell(r,k).value not in (None,"") for r in range(2,201) for k in (1,2,4))
+    movimentos=c["G19"].value
+    if movimentos in (None,"") and not tem_aditivos:
+        movimentos=0
+    if not isinstance(movimentos,(int,float)) or isinstance(movimentos,bool):
+        return indisponivel("Informe o valor líquido comprovado dos movimentos ainda não incorporados (zero quando já incluídos).")
     if wb["MEMORIA_RESULTADOS"]["T48"].value != 0:
         return indisponivel("Conferência de aditivos ausente ou pendente.")
     ir=wb["itens_Remanesc"]
     h=wb["historico_VU"]
+    efeito=_data(p.cell(n+2,8).value)
+    foto=_data(p.cell(n+2,9).value)
+    corte=_data(c["B3"].value)
+    atual=wb["CICLO_EM_EXECUCAO"] if "CICLO_EM_EXECUCAO" in wb.sheetnames else None
+    data_atual=_data(atual["D5"].value) if atual is not None else None
+    atual_ok=bool(efeito and corte and data_atual and data_atual<=corte and wb["MEMORIA_RESULTADOS"]["W49"].value==1 and (data_atual==efeito or c["G18"].value=="Atual"))
+    abertura_ok=bool(efeito and corte and foto and foto<=corte and (foto==efeito or c["G18"].value in ("Sim","Abertura")))
     parcelas=[]
+    fontes=set()
     for r in range(2,201):
         item=ir.cell(r,1).value
         if item in (None,""):
             continue
         if h.cell(r,1).value!=item:
             return indisponivel("Histórico de preços não corresponde aos itens.")
-        vals=(ir.cell(r,2*n+3).value,h.cell(r,n+2).value,h.cell(r,n+3).value)
-        if not all(isinstance(v,(int,float)) and not isinstance(v,bool) for v in vals):
-            return indisponivel("Quantidade ou preço histórico não calculado.")
-        parcelas.append(dict(item=item,quantidade=vals[0],vu_anterior=vals[1],vu_novo=vals[2]))
+        q=ir[f"BJ{r}"].value
+        if q not in (None,""):
+            fontes.add("quantidade elegível comprovada")
+        elif atual_ok:
+            if atual.cell(r+11,1).value!=item:
+                return indisponivel("Item da posição atual não corresponde ao cadastro; informe a quantidade elegível comprovada.")
+            q=atual.cell(r+11,3).value
+            fontes.add("CICLO_EM_EXECUCAO")
+        elif abertura_ok:
+            q=ir.cell(r,2*n+3).value
+            fontes.add("itens_Remanesc")
+        else:
+            return indisponivel("Quantidade elegível na data de início do efeito não comprovada.")
+        old,new=h.cell(r,n+2).value,h.cell(r,n+3).value
+        if not isinstance(q,(int,float)) or isinstance(q,bool):
+            return indisponivel("Quantidade elegível ausente ou inválida.")
+        if q==0:
+            # Item comprovadamente não elegível não precisa de preço anterior.
+            old=new=0
+        if not all(isinstance(v,(int,float)) and not isinstance(v,bool) for v in (old,new)):
+            return indisponivel("Preço histórico não calculado.")
+        parcelas.append(dict(item=item,quantidade=q,vu_anterior=old,vu_novo=new))
     resultado=apurar_vta_por_base_formalizada(
         anterior=c["G8"].value,data_base=_data(c["G14"].value),
-        data_efeito=_data(p.cell(n+2,8).value),data_quantidades=_data(p.cell(n+2,9).value),
-        data_corte=_data(c["B3"].value),escopo_confirmado=c["G15"].value=="Sim",
+        data_efeito=efeito,data_quantidades=efeito,
+        data_corte=corte,escopo_confirmado=c["G15"].value=="Sim",
         precos_confirmados=c["G15"].value=="Sim",movimentos_confirmados=c["G16"].value=="Sim",
-        parcelas=parcelas,movimentos_nao_incluidos=0,
-        sem_movimentos_entre_datas=c["G18"].value=="Sim",
+        parcelas=parcelas,movimentos_nao_incluidos=movimentos,
     )
     if not resultado["disponivel"]:
         return indisponivel(resultado["motivo"])
@@ -176,4 +245,5 @@ def ler_previa_base_formalizada(wb):
         return indisponivel("Recalcule a Coleta no Excel para conferir a prévia.")
     if abs(Decimal(str(cache))-resultado["valor"])>Decimal("0.005"):
         return indisponivel("A fórmula Excel e a composição Python divergem.")
-    return dict(_serializar(resultado),selecionada=True,oficial=False)
+    return dict(_serializar(resultado),selecionada=True,oficial=False,
+                fontes=sorted(fontes),data_efeito=efeito.isoformat())
