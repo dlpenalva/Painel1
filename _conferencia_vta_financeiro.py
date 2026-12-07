@@ -130,7 +130,8 @@ def aplicar_conferencia_financeira(wb):
         _bloco(g,f"D{r}:E{r}",f'=IF(ISNUMBER(RESULTADOS!C{fonte}),RESULTADOS!C{fonte},"")').number_format="dd/mm/yyyy"
         _bloco(g,f"F{r}:G{r}",_formula_execucao(r,not atual,"E")).number_format=MOEDA
         _bloco(g,f"H{r}:I{r}",f'=IF(ISNUMBER(RESULTADOS!D{fonte}),RESULTADOS!D{fonte},"")').number_format=MOEDA
-        g[f"J{r}"]=f'=IF(AND(MEMORIA_RESULTADOS!$B$4="Financeiro",{sem_mov},ISNUMBER(F{r}),ISNUMBER(H{r})),ROUND(F{r}+H{r},2),"")'
+        valida = 'AND(MEMORIA_RESULTADOS!$W$49=1,CICLO_EM_EXECUCAO!$C$3=CONTROLE!$B$2)' if atual else f'MEMORIA_RESULTADOS!$W${41+r-60}=1'
+        g[f"J{r}"]=f'=IF(AND(MEMORIA_RESULTADOS!$B$4="Financeiro",{sem_mov},{valida},ISNUMBER(F{r}),ISNUMBER(H{r})),ROUND(F{r}+H{r},2),"")'
         g[f"J{r}"].number_format=MOEDA
         g.row_dimensions[r].height=24
     _bloco(g,"A66:F66","Referência preferencial do ciclo vigente",fundo=CINZA,negrito=True)
