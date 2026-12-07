@@ -41,7 +41,7 @@ def _alterar(payload, alterar):
 def test_upload_real_da_coleta_gerada_com_guia(payload):
     w=load_workbook(BytesIO(payload))
     assert w.sheetnames==ABAS_COLETA_GERADA
-    assert w["GUIA_VISUAL"].sheet_state=="visible"
+    assert w["GRAFICOS"].sheet_state=="visible"
     w.close()
     resultado,diagnostico=processar_coleta_oficial_runtime(payload)
     assert diagnostico["valido"]
@@ -59,7 +59,7 @@ def test_upload_real_com_uma_planilha_padrao_vazia(payload):
 
 def test_upload_real_sem_guia_de_apoio(payload):
     def remover(w):
-        w.remove(w["GUIA_VISUAL"])
+        w.remove(w["GRAFICOS"])
         # Ausência de guia não invalida dados nem fórmulas do motor original.
     arquivo=_alterar(payload,remover)
     resultado,diag=processar_coleta_oficial_runtime(arquivo)
@@ -74,15 +74,27 @@ def test_upload_real_rejeita_excecoes_fora_da_guia(payload,violacao):
         if violacao=="aba_desconhecida":
             w.create_sheet("EXTRA")
         elif violacao=="linha":
-            w["GUIA_VISUAL"]["A68"]="fora"
+            w["GRAFICOS"]["A68"]="fora"
         elif violacao=="coluna":
-            w["GUIA_VISUAL"]["K1"]="fora"
+            w["GRAFICOS"]["K1"]="fora"
         elif violacao=="oculta":
-            w["GUIA_VISUAL"].sheet_state="hidden"
+            w["GRAFICOS"].sheet_state="hidden"
         else:
             w.create_sheet("Planilha1")["A1"]="não vazia"
     arquivo=_alterar(payload,alterar)
     # O leitor converte o erro de segurança em ValueError com a mensagem
     # original; ambos os caminhos são rejeição, nunca aceitação silenciosa.
     with pytest.raises((ValueError,XlsxLimiteError,XlsxEstruturaError),match="limites de segurança|estrutura interna não permitida"):
+        processar_coleta_oficial_runtime(arquivo)
+
+
+def test_compatibilidade_nome_legado(payload):
+    arquivo=_alterar(payload,lambda w:setattr(w["GRAFICOS"],"title","GUIA_VISUAL"))
+    _,diag=processar_coleta_oficial_runtime(arquivo)
+    assert diag["valido"]
+
+
+def test_rejeita_duas_abas_visuais(payload):
+    arquivo=_alterar(payload,lambda w:w.create_sheet("GUIA_VISUAL"))
+    with pytest.raises((ValueError,XlsxLimiteError,XlsxEstruturaError)):
         processar_coleta_oficial_runtime(arquivo)

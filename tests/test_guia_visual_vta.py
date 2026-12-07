@@ -21,14 +21,15 @@ def wb():
 
 
 def test_guia_visual_real_preserva_resultados(wb):
-    assert wb.sheetnames[-2:] == ["RESULTADOS", "GUIA_VISUAL"]
-    guia = wb["GUIA_VISUAL"]
+    assert wb.sheetnames[-2:] == ["RESULTADOS", "GRAFICOS"]
+    guia = wb["GRAFICOS"]
     assert guia.sheet_state == "visible"
     assert guia.protection.sheet
     assert guia.max_row <= 67 and guia.max_column <= 10
-    assert "3 mi" in guia["A7"].value and "7 mi" in guia["D7"].value
-    assert "REPT(" in guia["D14"].value and "REPT(" in guia["D19"].value
-    assert 'ISNUMBER($F$31)' in guia["D14"].value
+    assert "REPT(" in guia["E6"].value and "REPT(" in guia["E25"].value
+    assert "parametros!$E$3" in guia["E6"].value
+    assert "RESULTADOS!$D$67" in guia["E13"].value
+    assert "RESULTADOS!$E$46" in guia["E21"].value
     assert all(guia.row_dimensions[r].hidden for r in range(28,68))
     assert not any(guia.row_dimensions[r].hidden for r in range(1,28))
     assert "A1:J27" in guia.print_area.replace("$","")
@@ -55,7 +56,7 @@ def test_percentual_historico_nao_confunde_fator(wb):
 
 
 def test_alerta_condicional_sem_reescrever_o_vta(wb):
-    assert "GUIA_VISUAL" in wb["RESULTADOS"]["C13"].value
+    assert "GRAFICOS" in wb["RESULTADOS"]["C13"].value
     assert "MEMORIA_RESULTADOS!$W$51" in wb["RESULTADOS"]["C13"].value
     assert "B26" in str(wb["MEMORIA_RESULTADOS"]["B26"].coordinate)
     assert "$D$20+B21+D35" in wb["MEMORIA_RESULTADOS"]["B26"].value
@@ -68,7 +69,7 @@ def test_guia_tem_orcamento_proprio_restrito(violacao):
     for nome in sorted(ABAS_PERMITIDAS):
         plan.create_sheet(nome)["A1"] = nome
     validar_geometria_workbook(plan)
-    guia = plan["GUIA_VISUAL"]
+    guia = plan["GRAFICOS"]
     if violacao == "coluna":
         guia["K1"] = "fora"
     elif violacao == "linha":

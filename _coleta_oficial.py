@@ -164,7 +164,7 @@ ABAS_COLETA_OFICIAL = [
 ]
 
 # A guia é criada apenas na geração; os modelos antigos continuam válidos.
-ABAS_COLETA_GERADA = [*ABAS_COLETA_OFICIAL, "GUIA_VISUAL"]
+ABAS_COLETA_GERADA = [*ABAS_COLETA_OFICIAL, "GRAFICOS"]
 
 ABA_POSICAO_CONTRATUAL = "posicao_contratual"
 

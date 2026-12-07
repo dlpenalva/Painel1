@@ -160,10 +160,12 @@ def test_auditoria_estrutural_formulas_coleta_1214():
             sem_strings=re.sub(r'"(?:[^"]|"")*"','',f)
             if "#REF!" in sem_strings:
                 problemas.append(f"{ws.title}!{cel.coordinate}: referência quebrada")
-    novas=list(c for c in wb["GUIA_VISUAL"]._cells.values() if c.data_type=="f")
+    novas=list(c for c in wb["GRAFICOS"]._cells.values() if c.data_type=="f")
     novas += [wb["itens_Remanesc"][f"{col}{r}"] for col in ("BK","BL") for r in range(2,201)]
     novas += [wb["RESULTADOS"][c] for c in ("C13","D20")]
     novas += [wb["MEMORIA_RESULTADOS"][f"{col}{r}"] for col in ("AJ","AK") for r in range(2,74)]
+    novas += [c for c in wb["MEMORIA_RESULTADOS"]._cells.values() if c.column in (38,39) and c.data_type=="f"]
+    novas += [wb["financeiro"][f"{col}{r}"] for col in ("Q","R") for r in range(2,74)]
     for cel in novas:
         profundidade=0
         for tok in Tokenizer(cel.value).items:

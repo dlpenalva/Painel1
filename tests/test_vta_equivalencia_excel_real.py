@@ -89,7 +89,7 @@ def test_excel_python_documentos_mesma_base(tmp_path,n,metodo,consumo):
     wb.close()
     _recalcular_excel(caminho)
     cache=load_workbook(caminho,data_only=True)
-    guia=cache["GUIA_VISUAL"]
+    guia=cache["GRAFICOS"]
     esperado=10900.0  # C0: 1000; saldo elegível 900 x 11. Incremental: 10000 + 900.
     assert guia["G55"].value==pytest.approx(esperado,abs=.005,rel=0)
     if metodo==ROTULO_PRINCIPAL:

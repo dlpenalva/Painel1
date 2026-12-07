@@ -226,7 +226,7 @@ def _comparacao_consumo(wb, abertura, atual):
 def aplicar_conferencia_financeira(wb):
     from _guia_visual_vta import _bloco,AZUL,AMBAR,CINZA,MARINHO,MOEDA
     _instalar_conferencia_competencias(wb)
-    g=wb["GUIA_VISUAL"]
+    g=wb["GRAFICOS"]
     _bloco(g,"A58:J58","8. VTA Financeiro por referência — conferência em homologação",fundo=AZUL,negrito=True)
     for faixa,rot in (("A59:C59","Referência"),("D59:E59","Data"),("F59:G59","Execução atualizada"),
                       ("H59:I59","Saldo atualizado"),("J59:J59","VTA")):
@@ -273,7 +273,9 @@ def aplicar_conferencia_financeira(wb):
 
 
 def ler_conferencia_financeira(wb):
-    if "GUIA_VISUAL" not in wb.sheetnames or "MEMORIA_RESULTADOS" not in wb.sheetnames:
+    from _guia_visual_vta import aba_graficos
+    g=aba_graficos(wb)
+    if g is None or "MEMORIA_RESULTADOS" not in wb.sheetnames:
         return {}
     m=wb["MEMORIA_RESULTADOS"]
     if m["B4"].value!="Financeiro":
@@ -282,7 +284,6 @@ def ler_conferencia_financeira(wb):
     p=wb["parametros"]
     f=wb["financeiro"]
     a=wb["aditivos"]
-    g=wb["GUIA_VISUAL"]
     if any(a.cell(r,k).value not in (None,"") for r in range(2,201) for k in (1,2,4)) or m["B24"].value not in (None,"") or m["B25"].value not in (None,"") or m["T48"].value!=0 or m["N263"].value!=0:
         return {"disponivel":False,"valor":None,"motivo":"Aditivos e ajustes requerem validação específica nesta conferência."}
     inicio=_data(p["C2"].value)

@@ -86,7 +86,7 @@ def test_coleta_gerada_contem_previa_sem_mudar_b26():
     c=wb["CONTROLE"]
     assert c["G17"].value==HISTORICO
     assert not c["G14"].protection.locked
-    assert wb["GUIA_VISUAL"]["G55"].value==formula_previa()
+    assert wb["GRAFICOS"]["G55"].value==formula_previa()
     assert "GUIA_VISUAL" not in wb["MEMORIA_RESULTADOS"]["B26"].value
     assert "G55" not in wb["MEMORIA_RESULTADOS"]["B26"].value
 

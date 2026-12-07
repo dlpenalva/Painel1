@@ -61,7 +61,7 @@ def test_competencia_duplicada_invalida():
 def test_estrutura_integrada_coleta():
     wb=load_workbook(BytesIO(obter_coleta_oficial_bytes()))
     validar_geometria_workbook(wb)
-    guia=wb["GUIA_VISUAL"]
+    guia=wb["GRAFICOS"]
     assert guia["A60"].value=="Abertura C0"
     assert guia["A64"].value=="Abertura C4"
     assert guia["A65"].value=="Posição atual"

@@ -4,7 +4,13 @@ from openpyxl.formatting.rule import FormulaRule
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.utils import get_column_letter
 
-ABA_GUIA_VTA = "GUIA_VISUAL"
+ABA_GUIA_VTA = "GRAFICOS"
+ABA_GUIA_LEGADA = "GUIA_VISUAL"
+
+
+def aba_graficos(wb):
+    nomes=[n for n in (ABA_GUIA_VTA,ABA_GUIA_LEGADA) if n in wb.sheetnames]
+    return wb[nomes[0]] if len(nomes)==1 else None
 AZUL = "DCE8F6"
 AMBAR = "FFF2CC"
 CINZA = "EEEEEE"
@@ -58,29 +64,39 @@ def criar_guia_visual(wb):
         ws.column_dimensions[get_column_letter(col)].width = 13
     for r in range(1, 57):
         ws.row_dimensions[r].height = 23
-    _bloco(ws, "A1:J2", "VTA | ENTENDA A COMPOSIÇÃO", fundo=MARINHO, cor="FFFFFF", tamanho=20, negrito=True)
-    _bloco(ws, "A3:J3", "Leitura gráfica • dados oficiais em RESULTADOS • nenhuma entrada nesta aba.", fundo=CINZA)
-    _bloco(ws, "A5:J5", "01   Como o saldo se transforma em execução", fundo=AZUL, negrito=True)
-    _barra(ws, "A6:J6", "Abertura   |   R$ 10 milhões", "527BA5")
-    _barra(ws, "A7:C8", "3 mi\n30% executado", "64748B")
-    _barra(ws, "D7:J8", "7 mi\n70% saldo restante", "527BA5")
-    _bloco(ws, "A9:J10", "Exemplo ilustrativo sem alterações ou reajustes. As duas parcelas somam o mesmo valor; pagar não cria novo consumo.", fundo=CINZA)
-    _bloco(ws, "A12:J12", "02   Evolução do saldo valorizado — dados da Coleta", fundo=AZUL, negrito=True)
-    _bloco(ws, "A13:J13", "Cada barra representa o saldo daquela referência, não o valor global do contrato.")
-    for r, origem in enumerate(range(31,37),14):
-        referencia="Posição atual" if origem==36 else f"Abertura C{origem-31}"
-        _bloco(ws, f"A{r}:C{r}", referencia, negrito=True)
-        v=f"$F${origem}"
-        barra=_bloco(ws,f"D{r}:H{r}",f'=IF(ISNUMBER({v}),IF({v}<0,"Saldo negativo",IF({v}=0,"Zero",REPT("█",MAX(1,ROUND(20*{v}/MAX($F$31:$F$36),0))))),"Sem informação")')
-        barra.font=Font(name="Consolas",size=12,color="527BA5",bold=True)
-        barra.alignment=Alignment(vertical="center",horizontal="left",wrap_text=False)
-        _bloco(ws,f"I{r}:J{r}",_espelho(v),negrito=True).number_format='"R$" #,##0.00'
-        ws.row_dimensions[r].height=25
-    _bloco(ws, "A20:J20", "03   Impacto do reajuste — exemplo de R$ 100", fundo=AZUL, negrito=True)
-    _barra(ws, "A21:C22", "R$ 30\nretroativo", "64748B")
-    _barra(ws, "D21:J22", "R$ 70\nimpacto futuro", "527BA5")
-    _bloco(ws, "A23:J24", "O retroativo é parte do impacto, não um valor a acrescentar novamente. A situação de pagamento e o direito ao reajuste devem ser conferidos.", fundo=CINZA)
-    _bloco(ws, "A26:J27", "Abertura e posição atual exigem execução e saldo na mesma data. O último VTA formalizado exige base e quantidades elegíveis comprovadas. Consulte RESULTADOS para a memória oficial.", fundo=CINZA)
+    _bloco(ws,"A1:J2","GRÁFICOS | REAJUSTES E VTA",fundo=MARINHO,cor="FFFFFF",tamanho=20,negrito=True)
+    _bloco(ws,"A3:J3","Dados da própria Coleta. Confira a apuração e as ressalvas em RESULTADOS.",fundo=CINZA)
+    _bloco(ws,"A5:J5","01   Percentual de reajuste de cada ciclo",fundo=AZUL,negrito=True)
+    def barras(r,rotulo,v,escala,formato):
+        _bloco(ws,f"A{r}:B{r}",rotulo,negrito=True)
+        for faixa,teste,cor,alinhamento in ((f"C{r}:D{r}","<0","B45309","right"),
+                                           (f"E{r}:H{r}",">0","527BA5","left")):
+            cel=_bloco(ws,faixa,f'=IFERROR(IF(ISNUMBER({v}),IF({v}{teste},REPT("█",MAX(1,ROUND(16*ABS({v})/MAX({escala}),0))),""),""),"")')
+            cel.font=Font(name="Consolas",size=11,color=cor,bold=True)
+            cel.alignment=Alignment(horizontal=alinhamento,vertical="center")
+        cel=_bloco(ws,f"I{r}:J{r}",f'=IF(ISNUMBER({v}),{v},"—")',negrito=True)
+        cel.number_format=formato
+        cel.alignment=Alignment(horizontal="right",vertical="center")
+        ws.row_dimensions[r].height=24
+    def escalar(refs):
+        return ",".join(f'IF(ISNUMBER({v}),ABS({v}),0)' for v in refs)
+    refs=[f"parametros!$E${k}" for k in range(3,7)]
+    for r,k,v in zip(range(6,10),range(3,7),refs):
+        rotulo=f'="C{k-2}"&IF(parametros!A{k}="Sim"," • atual","")'
+        barras(r,rotulo,v,escalar(refs),PCT)
+    _bloco(ws,"A10:J10","Azul: positivo. Âmbar: negativo. • atual: ciclo selecionado nesta apuração. Traço: não informado.",fundo=CINZA)
+    _bloco(ws,"A12:J12","02   Evolução do saldo remanescente valorizado",fundo=AZUL,negrito=True)
+    refs=[f"RESULTADOS!$D${k}" for k in range(67,73)]
+    for r,k,v in zip(range(13,19),range(67,73),refs):
+        barras(r,"Atual" if k==72 else f"C{k-67}",v,escalar(refs),MOEDA)
+    _bloco(ws,"A19:J19","Saldos em datas distintas: não somar. Saldo de abertura não é o VTA.",fundo=CINZA)
+    _bloco(ws,"A20:J20","03   Diferença de execução por ciclo (valor atualizado menos base)",fundo=AZUL,negrito=True)
+    refs=[f"RESULTADOS!$E${k}" for k in range(46,51)]
+    for r,k,v in zip(range(21,26),range(46,51),refs):
+        barras(r,f"C{k-46}",v,escalar(refs),MOEDA)
+    _bloco(ws,"A26:J26","Não equivale ao impacto total de cada reajuste; no método Itens, não comprova pagamento.",fundo=CINZA)
+    _bloco(ws,"A27:J27",'=IF(ISNUMBER(RESULTADOS!D9),"Retroativo potencial apurado/considerado: R$ "&TEXT(RESULTADOS!D9,"#,##0.00")&". Não é pagamento reconhecido.",IF(ISNUMBER(RESULTADOS!B9),"Consulte RESULTADOS para a composição do VTA.","VTA ainda não demonstrado."))',fundo=AMBAR)
+    ws.row_dimensions[27].height=38
     _bloco(ws, "A29:J29", "5. Dados da própria Coleta — evolução do saldo (não é VTA)", fundo=AZUL, negrito=True)
     for faixa, t in (("A30:C30","Referência"),("D30:E30","Data"),("F30:H30","Saldo valorizado"),("I30:J30","Situação")):
         _bloco(ws, faixa, t, fundo=MARINHO, cor="FFFFFF", negrito=True)
@@ -169,7 +185,7 @@ def alertar_resultados(wb):
 
 
 def formula_alerta_vta(base):
-    return base + '&IF(AND(ISNUMBER(MEMORIA_RESULTADOS!$W$51),IFERROR(ABS(MEMORIA_RESULTADOS!$W$51)>MEMORIA_RESULTADOS!$D$4,FALSE))," VTA: as referências temporais divergem; confira execução e saldo na mesma data antes da formalização. Ver GUIA_VISUAL.","")'
+    return base + '&IF(AND(ISNUMBER(MEMORIA_RESULTADOS!$W$51),IFERROR(ABS(MEMORIA_RESULTADOS!$W$51)>MEMORIA_RESULTADOS!$D$4,FALSE))," VTA: as referências temporais divergem; confira execução e saldo na mesma data antes da formalização. Ver GRAFICOS.","")'
 
 
 def formula_observacao_vta():

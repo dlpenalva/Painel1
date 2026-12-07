@@ -221,7 +221,7 @@ def aplicar_previa_base_formalizada(wb):
             cel.number_format="#,##0.00"
             cel.protection=Protection(locked=False)
             cel.fill=PatternFill("solid",fgColor="FFF2CC")
-    guia = wb["GUIA_VISUAL"]
+    guia = wb["GRAFICOS"]
     from _guia_visual_vta import _bloco, AZUL, CINZA, AMBAR, MOEDA
     _bloco(guia,"A54:J54","7. Composição pelo último VTA — prévia em validação",fundo=AZUL,negrito=True)
     _bloco(guia,"A55:F55","Novo VTA pela base formalizada (não oficial)")
@@ -242,7 +242,9 @@ def _serializar(resultado):
 
 
 def ler_previa_base_formalizada(wb):
-    if "GUIA_VISUAL" not in wb.sheetnames:
+    from _guia_visual_vta import aba_graficos
+    guia=aba_graficos(wb)
+    if guia is None:
         return {}
     c=wb["CONTROLE"]
     if c["G17"].value != MODO:
@@ -343,7 +345,7 @@ def ler_previa_base_formalizada(wb):
     )
     if not resultado["disponivel"]:
         return indisponivel(resultado["motivo"])
-    cache=wb["GUIA_VISUAL"]["G55"].value
+    cache=guia["G55"].value
     if not isinstance(cache,(int,float)) or isinstance(cache,bool):
         return indisponivel("Recalcule a Coleta no Excel para conferir a prévia.")
     if abs(Decimal(str(cache))-resultado["valor"])>Decimal("0.005"):
