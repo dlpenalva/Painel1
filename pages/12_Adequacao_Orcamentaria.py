@@ -285,7 +285,7 @@ with tab_base:
                               else ("Retroativo reconhecido" if medidas_pc
                                     else "Retroativo apurado")))
     linhas_base = [
-        (label_retroativo, moeda(ctx["valor_represado"]) if tem_apuracao else "Não localizado"),
+        (label_retroativo, "Não determinado" if ctx.get("retroativo_incompleto") and not ctx["valor_represado"] else moeda(ctx["valor_represado"]) if tem_apuracao else "Não localizado"),
     ]
     # Metodo PC: reconhecido e potencial sao grandezas DIFERENTES e aparecem
     # separadas. Ausencia nao vira zero — potencial nao apurado sai como
@@ -1046,6 +1046,7 @@ with tab_result:
     st.markdown("**PASSADO**")
     render_card_valor("Retroativo reconhecido considerado" if medidas_pc
                       else "Retroativo já apurado", resultado_adequacao["retroativo"],
+                      formato="texto" if ctx.get("retroativo_incompleto") and not resultado_adequacao["retroativo"] else "moeda",
                       destaque=True, nota="Apurado na apuração original; não é limitado pelo saldo futuro.")
 
     # FUTURO — meses restantes, diferenca media mensal e diferenca total.
@@ -1170,7 +1171,8 @@ with tab_result:
             ("Total histórico dos PCs", _base_pc_exp["total_historico"]),
         ]
     xlsx_bytes = gerar_xlsx_projecao(ultimos_6, df_projecao, resumo_xlsx,
-                                     nota_resumo=(NOTA_RESUMO_PARCIAL if not futuro_determinado
+                                     nota_resumo=("Complementação parcial: retroativo reconhecido não integralmente comprovado; projeção futura e potencial são identificados à parte." if ctx.get("retroativo_incompleto")
+                                                  else NOTA_RESUMO_PARCIAL if not futuro_determinado
                                                   else NOTA_RESUMO_ESTIMADA if media_irregular
                                                   else NOTA_RESUMO_SALDO),
                                      programacao=cronograma,

@@ -101,7 +101,7 @@ def aplicar_financeiro_pendente(wb):
     ws["M75"].alignment=Alignment(wrap_text=True,vertical="center")
     ws.row_dimensions[75].height=42
     ws.merge_cells("M76:Q76")
-    ws["M76"]="Confirmo: mesma data de corte; principal não pago fora do pago e do saldo físico; glosa fora do principal; comprometido dentro do saldo; sem duplicidade."
+    ws["M76"]="Confirmo: parcelas no mesmo corte, sem sobreposição. Após pagamento parcial ou total, atualizar C e reduzir M da competência original. Comprometido dentro do saldo; glosa definitiva fora do principal."
     ws["M76"].alignment=Alignment(wrap_text=True,vertical="center")
     ws["R76"].protection=Protection(locked=False)
     ws["R76"].fill=PatternFill("solid",fgColor="FFF2CC")
@@ -246,7 +246,7 @@ def ler_financeiro_pendente(wb, leitura):
         if not apurado.get("disponivel"):
             return falha(apurado.get("motivo"),**{k:v for k,v in apurado.items() if k not in ("motivo","disponivel")})
         saldo_base=moeda(saldo_apurado["saldo_base"])
-        quantidade=moeda(saldo_apurado["quantidade"])
+        quantidade=Decimal(str(saldo_apurado["quantidade"]))
         apurado.update(saldo_base=float(saldo_base),quantidade=float(quantidade),ativo=True,**movimentos)
         apurado.update({k:v for k,v in saldo_apurado.items() if k not in ("saldo","saldo_base","quantidade")})
         apurado["impacto_futuro_acumulado"]=float(moeda(saldo)-saldo_base)

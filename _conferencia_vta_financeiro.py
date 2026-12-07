@@ -284,8 +284,9 @@ def ler_conferencia_financeira(wb):
     p=wb["parametros"]
     f=wb["financeiro"]
     a=wb["aditivos"]
-    if any(a.cell(r,k).value not in (None,"") for r in range(2,201) for k in (1,2,4)) or m["B24"].value not in (None,"") or m["B25"].value not in (None,"") or m["T48"].value!=0 or m["N263"].value!=0:
-        return {"disponivel":False,"valor":None,"motivo":"Aditivos e ajustes requerem validação específica nesta conferência."}
+    movimentos=bool(any(a.cell(r,k).value not in (None,"") for r in range(2,201) for k in (1,2,4)) or m["B24"].value not in (None,"") or m["B25"].value not in (None,"") or m["T48"].value!=0 or m["N263"].value!=0)
+    # Comparar as bases econômicas não requer transformar os movimentos
+    # em um segundo VTA. O bloqueio da composição não apaga a evidência.
     inicio=_data(p["C2"].value)
     corte=_data(c["B3"].value)
     conf=_data(wb["cobertura_temporal"]["B13"].value) if "cobertura_temporal" in wb.sheetnames else None
@@ -322,10 +323,13 @@ def ler_conferencia_financeira(wb):
         elif item["ciclo"]==ciclo:
             pos.append(item)
     r=selecionar_fotografia(metodo="Financeiro",corte=corte,atual=atual,aberturas=pos)
+    if movimentos:
+        r={"disponivel":False,"valor":None,"motivo":"Aditivos e ajustes requerem validação específica da composição; a comparação das execuções permanece informativa."}
+        detalhes=[]
     if r.get("disponivel"):
         cache=g["G66"].value
         if not _num(cache) or abs(Decimal(str(cache))-r["valor"])>Decimal(".005"):
-            r={"disponivel":False,"valor":None,"motivo":"Prévia Excel e Python não conciliadas ou cache ausente."}
+            r={"disponivel":False,"valor":None,"motivo":"Conferência Excel × Python divergente ou cache ausente."}
     r["observacao"]=observar_composicao(r)
     r["referencias"]=detalhes
     r["comparacao_consumo"]=_comparacao_consumo(wb,pos[0] if pos else None,atual)

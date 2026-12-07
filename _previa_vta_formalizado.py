@@ -57,7 +57,12 @@ def formulas_por_item(r):
                 f'ISNUMBER({saldo}),{saldo}>=0,ISNUMBER({consumo}),{consumo}>=0,'
                 f'ISNUMBER({alteracoes}),{valor}>=0),{valor},"")')
     recon_atual=reconstruir(qtd_atual,data_atual,f'AND({atual_base},{id_atual}={item})')
-    recon_abertura=reconstruir(abertura,foto,f'AND(ISNUMBER({foto}),{foto}<={c}$B$3)')
+    # A fotografia de itens_Remanesc é SEM aditivos do próprio ciclo.
+    # Quando há movimento até a foto, não assumir abrangência: BJ ou
+    # posição atual comprovada permitem informar a quantidade elegível.
+    sem_adt=f'COUNTIFS(aditivos!$A$2:$A$200,{item},aditivos!$C$2:$C$200,{c}$B$2,aditivos!$B$2:$B$200,"<="&{foto})=0'
+    abertura_ok=f'AND({abertura_ok},{sem_adt})'
+    recon_abertura=reconstruir(abertura,foto,f'AND(ISNUMBER({foto}),{foto}<={c}$B$3,{sem_adt})')
     qtd=(f'=IFERROR(IF({item}="","",IF({direta}<>"",IF(ISNUMBER({direta}),{direta},""),'
          f'IF({c}$G$18="{MOV_ATUAL}",{recon_atual},IF({c}$G$18="{MOV_ABERTURA}",{recon_abertura},'
          f'IF({atual_ok},IF(AND({id_atual}={item},ISNUMBER({qtd_atual})),{qtd_atual},""),'
@@ -249,6 +254,9 @@ def ler_previa_base_formalizada(wb):
     c=wb["CONTROLE"]
     m=wb["MEMORIA_RESULTADOS"]
     integrado=m["AT1"].value=="VTA_INCREMENTAL_1214"
+    if c["G17"].value==MODO and not integrado:
+        return {"selecionada":True,"modo_integrado":True,"oficial":False,"disponivel":False,
+                "valor":None,"motivo":"Memória técnica do VTA incremental ausente. Regere a Coleta."}
     if guia is None and (not integrado or c["G17"].value not in (MODO,MODO_LEGADO)):
         return {}
     if c["G17"].value not in (MODO,MODO_LEGADO):
@@ -304,6 +312,11 @@ def ler_previa_base_formalizada(wb):
         if h.cell(r,1).value!=item:
             return indisponivel("Histórico de preços não corresponde aos itens.")
         q=ir[f"BJ{r}"].value
+        adt_ate_foto=bool(integrado and foto and any(
+            str(a.cell(k,1).value or "").strip().casefold()==str(item).strip().casefold()
+            and str(a.cell(k,3).value or "").upper()==ciclo
+            and _data(a.cell(k,2).value) and _data(a.cell(k,2).value)<=foto
+            for k in range(2,201)))
         if q not in (None,""):
             fontes.add("quantidade elegível comprovada")
         elif escolha in (MOV_ATUAL,MOV_ABERTURA):
@@ -312,7 +325,7 @@ def ler_previa_base_formalizada(wb):
                     return indisponivel("Posição atual sem referência válida para reconstruir a quantidade.")
                 saldo_foto, data_foto = atual.cell(r+11,3).value, data_atual
             else:
-                if not foto or not corte or foto>corte:
+                if not foto or not corte or foto>corte or adt_ate_foto:
                     return indisponivel("Abertura sem referência válida para reconstruir a quantidade.")
                 saldo_foto, data_foto = ir.cell(r,2*n+3).value, foto
             consumo=ir[f"BM{r}"].value
@@ -331,7 +344,7 @@ def ler_previa_base_formalizada(wb):
                 return indisponivel("Item da posição atual não corresponde ao cadastro; informe a quantidade elegível comprovada.")
             q=atual.cell(r+11,3).value
             fontes.add("CICLO_EM_EXECUCAO")
-        elif abertura_ok:
+        elif abertura_ok and not adt_ate_foto:
             q=ir.cell(r,2*n+3).value
             fontes.add("itens_Remanesc")
         else:

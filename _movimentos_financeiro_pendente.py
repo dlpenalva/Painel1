@@ -37,18 +37,19 @@ def instalar_movimentos(wb):
     m["AP1"]="FIN_MOVIMENTO_POR_ITEM_VALIDO"
     for r in range(2,201):
         a,b,c,d,e,j,l,n,o=[f"aditivos!${col}${r}" for col in "ABCDEJLNO"]
-        ativo=f'COUNTA({a},{b},{d},{e},aditivos!F{r},aditivos!G{r},aditivos!H{r},aditivos!M{r})>0'
+        # Testar valores, não COUNTA: fórmulas que exibem vazio não são aditivos.
+        ativo=f'OR({a}<>"",{b}<>"",{d}<>"",{e}<>"",aditivos!F{r}<>"",aditivos!G{r}<>"",aditivos!H{r}<>"",aditivos!M{r}<>"")'
         tipo=f'LEFT(UPPER({d}),3)="ACR"'
         sup=f'OR(LEFT(UPPER({d}),4)="SUPR",LEFT(UPPER({d}),4)="DECR")'
         esperado=f'IF({tipo},ROUND(ABS({e}),2),ROUND(-ABS({e}),2))'
         gates=f'AND({a}<>"",COUNTIF(itens_Remanesc!$A$2:$A$200,{a})=1,ISNUMBER({b}),{b}>=parametros!$C$2,OR({tipo},{sup}),ISNUMBER({e}),{e}<>0,ISNUMBER({n}),{n}={esperado},ISNUMBER({j}),{j}>=0,ISNUMBER({l}),ABS({l}-ROUND({n}*{j},2))<=0.005,{o}="OK")'
-        m[f"AO{r}"]=f'=IFERROR(IF({ativo},IF({gates},1,0),""),0)'
+        m[f"AO{r}"]=f'=IFERROR(IF({ativo},IF({gates},1,"INVALIDO"),""),"INVALIDO")'
         k=r+11
         ident=f'itens_Remanesc!A{r}'
         ref=f'CICLO_EM_EXECUCAO!Q{k}'
         soma=f'SUMIFS(aditivos!$N$2:$N$200,aditivos!$A$2:$A$200,{ident},aditivos!$B$2:$B$200,">"&{ref},aditivos!$B$2:$B$200,"<="&CICLO_EM_EXECUCAO!$D$5)'
-        m[f"AP{r}"]=(f'=IFERROR(IF({ident}="","",IF(AND(CICLO_EM_EXECUCAO!A{k}={ident},ISNUMBER({ref}),{ref}<=CONTROLE!$B$3,'
-                      f'ISNUMBER(CICLO_EM_EXECUCAO!I{k}),ABS(ROUND({soma},2)-CICLO_EM_EXECUCAO!I{k})<=0.005),1,0)),0)')
+        m[f"AP{r}"]=(f'=IFERROR(IF({ident}="","",IF(AND(CICLO_EM_EXECUCAO!A{k}={ident},ISNUMBER({ref}),{ref}<=CICLO_EM_EXECUCAO!$D$5,'
+                      f'ISNUMBER(CICLO_EM_EXECUCAO!I{k}),ABS(ROUND({soma},2)-CICLO_EM_EXECUCAO!I{k})<=0.005),1,"INVALIDO")),"INVALIDO")')
     if any(f.cell(77,k).value is not None for k in range(13,19)):
         raise ValueError("Área de confirmação de movimentos ocupada.")
     f.merge_cells("M77:Q77")
@@ -67,7 +68,7 @@ def instalar_movimentos(wb):
     provas=[f'OR(COUNTA({det}C{r}:G{r})=0,AND({det}H{r}="VALIDADO",ISNUMBER({det}C{r}),ABS({det}C{r}-ROUND({det}C{r},2))<0.00000001))' for r in linhas]
     confirmado='OR(AND(COUNT($AO$2:$AO$200)=0,COUNTA(RESULTADOS_DETALHE!C44:G44,RESULTADOS_DETALHE!C46:G50)=0),financeiro!$R$77="Sim")'
     m["AL17"]='=IFERROR(IF(AND('+confirmado+','+','.join(provas)+',COUNTA(RESULTADOS_DETALHE!C43:G43,RESULTADOS_DETALHE!C45:G45)=0,B25="",OR(B24="",ISNUMBER(B24)),ISNUMBER(N263)),1,0),0)'
-    m["AL18"]='=IFERROR(IF(AND(COUNTIF($AO$2:$AO$200,0)=0,COUNTIF($AP$2:$AP$200,0)=0,COUNTIF($AP$2:$AP$200,1)=COUNTIF(itens_Remanesc!$A$2:$A$200,"<>")),1,0),0)'
+    m["AL18"]='=IFERROR(IF(AND(COUNTIF($AO$2:$AO$200,"INVALIDO")=0,COUNTIF($AP$2:$AP$200,"INVALIDO")=0,COUNTIF($AP$2:$AP$200,1)=COUNTIF(itens_Remanesc!$A$2:$A$200,"<>")),1,0),0)'
 
 
 def ler_movimentos(wb,pos,corte):

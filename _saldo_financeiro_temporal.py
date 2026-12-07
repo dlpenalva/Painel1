@@ -2,7 +2,7 @@
 Não estima consumo com base em pagamento, diferença monetária ou dias.
 """
 from datetime import date,datetime
-from decimal import Decimal,InvalidOperation
+from decimal import Decimal,InvalidOperation,ROUND_HALF_UP
 from _classificacao_economica import moeda
 
 def _data(v):
@@ -10,6 +10,14 @@ def _data(v):
 
 def _id(v):
     return str(v or "").strip().casefold()
+
+def _numero_exato(v):
+    if not isinstance(v,(int,float,Decimal)) or isinstance(v,bool):
+        raise ValueError("Quantidade ou preço ausente.")
+    d=Decimal(str(v))
+    if not d.is_finite():
+        raise ValueError("Quantidade ou preço inválido.")
+    return d
 
 def instalar_saldo_temporal(wb):
     from openpyxl.styles import Alignment,Font,PatternFill,Protection
@@ -86,8 +94,8 @@ def recompor_saldo_ao_corte(wb,pos,corte):
         if ident in vistos or ident not in itens:
             raise ValueError("Cadastro não coincide com a fotografia.")
         vistos.add(ident); item=itens[ident]
-        q=moeda(item.get("remanescente_atual"))
-        preco=moeda(ir[f"C{r}"].value)
+        q=_numero_exato(item.get("remanescente_atual"))
+        preco=_numero_exato(ir[f"C{r}"].value)
         consumo=ir[f"BO{r}"].value
         if min(q,preco)<0:
             raise ValueError("Saldo ou preço inválido.")
@@ -106,12 +114,13 @@ def recompor_saldo_ao_corte(wb,pos,corte):
             raise ValueError("Consumo supera disponibilidade após movimentos.")
         b=moeda(q*preco);base+=b;qtd+=q
         if nova:
-            vu=moeda(item.get("vu_atualizado"))
+            vu=_numero_exato(item.get("vu_atualizado"))
             if vu<0:
                 raise ValueError("Preço atualizado inválido.")
             valor=moeda(q*vu);total+=valor
             for addr,esperado in ((f"AQ{r}",q),(f"AR{r}",b),(f"AS{r}",valor)):
-                if moeda(m[addr].value)!=esperado:
+                calculado=_numero_exato(m[addr].value)
+                if (abs(calculado-esperado)>Decimal(".00005") if addr.startswith("AQ") else moeda(calculado)!=esperado):
                     raise ValueError("Memória de saldo divergente: "+addr)
     if vistos!=set(itens):
         raise ValueError("Fotografia contém itens sem cadastro.")
@@ -119,6 +128,6 @@ def recompor_saldo_ao_corte(wb,pos,corte):
         total=moeda(pos.get("total_valor_remanescente"))
     elif m["AL19"].value!=1:
         raise ValueError("Saldo reconstruído sem conferência do Excel.")
-    return {"saldo":float(total),"saldo_base":float(base),"quantidade":float(qtd),
+    return {"saldo":float(total),"saldo_base":float(base),"quantidade":float(qtd.quantize(Decimal(".0001"),rounding=ROUND_HALF_UP)),
             "fonte_saldo":"posição atual" if foto==corte else "posição anterior + movimentos − consumo comprovado",
             "data_fotografia":foto.isoformat(),"data_saldo":corte.isoformat()}

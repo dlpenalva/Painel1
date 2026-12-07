@@ -5,7 +5,7 @@ from io import BytesIO
 import pytest
 from openpyxl import Workbook, load_workbook
 
-from _previa_vta_formalizado import MODO, HISTORICO, ler_previa_base_formalizada, formula_previa
+from _previa_vta_formalizado import MODO, MODO_LEGADO, HISTORICO, ler_previa_base_formalizada, formula_previa
 from _coleta_oficial import obter_coleta_oficial_bytes
 from _seguranca_xlsx import validar_geometria_workbook
 
@@ -19,7 +19,7 @@ def _wb(n=4):
     c=w["CONTROLE"]
     for k,v in dict(B1="Financeiro (Mensalidade)",B2=f"C{n}",B3=date(2026,12,7),
                     G7="Sim",G8=12000000,G9="Instrumento de teste",
-                    G14=date(2026,7,1),G15="Sim",G16="Sim",G17=MODO).items():
+                    G14=date(2026,7,1),G15="Sim",G16="Sim",G17=MODO_LEGADO).items():
         c[k]=v
     p=w["parametros"]
     for row in range(3,n+3):
@@ -211,6 +211,7 @@ def test_incremental_independe_de_aba_visual_e_preserva_divergencia():
     w=_wb()
     w.remove(w["GUIA_VISUAL"])
     m=w["MEMORIA_RESULTADOS"]
+    w["CONTROLE"]["G17"]=MODO
     m["AT1"]="VTA_INCREMENTAL_1214";m["AT2"]=12440000;m["AT4"]="OK";m["B26"]=12440000
     r=ler_previa_base_formalizada(w)
     assert r["oficial"] and r["valor"]==12440000
@@ -233,3 +234,10 @@ def test_legado_sem_memoria_incremental_e_sem_guia():
     w.create_sheet("MEMORIA_RESULTADOS")["AT1"]="VTA_INCREMENTAL_1214"
     w["CONTROLE"]["G17"]=HISTORICO
     assert ler_previa_base_formalizada(w)=={}
+
+
+def test_modo_integrado_sem_marcador_nao_faz_fallback():
+    w=_wb()
+    w["CONTROLE"]["G17"]=MODO
+    r=ler_previa_base_formalizada(w)
+    assert r["modo_integrado"] and not r["disponivel"]

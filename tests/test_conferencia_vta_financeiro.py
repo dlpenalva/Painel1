@@ -128,3 +128,11 @@ def test_divergencia_fisica_financeira_sem_mascarar(fisico,financeiro,esperado):
     r=comparar_consumo_financeiro(fisico,financeiro)
     assert r["diferenca"]==esperado
     assert r["disponivel"]==(esperado is not None)
+
+
+def test_diferenca_c4_numeros_do_diagnostico_sem_ajuste():
+    from _conferencia_vta_financeiro import comparar_consumo_financeiro
+    # Reprodução aritmética dos números relatados, não upload fiscal real.
+    r=comparar_consumo_financeiro(4811361.30,4562645.36)
+    assert r["disponivel"] and r["diferenca"]==248715.94
+    assert "vta" not in r and "ajuste" not in r
