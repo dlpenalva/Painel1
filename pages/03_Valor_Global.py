@@ -6346,6 +6346,15 @@ if resultado:
                 st.warning(conferencia_fin.get("motivo") or "Base insuficiente.")
             if conferencia_fin.get("referencias"):
                 st.dataframe(conferencia_fin["referencias"], hide_index=True, use_container_width=True)
+            comp = conferencia_fin.get("comparacao_consumo") or {}
+            if comp.get("disponivel"):
+                st.write(f'{comp["ciclo"]}: {comp["data_abertura"]} a {comp["data_posicao"]}')
+                fis, fin, dif = st.columns(3)
+                fis.metric("Consumo físico atualizado", moeda(comp["fisico"]))
+                fin.metric("Execução financeira atualizada", moeda(comp["financeiro"]))
+                dif.metric("Diferença físico − financeiro", moeda(comp["diferenca"]))
+                if abs(comp["diferenca"]) > .05:
+                    st.warning("As fontes apresentam valores distintos. Confira os dados; a diferença não é automaticamente adicionada ao VTA.")
     previa_vta = resultado.get("previa_vta_formalizado") or {}
     if previa_vta.get("selecionada"):
         with st.expander("Composição pelo último VTA — prévia em validação", expanded=True):

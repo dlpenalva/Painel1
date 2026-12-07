@@ -61,3 +61,123 @@ def test_centavos_e_valores_invalidos():
     assert impacto_parcela("1.5", "1.00", "1.01") == Decimal("0.02")
     with pytest.raises(ValueError):
         valor_posicao(None, 10)
+
+
+# Gate programático complementar ao teste opt-in Excel COM. Não escreve
+# caches sintéticos em VTA_FINAL e não se apresenta como teste do upload.
+@pytest.mark.parametrize("ciclo", [1,4])
+@pytest.mark.parametrize("metodo", ["Financeiro","PCs","Itens"])
+@pytest.mark.parametrize("consumo", [0,300,900])
+def test_equivalencia_economica_tres_metodos_sem_excel(ciclo,metodo,consumo):
+    from datetime import date
+    from _vta_referencia_temporal import selecionar_fotografia, quantidade_na_data_efeito
+    from _vta_ciclo_isolado import apurar_vta_por_base_formalizada
+    from _conferencia_vta_financeiro import execucao_na_referencia, valor_financeiro_comprovado
+
+    efeito=date(2023+ciclo,1,1)
+    corte=date(2023+ciclo,12,31)
+    abertura=Decimal("900")
+    vu_anterior=Decimal("10")
+    vu_novo=Decimal("11")
+    realizado=Decimal(consumo)
+    saldo=abertura-realizado
+    base=Decimal("10000")
+    esperado=Decimal("10900.00")
+    # Espelho explícito da equação econômica das células por referência.
+    # As três fontes só equivalem porque este cenário fixa o mesmo universo.
+    if metodo=="Financeiro":
+        regs=[]
+        for ano in range(2023,2024+ciclo):
+            for mes in range(1,13):
+                pago=1000 if (ano,mes)==(2023,12) else consumo*10 if (ano,mes)==(2023+ciclo,12) else 0
+                fator=1.1 if ano==2023+ciclo else 1
+                atualizado=round(pago*fator,2)
+                v=valor_financeiro_comprovado(pago,fator,"Sim",atualizado,round(atualizado-pago,2))
+                assert v is not None
+                regs.append((date(ano,mes,1),pago,v))
+        ab=execucao_na_referencia(regs,date(2023,1,1),efeito,None,abertura=True)
+        at=execucao_na_referencia(regs,date(2023,1,1),corte,None,abertura=False)
+        assert ab and at
+        executado_ab=ab["atualizado"]
+        executado_at=at["atualizado"]
+    elif metodo=="PCs":
+        # PCs sintéticos pagos integralmente; o principal e seu retroativo
+        # entram uma vez. Este não é o parser ou motor PC de produção.
+        pcs=[(date(2023,12,31),Decimal("1000"),Decimal("1")),
+             (corte,realizado*vu_anterior,Decimal("1.1"))]
+        executado_ab=sum(v*f for d,v,f in pcs if d<efeito)
+        executado_at=sum(v*f for d,v,f in pcs if d<=corte)
+    else:
+        # Consumo sintético sem glosas ou pendências. Testes específicos
+        # continuam necessários para as respectivas políticas do motor.
+        executado_ab=Decimal("100")*vu_anterior
+        executado_at=executado_ab+realizado*vu_novo
+    comum=dict(ciclo=f"C{ciclo}",ajustes=0,movimentos=0,completa=True,execucao_compativel=True)
+    a=dict(comum,data=efeito,executado=executado_ab,saldo=abertura*vu_novo)
+    b=dict(comum,data=corte,executado=executado_at,saldo=saldo*vu_novo)
+    ab=selecionar_fotografia(metodo=metodo,corte=corte,atual=None,aberturas=[a])
+    at=selecionar_fotografia(metodo=metodo,corte=corte,atual=b,aberturas=[a])
+    assert ab["valor"]==at["valor"]==esperado
+    assert at["fonte"]=="CICLO_EM_EXECUCAO"
+    qtd=quantidade_na_data_efeito(saldo_foto=saldo,data_foto=corte,data_efeito=efeito,
+                                consumo_intervalo=realizado,alteracoes_liquidas_intervalo=0)
+    assert qtd==abertura
+    inc=apurar_vta_por_base_formalizada(anterior=base,data_base=date(2023+ciclo-1,12,31),
+         data_efeito=efeito,data_quantidades=efeito,data_corte=corte,escopo_confirmado=True,
+         precos_confirmados=True,movimentos_confirmados=True,
+         parcelas=[dict(item="I1",quantidade=qtd,vu_anterior=vu_anterior,vu_novo=vu_novo)],
+         movimentos_nao_incluidos=0)
+    assert inc["valor"]==esperado
+    assert inc["impacto"]==Decimal("900.00")
+
+
+def test_auditoria_estrutural_formulas_coleta_1214():
+    """Comprimento/erros literais globais e sintaxe das novas fórmulas.
+    Não avalia Excel nem certifica ausência de erros dinâmicos de cálculo.
+    """
+    import re
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from openpyxl.formula import Tokenizer
+    from _coleta_oficial import obter_coleta_oficial_bytes
+    from _seguranca_xlsx import validar_geometria_workbook
+    wb=load_workbook(BytesIO(obter_coleta_oficial_bytes()),data_only=False)
+    validar_geometria_workbook(wb)
+    problemas=[]
+    total=0
+    for ws in wb.worksheets:
+        for cel in ws._cells.values():
+            if cel.data_type=="e":
+                problemas.append(f"{ws.title}!{cel.coordinate}: erro literal {cel.value}")
+            if cel.data_type!="f":
+                continue
+            f=cel.value if isinstance(cel.value,str) else getattr(cel.value,"text",None)
+            if not f:
+                continue
+            total+=1
+            if len(f)>8192:
+                problemas.append(f"{ws.title}!{cel.coordinate}: {len(f)} caracteres")
+            sem_strings=re.sub(r'"(?:[^"]|"")*"','',f)
+            if "#REF!" in sem_strings:
+                problemas.append(f"{ws.title}!{cel.coordinate}: referência quebrada")
+    novas=list(c for c in wb["GUIA_VISUAL"]._cells.values() if c.data_type=="f")
+    novas += [wb["itens_Remanesc"][f"{col}{r}"] for col in ("BK","BL") for r in range(2,201)]
+    novas += [wb["RESULTADOS"][c] for c in ("C13","D20")]
+    for cel in novas:
+        profundidade=0
+        for tok in Tokenizer(cel.value).items:
+            if tok.type=="FUNC" and tok.subtype=="OPEN":
+                profundidade+=1
+                if profundidade>64:
+                    problemas.append(f"{cel.parent.title}!{cel.coordinate}: aninhamento >64")
+            if tok.type=="FUNC" and tok.subtype=="CLOSE":
+                profundidade-=1
+            if tok.type=="OPERAND" and tok.subtype=="RANGE" and "!" in tok.value:
+                nome=tok.value.rsplit("!",1)[0].strip("'").replace("''","'")
+                if nome not in wb.sheetnames:
+                    problemas.append(f"{cel.parent.title}!{cel.coordinate}: aba desconhecida {nome}")
+        if profundidade!=0:
+            problemas.append(f"{cel.parent.title}!{cel.coordinate}: funções desbalanceadas")
+    assert total>0 and len(novas)>398
+    assert not problemas, "\n".join(problemas[:30])
+    wb.close()

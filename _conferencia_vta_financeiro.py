@@ -168,6 +168,43 @@ def _formula_execucao(row, abertura, coluna):
     return '=IFERROR(IF(AND('+','.join(gates)+f'),ROUND(SUMIFS({fonte},{a},">="&{inicio},{a},"<"&{fim}),2),""),"")'
 
 
+def comparar_consumo_financeiro(fisico, financeiro):
+    """Diferença assinada, sem converter ausência em zero nem ajustar o VTA."""
+    if not _num(fisico) or not _num(financeiro):
+        return {"disponivel":False,"diferenca":None}
+    try:
+        a,b=(Decimal(str(x)) for x in (fisico,financeiro))
+        if not a.is_finite() or not b.is_finite() or min(a,b)<0:
+            return {"disponivel":False,"diferenca":None}
+        a,b=(x.quantize(Decimal(".01"),rounding=ROUND_HALF_UP) for x in (a,b))
+        return {"disponivel":True,"fisico":float(a),"financeiro":float(b),
+                "diferenca":float(a-b)}
+    except (InvalidOperation,ValueError,TypeError):
+        return {"disponivel":False,"diferenca":None}
+
+
+def _comparacao_consumo(wb, abertura, atual):
+    """Só compara execução do intervalo quando todas as referências estão provadas."""
+    if not abertura or not atual or atual["data"]<abertura["data"]:
+        return {"disponivel":False,"diferenca":None}
+    ws=wb["CICLO_EM_EXECUCAO"]
+    valores=[]
+    for row in ws.iter_rows(min_row=13,max_row=211,min_col=1,max_col=17):
+        if row[0].value in (None,""):
+            continue
+        f, ciclo, data=row[5].value,row[15].value,_data(row[16].value)
+        if (not _num(f) or ciclo!=abertura["ciclo"] or data!=abertura["data"]):
+            return {"disponivel":False,"diferenca":None}
+        valores.append(Decimal(str(f)))
+    if not valores:
+        return {"disponivel":False,"diferenca":None}
+    financeiro=(atual["executado"]+atual["ajustes"]-abertura["executado"]-abertura["ajustes"])
+    r=comparar_consumo_financeiro(sum(valores,Decimal(0)),financeiro)
+    if r["disponivel"]:
+        r.update(data_abertura=abertura["data"].isoformat(),data_posicao=atual["data"].isoformat(),ciclo=abertura["ciclo"])
+    return r
+
+
 def aplicar_conferencia_financeira(wb):
     from _guia_visual_vta import _bloco,AZUL,AMBAR,CINZA,MARINHO,MOEDA
     g=wb["GUIA_VISUAL"]
@@ -196,7 +233,23 @@ def aplicar_conferencia_financeira(wb):
     abertura='INDEX($J$60:$J$64,MATCH(CONTROLE!$B$2,parametros!$B$2:$B$6,0))'
     _bloco(g,"G66:J66",f'=IFERROR(IF({atual},J65,IF(ISNUMBER({abertura}),{abertura},"")),"")',fundo=CINZA,negrito=True).number_format=MOEDA
     _bloco(g,"A67:J67",f'=IF(NOT(ISNUMBER(G66)),"BASE INSUFICIENTE: confira a cobertura financeira, a fotografia do ciclo e movimentos. Uma abertura anterior não substitui o VTA vigente sem reconstrução.",IF({atual},"Prévia: execução financeira atualizada até a posição em CICLO_EM_EXECUCAO + saldo na mesma data.","Prévia: execução financeira anterior à abertura de "&CONTROLE!$B$2&" + saldo naquela referência."))',fundo=AMBAR)
-    g.row_dimensions[67].height=44
+    # A diferença física/financeira é informativa, nunca parcela adicional do VTA.
+    idx='MATCH(CONTROLE!$B$2,parametros!$B$2:$B$6,0)'
+    abertura_data=f'INDEX($D$60:$D$64,{idx})'
+    abertura_exec=f'INDEX($F$60:$F$64,{idx})'
+    ids='CICLO_EM_EXECUCAO!$A$13:$A$211'
+    fs='CICLO_EM_EXECUCAO!$F$13:$F$211'
+    ps='CICLO_EM_EXECUCAO!$P$13:$P$211'
+    qs='CICLO_EM_EXECUCAO!$Q$13:$Q$211'
+    n=f'COUNTIF({ids},"<>")'
+    comp=f'AND(ISNUMBER(J65),ISNUMBER({abertura}),D65>={abertura_data},{n}>0,SUMPRODUCT(--({ids}<>""),--ISNUMBER({fs}),--({ps}=CONTROLE!$B$2),--({qs}={abertura_data}))={n},F65>={abertura_exec})'
+    fin=f'ROUND(F65-{abertura_exec},2)'
+    fis=f'ROUND(SUM({fs}),2)'
+    g["A67"].value += (f'&IFERROR(IF({comp}," Consumo físico: R$ "&TEXT({fis},"#,##0.00")'
+                       f'&"; execução financeira: R$ "&TEXT({fin},"#,##0.00")'
+                       f'&"; diferença físico menos financeiro: R$ "&TEXT(ROUND({fis}-{fin},2),"#,##0.00")'
+                       '&". Diferença não é ajuste do VTA; confira as fontes.",""),"")')
+    g.row_dimensions[67].height=90
     g.print_area="A1:J67"
 
 
@@ -255,5 +308,6 @@ def ler_conferencia_financeira(wb):
             r={"disponivel":False,"valor":None,"motivo":"Prévia Excel e Python não conciliadas ou cache ausente."}
     r["observacao"]=observar_composicao(r)
     r["referencias"]=detalhes
+    r["comparacao_consumo"]=_comparacao_consumo(wb,pos[0] if pos else None,atual)
     r["oficial"]=False
     return {k:float(v) if isinstance(v,Decimal) else v for k,v in r.items()}

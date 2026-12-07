@@ -104,3 +104,14 @@ def test_formula_tem_prova_do_efeito_e_cabe_no_limite_excel():
         assert len(f)<=8192
         for coluna in ("C","D","E","F","G"):
             assert f"financeiro!${coluna}$2:${coluna}$73" in f
+
+
+@pytest.mark.parametrize("fisico,financeiro,esperado",[
+    (5000.25,4750.31,249.94),(0,0,0),(200,300,-100),
+    (None,0,None),(0,None,None),(-1,0,None),
+])
+def test_divergencia_fisica_financeira_sem_mascarar(fisico,financeiro,esperado):
+    from _conferencia_vta_financeiro import comparar_consumo_financeiro
+    r=comparar_consumo_financeiro(fisico,financeiro)
+    assert r["diferenca"]==esperado
+    assert r["disponivel"]==(esperado is not None)
