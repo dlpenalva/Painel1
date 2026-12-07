@@ -154,7 +154,7 @@ def alertar_resultados(wb):
     c = ws["C13"]
     if c.data_type != "f":
         raise ValueError("RESULTADOS!C13 não reconhecida")
-    c.value = c.value + '&IF(AND(ISNUMBER(MEMORIA_RESULTADOS!$W$51),ABS(MEMORIA_RESULTADOS!$W$51)>MEMORIA_RESULTADOS!$D$4)," VTA: as referências temporais divergem; confira execução e saldo na mesma data antes da formalização. Ver GUIA_VISUAL.","")'
+    c.value = c.value + '&IF(AND(ISNUMBER(MEMORIA_RESULTADOS!$W$51),IFERROR(ABS(MEMORIA_RESULTADOS!$W$51)>MEMORIA_RESULTADOS!$D$4,FALSE))," VTA: as referências temporais divergem; confira execução e saldo na mesma data antes da formalização. Ver GUIA_VISUAL.","")'
     ws.row_dimensions[13].height = max(ws.row_dimensions[13].height or 0, 56)
     for r in (6, 9):
         ws[f"{'F' if r == 6 else 'G'}{r}"].number_format = PCT
