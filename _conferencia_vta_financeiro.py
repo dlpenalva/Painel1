@@ -1,0 +1,196 @@
+"""Conferência temporal do Financeiro com referências de abertura e atual.
+
+Não promove o resultado durante a homologação. A cobertura confirmada na
+aba cobertura_temporal é evidência do alcance dos dados, não uma presunção
+de consumo físico. Sem detalhamento diário, não ratear competências.
+"""
+from datetime import date, datetime, timedelta
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from calendar import monthrange
+
+from _vta_referencia_temporal import selecionar_fotografia, observar_composicao
+
+LINHAS = tuple(range(60,66))
+
+
+def _data(x):
+    return x.date() if isinstance(x,datetime) else x if isinstance(x,date) else None
+
+
+def _num(x):
+    return isinstance(x,(int,float,Decimal)) and not isinstance(x,bool)
+
+
+def _mes(x):
+    return x.replace(day=1)
+
+
+def _proximo(x):
+    return x.replace(year=x.year+(x.month==12),month=1 if x.month==12 else x.month+1)
+
+
+def execucao_na_referencia(registros, inicio, foto, confirmado_ate, *, abertura):
+    """Valor econômico (E) e pago (C) na mesma data da fotografia.
+
+    Abertura no primeiro dia: inclui apenas meses anteriores. Demais datas:
+    mês integral no último dia, ou parcial comprovado por conferência até a
+    própria data; se há valor no mês e a conferência abrange data posterior,
+    não é possível separá-lo. Confirmação permite zeros em competências vazias,
+    mas não corrige valor pago cuja atualização não foi apurada.
+    """
+    if not inicio or not foto or foto<inicio or inicio.day!=1:
+        return None
+    limite=_mes(foto)
+    ultimo=monthrange(foto.year,foto.month)[1]
+    inclui_mes=not (abertura and foto.day==1)
+    parcial=inclui_mes and foto.day!=ultimo
+    fim=_proximo(limite) if inclui_mes else limite
+    mapa={}
+    for d,pago,atual in registros:
+        if not d or not inicio<=d<fim:
+            continue
+        if d.day!=1 or d in mapa:
+            return None
+        mapa[d]=(pago,atual)
+    e=p=Decimal(0)
+    comp=inicio
+    while comp<fim:
+        pago,atual=mapa.get(comp,(None,None))
+        if comp==limite and parcial:
+            if not confirmado_ate or confirmado_ate<foto:
+                return None
+            if (pago not in (None,"",0) or atual not in (None,"",0)) and confirmado_ate!=foto:
+                return None
+            fim_cobertura=foto
+        else:
+            fim_cobertura=_proximo(comp)-timedelta(days=1)
+        if pago in (None,""):
+            if atual not in (None,"",0) or not confirmado_ate or confirmado_ate<fim_cobertura:
+                return None
+            pago=atual=0
+        elif not _num(pago) or not _num(atual):
+            return None
+        try:
+            dp,da=Decimal(str(pago)),Decimal(str(atual))
+            if not dp.is_finite() or not da.is_finite() or min(dp,da)<0:
+                return None
+        except (InvalidOperation,ValueError):
+            return None
+        p+=dp
+        e+=da
+        comp=_proximo(comp)
+    return dict(pago=p.quantize(Decimal(".01"),rounding=ROUND_HALF_UP),
+                atualizado=e.quantize(Decimal(".01"),rounding=ROUND_HALF_UP))
+
+
+def _formula_execucao(row, abertura, coluna):
+    """Fórmula independente do leitor, usando somente C/E e datas da grade."""
+    a='financeiro!$A$2:$A$73'
+    c='financeiro!$C$2:$C$73'
+    e='financeiro!$E$2:$E$73'
+    inicio='parametros!$C$2'
+    conf='cobertura_temporal!$B$13'
+    d=f'$D{row}'
+    mes=f'DATE(YEAR({d}),MONTH({d}),1)'
+    # Exclusivo para limite de início do dia na abertura.
+    fim=f'IF(DAY({d})=1,{mes},EDATE({mes},1))' if abertura else f'EDATE({mes},1)'
+    parcial=f'AND(DAY({d})<>DAY(EOMONTH({d},0)),{fim}>{mes})'
+    janela=f'--ISNUMBER({a}),--({a}>={inicio}),--({a}<{fim})'
+    meses=f'12*(YEAR({fim})-YEAR({inicio}))+MONTH({fim})-MONTH({inicio})'
+    dupl=f'SUMPRODUCT({janela},--(COUNTIF({a},{a})>1))'
+    fora_dia=f'SUMPRODUCT({janela},--(IFERROR(DAY({a}),0)<>1))'
+    validos=f'SUMPRODUCT({janela},--ISNUMBER({c}),--ISNUMBER({e}),--({c}>=0),--({e}>=0))'
+    erro_pago=f'SUMPRODUCT({janela},--({c}<>""),--((ISNUMBER({c})*ISNUMBER({e})*({c}>=0)*({e}>=0))=0))'
+    erro_vazio=f'SUMPRODUCT({janela},--({c}=""),--({e}<>""),--({e}<>0))'
+    fim_cob=f'IF({parcial},{d},{fim}-1)'
+    cobertura=f'OR({meses}=0,{validos}={meses},AND(ISNUMBER({conf}),{conf}>={fim_cob}))'
+    pagamento_mes=f'OR(SUMIF({a},{mes},{c})<>0,SUMIF({a},{mes},{e})<>0)'
+    gate_parcial=f'OR(NOT({parcial}),AND(ISNUMBER({conf}),{conf}>={d},OR(NOT({pagamento_mes}),{conf}={d})))'
+    gates=[f'ISNUMBER({d})',f'ISNUMBER({inicio})',f'DAY({inicio})=1',f'{d}>={inicio}',
+           f'{d}<=CONTROLE!$B$3',f'{dupl}=0',f'{fora_dia}=0',f'{erro_pago}=0',
+           f'{erro_vazio}=0',cobertura,gate_parcial]
+    fonte=c if coluna=="C" else e
+    return '=IFERROR(IF(AND('+','.join(gates)+f'),ROUND(SUMIFS({fonte},{a},">="&{inicio},{a},"<"&{fim}),2),""),"")'
+
+
+def aplicar_conferencia_financeira(wb):
+    from _guia_visual_vta import _bloco,AZUL,AMBAR,CINZA,MARINHO,MOEDA
+    g=wb["GUIA_VISUAL"]
+    _bloco(g,"A58:J58","8. VTA Financeiro por referência — conferência em homologação",fundo=AZUL,negrito=True)
+    for faixa,rot in (("A59:C59","Referência"),("D59:E59","Data"),("F59:G59","Execução atualizada"),
+                      ("H59:I59","Saldo atualizado"),("J59:J59","VTA")):
+        _bloco(g,faixa,rot,fundo=MARINHO,cor="FFFFFF",negrito=True)
+    g.column_dimensions["J"].width=23
+    g.row_dimensions[59].height=35
+    sem_mov='AND(COUNTA(aditivos!$A$2:$A$200,aditivos!$B$2:$B$200,aditivos!$D$2:$D$200)=0,MEMORIA_RESULTADOS!$T$48=0,MEMORIA_RESULTADOS!$B$24="",MEMORIA_RESULTADOS!$B$25="",N(MEMORIA_RESULTADOS!$N$263)=0)'
+    for r in LINHAS:
+        atual=r==65
+        fonte=72 if atual else 67+r-60
+        _bloco(g,f"A{r}:C{r}","Posição atual" if atual else f"Abertura C{r-60}")
+        _bloco(g,f"D{r}:E{r}",f'=IF(ISNUMBER(RESULTADOS!C{fonte}),RESULTADOS!C{fonte},"")').number_format="dd/mm/yyyy"
+        _bloco(g,f"F{r}:G{r}",_formula_execucao(r,not atual,"E")).number_format=MOEDA
+        _bloco(g,f"H{r}:I{r}",f'=IF(ISNUMBER(RESULTADOS!D{fonte}),RESULTADOS!D{fonte},"")').number_format=MOEDA
+        g[f"J{r}"]=f'=IF(AND(MEMORIA_RESULTADOS!$B$4="Financeiro",{sem_mov},ISNUMBER(F{r}),ISNUMBER(H{r})),ROUND(F{r}+H{r},2),"")'
+        g[f"J{r}"].number_format=MOEDA
+        g.row_dimensions[r].height=24
+    _bloco(g,"A66:F66","Referência preferencial do ciclo vigente",fundo=CINZA,negrito=True)
+    # Uma abertura de ciclo anterior é histórico comparativo: não é possível
+    # representar o VTA vigente sem incorporar movimentos e reajustes seguintes.
+    atual='AND(ISNUMBER(J65),MEMORIA_RESULTADOS!$W$49=1,CICLO_EM_EXECUCAO!$C$3=CONTROLE!$B$2)'
+    abertura='INDEX($J$60:$J$64,MATCH(CONTROLE!$B$2,parametros!$B$2:$B$6,0))'
+    _bloco(g,"G66:J66",f'=IFERROR(IF({atual},J65,IF(ISNUMBER({abertura}),{abertura},"")),"")',fundo=CINZA,negrito=True).number_format=MOEDA
+    _bloco(g,"A67:J67",f'=IF(NOT(ISNUMBER(G66)),"BASE INSUFICIENTE: confira a cobertura financeira, a fotografia do ciclo e movimentos. Uma abertura anterior não substitui o VTA vigente sem reconstrução.",IF({atual},"Prévia: execução financeira atualizada até a posição em CICLO_EM_EXECUCAO + saldo na mesma data.","Prévia: execução financeira anterior à abertura de "&CONTROLE!$B$2&" + saldo naquela referência."))',fundo=AMBAR)
+    g.row_dimensions[67].height=44
+    g.print_area="A1:J67"
+
+
+def ler_conferencia_financeira(wb):
+    if "GUIA_VISUAL" not in wb.sheetnames or "MEMORIA_RESULTADOS" not in wb.sheetnames:
+        return {}
+    m=wb["MEMORIA_RESULTADOS"]
+    if m["B4"].value!="Financeiro":
+        return {}
+    c=wb["CONTROLE"]
+    p=wb["parametros"]
+    f=wb["financeiro"]
+    a=wb["aditivos"]
+    g=wb["GUIA_VISUAL"]
+    if any(a.cell(r,k).value not in (None,"") for r in range(2,201) for k in (1,2,4)) or m["B24"].value not in (None,"") or m["B25"].value not in (None,"") or m["T48"].value!=0 or m["N263"].value!=0:
+        return {"disponivel":False,"valor":None,"motivo":"Aditivos e ajustes requerem validação específica nesta conferência."}
+    inicio=_data(p["C2"].value)
+    corte=_data(c["B3"].value)
+    conf=_data(wb["cobertura_temporal"]["B13"].value)
+    regs=[(_data(f.cell(r,1).value),f.cell(r,3).value,f.cell(r,5).value) for r in range(2,74)]
+    rs=wb["RESULTADOS"]
+    ciclo=c["B2"].value
+    pos=[]
+    atual=None
+    detalhes=[]
+    for r in LINHAS:
+        corrente=r==65
+        n=r-60
+        origem=72 if corrente else 67+n
+        d=_data(rs.cell(origem,3).value)
+        saldo=rs.cell(origem,4).value
+        execucao=execucao_na_referencia(regs,inicio,d,conf,abertura=not corrente) if corte and d and d<=corte else None
+        valida_foto=(m["W49"].value==1 and wb["CICLO_EM_EXECUCAO"]["C3"].value==ciclo) if corrente else m.cell(41+n,23).value==1
+        if not valida_foto or not _num(saldo) or execucao is None:
+            detalhes.append({"referencia":"atual" if corrente else f"C{n}","valor":None})
+            continue
+        item=dict(data=d,ciclo=ciclo if corrente else f"C{n}",saldo=saldo,executado=execucao["pago"],
+                  ajustes=execucao["atualizado"]-execucao["pago"],movimentos=0,
+                  completa=True,execucao_compativel=True)
+        detalhes.append({"referencia":"atual" if corrente else f"C{n}","valor":float(execucao["atualizado"]+Decimal(str(saldo)))})
+        if corrente:
+            atual=item
+        elif item["ciclo"]==ciclo:
+            pos.append(item)
+    r=selecionar_fotografia(metodo="Financeiro",corte=corte,atual=atual,aberturas=pos)
+    if r.get("disponivel"):
+        cache=g["G66"].value
+        if not _num(cache) or abs(Decimal(str(cache))-r["valor"])>Decimal(".005"):
+            r={"disponivel":False,"valor":None,"motivo":"Prévia Excel e Python não conciliadas ou cache ausente."}
+    r["observacao"]=observar_composicao(r)
+    r["referencias"]=detalhes
+    r["oficial"]=False
+    return {k:float(v) if isinstance(v,Decimal) else v for k,v in r.items()}
