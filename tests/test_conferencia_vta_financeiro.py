@@ -74,3 +74,33 @@ def test_estrutura_integrada_coleta():
 def test_zero_explicito_na_competencia_parcial_e_valido():
     r=execucao_na_referencia(REGS,INICIO,date(2026,9,7),None,abertura=False)
     assert r["atualizado"]==Decimal("310.00")
+
+
+@pytest.mark.parametrize("pago,fator,efeito,atualizado,delta,esperado", [
+    (0,None,None,None,None,"0.00"),
+    (0,None,"Sim",0,0,"0.00"),
+    (100,1.1,"Sim",110,10,"110.00"),
+    (100,1.1,"Nao",100,0,"100.00"),
+    (100,None,"Não",100,None,"100.00"),
+    (100,0.95,"Sim",95,-5,"95.00"),
+    (100,1.1,"Sim",100,0,None),
+    (100,1.1,"Sim",110,None,None),
+    (100,1.1,"Sim",110,9.99,None),
+    (100,1.1,"Não",110,10,None),
+    (100,1.1,"inválido",100,0,None),
+    (0,None,None,1,1,None),
+    (None,None,None,None,None,None),
+])
+def test_valor_economico_independente_do_cache(pago,fator,efeito,atualizado,delta,esperado):
+    from _conferencia_vta_financeiro import valor_financeiro_comprovado
+    r=valor_financeiro_comprovado(pago,fator,efeito,atualizado,delta)
+    assert r==(Decimal(esperado) if esperado is not None else None)
+
+
+def test_formula_tem_prova_do_efeito_e_cabe_no_limite_excel():
+    from _conferencia_vta_financeiro import _formula_execucao
+    for row in range(60,66):
+        f=_formula_execucao(row,row!=65,"E")
+        assert len(f)<=8192
+        for coluna in ("C","D","E","F","G"):
+            assert f"financeiro!${coluna}$2:${coluna}$73" in f

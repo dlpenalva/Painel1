@@ -121,3 +121,7 @@ def test_posicao_atual_tem_prioridade_quando_comprovada():
     w["itens_Remanesc"]["K2"]=950000
     r=ler_previa_base_formalizada(w)
     assert r["disponivel"] and r["fontes"]==["CICLO_EM_EXECUCAO"]
+
+
+def test_formula_cabe_no_limite_excel():
+    assert len(formula_previa())<=8192

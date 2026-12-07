@@ -40,3 +40,44 @@ A aba GUIA_VISUAL apresenta C0–C4 e posição atual, em caráter de conferênc
 
 ## Base formalizada: tratamento dos casos com movimentos
 O campo CONTROLE!G19 recebe somente o valor líquido comprovado de alterações ainda não incorporadas no VTA anterior nem no impacto elegível do reajuste. Em presença de aditivos, ausência do campo não equivale a zero. Zero explicitamente informado é válido. A ausência de movimentos entre o início dos efeitos e a fotografia é confirmada separadamente, identificando a referência. Se houve movimentos, a quantidade elegível comprovada por item pode ser informada em itens_Remanesc!BJ, sem exigir coincidência artificial de datas. Prioridade: evidência direta da quantidade elegível, posição atual compatível, abertura compatível. Estas regras não alteram a classificação do retroativo ou a política histórica de potencial por PC. A promoção para VTA oficial exige o gate Excel/Python e documental integral.
+
+
+## Revisão de equivalência — critérios de aceitação
+
+Equivalência entre abertura e posição atual só é exigível quando ambas têm o
+mesmo escopo econômico, preços aplicáveis, movimentos e tratamento das
+parcelas de execução. A igualdade entre métodos não é presumida: pagamento
+e consumo físico podem representar evidências diferentes. A diferença entre
+os dois pode ter origem legítima, que deve ser demonstrada.
+
+Achados da revisão do código vigente:
+- Financeiro: B26 soma todos os pagamentos e retroativos com D35; T49 exige
+  ausência de abertura, não a prioridade da posição atual. W67 inclui a
+  competência inteira da data da abertura. Não promover W48 ou W50 sem
+  qualificar a cobertura. A conferência candidata agora verifica C/D/G
+  independentemente dos caches E/F, inclusive efeito Não, valor zero e
+  reajuste negativo reconhecido.
+- PC: o motor Python usa o consumo físico quando a posição é válida; a
+  fórmula Excel T49 só troca a referência se faltar a abertura. A igualdade
+  do total em cenário sem alterações depende de consumo valorizado + saldo
+  valorizado = saldo de abertura, respeitado o arredondamento. Não substituir
+  a política de potencial positivo por PC, nem contar o principal pendente
+  duas vezes.
+- Itens: F20+D33 é composição específica de consumo, com deduções e
+  modalidades de pagamento pendente. W50 não é o espelho desse método.
+  Priorizar a fotografia exige que a execução valorizada corresponda à
+  mesma abrangência, sem reaplicar fatores ou perder deduções.
+- Base formalizada: base + diferença de valores das quantidades elegíveis +
+  movimentos não incorporados. Retroativo é parte do impacto. O valor
+  anterior e os movimentos são fechados a centavos antes da soma, em Excel
+  e Python; não admitir VTA negativo.
+
+O teste opt-in tests/test_vta_equivalencia_excel_real.py executa a mesma
+base sintética nos três métodos em C1 e C4, com consumo zero, parcial ou
+integral; compara a prévia incremental, a conferência financeira (quando
+aplicável), VTA_FINAL e resultado do upload com o oráculo independente.
+O teste deve falhar enquanto o VTA oficial não tiver sido integrado.
+CI Linux não comprova recálculo nativo Excel; a execução explícita desse
+gate e os cenários de aditivos, pendências e C2/C3 são requisitos da
+homologação, não resultados já aprovados. Não publicar dados contratuais
+reais no repositório.

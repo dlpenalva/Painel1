@@ -21,6 +21,51 @@ def _num(x):
     return isinstance(x,(int,float,Decimal)) and not isinstance(x,bool)
 
 
+def valor_financeiro_comprovado(pago, fator, efeito, atualizado, delta):
+    """Recompõe o valor econômico de C/D/G e confere E/F a centavos.
+
+    Zero explícito não exige fator ou efeito; um pagamento positivo com
+    efeito inválido não se torna nominal por conveniência.
+    """
+    if not _num(pago):
+        return None
+    try:
+        base=Decimal(str(pago))
+        if not base.is_finite() or base<0:
+            return None
+        centavo=Decimal(".01")
+        if base==0:
+            if atualizado not in (None,"",0) or delta not in (None,"",0):
+                return None
+            return Decimal("0.00")
+        marca=str(efeito or "").casefold()
+        if marca=="sim":
+            if not _num(fator) or not _num(delta):
+                return None
+            fat=Decimal(str(fator))
+            if not fat.is_finite() or fat<=0:
+                return None
+            esperado=(base*fat).quantize(centavo,rounding=ROUND_HALF_UP)
+        elif marca in ("nao","não"):
+            esperado=base.quantize(centavo,rounding=ROUND_HALF_UP)
+        else:
+            return None
+        if not _num(atualizado):
+            return None
+        cache=Decimal(str(atualizado))
+        if not cache.is_finite() or abs(cache-esperado)>Decimal(".005"):
+            return None
+        if delta not in (None,"") or marca=="sim":
+            if not _num(delta):
+                return None
+            d=Decimal(str(delta))
+            if not d.is_finite() or abs(d-(esperado-base).quantize(centavo,rounding=ROUND_HALF_UP))>Decimal(".005"):
+                return None
+        return esperado
+    except (InvalidOperation,ValueError,TypeError):
+        return None
+
+
 def _mes(x):
     return x.replace(day=1)
 
@@ -90,6 +135,9 @@ def _formula_execucao(row, abertura, coluna):
     a='financeiro!$A$2:$A$73'
     c='financeiro!$C$2:$C$73'
     e='financeiro!$E$2:$E$73'
+    fator='financeiro!$D$2:$D$73'
+    delta='financeiro!$F$2:$F$73'
+    efeito='financeiro!$G$2:$G$73'
     inicio='parametros!$C$2'
     conf='cobertura_temporal!$B$13'
     d=f'$D{row}'
@@ -101,13 +149,17 @@ def _formula_execucao(row, abertura, coluna):
     meses=f'12*(YEAR({fim})-YEAR({inicio}))+MONTH({fim})-MONTH({inicio})'
     dupl=f'SUMPRODUCT({janela},--(COUNTIF({a},{a})>1))'
     fora_dia=f'SUMPRODUCT({janela},--(IFERROR(DAY({a}),0)<>1))'
-    validos=f'SUMPRODUCT({janela},--ISNUMBER({c}),--ISNUMBER({e}),--({c}>=0),--({e}>=0))'
-    erro_pago=f'SUMPRODUCT({janela},--({c}<>""),--((ISNUMBER({c})*ISNUMBER({e})*({c}>=0)*({e}>=0))=0))'
-    erro_vazio=f'SUMPRODUCT({janela},--({c}=""),--({e}<>""),--({e}<>0))'
+    zero=f'ISNUMBER({c})*({c}=0)*(({e}="")+ISNUMBER({e})*({e}=0))*(({delta}="")+ISNUMBER({delta})*({delta}=0))'
+    sim=f'({efeito}="Sim")*ISNUMBER({fator})*({fator}>0)*ISNUMBER({delta})*(ABS(ROUND({c}*{fator},2)-{e})<=0.005)*(ABS(ROUND({e}-{c},2)-{delta})<=0.005)'
+    nao=f'(({efeito}="Nao")+({efeito}="Não"))*(ABS(ROUND({c},2)-{e})<=0.005)*(({delta}="")+ISNUMBER({delta})*(ABS(ROUND({e}-{c},2)-{delta})<=0.005))'
+    valido=f'IFERROR(({zero})+ISNUMBER({c})*({c}>0)*ISNUMBER({e})*(IFERROR({sim},0)+IFERROR({nao},0)),0)'
+    validos=f'SUMPRODUCT({janela},--(({valido})>0))'
+    erro_pago=f'SUMPRODUCT({janela},--({c}<>""),--(({valido})=0))'
+    erro_vazio=f'SUMPRODUCT({janela},--({c}=""),--((({e}<>"")*({e}<>0)+({delta}<>"")*({delta}<>0))>0))'
     fim_cob=f'IF({parcial},{d},{fim}-1)'
     cobertura=f'OR({meses}=0,{validos}={meses},AND(ISNUMBER({conf}),{conf}>={fim_cob}))'
     pagamento_mes=f'OR(SUMIF({a},{mes},{c})<>0,SUMIF({a},{mes},{e})<>0)'
-    zero_explicito=f'SUMPRODUCT(--({a}={mes}),--ISNUMBER({c}),--ISNUMBER({e}),--({c}=0),--({e}=0))=1'
+    zero_explicito=f'SUMPRODUCT(--({a}={mes}),--(({zero})>0))=1'
     gate_parcial=f'OR(NOT({parcial}),{zero_explicito},AND(ISNUMBER({conf}),{conf}>={d},OR(NOT({pagamento_mes}),{conf}={d})))'
     gates=[f'ISNUMBER({d})',f'ISNUMBER({inicio})',f'DAY({inicio})=1',f'{d}>={inicio}',
            f'{d}<=CONTROLE!$B$3',f'{dupl}=0',f'{fora_dia}=0',f'{erro_pago}=0',
@@ -163,8 +215,15 @@ def ler_conferencia_financeira(wb):
         return {"disponivel":False,"valor":None,"motivo":"Aditivos e ajustes requerem validação específica nesta conferência."}
     inicio=_data(p["C2"].value)
     corte=_data(c["B3"].value)
-    conf=_data(wb["cobertura_temporal"]["B13"].value)
-    regs=[(_data(f.cell(r,1).value),f.cell(r,3).value,f.cell(r,5).value) for r in range(2,74)]
+    conf=_data(wb["cobertura_temporal"]["B13"].value) if "cobertura_temporal" in wb.sheetnames else None
+    regs=[]
+    for r in range(2,74):
+        d,pago,fator,atualizado,delta,efeito=(f.cell(r,k).value for k in (1,3,4,5,6,7))
+        if pago in (None,""):
+            considerado=None if atualizado in (None,"",0) and delta in (None,"",0) else "inconsistente"
+        else:
+            considerado=valor_financeiro_comprovado(pago,fator,efeito,atualizado,delta)
+        regs.append((_data(d),pago,considerado))
     rs=wb["RESULTADOS"]
     ciclo=c["B2"].value
     pos=[]
@@ -177,7 +236,7 @@ def ler_conferencia_financeira(wb):
         d=_data(rs.cell(origem,3).value)
         saldo=rs.cell(origem,4).value
         execucao=execucao_na_referencia(regs,inicio,d,conf,abertura=not corrente) if corte and d and d<=corte else None
-        valida_foto=(m["W49"].value==1 and wb["CICLO_EM_EXECUCAO"]["C3"].value==ciclo) if corrente else m.cell(41+n,23).value==1
+        valida_foto=(m["W49"].value==1 and "CICLO_EM_EXECUCAO" in wb.sheetnames and wb["CICLO_EM_EXECUCAO"]["C3"].value==ciclo) if corrente else m.cell(41+n,23).value==1
         if not valida_foto or not _num(saldo) or execucao is None:
             detalhes.append({"referencia":"atual" if corrente else f"C{n}","valor":None})
             continue

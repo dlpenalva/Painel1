@@ -57,10 +57,11 @@ def formula_previa():
         'ISNUMBER(MEMORIA_RESULTADOS!$T$48)', 'MEMORIA_RESULTADOS!$T$48=0',
         f'COUNT(parametros!$E$3:INDEX(parametros!$E$1:$E$6,{row}))={ciclo}',
         f'SUMPRODUCT(--({ids}<>""),--(historico_VU!$A$2:$A$200={ids}))={n}',
-        'SUMPRODUCT(--ISNUMBER(parametros!$E$3:$E$6),--(ABS(IFERROR(parametros!$E$3:$E$6-ROUND(parametros!$E$3:$E$6,4),0))>=0.0000000001))=0',
+        f'SUMPRODUCT(--(ROW(parametros!$E$3:$E$6)<={row}),--ISNUMBER(parametros!$E$3:$E$6),--(ABS(IFERROR(parametros!$E$3:$E$6-ROUND(parametros!$E$3:$E$6,4),0))>=0.0000000001))=0',
     ]
     impacto = f'SUMPRODUCT(IFERROR(ROUND({q}*{new},2)-ROUND({q}*{old},2),0),--({ids}<>""))'
-    return '=IFERROR(IF(AND('+','.join(gates)+f'),ROUND({c}$G$8+{impacto}+N({c}$G$19),2),""),"")'
+    total=f'ROUND(ROUND({c}$G$8,2)+{impacto}+ROUND(N({c}$G$19),2),2)'
+    return '=IFERROR(IF(AND('+','.join(gates)+f'),IF({total}>=0,{total},""),""),"")'
 
 
 def aplicar_previa_base_formalizada(wb):
