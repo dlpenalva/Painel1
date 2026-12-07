@@ -40,7 +40,9 @@ def formula_previa():
         f'{foto}={efeito}', f'{c}$G$14<={efeito}', f'{efeito}<={c}$B$3',
         'COUNTIF(parametros!$A$2:$A$6,"Sim")=1', f'{alvo}="Sim"',
         f'{aditivos}=0', f'{n}>0', f'{validos}={n}', f'{duplicados}=0',
-        'MEMORIA_RESULTADOS!$T$48=0',
+        'ISNUMBER(MEMORIA_RESULTADOS!$T$48)', 'MEMORIA_RESULTADOS!$T$48=0',
+        f'COUNT(parametros!$E$3:INDEX(parametros!$E$1:$E$6,{row}))={ciclo}',
+        f'SUMPRODUCT(--({ids}<>""),--(historico_VU!$A$2:$A$200={ids}))={n}',
         'SUMPRODUCT(--ISNUMBER(parametros!$E$3:$E$6),--(ABS(IFERROR(parametros!$E$3:$E$6-ROUND(parametros!$E$3:$E$6,4),0))>=0.0000000001))=0',
     ]
     impacto = f'SUMPRODUCT(IFERROR(ROUND({q}*{new},2)-ROUND({q}*{old},2),0),--({ids}<>""))'
@@ -123,7 +125,7 @@ def ler_previa_base_formalizada(wb):
     p=wb["parametros"]
     if p.cell(n+2,1).value!="Sim" or sum(p.cell(r,1).value=="Sim" for r in range(2,7))!=1:
         return indisponivel("A prévia exige somente o ciclo vigente em apuração.")
-    if c["G7"].value!="Sim" or not c["G9"].value:
+    if c["G7"].value!="Sim" or not c["G9"].value or not isinstance(c["G8"].value,(int,float)) or isinstance(c["G8"].value,bool):
         return indisponivel("Último VTA ou instrumento não identificado.")
     for row in range(3,n+3):
         pct=p.cell(row,5).value
