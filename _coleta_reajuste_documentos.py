@@ -414,7 +414,9 @@ def adaptar_coleta_reajuste_para_documentos(
     if fin_pendente.get("ativo") and fin_pendente.get("disponivel"):
         rem_original=fin_pendente["saldo_base"]
         rem_atualizado=fin_pendente["saldo_remanescente"]
-    if (metodo_python == "consumidos" and vta_python is None) or pendencia_efeito_financeiro or (fin_pendente.get("ativo") and not fin_pendente.get("disponivel")):
+    previa=(leitura or {}).get("previa_vta_formalizado") or {}
+    incremental=bool(previa.get("modo_integrado"))
+    if (metodo_python == "consumidos" and vta_python is None) or pendencia_efeito_financeiro or (fin_pendente.get("ativo") and not fin_pendente.get("disponivel")) or (incremental and vta_python is None):
         valor_total = None
     else:
         # P0-ROBUSTEZ-VALORES-1: idem para o VTA — ausencia de calculo canonico
@@ -439,6 +441,8 @@ def adaptar_coleta_reajuste_para_documentos(
     if fin_pendente.get("ativo") and fin_pendente.get("disponivel") and execucao_atualizada is not None:
         execucao_atualizada=round(execucao_atualizada-fin_pendente.get("movimentos_liquidos",0),2)
 
+    if incremental and not (memoria.get("vta") or {}).get("decomposicao_historica_comprovada"):
+        execucao_atualizada=None
     df_rem = pd.DataFrame(
         [{
             "Ciclo": controle["B2"].value or "",
@@ -464,6 +468,12 @@ def adaptar_coleta_reajuste_para_documentos(
             {"Componente": "Valor Total Atualizado do Contrato", "Valor": valor_total},
         ]
     )
+    if incremental and valor_total is not None:
+        df_composicao=pd.DataFrame([
+            {"Componente":"Último VTA formalizado","Valor":previa["base"]},
+            {"Componente":"Impacto elegível do reajuste","Valor":previa["impacto"]},
+            {"Componente":"Movimentos líquidos adicionais","Valor":previa["movimentos"]},
+            {"Componente":"Valor Total Atualizado do Contrato","Valor":valor_total}])
     df_comparativo = pd.DataFrame(
         [
             {"Indicador": "Valor original do contrato", "Valor": valor_original},
@@ -495,10 +505,9 @@ def adaptar_coleta_reajuste_para_documentos(
         "quantidade_ciclos": len(ciclos_rows),
         "valor_original_contrato": valor_original,
         "contexto_contratual_anterior": {},
-        "valor_formalizado_anterior": valor_original,
-        "impacto_analise_atual": (
-            valor_total - valor_original
-            if valor_total is not None and valor_original is not None else None
+        "valor_formalizado_anterior": previa.get("base") if incremental else valor_original,
+        "impacto_analise_atual": (previa.get("impacto") if incremental and valor_total is not None else
+            valor_total - valor_original if not incremental and valor_total is not None and valor_original is not None else None
         ),
         "valor_pago_efetivo": pago_total,
         "total_pago_faturado": pago_total,

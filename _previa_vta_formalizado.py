@@ -14,7 +14,8 @@ from openpyxl.formatting.rule import FormulaRule
 from _vta_ciclo_isolado import apurar_vta_por_base_formalizada
 from _vta_referencia_temporal import quantidade_na_data_efeito
 
-MODO = "Último VTA (prévia)"
+MODO_LEGADO = "Último VTA (prévia)"
+MODO = "Último VTA formalizado"
 HISTORICO = "Reconstrução histórica"
 MOV_ATUAL = "Movimentos atual"
 MOV_ABERTURA = "Movimentos abertura"
@@ -61,7 +62,7 @@ def formulas_por_item(r):
          f'IF({c}$G$18="{MOV_ATUAL}",{recon_atual},IF({c}$G$18="{MOV_ABERTURA}",{recon_abertura},'
          f'IF({atual_ok},IF(AND({id_atual}={item},ISNUMBER({qtd_atual})),{qtd_atual},""),'
          f'IF({abertura_ok},{abertura},"")))))),"")')
-    impacto=(f'=IFERROR(IF(OR({item}="",historico_VU!$A{r}<>{item},NOT(ISNUMBER({q})),{q}<0),"",'
+    impacto=(f'=IFERROR(IF(OR({item}="",COUNTIF($A$2:$A$200,{item})<>1,historico_VU!$A{r}<>{item},NOT(ISNUMBER({q})),{q}<0),"",'
              f'IF({q}=0,0,IF(AND(ISNUMBER({old}),ISNUMBER({new}),{old}>=0,{new}>=0),'
              f'ROUND({q}*{new},2)-ROUND({q}*{old},2),""))),"")')
     return qtd,impacto
@@ -76,8 +77,7 @@ def formula_previa():
     ids = 'itens_Remanesc!$A$2:$A$200'
     impactos = 'itens_Remanesc!$BL$2:$BL$200'
     n = f'COUNTIF({ids},"<>")'
-    validos = f'SUMPRODUCT(--({ids}<>""),--ISNUMBER({impactos}))'
-    duplicados = f'SUMPRODUCT(--({ids}<>""),--(COUNTIF({ids},{ids})>1))'
+    validos = f'COUNT({impactos})'
     aditivos = 'COUNTA(aditivos!$A$2:$A$200,aditivos!$B$2:$B$200,aditivos!$D$2:$D$200)'
     gates = [
         f'{c}$G$17="{MODO}"',
@@ -87,11 +87,11 @@ def formula_previa():
         f'ISNUMBER({c}$B$3)', f'ISNUMBER({efeito})',
         f'{c}$G$14<={efeito}', f'{efeito}<={c}$B$3',
         'COUNTIF(parametros!$A$2:$A$6,"Sim")=1', f'{alvo}="Sim"',
-        f'OR(AND({aditivos}=0,{c}$G$19=""),ISNUMBER({c}$G$19))',
-        f'{n}>0', f'{validos}={n}', f'{duplicados}=0',
+        f'OR(AND({aditivos}=0,{c}$G$19="",MEMORIA_RESULTADOS!$B$24="",N(MEMORIA_RESULTADOS!$N$263)=0),ISNUMBER({c}$G$19))',
+        'MEMORIA_RESULTADOS!$B$25=""',
+        f'{n}>0', f'{validos}={n}',
         'ISNUMBER(MEMORIA_RESULTADOS!$T$48)', 'MEMORIA_RESULTADOS!$T$48=0',
         f'COUNT(parametros!$E$3:INDEX(parametros!$E$1:$E$6,{row}))={ciclo}',
-        f'SUMPRODUCT(--({ids}<>""),--(historico_VU!$A$2:$A$200={ids}))={n}',
         # Validação escalar: percentuais futuros vazios não entram em ROUND.
         *[f'IF({row}>={r},IFERROR(AND(ISNUMBER(parametros!$E${r}),ABS(parametros!$E${r}-ROUND(parametros!$E${r},4))<0.0000000001),FALSE),TRUE)'
           for r in range(3,7)],
@@ -119,7 +119,7 @@ def aplicar_previa_base_formalizada(wb):
         ws.merge_cells(start_row=r,start_column=7,end_row=r,end_column=8)
         ws.row_dimensions[r].height = max(ws.row_dimensions[r].height or 0,32)
     ws.merge_cells("D17:F17")
-    ws["D17"] = "Fonte a conferir (prévia)"
+    ws["D17"] = "Fonte do VTA na candidata"
     ws.merge_cells("G17:H17")
     ws["G17"] = HISTORICO
     ws["G14"].number_format = "dd/mm/yyyy"
@@ -244,13 +244,20 @@ def _serializar(resultado):
 def ler_previa_base_formalizada(wb):
     from _guia_visual_vta import aba_graficos
     guia=aba_graficos(wb)
-    if guia is None:
-        return {}
     c=wb["CONTROLE"]
-    if c["G17"].value != MODO:
+    m=wb["MEMORIA_RESULTADOS"]
+    integrado=m["AT1"].value=="VTA_INCREMENTAL_1214"
+    if guia is None and not integrado:
+        return {}
+    if c["G17"].value not in (MODO,MODO_LEGADO):
         return {"selecionada":False}
     def indisponivel(motivo):
-        return {"selecionada":True,"disponivel":False,"valor":None,"motivo":motivo,"oficial":False}
+        return {"selecionada":True,"disponivel":False,"valor":None,"motivo":motivo,"oficial":False,
+                **({"modo_integrado":True} if integrado else {})}
+    if integrado and c["G17"].value!=MODO:
+        return indisponivel("Selecione a fonte vigente do VTA.")
+    if integrado and m["B25"].value not in (None,""):
+        return indisponivel("VTA substitutivo manual não pode coexistir com cálculo incremental.")
     ciclo=str(c["B2"].value or "").upper()
     if ciclo not in ("C1","C2","C3","C4"):
         return indisponivel("Ciclo vigente ausente ou fora do escopo.")
@@ -269,7 +276,7 @@ def ler_previa_base_formalizada(wb):
     a=wb["aditivos"]
     tem_aditivos=any(a.cell(r,k).value not in (None,"") for r in range(2,201) for k in (1,2,4))
     movimentos=c["G19"].value
-    if movimentos in (None,"") and not tem_aditivos:
+    if movimentos in (None,"") and not tem_aditivos and m["B24"].value in (None,"") and m["N263"].value in (None,"",0):
         movimentos=0
     if not isinstance(movimentos,(int,float)) or isinstance(movimentos,bool):
         return indisponivel("Informe o valor líquido comprovado dos movimentos ainda não incorporados (zero quando já incluídos).")
@@ -345,10 +352,16 @@ def ler_previa_base_formalizada(wb):
     )
     if not resultado["disponivel"]:
         return indisponivel(resultado["motivo"])
-    cache=guia["G55"].value
+    cache=m["AT2"].value if integrado else guia["G55"].value
     if not isinstance(cache,(int,float)) or isinstance(cache,bool):
         return indisponivel("Recalcule a Coleta no Excel para conferir a prévia.")
     if abs(Decimal(str(cache))-resultado["valor"])>Decimal("0.005"):
         return indisponivel("A fórmula Excel e a composição Python divergem.")
-    return dict(_serializar(resultado),selecionada=True,oficial=False,
+    if integrado:
+        if m["AT4"].value!="OK" or not isinstance(m["B26"].value,(int,float)) or isinstance(m["B26"].value,bool):
+            return indisponivel("VTA incremental não demonstrado na memória oficial.")
+        if abs(Decimal(str(m["B26"].value))-resultado["valor"])>Decimal("0.005"):
+            return indisponivel("VTA oficial diverge do cálculo incremental independente.")
+    return dict(_serializar(resultado),selecionada=True,oficial=integrado,
+                **({"modo_integrado":True} if integrado else {}),
                 fontes=sorted(fontes),data_efeito=efeito.isoformat())

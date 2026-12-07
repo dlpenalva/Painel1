@@ -133,7 +133,7 @@ def aplicar_financeiro_pendente(wb):
         'COUNTIF(financeiro!$R$2:$R$73,"REVISAR")=0,COUNTIF(financeiro!$Q$2:$Q$73,"<0")=0,'
         '$T$48=0,$T$58=0,$AL$17=1,$AL$18=1,'
         '$AL$3+$AL$4+$AL$5+$AL$11+$AL$14+$AL$15>=0,'
-        'CONTROLE!$G$17="Reconstrução histórica",'
+        'OR(CONTROLE!$G$17="Reconstrução histórica",CONTROLE!$G$17="Último VTA formalizado"),'
         '$W$49=1,$AL$19=1,CICLO_EM_EXECUCAO!$D$5<=CONTROLE!$B$3,CICLO_EM_EXECUCAO!$C$3=CONTROLE!$B$2,'
         'cobertura_temporal!$B$13=CONTROLE!$B$3,'
         'COUNTIFS(financeiro!$A$2:$A$73,">"&CONTROLE!$B$3,financeiro!$C$2:$C$73,"<>",financeiro!$C$2:$C$73,"<>0")=0,'
@@ -200,7 +200,7 @@ def ler_financeiro_pendente(wb, leitura):
     corte=_data(c["B3"].value); inicio=_data(p["C2"].value)
     pos=leitura.get("ciclo_em_execucao") or {}
     if (m["B4"].value!="Financeiro" or ws["R76"].value!="Sim" or not corte
-            or not inicio or c["G17"].value!="Reconstrução histórica"
+            or not inicio or c["G17"].value not in ("Reconstrução histórica","Último VTA formalizado")
             or m["T48"].value!=0 or m["T58"].value!=0
             or not pos.get("valido") or not pos.get("completo")
             or not _data(pos.get("data_posicao")) or _data(pos.get("data_posicao"))>corte or pos.get("ciclo")!=c["B2"].value

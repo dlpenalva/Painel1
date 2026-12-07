@@ -4518,6 +4518,15 @@ def ler_masterfile_v10(
 
     res["ok"] = True
     res["objeto_processo"] = montar_objeto_processo_reajuste(res)
+    previa=res.get("previa_vta_formalizado") or {}
+    if previa.get("modo_integrado"):
+        from _integracao_vta_incremental import montar_composicao_incremental
+        from _objeto_processo_reajuste import _montar_vta_composicao
+        vta=((res["objeto_processo"].get("memoria_por_ciclo") or {}).get("vta") or {})
+        res["composicao_vta_historica"]=res["composicao_vta"]
+        res["composicao_vta"]=montar_composicao_incremental(res["composicao_vta"],previa,vta)
+        res["objeto_processo"]["dados_operacionais"]["composicao_vta"]=res["composicao_vta"]
+        res["objeto_processo"]["resultados"]["vta_composicao"]=_montar_vta_composicao(res)
 
     # Etapa 6 — reconciliacao XLS (RESULTADOS) x motor Python: auditoria,
     # nunca fonte de calculo; divergencia relevante bloqueia na politica.
@@ -4551,7 +4560,7 @@ def ler_masterfile_v10(
         # A composição genérica anterior não conhece o principal pendente.
         # Substituição local apenas na modalidade explícita, pela memória
         # comprovada; não altera reconciliação de evidências nem outros métodos.
-        if (res.get("controle") or {}).get("modo") == "d":
+        if (res.get("controle") or {}).get("modo") == "d" and not previa.get("modo_integrado"):
             comp = composicao_vta_pendente_para_runtime(prova_pendente)
             res["composicao_vta"] = comp
             res["objeto_processo"]["dados_operacionais"]["composicao_vta"] = comp

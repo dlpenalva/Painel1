@@ -86,9 +86,12 @@ def test_coleta_gerada_contem_previa_sem_mudar_b26():
     c=wb["CONTROLE"]
     assert c["G17"].value==HISTORICO
     assert not c["G14"].protection.locked
-    assert wb["GRAFICOS"]["G55"].value==formula_previa()
-    assert "GUIA_VISUAL" not in wb["MEMORIA_RESULTADOS"]["B26"].value
-    assert "G55" not in wb["MEMORIA_RESULTADOS"]["B26"].value
+    m=wb["MEMORIA_RESULTADOS"]
+    assert m["AT2"].value==formula_previa()
+    assert m.column_dimensions["AT"].hidden and m["AT2"].protection.locked
+    assert "AT$2" in wb["GRAFICOS"]["G55"].value
+    assert "GRAFICOS" not in m["B26"].value and "GUIA_VISUAL" not in m["B26"].value
+    assert "G55" not in m["B26"].value and "AT4" in m["B26"].value
 
 def test_aditivos_com_movimento_liquido_comprovado():
     w=_wb()
@@ -201,3 +204,23 @@ def test_precisao_percentual_escalar_sem_round_matricial():
     assert "ROUND(parametros!$E$3:$E$6" not in f
     for r in range(3,7):
         assert f"ROUND(parametros!$E${r},4)" in f
+
+
+def test_incremental_independe_de_aba_visual_e_preserva_divergencia():
+    from _integracao_vta_incremental import aplicar_incremental_ao_vta,montar_composicao_incremental
+    w=_wb()
+    w.remove(w["GUIA_VISUAL"])
+    m=w["MEMORIA_RESULTADOS"]
+    m["AT1"]="VTA_INCREMENTAL_1214";m["AT2"]=12440000;m["AT4"]="OK";m["B26"]=12440000
+    r=ler_previa_base_formalizada(w)
+    assert r["oficial"] and r["valor"]==12440000
+    h={"disponivel":True,"valor_total_atualizado":12000000,"executado_atualizado":100,"potencial_restante_atualizado":11999900}
+    v=aplicar_incremental_ao_vta(h,r,"financeiro")
+    assert v["valor_total_atualizado"]==12440000 and v["executado_atualizado"] is None
+    assert not v["decomposicao_historica_comprovada"]
+    assert aplicar_incremental_ao_vta(h,r,"financeiro",pendente=True) is None
+    c=montar_composicao_incremental({},r,v)
+    assert sum(x["valor_atualizado"] for x in c["linhas"])==12440000
+    assert c["bloqueia_formalizacao"]
+    m["B26"]=12440001
+    assert not ler_previa_base_formalizada(w)["disponivel"]

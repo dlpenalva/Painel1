@@ -1191,6 +1191,12 @@ def _montar_memoria_por_ciclo(
                  "retroativo_potencial_vta":fin_pendente["retroativo_potencial_vta"]}
         else:
             vta=None
+    previa=leitura.get("previa_vta_formalizado") or {}
+    if previa.get("modo_integrado"):
+        from _integracao_vta_incremental import aplicar_incremental_ao_vta
+        vta=aplicar_incremental_ao_vta(vta,previa,_metodo_configurado,
+            pendente=bool(fin_pendente.get("ativo") or pendencia_consumidos))
+        metodo_escolhido=_metodo_configurado
     return {
         "ciclos": [ciclos[c] for c in ("C0", "C1", "C2", "C3", "C4")],
         "vu_itens": vu_itens,

@@ -156,3 +156,7 @@ Acréscimos/supressões são admitidos no corte atual mediante validação dos r
 
 ## Referências temporais distintas — Financeiro pendente
 A fotografia itemizada anterior, dentro do ciclo vigente, pode ser transportada ao corte com consumo efetivo posterior por item (BO), movimentos quantitativos assinados por data e confirmação R78. Quantidade no corte = fotografia + acréscimos − supressões − consumo comprovado. Memória AQ:AS oculta, com prova por item e totais AL11:AL13; diferenças físico-financeiras nunca alimentam a reconstrução. Não permite fotografia posterior nem consumo inferido. A prova de movimentos até a fotografia usa a data original da posição, e não o corte posterior. Cenário sintético de acréscimo depois da fotografia e execução posterior adicionado.
+
+
+## Fonte incremental da candidata
+A escolha explícita Último VTA formalizado alimenta B26 por AT2:AT4, não por GRAFICOS. A memória histórica permanece em AT3 e a diferença em AT5, sem ajuste automático. Python recompõe os dados e confere AT2 e B26. Quando a composição histórica não coincide, o total incremental não inventa distribuição de execução/saldo; modalidades pendentes exigem demonstração da mesma identidade. Emissão formal continua bloqueada durante homologação. A escolha histórica permanece padrão e a versão anterior é lida como prévia. Teste sintético cobre ausência da aba visual e divergência.
