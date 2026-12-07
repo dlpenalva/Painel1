@@ -152,3 +152,7 @@ O saldo comprometido opcional passa a ser informado em CONTROLE!G28 para PCs/Ite
 
 ## Ampliação da modalidade financeira com movimentos
 Acréscimos/supressões são admitidos no corte atual mediante validação dos registros de aditivos e conferência da quantidade líquida por item entre a referência e o corte. O valor dos aditivos refletidos é informativo, não é acrescentado novamente. Ajustes B24 e complementos N263 são parcelas separadas quando registros C:G/H em RESULTADOS_DETALHE estão comprovados e R77 confirma ausência de sobreposição. VTA e retroativo manual substitutivos ficam fora da composição automática. A homologação documental permanece bloqueada. Foram acrescentados testes sintéticos de acréscimo, supressão, ajustes assinados e divergência de movimentos. A chamada repetida da rotina de conferências reconhece GRAFICOS e GUIA_VISUAL legado.
+
+
+## Referências temporais distintas — Financeiro pendente
+A fotografia itemizada anterior, dentro do ciclo vigente, pode ser transportada ao corte com consumo efetivo posterior por item (BO), movimentos quantitativos assinados por data e confirmação R78. Quantidade no corte = fotografia + acréscimos − supressões − consumo comprovado. Memória AQ:AS oculta, com prova por item e totais AL11:AL13; diferenças físico-financeiras nunca alimentam a reconstrução. Não permite fotografia posterior nem consumo inferido. A prova de movimentos até a fotografia usa a data original da posição, e não o corte posterior. Cenário sintético de acréscimo depois da fotografia e execução posterior adicionado.

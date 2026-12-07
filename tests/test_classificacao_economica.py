@@ -174,3 +174,31 @@ def test_ajuste_substitutivo_nao_misturado_com_composicao():
     w,l=_cache_financeiro_sintetico()
     w["MEMORIA_RESULTADOS"]["B25"]=10000
     assert not ler_financeiro_pendente(w,l)["disponivel"]
+
+
+def test_reconstrucao_saldo_entre_foto_e_corte_com_aditivo():
+    from datetime import date
+    from _financeiro_pendente_1214 import ler_financeiro_pendente
+    w,l=_cache_financeiro_sintetico()
+    pos=l["ciclo_em_execucao"]; pos["data_posicao"]=date(2024,10,31)
+    pos["total_valor_remanescente"]=7700
+    pos["itens"][0].update(remanescente_atual=700,vu_atualizado=11,
+                           data_referencia=date(2024,1,1),alteracoes_liquidas_periodo=0)
+    w["itens_Remanesc"]["BO2"]=150
+    a=w["aditivos"]
+    for k,v in dict(A2="I1",B2=date(2024,11,1),D2="Acrescimo",E2=50,J2=11,L2=550,N2=50,O2="OK").items():
+        a[k]=v
+    f=w["financeiro"]; f["R77"]="Sim"; f["R78"]="Sim"
+    m=w["MEMORIA_RESULTADOS"]
+    for k,v in dict(AO1="FIN_ADITIVO_VALIDO",AL17=1,AL18=1,AL14=0,AL15=0,AL16=550,
+                    AQ1="FIN_QTD_NO_CORTE",AQ2=600,AR2=6000,AS2=6600,AL19=1).items():
+        m[k]=v
+    r=ler_financeiro_pendente(w,l)
+    assert r["disponivel"],r
+    assert r["vta"]==10900 and r["saldo_remanescente"]==6600
+    assert r["data_fotografia"]=="2024-10-31" and r["data_saldo"]=="2024-12-31"
+    w["itens_Remanesc"]["BO2"]=None
+    assert not ler_financeiro_pendente(w,l)["disponivel"]
+    w["itens_Remanesc"]["BO2"]=150
+    m["AQ2"]=601
+    assert not ler_financeiro_pendente(w,l)["disponivel"]

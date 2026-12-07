@@ -126,17 +126,19 @@ def aplicar_financeiro_pendente(wb):
     m["AL13"]='=ROUND(SUM(CICLO_EM_EXECUCAO!$C$13:$C$211),4)'
     from _movimentos_financeiro_pendente import instalar_movimentos
     instalar_movimentos(wb)
+    from _saldo_financeiro_temporal import instalar_saldo_temporal
+    instalar_saldo_temporal(wb)
     m["AL9"]=(
         '=IF($AL$2=0,"INATIVO",IFERROR(IF(AND($B$4="Financeiro",financeiro!$R$76="Sim",'
         'COUNTIF(financeiro!$R$2:$R$73,"REVISAR")=0,COUNTIF(financeiro!$Q$2:$Q$73,"<0")=0,'
         '$T$48=0,$T$58=0,$AL$17=1,$AL$18=1,'
         '$AL$3+$AL$4+$AL$5+$AL$11+$AL$14+$AL$15>=0,'
         'CONTROLE!$G$17="Reconstrução histórica",'
-        '$W$49=1,CICLO_EM_EXECUCAO!$D$5=CONTROLE!$B$3,CICLO_EM_EXECUCAO!$C$3=CONTROLE!$B$2,'
+        '$W$49=1,$AL$19=1,CICLO_EM_EXECUCAO!$D$5<=CONTROLE!$B$3,CICLO_EM_EXECUCAO!$C$3=CONTROLE!$B$2,'
         'cobertura_temporal!$B$13=CONTROLE!$B$3,'
         'COUNTIFS(financeiro!$A$2:$A$73,">"&CONTROLE!$B$3,financeiro!$C$2:$C$73,"<>",financeiro!$C$2:$C$73,"<>0")=0,'
         'COUNTIF(CICLO_EM_EXECUCAO!$K$13:$K$211,"OK")=COUNTIF(itens_Remanesc!$A$2:$A$200,"<>"),'
-        'COUNTIF(itens_Remanesc!$A$2:$A$200,"<>")>0,COUNTIF($AM$2:$AM$200,"INVALIDO")=0,'
+        'COUNTIF(itens_Remanesc!$A$2:$A$200,"<>")>0,'
         'ISNUMBER($AL$3),ISNUMBER($AL$10),ISNUMBER($AL$11),$AL$6<=$AL$11),'
         '"OK","REVISAR"),"REVISAR"))')
     m["AL8"]='=IF($AL$9="OK",ROUND($AL$3+$AL$4+$AL$5+$AL$11+$AL$14+$AL$15,2),"")'
@@ -201,7 +203,7 @@ def ler_financeiro_pendente(wb, leitura):
             or not inicio or c["G17"].value!="Reconstrução histórica"
             or m["T48"].value!=0 or m["T58"].value!=0
             or not pos.get("valido") or not pos.get("completo")
-            or _data(pos.get("data_posicao"))!=corte or pos.get("ciclo")!=c["B2"].value
+            or not _data(pos.get("data_posicao")) or _data(pos.get("data_posicao"))>corte or pos.get("ciclo")!=c["B2"].value
             or _data(wb["cobertura_temporal"]["B13"].value)!=corte):
         return falha("Exige Financeiro, confirmação explícita, cobertura e posição itemizada no corte, com aditivos e ajustes comprovados, quando existentes.")
     registros=[]; pagos=[]
@@ -237,18 +239,16 @@ def ler_financeiro_pendente(wb, leitura):
         execucao=execucao_na_referencia(pagos,inicio,corte,corte,abertura=False)
         if execucao is None:
             return falha("Cobertura financeira ou valores pagos inconsistentes.")
-        saldo=pos.get("total_valor_remanescente")
+        from _saldo_financeiro_temporal import recompor_saldo_ao_corte
+        saldo_apurado=recompor_saldo_ao_corte(wb,pos,corte)
+        saldo=saldo_apurado["saldo"]
         apurado=compor_financeiro_por_competencia(pago=execucao["pago"],pago_atualizado=execucao["atualizado"],registros=registros,saldo=saldo)
         if not apurado.get("disponivel"):
             return falha(apurado.get("motivo"),**{k:v for k,v in apurado.items() if k not in ("motivo","disponivel")})
-        ir=wb["itens_Remanesc"]; vu={str(ir.cell(r,1).value).strip().upper():ir.cell(r,3).value for r in range(2,201) if not _vazio(ir.cell(r,1).value)}
-        saldo_base=Decimal(0); quantidade=Decimal(0)
-        for item in pos.get("itens") or []:
-            q=item.get("remanescente_atual"); preco=vu.get(str(item["item"]).strip().upper())
-            if not _num(q) or not _num(preco) or min(q,preco)<0:
-                return falha("Saldo base por item indisponível.")
-            quantidade+=Decimal(str(q)); saldo_base+=moeda(Decimal(str(q))*Decimal(str(preco)))
+        saldo_base=moeda(saldo_apurado["saldo_base"])
+        quantidade=moeda(saldo_apurado["quantidade"])
         apurado.update(saldo_base=float(saldo_base),quantidade=float(quantidade),ativo=True,**movimentos)
+        apurado.update({k:v for k,v in saldo_apurado.items() if k not in ("saldo","saldo_base","quantidade")})
         apurado["impacto_futuro_acumulado"]=float(moeda(saldo)-saldo_base)
         apurado["vta"]=float(moeda(apurado["vta"])+moeda(movimentos["movimentos_liquidos"]))
         if apurado["vta"]<0:

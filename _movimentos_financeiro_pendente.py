@@ -46,7 +46,7 @@ def instalar_movimentos(wb):
         k=r+11
         ident=f'itens_Remanesc!A{r}'
         ref=f'CICLO_EM_EXECUCAO!Q{k}'
-        soma=f'SUMIFS(aditivos!$N$2:$N$200,aditivos!$A$2:$A$200,{ident},aditivos!$B$2:$B$200,">"&{ref},aditivos!$B$2:$B$200,"<="&CONTROLE!$B$3)'
+        soma=f'SUMIFS(aditivos!$N$2:$N$200,aditivos!$A$2:$A$200,{ident},aditivos!$B$2:$B$200,">"&{ref},aditivos!$B$2:$B$200,"<="&CICLO_EM_EXECUCAO!$D$5)'
         m[f"AP{r}"]=(f'=IFERROR(IF({ident}="","",IF(AND(CICLO_EM_EXECUCAO!A{k}={ident},ISNUMBER({ref}),{ref}<=CONTROLE!$B$3,'
                       f'ISNUMBER(CICLO_EM_EXECUCAO!I{k}),ABS(ROUND({soma},2)-CICLO_EM_EXECUCAO!I{k})<=0.005),1,0)),0)')
     if any(f.cell(77,k).value is not None for k in range(13,19)):
@@ -116,9 +116,10 @@ def ler_movimentos(wb,pos,corte):
     for ident,item in por_item.items():
         ref=_data(item.get("data_referencia"))
         if eventos or m["AO1"].value=="FIN_ADITIVO_VALIDO":
-            if not ref or ref>corte:
+            foto=_data(pos.get("data_posicao"))
+            if not ref or not foto or ref>foto:
                 raise ValueError("Referência física por item não comprovada.")
-            delta=sum((x["delta"] for x in eventos if x["item"]==ident and ref<x["data"]<=corte),Decimal(0))
+            delta=sum((x["delta"] for x in eventos if x["item"]==ident and ref<x["data"]<=foto),Decimal(0))
             if moeda(item.get("alteracoes_liquidas_periodo"))!=delta:
                 raise ValueError("Movimentos do item divergem da posição declarada: "+ident)
     valor_ref=sum((x["valor"] for x in eventos if x["data"]<=corte),Decimal(0))
