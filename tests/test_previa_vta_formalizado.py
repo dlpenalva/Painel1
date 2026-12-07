@@ -142,3 +142,55 @@ def test_memoria_por_item_protegida_e_dentro_limite():
         assert ir[f"{col}2"].protection.locked
         assert ir[f"{col}200"].data_type=="f"
     validar_geometria_workbook(wb)
+
+
+@pytest.mark.parametrize("foto,saldo,consumo,alteracoes",[
+    (date(2026,8,13),999000,1200,200),
+    (date(2026,7,20),1001000,1200,200),
+])
+def test_reconstituir_quantidade_com_movimentos_abertura(foto,saldo,consumo,alteracoes):
+    from _previa_vta_formalizado import MOV_ABERTURA
+    w=_wb()
+    w["CONTROLE"]["G18"]=MOV_ABERTURA
+    w["parametros"]["I6"]=foto
+    ir=w["itens_Remanesc"]
+    ir["K2"],ir["BM2"],ir["BN2"]=saldo,consumo,alteracoes
+    r=ler_previa_base_formalizada(w)
+    assert r["disponivel"] and r["valor"]==12440000
+    assert r["fontes"]==["reconstrução por movimentos comprovados"]
+
+
+def test_reconstituir_quantidade_posicao_atual():
+    from _previa_vta_formalizado import MOV_ATUAL
+    w=_wb()
+    w["CONTROLE"]["G18"]=MOV_ATUAL
+    atual=w.create_sheet("CICLO_EM_EXECUCAO")
+    atual["D5"],atual["C3"],atual["A13"],atual["C13"]=date(2026,8,13),"C4","1",999000
+    w["MEMORIA_RESULTADOS"]["W49"]=1
+    ir=w["itens_Remanesc"]
+    ir["BM2"],ir["BN2"]=1200,200
+    r=ler_previa_base_formalizada(w)
+    assert r["disponivel"] and r["valor"]==12440000
+
+
+@pytest.mark.parametrize("consumo,alteracoes",[(None,0),(1000,None),(-1,0),(0,2000000)])
+def test_movimentos_sem_prova_nao_produzem_vta(consumo,alteracoes):
+    from _previa_vta_formalizado import MOV_ABERTURA
+    w=_wb()
+    w["CONTROLE"]["G18"]=MOV_ABERTURA
+    w["parametros"]["I6"]=date(2026,8,13)
+    w["itens_Remanesc"]["BM2"]=consumo
+    w["itens_Remanesc"]["BN2"]=alteracoes
+    assert not ler_previa_base_formalizada(w)["disponivel"]
+
+
+def test_estrutura_reconstrucao_por_movimentos():
+    from _previa_vta_formalizado import formulas_por_item
+    f,_=formulas_por_item(2)
+    assert "$BM2" in f and "$BN2" in f and len(f)<=8192
+    wb=load_workbook(BytesIO(obter_coleta_oficial_bytes()))
+    for col in ("BM","BN"):
+        assert wb["itens_Remanesc"].column_dimensions[col].hidden is False
+        assert wb["itens_Remanesc"][f"{col}2"].protection.locked is False
+    validar_geometria_workbook(wb)
+    wb.close()

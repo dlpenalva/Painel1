@@ -93,3 +93,19 @@ descritor da apresentação 12.14 separado do template legado e simulações
 11.2/11.3 sem a guia introduzida na 12.14. A regressão precisa ser reexecutada
 na revisão corrigida. CI 471 não criou jobs (startup_failure); tentativa de
 reexecução retornou 403. Não há aprovação de regressão até execução concluída.
+
+
+## Rodada seguinte — movimentos e seleção PC (12.14)
+A composição incremental candidata aceita agora a reconstrução por item com consumo
+e alteração líquida comprovados no intervalo selecionado em CONTROLE!G18.
+BM e BN são entradas opcionais; BK/BL continuam ocultas e protegidas. Não se
+infere movimento de pagamento, nem se trata célula vazia como zero. BJ mantém
+a precedência da evidência direta. A promoção incremental a B26 ainda depende
+de integração documental e gates dos métodos.
+
+Nos PCs, somente na Coleta 12.14, com abertura completa, a posição atual é
+preferida quando ciclo, data da referência e consumo/saldo de todos os itens
+são comprovados e não há aditivo posterior à posição. Excel T49/T50 e Python
+usam a mesma condição; quando a prova falta, usam a abertura. O saldo zero
+explícito permanece número. Não se altera a regra de potencial positivo
+PC a PC, nem o caminho legado de ausência de abertura nesta rodada.

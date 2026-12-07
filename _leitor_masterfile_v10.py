@@ -4371,6 +4371,8 @@ def ler_masterfile_v10(
         wb,
         itens_consumidos=res["itens_consumidos_v10"],
     )
+    from _pc_posicao_1214 import ler_prova_posicao_pc
+    res["prova_posicao_pc_1214"] = ler_prova_posicao_pc(wb)
     if res["ciclo_em_execucao"].get("utilizado"):
         for alerta in res["ciclo_em_execucao"].get("alertas", []):
             res["avisos"].append(alerta)

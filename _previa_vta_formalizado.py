@@ -12,9 +12,12 @@ from openpyxl.styles import Alignment, Font, PatternFill, Protection
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.formatting.rule import FormulaRule
 from _vta_ciclo_isolado import apurar_vta_por_base_formalizada
+from _vta_referencia_temporal import quantidade_na_data_efeito
 
 MODO = "Último VTA (prévia)"
 HISTORICO = "Reconstrução histórica"
+MOV_ATUAL = "Movimentos atual"
+MOV_ABERTURA = "Movimentos abertura"
 ROTULO = "COMPOSIÇÃO DO VTA — EM VALIDAÇÃO"
 
 
@@ -34,7 +37,8 @@ def formulas_por_item(r):
     ciclo_atual='INDIRECT("CICLO_EM_EXECUCAO!$C$3")'
     id_atual=f'INDIRECT("CICLO_EM_EXECUCAO!$A${r+11}")'
     qtd_atual=f'INDIRECT("CICLO_EM_EXECUCAO!$C${r+11}")'
-    atual_ok=f'IFERROR(AND(MEMORIA_RESULTADOS!$W$49=1,{ciclo_atual}={c}$B$2,ISNUMBER({data_atual}),{data_atual}<={c}$B$3,OR({data_atual}={efeito},{c}$G$18="Atual")),FALSE)'
+    atual_base=f'AND(MEMORIA_RESULTADOS!$W$49=1,{ciclo_atual}={c}$B$2,ISNUMBER({data_atual}),{data_atual}<={c}$B$3)'
+    atual_ok=f'IFERROR(AND({atual_base},OR({data_atual}={efeito},{c}$G$18="Atual")),FALSE)'
     abertura_ok=f'AND(ISNUMBER({foto}),{foto}<={c}$B$3,OR({foto}={efeito},{c}$G$18="Sim",{c}$G$18="Abertura"))'
     abertura=_escolher_numero(ciclo,[f'${col}{r}' for col in ("E","G","I","K")])
     old=_escolher_numero(ciclo,[f'historico_VU!${col}{r}' for col in ("C","D","E","F")])
@@ -42,9 +46,21 @@ def formulas_por_item(r):
     item=f'$A{r}'
     direta=f'$BJ{r}'
     q=f'$BK{r}'
+    # Consumo e alterações líquidas pertencem ao intervalo cronológico
+    # explicitamente escolhido. Célula vazia NÃO comprova movimento zero.
+    consumo=f'$BM{r}'
+    alteracoes=f'$BN{r}'
+    def reconstruir(saldo, data, prova):
+        valor=f'ROUND({saldo}+IF({data}>{efeito},1,-1)*({consumo}-{alteracoes}),2)'
+        return (f'IF(AND({prova},ISNUMBER({data}),ISNUMBER({efeito}),{data}<>{efeito},'
+                f'ISNUMBER({saldo}),{saldo}>=0,ISNUMBER({consumo}),{consumo}>=0,'
+                f'ISNUMBER({alteracoes}),{valor}>=0),{valor},"")')
+    recon_atual=reconstruir(qtd_atual,data_atual,f'AND({atual_base},{id_atual}={item})')
+    recon_abertura=reconstruir(abertura,foto,f'AND(ISNUMBER({foto}),{foto}<={c}$B$3)')
     qtd=(f'=IFERROR(IF({item}="","",IF({direta}<>"",IF(ISNUMBER({direta}),{direta},""),'
+         f'IF({c}$G$18="{MOV_ATUAL}",{recon_atual},IF({c}$G$18="{MOV_ABERTURA}",{recon_abertura},'
          f'IF({atual_ok},IF(AND({id_atual}={item},ISNUMBER({qtd_atual})),{qtd_atual},""),'
-         f'IF({abertura_ok},{abertura},"")))),"")')
+         f'IF({abertura_ok},{abertura},"")))))),"")')
     impacto=(f'=IFERROR(IF(OR({item}="",historico_VU!$A{r}<>{item},NOT(ISNUMBER({q})),{q}<0),"",'
              f'IF({q}=0,0,IF(AND(ISNUMBER({old}),ISNUMBER({new}),{old}>=0,{new}>=0),'
              f'ROUND({q}*{new},2)-ROUND({q}*{old},2),""))),"")')
@@ -120,17 +136,17 @@ def aplicar_previa_base_formalizada(wb):
     ws.conditional_formatting.add("G14:H16",FormulaRule(
         formula=[f'$G$17<>"{MODO}"'],fill=PatternFill("solid",fgColor="EEEEEE")))
     ws.merge_cells("D18:F18")
-    ws["D18"] = "Sem movimentos entre início do efeito e qual fotografia? (somente se as datas diferirem)"
+    ws["D18"] = "Fotografia em data distinta do início do efeito: ausência de movimentos ou reconstrução comprovada"
     ws["D18"].alignment = Alignment(wrap_text=True,vertical="center")
     ws.merge_cells("G18:H18")
     ws["G18"].protection = Protection(locked=False)
     ws["G18"].fill = PatternFill("solid",fgColor="FFF2CC")
-    dv = DataValidation(type="list",formula1='"Abertura,Atual,Não"',allow_blank=True,showErrorMessage=True,errorStyle="stop")
+    dv = DataValidation(type="list",formula1=f'"Abertura,Atual,Não,{MOV_ABERTURA},{MOV_ATUAL}"',allow_blank=True,showErrorMessage=True,errorStyle="stop")
     ws.add_data_validation(dv)
     dv.add("G18")
     dv.showInputMessage=True
     dv.promptTitle="Fotografia alternativa"
-    dv.prompt="Escolha a fotografia somente se não houve movimentos entre sua data e o início dos efeitos. Havendo movimentos, informe a quantidade elegível comprovada em itens_Remanesc!BJ."
+    dv.prompt="Abertura/Atual: sem movimentos no intervalo. Movimentos abertura/atual: informe consumo e alterações em itens_Remanesc!BM:BN. BJ permite quantidade elegível diretamente comprovada."
 
     ws.row_dimensions[18].height = max(ws.row_dimensions[18].height or 0,42)
     ws.merge_cells("D19:F19")
@@ -181,6 +197,28 @@ def aplicar_previa_base_formalizada(wb):
             cel.value=formula
             cel.protection=Protection(locked=True)
             cel.number_format=fmt
+    for col,rotulo in (("BM","CONSUMO COMPROVADO ENTRE DATAS"),("BN","ALTERAÇÕES LÍQUIDAS ENTRE DATAS")):
+        if any(ir[f"{col}{r}"].value is not None for r in range(1,201)):
+            raise ValueError(f"Coluna de movimentos {col} já ocupada.")
+        ir[f"{col}1"]=rotulo
+        ir[f"{col}1"].font=Font(name="Calibri",bold=True,color="25465C")
+        ir[f"{col}1"].alignment=Alignment(wrap_text=True,vertical="center")
+        ir[f"{col}1"].fill=PatternFill("solid",fgColor="DCE8F6")
+        ir.column_dimensions[col].width=24
+        ir.column_dimensions[col].hidden=False
+        dv=DataValidation(type="decimal",operator="greaterThanOrEqual" if col=="BM" else "between",
+                          formula1="0" if col=="BM" else "-1E15",formula2=None if col=="BM" else "1E15",
+                          allow_blank=True,showErrorMessage=True,showInputMessage=True,errorStyle="stop")
+        dv.promptTitle="Movimentos comprovados"
+        dv.prompt=("Consumo não negativo entre as duas datas, inclusive zero comprovado."
+                   if col=="BM" else "Acréscimos menos supressões no mesmo intervalo, em quantidade. Zero explícito se não houver.")
+        ir.add_data_validation(dv)
+        dv.add(f"{col}2:{col}200")
+        for r in range(2,201):
+            cel=ir[f"{col}{r}"]
+            cel.number_format="#,##0.00"
+            cel.protection=Protection(locked=False)
+            cel.fill=PatternFill("solid",fgColor="FFF2CC")
     guia = wb["GUIA_VISUAL"]
     from _guia_visual_vta import _bloco, AZUL, CINZA, AMBAR, MOEDA
     _bloco(guia,"A54:J54","7. Composição pelo último VTA — prévia em validação",fundo=AZUL,negrito=True)
@@ -240,7 +278,9 @@ def ler_previa_base_formalizada(wb):
     corte=_data(c["B3"].value)
     atual=wb["CICLO_EM_EXECUCAO"] if "CICLO_EM_EXECUCAO" in wb.sheetnames else None
     data_atual=_data(atual["D5"].value) if atual is not None else None
-    atual_ok=bool(efeito and corte and data_atual and data_atual<=corte and wb["MEMORIA_RESULTADOS"]["W49"].value==1 and atual["C3"].value==ciclo and (data_atual==efeito or c["G18"].value=="Atual"))
+    atual_base=bool(efeito and corte and data_atual and data_atual<=corte and wb["MEMORIA_RESULTADOS"]["W49"].value==1 and atual["C3"].value==ciclo)
+    escolha=c["G18"].value
+    atual_ok=bool(atual_base and (data_atual==efeito or escolha=="Atual"))
     abertura_ok=bool(efeito and corte and foto and foto<=corte and (foto==efeito or c["G18"].value in ("Sim","Abertura")))
     parcelas=[]
     fontes=set()
@@ -253,6 +293,26 @@ def ler_previa_base_formalizada(wb):
         q=ir[f"BJ{r}"].value
         if q not in (None,""):
             fontes.add("quantidade elegível comprovada")
+        elif escolha in (MOV_ATUAL,MOV_ABERTURA):
+            if escolha==MOV_ATUAL:
+                if not atual_base or atual.cell(r+11,1).value!=item:
+                    return indisponivel("Posição atual sem referência válida para reconstruir a quantidade.")
+                saldo_foto, data_foto = atual.cell(r+11,3).value, data_atual
+            else:
+                if not foto or not corte or foto>corte:
+                    return indisponivel("Abertura sem referência válida para reconstruir a quantidade.")
+                saldo_foto, data_foto = ir.cell(r,2*n+3).value, foto
+            consumo=ir[f"BM{r}"].value
+            alteracoes=ir[f"BN{r}"].value
+            if (not efeito or data_foto==efeito or not all(isinstance(v,(int,float)) and not isinstance(v,bool)
+                    for v in (saldo_foto,consumo,alteracoes))):
+                return indisponivel("Reconstrução exige datas distintas e consumo e alterações comprovados por item (inclusive zero).")
+            q=quantidade_na_data_efeito(saldo_foto=saldo_foto,data_foto=data_foto,data_efeito=efeito,
+                                       consumo_intervalo=consumo,alteracoes_liquidas_intervalo=alteracoes)
+            if q is None:
+                return indisponivel("Movimentos incompatíveis com a quantidade elegível.")
+            q=float(q)
+            fontes.add("reconstrução por movimentos comprovados")
         elif atual_ok:
             if atual.cell(r+11,1).value!=item:
                 return indisponivel("Item da posição atual não corresponde ao cadastro; informe a quantidade elegível comprovada.")

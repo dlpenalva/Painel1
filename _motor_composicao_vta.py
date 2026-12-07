@@ -433,6 +433,11 @@ def _composicao_vta_pc(
     fisico_ok = bool(
         fisico.get("disponivel") and fisico.get("completo") and fisico.get("valido")
     )
+    prova=leitura.get("prova_posicao_pc_1214") or {}
+    if prova.get("abertura_completa"):
+        fisico_ok = fisico_ok and prova.get("atual") is True
+        if not fisico_ok:
+            alertas.append("Composicao VTA-PC: posição atual sem prova da mesma referência; preservada a abertura válida.")
 
     rem = 0.0
     rem_base = 0.0
@@ -469,7 +474,7 @@ def _composicao_vta_pc(
                 "ciclo": vigente,
                 "fonte": "posicao_fisica",
             }
-        if remanescente:
+        if remanescente or prova.get("abertura_completa"):
             saldo = {
                 "descricao": f"{vigente} quantitativo restante atual (por item)",
                 "valor_base": remanescente,
@@ -483,7 +488,7 @@ def _composicao_vta_pc(
             "completa e valida; ela PREVALECE sobre a estimativa por PCs "
             "(nenhuma projecao por dias, media de consumo ou subtracao de PCs)."
         )
-    elif rem:
+    elif rem or prova.get("abertura_completa"):
         if posterior_valor:
             # Alteracoes com efeito posterior a abertura entram por componente
             # proprio, uma unica vez (trava anti-dupla-contagem).
