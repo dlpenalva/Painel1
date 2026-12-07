@@ -224,6 +224,9 @@ def extrair_contexto_valores(res):
         valor_represado = parse_moeda_br(res.get("valor_retroativo_estimado_itens_estoque", 0))
     else:
         valor_represado = parse_moeda_br(res.get("valor_represado_a_pagar", res.get("delta_total", 0)))
+    incompleto=bool(isinstance(consolidado,dict) and consolidado.get("retroativo_reconhecido_incompleto"))
+    if incompleto:
+        valor_represado=parse_moeda_br(consolidado.get("retroativo_reconhecido_subtotal_comprovado"))
     variacao = parse_moeda_br(res.get("variacao_acumulada", res.get("fator_acumulado", 1) - 1 if res.get("fator_acumulado") else 0))
     indice = texto_seguro(res.get("indice", ""), "não informado")
     quantidade_ciclos = texto_seguro(res.get("quantidade_ciclos", ""), "[campo a preencher]")
@@ -231,6 +234,7 @@ def extrair_contexto_valores(res):
         "disponivel": bool(res),
         "resultado": res,
         "valor_represado": valor_represado,
+        "retroativo_incompleto":incompleto,
         "valor_retroativo_estimado_itens_estoque": parse_moeda_br(res.get("valor_retroativo_estimado_itens_estoque", 0)),
         "variacao": variacao,
         "indice": indice,
@@ -280,6 +284,14 @@ def saldo_elegivel_da_apuracao(res):
     df_rem = res.get("df_remanescentes")
     tem_posicao = ((isinstance(df_rem, pd.DataFrame) and not df_rem.empty)
                    or bool(res.get("remanescente_recalculado_por_corte_operacional")))
+    fin=res.get("financeiro_pendente") or {}
+    if fin.get("ativo"):
+        base=_numero_ou_none(fin.get("saldo_base")) if fin.get("disponivel") else None
+        return {"valor":base,"atualizado":fin.get("saldo_remanescente") if base is not None else None,
+                "vta":_numero_ou_none(res.get("valor_atualizado_contrato")),
+                "origem":"Saldo demonstrado no corte (Financeiro)" if base is not None else "Saldo não comprovado",
+                "principal_pendente":fin.get("principal_pendente") if base is not None else None,
+                "saldo_comprometido":fin.get("saldo_comprometido") if base is not None else None}
     original = _numero_ou_none(res.get("remanescente_original"))
     atualizado = _numero_ou_none(res.get("remanescente_reajustado"))
     vta = _numero_ou_none(res.get("valor_atualizado_contrato"))
@@ -807,7 +819,8 @@ def explicar_resultado_adequacao(cons, premissa, media_historica,
 def consolidar_resultado_adequacao(*, retroativo, df_projecao, meses_restantes,
                                    saldo_info=None, retroativo_potencial=None,
                                    motivo_indeterminado="", baixa_confiabilidade=False,
-                                   limitado_por_saldo=False):
+                                   limitado_por_saldo=False, retroativo_incompleto=False,
+                                   classificacao=None):
     """Fonte UNICA dos indicadores do Resultado: a WEB e o XLSX leem daqui.
 
     `limitado_por_saldo`: a base ja nasceu reduzida pelo saldo (projecao
@@ -823,6 +836,7 @@ def consolidar_resultado_adequacao(*, retroativo, df_projecao, meses_restantes,
     complementacao e PARCIAL (somente o retroativo).
     """
     saldo_info = saldo_info or {}
+    classificacao=classificacao or {}
     saldo = saldo_info.get("valor")
     retro = _round2(float(retroativo or 0))
     meses = int(meses_restantes or 0)
@@ -854,6 +868,8 @@ def consolidar_resultado_adequacao(*, retroativo, df_projecao, meses_restantes,
     potencial = None if retroativo_potencial is None else _round2(float(retroativo_potencial or 0))
     cenario = None if potencial is None else _round2(complementacao + potencial)
     ressalvas = []
+    if retroativo_incompleto:
+        ressalvas.append("Retroativo reconhecido não integralmente comprovado: a estimativa considera somente o subtotal demonstrado, se houver, e não é uma complementação integral.")
     if not determinado:
         ressalvas.append(f"Diferença futura não determinada: {motivo}. A complementação "
                          "apresentada é parcial e contém somente o retroativo reconhecido.")
@@ -869,6 +885,9 @@ def consolidar_resultado_adequacao(*, retroativo, df_projecao, meses_restantes,
                          "não pôde ser confrontada com o saldo.")
     return {
         "retroativo": retro,
+        "retroativo_incompleto":bool(retroativo_incompleto),
+        "principal_pendente":classificacao.get("principal_pendente") if classificacao.get("disponivel") else None,
+        "saldo_comprometido":classificacao.get("saldo_comprometido") if classificacao.get("disponivel") else None,
         "retroativo_potencial": potencial,
         "cenario_potencial": cenario,
         "meses_restantes": meses,
@@ -881,7 +900,7 @@ def consolidar_resultado_adequacao(*, retroativo, df_projecao, meses_restantes,
         "diferenca_media_mensal": dif_media,
         "fatura_media_reajustada": fatura_media,
         "complementacao": complementacao,
-        "rotulo_complementacao": (ROTULO_COMPLEMENTACAO_ESTIMADA if determinado
+        "rotulo_complementacao": (ROTULO_COMPLEMENTACAO_ESTIMADA if determinado and not retroativo_incompleto
                                   else ROTULO_COMPLEMENTACAO_PARCIAL),
         "limitado_saldo": limitado,
         "excesso_saldo": excesso,
@@ -894,7 +913,11 @@ def linhas_resumo_resultado(cons, mostrar_potencial=False):
     """Linhas do RESUMO do XLSX com os MESMOS valores do Resultado na WEB."""
     def _v(valor, vazio=NAO_DETERMINADA):
         return vazio if valor is None else valor
-    linhas = [("Retroativo reconhecido", cons["retroativo"])]
+    linhas = [("Retroativo reconhecido — subtotal comprovado" if cons.get("retroativo_incompleto") else "Retroativo reconhecido", cons["retroativo"] if not cons.get("retroativo_incompleto") or cons["retroativo"] else "Não determinado")]
+    for k,label in (("principal_pendente","Principal executado não pago (informativo)"),
+                    ("saldo_comprometido","Saldo comprometido (parte do saldo)")):
+        if cons.get(k) is not None:
+            linhas.append((label,cons[k]))
     if mostrar_potencial:
         linhas.append(("Retroativo potencial (não reconhecido)",
                        _v(cons["retroativo_potencial"], "Não localizado")))

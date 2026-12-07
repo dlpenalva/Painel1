@@ -164,7 +164,7 @@ def test_auditoria_estrutural_formulas_coleta_1214():
     novas += [wb["itens_Remanesc"][f"{col}{r}"] for col in ("BK","BL") for r in range(2,201)]
     novas += [wb["RESULTADOS"][c] for c in ("C13","D20")]
     novas += [wb["MEMORIA_RESULTADOS"][f"{col}{r}"] for col in ("AJ","AK") for r in range(2,74)]
-    novas += [c for c in wb["MEMORIA_RESULTADOS"]._cells.values() if c.column in (38,39,40,41,42,43,44,45,46) and c.data_type=="f"]
+    novas += [c for c in wb["MEMORIA_RESULTADOS"]._cells.values() if c.column in (38,39,40,41,42,43,44,45,46,47,48,49,50) and c.data_type=="f"]
     novas += [wb["financeiro"][f"{col}{r}"] for col in ("Q","R") for r in range(2,74)]
     for cel in novas:
         profundidade=0
@@ -184,3 +184,12 @@ def test_auditoria_estrutural_formulas_coleta_1214():
     assert total>0 and len(novas)>398
     assert not problemas, "\n".join(problemas[:30])
     wb.close()
+
+
+def test_impacto_por_ciclo_nao_confunde_execucao():
+    from _impacto_reajuste_ciclo import impacto_ciclo,formula_item
+    assert impacto_ciclo([dict(qtd=900,anterior=10,novo=11)])==900
+    assert impacto_ciclo([dict(qtd=600,anterior=11,novo=10)])==-600
+    assert impacto_ciclo([dict(qtd=0,anterior=None,novo=None)])==0
+    assert impacto_ciclo([dict(qtd=900,anterior=10,novo=None)]) is None
+    assert "ROUND(" in formula_item(2,4) and "COUNTIFS(" in formula_item(2,4)

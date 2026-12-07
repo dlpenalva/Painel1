@@ -202,3 +202,15 @@ def test_reconstrucao_saldo_entre_foto_e_corte_com_aditivo():
     w["itens_Remanesc"]["BO2"]=150
     m["AQ2"]=601
     assert not ler_financeiro_pendente(w,l)["disponivel"]
+
+
+def test_reclassificacao_parcial_e_posterior_sem_dupla_contagem():
+    from _classificacao_economica import compor_financeiro_por_competencia
+    def comp(p,n):
+        return compor_financeiro_por_competencia(pago=p,pago_atualizado=p*1.1,
+            registros=[dict(principal=n,fator=1.1,comprometido=100,glosa=0)],saldo=6600)
+    estados=[comp(3000,1000),comp(3500,500),comp(4000,0)]
+    assert all(r["disponivel"] for r in estados)
+    assert len({r["vta"] for r in estados})==1
+    assert [r["retroativo_potencial_vta"] for r in estados]==[100,50,0]
+    assert [r["retroativo_reconhecido"] for r in estados]==[300,350,400]

@@ -2211,6 +2211,8 @@ def obter_coleta_oficial_bytes() -> bytes:
     aplicar_comprometido_comum(wb)
     from _integracao_vta_incremental import instalar_vta_incremental
     instalar_vta_incremental(wb)
+    from _impacto_reajuste_ciclo import instalar_impactos
+    instalar_impactos(wb)
     from _guia_visual_vta import finalizar_painel_visual
     finalizar_painel_visual(wb)
     from _terminologia_apresentacao import padronizar_textos_coleta

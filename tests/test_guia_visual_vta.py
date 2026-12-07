@@ -29,7 +29,10 @@ def test_guia_visual_real_preserva_resultados(wb):
     assert "REPT(" in guia["E6"].value and "REPT(" in guia["E25"].value
     assert "parametros!$E$3" in guia["E6"].value
     assert "RESULTADOS!$D$67" in guia["E13"].value
-    assert "RESULTADOS!$E$46" in guia["E21"].value
+    assert "MEMORIA_RESULTADOS!$AT$6" in guia["E21"].value
+    assert "MEMORIA_RESULTADOS!$AU$201" in guia["E22"].value
+    assert "MEMORIA_RESULTADOS!$AX$201" in guia["E25"].value
+    assert "Impacto monetário" in guia["A20"].value
     assert all(guia.row_dimensions[r].hidden for r in range(28,68))
     assert not any(guia.row_dimensions[r].hidden for r in range(1,28))
     assert "A1:J27" in guia.print_area.replace("$","")

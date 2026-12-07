@@ -357,10 +357,26 @@ def montar_resultado_consolidado(
             "data_corte": controle.get("data_corte"),
         }
 
+    fin=resultado.get("financeiro_pendente") or {}
+    prova=(resultado.get("objeto_processo") or {}).get("validacao_pagamento_pendente") or {}
+    comp_itens=prova.get("composicao") or {}
+    pend_fin=bool(not metodo_pc and not metodo_consumidos and fin.get("ativo"))
+    pend_itens=bool(metodo_consumidos and prova.get("valido") and comp_itens.get("disponivel"))
+    potencial_comum=None
+    subtotal_reconhecido=None
+    if pend_fin:
+        retroativo_reconhecido=_numero(fin.get("retroativo_reconhecido")) if fin.get("disponivel") else None
+        retroativo_potencial=_numero(fin.get("retroativo_potencial_apurado")) if fin.get("disponivel") else None
+        potencial_comum=_numero(fin.get("retroativo_potencial_vta")) if fin.get("disponivel") else None
+    elif pend_itens:
+        retroativo_potencial=_numero(comp_itens.get("retroativo_potencial"))
+        potencial_comum=retroativo_potencial
+        subtotal_reconhecido=_numero(comp_itens.get("retroativo_sobre_pago_novas_modalidades"))
+    medidas_potencial=metodo_pc or pend_fin or pend_itens
     linhas_origem = composicao_origem.get("linhas") or []
     composicao_disponivel = bool(composicao_origem.get("disponivel")) and bool(linhas_origem)
     composicao_conciliada = (
-        not bool(composicao_origem.get("bloqueia_formalizacao"))
+        (not bool(composicao_origem.get("bloqueia_formalizacao")) or composicao_origem.get("fonte_vta")=="ultimo_formalizado")
         if composicao_disponivel else None
     )
     composicao_exibivel = bool(composicao_disponivel and composicao_conciliada)
@@ -401,7 +417,8 @@ def montar_resultado_consolidado(
         ressalvas.append(
             "Há valor potencial sujeito à aceitação pela área gestora e à condução "
             "do eventual pagamento por essa área; ele integra o VTA por critério "
-            "prudencial e não é retroativo reconhecido a pagar."
+            "prudencial e não é retroativo reconhecido a pagar." if metodo_pc else
+            "Há retroativo potencial sobre execução pendente, separado do valor reconhecido. Não constitui autorização de pagamento."
         )
     elif potencial_num is not None and potencial_num < 0:
         # Piso prudencial: o apurado negativo é dito, mas sem afirmar que
@@ -605,8 +622,12 @@ def montar_resultado_consolidado(
     vta_sem_potencial = (
         _numero(composicao_origem.get("vta_sem_potencial")) if metodo_pc else None
     )
+    if not metodo_pc and potencial_comum is not None and vta is not None:
+        potencial_vta=potencial_comum
+        potencial_apurado=_numero(retroativo_potencial)
+        vta_sem_potencial=round(vta-potencial_vta,2)
     tem_parcela_potencial = bool(
-        metodo_pc and potencial_vta is not None and round(potencial_vta, 2) != 0
+        medidas_potencial and potencial_vta is not None and round(potencial_vta, 2) != 0
     )
     # PC-VTA-POT-TOTAL-1: parcela potencial NEGATIVA nao reduz o VTA e nao
     # compensa parcela positiva — mas tambem nao e escondida. Ela sai como
@@ -629,7 +650,8 @@ def montar_resultado_consolidado(
             f"O VTA inclui {_moeda_br(potencial_vta)} de retroativo potencial, "
             "incorporado por critério prudencial. Essa parcela permanece "
             "sujeita à confirmação pela área gestora e não representa, nesta "
-            "data, retroativo reconhecido a pagar."
+            "data, retroativo reconhecido a pagar." if metodo_pc else
+            f"O VTA inclui {_moeda_br(potencial_vta)} de retroativo potencial sobre principal pendente. Não é valor reconhecido a pagar."
         )
     if potencial_negativo_nao_incorporado:
         frases.append(
@@ -671,6 +693,9 @@ def montar_resultado_consolidado(
         "valor_atualizado_em_analise": valor_em_analise,
         "retroativo_potencial": retroativo_potencial,
         "medidas_pc_aplicaveis": metodo_pc,
+        "medidas_potencial_aplicaveis": medidas_potencial,
+        "retroativo_reconhecido_subtotal_comprovado": subtotal_reconhecido,
+        "retroativo_reconhecido_incompleto": bool(pend_itens or (pend_fin and retroativo_reconhecido is None)),
         "referencias_auditaveis": referencias_auditaveis,
         "fora_do_corte": fora_do_corte,
         "metodo": {

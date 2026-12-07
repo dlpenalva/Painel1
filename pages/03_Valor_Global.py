@@ -6367,12 +6367,13 @@ if resultado:
                     st.warning("As fontes apresentam valores distintos. Confira os dados; a diferença não é automaticamente adicionada ao VTA.")
     previa_vta = resultado.get("previa_vta_formalizado") or {}
     if previa_vta.get("selecionada"):
-        with st.expander("Composição pelo último VTA — prévia em validação", expanded=True):
-            st.caption("Referência experimental. Não altera o VTA oficial nem libera documentos.")
+        with st.expander("Composição pelo último VTA — fonte em homologação" if previa_vta.get("modo_integrado") else "Composição pelo último VTA — prévia", expanded=True):
+            st.caption("Fonte selecionada na candidata. Documentos formalizadores permanecem bloqueados." if previa_vta.get("modo_integrado") else "Referência comparativa legada. Não substitui o VTA.")
             if previa_vta.get("disponivel"):
                 st.metric("Último VTA formalizado", moeda(previa_vta["base"]))
                 st.metric("Impacto econômico do ciclo", moeda(previa_vta["impacto"]))
-                st.metric("Novo VTA — prévia", moeda(previa_vta["valor"]))
+                st.metric("Novo VTA incremental" if previa_vta.get("modo_integrado") else "Novo VTA — prévia", moeda(previa_vta["valor"]))
+                st.metric("Movimentos líquidos não incorporados", moeda(previa_vta["movimentos"]))
             else:
                 st.warning(previa_vta.get("motivo") or "Base insuficiente para a prévia.")
     if resultado.get("id_apuracao"):

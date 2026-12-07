@@ -90,11 +90,11 @@ def criar_guia_visual(wb):
     for r,k,v in zip(range(13,19),range(67,73),refs):
         barras(r,"Atual" if k==72 else f"C{k-67}",v,escalar(refs),MOEDA)
     _bloco(ws,"A19:J19","Saldos em datas distintas: não somar. Saldo de abertura não é o VTA.",fundo=CINZA)
-    _bloco(ws,"A20:J20","03   Diferença de execução por ciclo (valor atualizado menos base)",fundo=AZUL,negrito=True)
-    refs=[f"RESULTADOS!$E${k}" for k in range(46,51)]
-    for r,k,v in zip(range(21,26),range(46,51),refs):
-        barras(r,f"C{k-46}",v,escalar(refs),MOEDA)
-    _bloco(ws,"A26:J26","Não equivale ao impacto total de cada reajuste; no método Itens, não comprova pagamento.",fundo=CINZA)
+    _bloco(ws,"A20:J20","03   Impacto monetário de cada reajuste na data de efeito",fundo=AZUL,negrito=True)
+    refs=["MEMORIA_RESULTADOS!$AT$6"]+[f"MEMORIA_RESULTADOS!${col}$201" for col in ("AU","AV","AW","AX")]
+    for r,k,v in zip(range(21,26),range(5),refs):
+        barras(r,"C0 (base)" if k==0 else f"C{k}",v,escalar(refs),MOEDA)
+    _bloco(ws,"A26:J26","Traço: base elegível não demonstrada. Não some os impactos novamente ao VTA. Movimentos contratuais são parcelas distintas.",fundo=CINZA)
     _bloco(ws,"A27:J27",'=IF(ISNUMBER(RESULTADOS!D9),"Retroativo potencial apurado/considerado: R$ "&TEXT(RESULTADOS!D9,"#,##0.00")&". Não é pagamento reconhecido.",IF(ISNUMBER(RESULTADOS!B9),"Consulte RESULTADOS para a composição do VTA.","VTA ainda não demonstrado."))',fundo=AMBAR)
     ws["A27"].value += '&IF(MEMORIA_RESULTADOS!$AL$9="OK"," Saldo comprometido: R$ "&TEXT(MEMORIA_RESULTADOS!$AL$6,"#,##0.00"),IF(MEMORIA_RESULTADOS!$AN$2="OK"," Saldo comprometido: R$ "&TEXT(MEMORIA_RESULTADOS!$AN$3,"#,##0.00"),""))'
     ws.row_dimensions[27].height=38

@@ -160,3 +160,7 @@ A fotografia itemizada anterior, dentro do ciclo vigente, pode ser transportada 
 
 ## Fonte incremental da candidata
 A escolha explícita Último VTA formalizado alimenta B26 por AT2:AT4, não por GRAFICOS. A memória histórica permanece em AT3 e a diferença em AT5, sem ajuste automático. Python recompõe os dados e confere AT2 e B26. Quando a composição histórica não coincide, o total incremental não inventa distribuição de execução/saldo; modalidades pendentes exigem demonstração da mesma identidade. Emissão formal continua bloqueada durante homologação. A escolha histórica permanece padrão e a versão anterior é lida como prévia. Teste sintético cobre ausência da aba visual e divergência.
+
+
+## Apresentação e orçamento
+GRAFICOS mantém o leiaute e troca a diferença de execução por impacto monetário elegível na data de cada efeito (AU:AX), com zero explícito e ausência distintos. Caso o próprio ciclo tenha aditivo antes/na fotografia sem abrangência demonstrada, o gráfico não fabrica valor; a fonte incremental comprovada pode suprir essa lacuna no ciclo vigente. Adequação lê retroativo potencial dos três métodos quando provado, principal pendente e saldo comprometido como informação; não soma principal nem saldo ao delta do reajuste. Consumidos com evidência de pagamento parcial não transformam o subtotal em reconhecimento integral. Novos testes da identidade de pagamento parcial/posterior e de orçamento. Emissão formal das novas modalidades segue bloqueada durante a homologação.

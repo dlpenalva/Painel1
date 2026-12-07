@@ -468,6 +468,10 @@ def adaptar_coleta_reajuste_para_documentos(
             {"Componente": "Valor Total Atualizado do Contrato", "Valor": valor_total},
         ]
     )
+    if fin_pendente.get("ativo") and fin_pendente.get("disponivel") and valor_total is not None and not incremental:
+        linhas_comp=(leitura.get("composicao_vta") or {}).get("linhas") or []
+        df_composicao=pd.DataFrame([{"Componente":r["descricao"],"Valor":r["valor_atualizado"]} for r in linhas_comp]+
+            [{"Componente":"Valor Total Atualizado do Contrato","Valor":valor_total}])
     if incremental and valor_total is not None:
         df_composicao=pd.DataFrame([
             {"Componente":"Último VTA formalizado","Valor":previa["base"]},
