@@ -1,0 +1,91 @@
+"""Cobertura da prévia integrada e ausência de promoção a VTA oficial."""
+from datetime import date
+from io import BytesIO
+
+import pytest
+from openpyxl import Workbook, load_workbook
+
+from _previa_vta_formalizado import MODO, HISTORICO, ler_previa_base_formalizada, formula_previa
+from _coleta_oficial import obter_coleta_oficial_bytes
+from _seguranca_xlsx import validar_geometria_workbook
+
+
+def _wb(n=4):
+    w=Workbook()
+    w.remove(w.active)
+    for nome in ("CONTROLE","parametros","itens_Remanesc","historico_VU",
+                 "aditivos","MEMORIA_RESULTADOS","GUIA_VISUAL"):
+        w.create_sheet(nome)
+    c=w["CONTROLE"]
+    for k,v in dict(B1="Financeiro (Mensalidade)",B2=f"C{n}",B3=date(2026,12,7),
+                    G7="Sim",G8=12000000,G9="Instrumento de teste",
+                    G14=date(2026,7,1),G15="Sim",G16="Sim",G17=MODO).items():
+        c[k]=v
+    p=w["parametros"]
+    for row in range(3,n+3):
+        p.cell(row,5,0.0444)
+    p.cell(n+2,1,"Sim")
+    p.cell(n+2,8,date(2026,8,1))
+    p.cell(n+2,9,date(2026,8,1))
+    w["itens_Remanesc"]["A2"]="1"
+    w["itens_Remanesc"].cell(2,2*n+3,1000000)
+    h=w["historico_VU"]
+    h["A2"]="1"
+    h.cell(2,n+2,10)
+    h.cell(2,n+3,10.44)
+    w["MEMORIA_RESULTADOS"]["T48"]=0
+    w["MEMORIA_RESULTADOS"]["B26"]=999
+    # Cache sintético para testar a fronteira de leitura (não é recálculo Excel).
+    w["GUIA_VISUAL"]["G55"]=12440000
+    return w
+
+
+@pytest.mark.parametrize("n",[1,2,3,4])
+@pytest.mark.parametrize("metodo",["Financeiro (Mensalidade)","PCs","Itens"])
+def test_previa_ciclo_isolado(n,metodo):
+    w=_wb(n)
+    w["CONTROLE"]["B1"]=metodo
+    r=ler_previa_base_formalizada(w)
+    assert r["disponivel"] and r["valor"]==12440000
+    assert r["oficial"] is False and r["impacto"]==440000
+    assert w["MEMORIA_RESULTADOS"]["B26"].value==999
+
+
+def test_fotografia_13_08_com_efeito_01_08():
+    w=_wb()
+    w["parametros"]["I6"]=date(2026,8,13)
+    r=ler_previa_base_formalizada(w)
+    assert r["valor"] is None and "data de início" in r["motivo"]
+
+
+@pytest.mark.parametrize("aba,celula,valor",[
+    ("CONTROLE","G8",None),("CONTROLE","G9",None),("CONTROLE","G15","Não"),
+    ("CONTROLE","G16","Não"),("parametros","A5","Sim"),("parametros","E3",None),
+    ("parametros","E3",0.044444),("itens_Remanesc","K2",None),
+    ("historico_VU","F2",None),("aditivos","B2",date(2026,9,1)),
+    ("GUIA_VISUAL","G55",None),("GUIA_VISUAL","G55",12440001),
+])
+def test_bloqueios(aba,celula,valor):
+    w=_wb()
+    w[aba][celula]=valor
+    r=ler_previa_base_formalizada(w)
+    assert r["selecionada"] and not r["disponivel"] and r["valor"] is None
+
+
+def test_arquivo_legado_e_modo_historico():
+    w=_wb()
+    w["CONTROLE"]["G17"]=HISTORICO
+    assert ler_previa_base_formalizada(w)=={"selecionada":False}
+    w.remove(w["GUIA_VISUAL"])
+    assert ler_previa_base_formalizada(w)=={}
+
+
+def test_coleta_gerada_contem_previa_sem_mudar_b26():
+    wb=load_workbook(BytesIO(obter_coleta_oficial_bytes()),data_only=False)
+    validar_geometria_workbook(wb)
+    c=wb["CONTROLE"]
+    assert c["G17"].value==HISTORICO
+    assert not c["G14"].protection.locked
+    assert wb["GUIA_VISUAL"]["G55"].value==formula_previa()
+    assert "GUIA_VISUAL" not in wb["MEMORIA_RESULTADOS"]["B26"].value
+    assert "G55" not in wb["MEMORIA_RESULTADOS"]["B26"].value
