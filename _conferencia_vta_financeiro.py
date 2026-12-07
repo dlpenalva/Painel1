@@ -130,42 +130,60 @@ def execucao_na_referencia(registros, inicio, foto, confirmado_ate, *, abertura)
                 atualizado=e.quantize(Decimal(".01"),rounding=ROUND_HALF_UP))
 
 
+def _formulas_competencia(r):
+    """Validação escalar: não aplicar DAY/ROUND a intervalos com vazios."""
+    a,c,d,e,f,g=(f"financeiro!${col}${r}" for col in "ACDEFG")
+    data=(f'=IFERROR(IF(ISNUMBER({a}),IF(AND(DAY({a})=1,'
+          f'COUNTIF(financeiro!$A$2:$A$73,{a})=1),1,0),""),0)')
+    vazios=f'AND(OR({e}="",AND(ISNUMBER({e}),{e}=0)),OR({f}="",AND(ISNUMBER({f}),{f}=0)))'
+    sim=(f'IFERROR(AND({g}="Sim",ISNUMBER({d}),{d}>0,ISNUMBER({f}),'
+         f'ABS(ROUND({c}*{d},2)-{e})<=0.005,ABS(ROUND({e}-{c},2)-{f})<=0.005),FALSE)')
+    nao=(f'IFERROR(AND(OR({g}="Nao",{g}="Não"),ABS(ROUND({c},2)-{e})<=0.005,'
+         f'IF({f}="",TRUE,AND(ISNUMBER({f}),ABS(ROUND({e}-{c},2)-{f})<=0.005))),FALSE)')
+    pago=(f'=IFERROR(IF({c}="",IF({vazios},"VAZIO","INVALIDO"),'
+          f'IF(AND(ISNUMBER({c}),{c}>=0),IF({c}=0,IF({vazios},"VALIDO","INVALIDO"),'
+          f'IF(AND(ISNUMBER({e}),{e}>=0,OR({sim},{nao})),"VALIDO","INVALIDO")),"INVALIDO")),"INVALIDO")')
+    return data,pago
+
+
+def _instalar_conferencia_competencias(wb):
+    m=wb["MEMORIA_RESULTADOS"]
+    for col,rotulo in (("AJ","FIN_DATA_COMPETENCIA_VALIDA"),("AK","FIN_VALOR_COMPETENCIA_VALIDO")):
+        if any(m[f"{col}{r}"].value is not None for r in range(1,74)):
+            raise ValueError(f"Área técnica {col} ocupada.")
+        m[f"{col}1"]=rotulo
+        m.column_dimensions[col].hidden=True
+    for r in range(2,74):
+        m[f"AJ{r}"],m[f"AK{r}"]=_formulas_competencia(r)
+
+
 def _formula_execucao(row, abertura, coluna):
-    """Fórmula independente do leitor, usando somente C/E e datas da grade."""
+    """Agrega somente competências verificadas individualmente."""
     a='financeiro!$A$2:$A$73'
     c='financeiro!$C$2:$C$73'
     e='financeiro!$E$2:$E$73'
-    fator='financeiro!$D$2:$D$73'
-    delta='financeiro!$F$2:$F$73'
-    efeito='financeiro!$G$2:$G$73'
+    datas='MEMORIA_RESULTADOS!$AJ$2:$AJ$73'
+    valores='MEMORIA_RESULTADOS!$AK$2:$AK$73'
     inicio='parametros!$C$2'
     conf='cobertura_temporal!$B$13'
     d=f'$D{row}'
     mes=f'DATE(YEAR({d}),MONTH({d}),1)'
-    # Exclusivo para limite de início do dia na abertura.
     fim=f'IF(DAY({d})=1,{mes},EDATE({mes},1))' if abertura else f'EDATE({mes},1)'
     parcial=f'AND(DAY({d})<>DAY(EOMONTH({d},0)),{fim}>{mes})'
-    janela=f'--ISNUMBER({a}),--({a}>={inicio}),--({a}<{fim})'
+    janela=f'{a},">="&{inicio},{a},"<"&{fim}'
     meses=f'12*(YEAR({fim})-YEAR({inicio}))+MONTH({fim})-MONTH({inicio})'
-    dupl=f'SUMPRODUCT({janela},--(COUNTIF({a},{a})>1))'
-    fora_dia=f'SUMPRODUCT({janela},--(IFERROR(DAY({a}),0)<>1))'
-    zero=f'ISNUMBER({c})*({c}=0)*(({e}="")+ISNUMBER({e})*({e}=0))*(({delta}="")+ISNUMBER({delta})*({delta}=0))'
-    sim=f'({efeito}="Sim")*ISNUMBER({fator})*({fator}>0)*ISNUMBER({delta})*(ABS(ROUND({c}*{fator},2)-{e})<=0.005)*(ABS(ROUND({e}-{c},2)-{delta})<=0.005)'
-    nao=f'(({efeito}="Nao")+({efeito}="Não"))*(ABS(ROUND({c},2)-{e})<=0.005)*(({delta}="")+IFERROR(ISNUMBER({delta})*(ABS(ROUND({e}-{c},2)-{delta})<=0.005),0))'
-    valido=f'IFERROR(({zero})+ISNUMBER({c})*({c}>0)*ISNUMBER({e})*(IFERROR({sim},0)+IFERROR({nao},0)),0)'
-    validos=f'SUMPRODUCT({janela},--(({valido})>0))'
-    erro_pago=f'SUMPRODUCT({janela},--({c}<>""),--(({valido})=0))'
-    erro_vazio=f'SUMPRODUCT({janela},--({c}=""),--((({e}<>"")*({e}<>0)+({delta}<>"")*({delta}<>0))>0))'
+    data_invalida=f'COUNTIFS({janela},{datas},0)'
+    erro_pago=f'COUNTIFS({janela},{valores},"INVALIDO")'
+    validos=f'COUNTIFS({janela},{valores},"VALIDO")'
     fim_cob=f'IF({parcial},{d},{fim}-1)'
     cobertura=f'OR({meses}=0,{validos}={meses},AND(ISNUMBER({conf}),{conf}>={fim_cob}))'
     pagamento_mes=f'OR(SUMIF({a},{mes},{c})<>0,SUMIF({a},{mes},{e})<>0)'
-    zero_explicito=f'SUMPRODUCT(--({a}={mes}),--(({zero})>0))=1'
+    zero_explicito=f'COUNTIFS({a},{mes},{c},0,{valores},"VALIDO")=1'
     gate_parcial=f'OR(NOT({parcial}),{zero_explicito},AND(ISNUMBER({conf}),{conf}>={d},OR(NOT({pagamento_mes}),{conf}={d})))'
     gates=[f'ISNUMBER({d})',f'ISNUMBER({inicio})',f'DAY({inicio})=1',f'{d}>={inicio}',
-           f'{d}<=CONTROLE!$B$3',f'{dupl}=0',f'{fora_dia}=0',f'{erro_pago}=0',
-           f'{erro_vazio}=0',cobertura,gate_parcial]
+           f'{d}<=CONTROLE!$B$3',f'{data_invalida}=0',f'{erro_pago}=0',cobertura,gate_parcial]
     fonte=c if coluna=="C" else e
-    return '=IFERROR(IF(AND('+','.join(gates)+f'),ROUND(SUMIFS({fonte},{a},">="&{inicio},{a},"<"&{fim}),2),""),"")'
+    return '=IFERROR(IF(AND('+','.join(gates)+f'),ROUND(SUMIFS({fonte},{janela}),2),""),"")'
 
 
 def comparar_consumo_financeiro(fisico, financeiro):
@@ -207,6 +225,7 @@ def _comparacao_consumo(wb, abertura, atual):
 
 def aplicar_conferencia_financeira(wb):
     from _guia_visual_vta import _bloco,AZUL,AMBAR,CINZA,MARINHO,MOEDA
+    _instalar_conferencia_competencias(wb)
     g=wb["GUIA_VISUAL"]
     _bloco(g,"A58:J58","8. VTA Financeiro por referência — conferência em homologação",fundo=AZUL,negrito=True)
     for faixa,rot in (("A59:C59","Referência"),("D59:E59","Data"),("F59:G59","Execução atualizada"),

@@ -102,8 +102,21 @@ def test_formula_tem_prova_do_efeito_e_cabe_no_limite_excel():
     for row in range(60,66):
         f=_formula_execucao(row,row!=65,"E")
         assert len(f)<=8192
-        for coluna in ("C","D","E","F","G"):
-            assert f"financeiro!${coluna}$2:${coluna}$73" in f
+        assert "MEMORIA_RESULTADOS!$AJ$2:$AJ$73" in f
+        assert "MEMORIA_RESULTADOS!$AK$2:$AK$73" in f
+        assert "COUNTIFS(" in f
+        assert "SUMPRODUCT(" not in f
+    from _conferencia_vta_financeiro import _formulas_competencia
+    data,pago=_formulas_competencia(73)
+    assert "DAY(financeiro!$A$73)" in data
+    for coluna in ("C","D","E","F","G"):
+        assert f"financeiro!${coluna}$73" in pago
+    assert "ROUND(" in pago and "INVALIDO" in pago
+    wb=load_workbook(BytesIO(obter_coleta_oficial_bytes()))
+    m=wb["MEMORIA_RESULTADOS"]
+    assert m["AJ73"].value==data and m["AK73"].value==pago
+    assert m.column_dimensions["AJ"].hidden and m.column_dimensions["AK"].hidden
+    wb.close()
 
 
 @pytest.mark.parametrize("fisico,financeiro,esperado",[

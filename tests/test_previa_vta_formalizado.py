@@ -194,3 +194,10 @@ def test_estrutura_reconstrucao_por_movimentos():
         assert wb["itens_Remanesc"][f"{col}2"].protection.locked is False
     validar_geometria_workbook(wb)
     wb.close()
+
+
+def test_precisao_percentual_escalar_sem_round_matricial():
+    f=formula_previa()
+    assert "ROUND(parametros!$E$3:$E$6" not in f
+    for r in range(3,7):
+        assert f"ROUND(parametros!$E${r},4)" in f

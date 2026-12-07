@@ -164,7 +164,7 @@ ABAS_COLETA_OFICIAL = [
 ]
 
 # A guia é criada apenas na geração; os modelos antigos continuam válidos.
-ABAS_COLETA_GERADA = [*ABAS_COLETA_OFICIAL[:-1], "GUIA_VISUAL", ABAS_COLETA_OFICIAL[-1]]
+ABAS_COLETA_GERADA = [*ABAS_COLETA_OFICIAL, "GUIA_VISUAL"]
 
 ABA_POSICAO_CONTRATUAL = "posicao_contratual"
 
@@ -2126,7 +2126,7 @@ def _garantir_historico_valor_contratual(wb) -> None:
         cel.alignment = Alignment(vertical="center", wrap_text=True, indent=1)
         ws.cell(linha, 8).fill = PatternFill("solid", fgColor="FFF4D6")
         ws.merge_cells(start_row=linha, start_column=7, end_row=linha, end_column=8)
-    ws["G8"].number_format = '#,##0.00'
+    ws["G8"].number_format = '"R$" #,##0.00;[Red]-"R$" #,##0.00'
     ws["G9"].number_format = "@"
     ws.merge_cells("D10:H12")
     ws["D10"] = "Não: utiliza a base original, se disponível. Sim: informe o último valor global formalizado. Em branco: segue sem comparação."
@@ -2205,6 +2205,8 @@ def obter_coleta_oficial_bytes() -> bytes:
     aplicar_conferencia_financeira(wb)
     from _pc_posicao_1214 import aplicar_prioridade_pc
     aplicar_prioridade_pc(wb)
+    from _guia_visual_vta import finalizar_painel_visual
+    finalizar_painel_visual(wb)
     from _terminologia_apresentacao import padronizar_textos_coleta
     padronizar_textos_coleta(wb)
     if wb.sheetnames != ABAS_COLETA_GERADA:

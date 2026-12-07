@@ -163,6 +163,7 @@ def test_auditoria_estrutural_formulas_coleta_1214():
     novas=list(c for c in wb["GUIA_VISUAL"]._cells.values() if c.data_type=="f")
     novas += [wb["itens_Remanesc"][f"{col}{r}"] for col in ("BK","BL") for r in range(2,201)]
     novas += [wb["RESULTADOS"][c] for c in ("C13","D20")]
+    novas += [wb["MEMORIA_RESULTADOS"][f"{col}{r}"] for col in ("AJ","AK") for r in range(2,74)]
     for cel in novas:
         profundidade=0
         for tok in Tokenizer(cel.value).items:

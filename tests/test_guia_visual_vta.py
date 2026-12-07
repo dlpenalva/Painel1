@@ -21,16 +21,18 @@ def wb():
 
 
 def test_guia_visual_real_preserva_resultados(wb):
-    assert wb.sheetnames[-2:] == ["GUIA_VISUAL", "RESULTADOS"]
+    assert wb.sheetnames[-2:] == ["RESULTADOS", "GUIA_VISUAL"]
     guia = wb["GUIA_VISUAL"]
     assert guia.sheet_state == "visible"
     assert guia.protection.sheet
     assert guia.max_row <= 67 and guia.max_column <= 10
-    assert "10.000.000" in guia["A7"].value
-    assert "3 mi" in guia["A9"].value and "7 mi" in guia["D9"].value
-    assert "Financeiro" in guia["A25"].value
-    assert "PC" in guia["A26"].value
-    assert "Itens Consumidos" in guia["A27"].value
+    assert "3 mi" in guia["A7"].value and "7 mi" in guia["D7"].value
+    assert "REPT(" in guia["D14"].value and "REPT(" in guia["D19"].value
+    assert 'ISNUMBER($F$31)' in guia["D14"].value
+    assert all(guia.row_dimensions[r].hidden for r in range(28,68))
+    assert not any(guia.row_dimensions[r].hidden for r in range(1,28))
+    assert "A1:J27" in guia.print_area.replace("$","")
+    assert "R$" in wb["CONTROLE"]["G8"].number_format
     assert "não é VTA" in guia["A29"].value
     assert guia["F35"].value == '=IF(ISNUMBER(RESULTADOS!D71),RESULTADOS!D71,"")'
     assert "a conferir" in guia["A43"].value

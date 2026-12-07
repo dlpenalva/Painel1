@@ -50,7 +50,7 @@ def criar_guia_visual(wb):
     """Aba leve, sem desenhos externos, fórmulas somente de leitura e exemplos."""
     if ABA_GUIA_VTA in wb.sheetnames:
         raise ValueError("Guia visual já existente")
-    ws = wb.create_sheet(ABA_GUIA_VTA, wb.sheetnames.index("RESULTADOS"))
+    ws = wb.create_sheet(ABA_GUIA_VTA)
     ws.sheet_view.showGridLines = False
     ws.sheet_view.zoomScale = 85
     ws.freeze_panes = "A4"
@@ -58,32 +58,29 @@ def criar_guia_visual(wb):
         ws.column_dimensions[get_column_letter(col)].width = 13
     for r in range(1, 57):
         ws.row_dimensions[r].height = 23
-    _bloco(ws, "A1:J2", "GUIA VISUAL DO VTA", fundo=MARINHO, cor="FFFFFF", tamanho=20, negrito=True)
-    _bloco(ws, "A3:J3", "Apoio à leitura. Exemplos ilustrativos; a apuração oficial permanece em RESULTADOS.", fundo=CINZA)
-    _bloco(ws, "A5:J5", "1. Abertura do ciclo e posição atual", fundo=AZUL, negrito=True)
-    _bloco(ws, "A6:J6", "Exemplo: 1 milhão de unidades a R$ 10,00. Consumo não precisa ser uniforme.")
-    _barra(ws, "A7:J7", "Abertura — saldo R$ 10.000.000", "527BA5")
-    _barra(ws, "A9:C9", "Consumido R$ 3 mi", "64748B")
-    _barra(ws, "D9:J9", "Saldo atual R$ 7 mi", "527BA5")
-    _bloco(ws, "A10:J11", "Na mesma base econômica, executar parte do saldo não muda o VTA. Aditivos, reajustes e outros movimentos podem mudar o total.", fundo=CINZA)
-    _bloco(ws, "A13:J13", "2. Dois fatores, duas finalidades", fundo=AZUL, negrito=True)
-    for faixa, texto in (("A14:B14", "C1: histórico"), ("C14:D14", "C2: histórico"),
-                         ("E14:F14", "C3: histórico"), ("G14:J14", "C4: apuração atual")):
-        _bloco(ws, faixa, texto, fundo=AZUL if faixa[0] != "G" else AMBAR, negrito=True)
-    _bloco(ws, "A15:J16", "Os fatores históricos formam os preços unitários. O fator da apuração atual incide apenas sobre as parcelas elegíveis. Não reaplicar os ciclos já formalizados.")
-    _bloco(ws, "A18:J18", "3. Retroativo não é sinônimo de impacto no VTA", fundo=AZUL, negrito=True)
-    _barra(ws, "A19:C19", "Retroativo R$ 30", "64748B")
-    _barra(ws, "D19:J19", "Impacto futuro R$ 70", "527BA5")
-    _bloco(ws, "A20:J21", "Exemplo: impacto total R$ 100. Se o último VTA for R$ 1.000, o novo será R$ 1.100 (sem outros movimentos). Não somar o retroativo de novo.", fundo=CINZA)
-    _bloco(ws, "A23:J23", "4. Referência temporal por método", fundo=AZUL, negrito=True)
-    for faixa, t in (("A24:C24","Método"),("D24:F24","Referência"),("G24:J24","Cuidado")):
-        _bloco(ws, faixa, t, fundo=MARINHO, cor="FFFFFF", negrito=True)
-    for row, (metodo, ref, cuidado) in enumerate(METODOS, 25):
-        ws.row_dimensions[row].height = 67
-        fundo = "F4F7FA" if row % 2 else "FFFFFF"
-        _bloco(ws, f"A{row}:C{row}", metodo, fundo=fundo, negrito=True)
-        _bloco(ws, f"D{row}:F{row}", ref, fundo=fundo)
-        _bloco(ws, f"G{row}:J{row}", cuidado, fundo=fundo)
+    _bloco(ws, "A1:J2", "VTA | ENTENDA A COMPOSIÇÃO", fundo=MARINHO, cor="FFFFFF", tamanho=20, negrito=True)
+    _bloco(ws, "A3:J3", "Leitura gráfica • dados oficiais em RESULTADOS • nenhuma entrada nesta aba.", fundo=CINZA)
+    _bloco(ws, "A5:J5", "01   Como o saldo se transforma em execução", fundo=AZUL, negrito=True)
+    _barra(ws, "A6:J6", "Abertura   |   R$ 10 milhões", "527BA5")
+    _barra(ws, "A7:C8", "3 mi\n30% executado", "64748B")
+    _barra(ws, "D7:J8", "7 mi\n70% saldo restante", "527BA5")
+    _bloco(ws, "A9:J10", "Exemplo ilustrativo sem alterações ou reajustes. As duas parcelas somam o mesmo valor; pagar não cria novo consumo.", fundo=CINZA)
+    _bloco(ws, "A12:J12", "02   Evolução do saldo valorizado — dados da Coleta", fundo=AZUL, negrito=True)
+    _bloco(ws, "A13:J13", "Cada barra representa o saldo daquela referência, não o valor global do contrato.")
+    for r, origem in enumerate(range(31,37),14):
+        referencia="Posição atual" if origem==36 else f"Abertura C{origem-31}"
+        _bloco(ws, f"A{r}:C{r}", referencia, negrito=True)
+        v=f"$F${origem}"
+        barra=_bloco(ws,f"D{r}:H{r}",f'=IF(ISNUMBER({v}),IF({v}<0,"Saldo negativo",IF({v}=0,"Zero",REPT("█",MAX(1,ROUND(20*{v}/MAX($F$31:$F$36),0))))),"Sem informação")')
+        barra.font=Font(name="Consolas",size=12,color="527BA5",bold=True)
+        barra.alignment=Alignment(vertical="center",horizontal="left",wrap_text=False)
+        _bloco(ws,f"I{r}:J{r}",_espelho(v),negrito=True).number_format='"R$" #,##0.00'
+        ws.row_dimensions[r].height=25
+    _bloco(ws, "A20:J20", "03   Impacto do reajuste — exemplo de R$ 100", fundo=AZUL, negrito=True)
+    _barra(ws, "A21:C22", "R$ 30\nretroativo", "64748B")
+    _barra(ws, "D21:J22", "R$ 70\nimpacto futuro", "527BA5")
+    _bloco(ws, "A23:J24", "O retroativo é parte do impacto, não um valor a acrescentar novamente. A situação de pagamento e o direito ao reajuste devem ser conferidos.", fundo=CINZA)
+    _bloco(ws, "A26:J27", "Abertura e posição atual exigem execução e saldo na mesma data. O último VTA formalizado exige base e quantidades elegíveis comprovadas. Consulte RESULTADOS para a memória oficial.", fundo=CINZA)
     _bloco(ws, "A29:J29", "5. Dados da própria Coleta — evolução do saldo (não é VTA)", fundo=AZUL, negrito=True)
     for faixa, t in (("A30:C30","Referência"),("D30:E30","Data"),("F30:H30","Saldo valorizado"),("I30:J30","Situação")):
         _bloco(ws, faixa, t, fundo=MARINHO, cor="FFFFFF", negrito=True)
@@ -107,12 +104,22 @@ def criar_guia_visual(wb):
     _bloco(ws, "A52:J53", "A execução dos ciclos anteriores só poderá ser dispensada no modo último VTA quando a base formalizada e seu alcance forem comprovados. No cálculo vigente, o campo histórico ainda é comparativo.", fundo=CINZA)
     ws.protection.sheet = True
     ws.print_options.horizontalCentered = True
-    ws.print_area = "A1:J53"
+    ws.print_area = "A1:J27"
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.page_setup.orientation = "landscape"
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 2
     return ws
+
+
+def finalizar_painel_visual(wb):
+    """Preserva caches legados da prévia, mas retira todas as tabelas da vista."""
+    ws=wb[ABA_GUIA_VTA]
+    for r in range(28,68):
+        ws.row_dimensions[r].hidden=True
+    ws.print_area="A1:J27"
+    ws.page_setup.fitToHeight=1
+    ws.sheet_properties.pageSetUpPr.fitToPage=True
 
 
 def orientar_parametros(wb):

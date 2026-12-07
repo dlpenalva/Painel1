@@ -130,3 +130,7 @@ reescrever arquivos já emitidos nem alterar regras econômicas por troca de
 vocabulário. A geração da nova Coleta e os alertas identificados recebem
 essa padronização; a revisão integral dos documentos renderizados permanece
 no gate final.
+
+
+## Diagnóstico Excel local e revisão gráfica
+Em 07/12/2026 a planilha de diagnóstico recalculada apresentou 46 de 56 condições verdadeiras; dez retornaram #VALOR!: precisão do percentual e três verificações financeiras repetidas em três referências. Substituídas operações matriciais de DAY/ROUND por validações escalares, agregação COUNTIFS/SUMIFS e memória oculta AJ:AK. Não considerar resolvido o gate Excel nativo até novo recálculo. G8 recebe formato monetário. GUIA_VISUAL passa à última posição, com barras gráficas em células, sem objetos externos. Tabelas e caches anteriores permanecem em linhas ocultas e protegidas por compatibilidade; a impressão termina na linha 27. B26 não é alterado nesta revisão.
