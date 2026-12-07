@@ -1,0 +1,77 @@
+"""Guia, percentuais e segurança no arquivo realmente gerado."""
+from io import BytesIO
+
+import pytest
+from openpyxl import Workbook, load_workbook
+
+from _coleta_oficial import obter_coleta_oficial_bytes
+from _seguranca_xlsx import (
+    ABAS_PERMITIDAS, XlsxLimiteError, validar_geometria_workbook,
+    validar_xlsx_antes_do_parser,
+)
+
+
+@pytest.fixture(scope="module")
+def wb():
+    dados = obter_coleta_oficial_bytes()
+    validar_xlsx_antes_do_parser(dados)
+    plan = load_workbook(BytesIO(dados), data_only=False)
+    validar_geometria_workbook(plan)
+    return plan
+
+
+def test_guia_visual_real_preserva_resultados(wb):
+    assert wb.sheetnames[-2:] == ["GUIA_VISUAL", "RESULTADOS"]
+    guia = wb["GUIA_VISUAL"]
+    assert guia.sheet_state == "visible"
+    assert guia.protection.sheet
+    assert guia.max_row <= 56 and guia.max_column <= 10
+    assert "10.000.000" in guia["A7"].value
+    assert "3 mi" in guia["A9"].value and "7 mi" in guia["D9"].value
+    assert "Financeiro" in guia["A25"].value
+    assert "PC" in guia["A26"].value
+    assert "Itens Consumidos" in guia["A27"].value
+    assert "não é VTA" in guia["A29"].value
+    assert guia["F35"].value == '=IF(ISNUMBER(RESULTADOS!D71),RESULTADOS!D71,"")'
+    assert "a conferir" in guia["A43"].value
+    assert "MEMORIA_RESULTADOS!W48" in guia["G43"].value
+    assert "MEMORIA_RESULTADOS!W50" in guia["G44"].value
+    assert "não estão disponíveis" in guia["A46"].value
+
+
+def test_percentual_historico_nao_confunde_fator(wb):
+    p = wb["parametros"]
+    for r in range(3, 7):
+        assert p[f"E{r}"].number_format == "0.00%"
+        assert p[f"F{r}"].data_type == "f"
+        assert p[f"F{r}"].number_format != "0.00%"
+    assert any("E3:E6" == str(dv.sqref) and dv.type == "custom"
+               and "ROUND(E3,4)" in dv.formula1
+               for dv in p.data_validations.dataValidation)
+    assert wb["RESULTADOS"]["F6"].number_format == "0.00%"
+    assert wb["RESULTADOS"]["G9"].number_format == "0.00%"
+
+
+def test_alerta_condicional_sem_reescrever_o_vta(wb):
+    assert "GUIA_VISUAL" in wb["RESULTADOS"]["C13"].value
+    assert "MEMORIA_RESULTADOS!$W$51" in wb["RESULTADOS"]["C13"].value
+    assert "B26" in str(wb["MEMORIA_RESULTADOS"]["B26"].coordinate)
+    assert "$D$20+B21+D35" in wb["MEMORIA_RESULTADOS"]["B26"].value
+
+
+@pytest.mark.parametrize("violacao", ["coluna", "linha", "oculta"])
+def test_guia_tem_orcamento_proprio_restrito(violacao):
+    plan = Workbook()
+    plan.remove(plan.active)
+    for nome in sorted(ABAS_PERMITIDAS):
+        plan.create_sheet(nome)["A1"] = nome
+    validar_geometria_workbook(plan)
+    guia = plan["GUIA_VISUAL"]
+    if violacao == "coluna":
+        guia["K1"] = "fora"
+    elif violacao == "linha":
+        guia["A57"] = "fora"
+    else:
+        guia.sheet_state = "hidden"
+    with pytest.raises(XlsxLimiteError):
+        validar_geometria_workbook(plan)
