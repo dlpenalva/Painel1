@@ -125,7 +125,7 @@ def aplicar_conferencias(wb):
         wb['RESULTADOS'][endereco] = formula
     # A apresentação da 12.14 é uma extensão explícita e idempotente.
     # Não aplicar a mudança ao template nem aos arquivos anteriores sem guia.
-    if "GUIA_VISUAL" in wb.sheetnames:
+    if ("GRAFICOS" in wb.sheetnames) != ("GUIA_VISUAL" in wb.sheetnames):
         from _guia_visual_vta import formula_alerta_vta, formula_observacao_vta
         wb["RESULTADOS"]["C13"] = formula_alerta_vta(FORMULAS_MENSAGENS_RESULTADOS["C13"])
         wb["RESULTADOS"]["D20"] = formula_observacao_vta()

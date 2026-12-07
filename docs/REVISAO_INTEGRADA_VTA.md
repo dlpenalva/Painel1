@@ -148,3 +148,7 @@ Apresentação RESULTADOS diferencia principal pago/pendente e retroativos na co
 
 
 O saldo comprometido opcional passa a ser informado em CONTROLE!G28 para PCs/Itens, sem somar ao VTA; o Financeiro usa P. O quadro usa campos comuns e distingue subtotais pagos comprovados de execução sem evidência de pagamento. Testes da fronteira de leitura usam caches sintéticos identificados como tais e recusam valores adulterados, ausência de prova e duplicidade de referência. Incluído um novo gate nativo para execução financeira parcial e pendente. Não equivale à validação Excel real.
+
+
+## Ampliação da modalidade financeira com movimentos
+Acréscimos/supressões são admitidos no corte atual mediante validação dos registros de aditivos e conferência da quantidade líquida por item entre a referência e o corte. O valor dos aditivos refletidos é informativo, não é acrescentado novamente. Ajustes B24 e complementos N263 são parcelas separadas quando registros C:G/H em RESULTADOS_DETALHE estão comprovados e R77 confirma ausência de sobreposição. VTA e retroativo manual substitutivos ficam fora da composição automática. A homologação documental permanece bloqueada. Foram acrescentados testes sintéticos de acréscimo, supressão, ajustes assinados e divergência de movimentos. A chamada repetida da rotina de conferências reconhece GRAFICOS e GUIA_VISUAL legado.

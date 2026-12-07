@@ -1183,7 +1183,8 @@ def _montar_memoria_por_ciclo(
         selecao_automatica_unica=True
         if _metodo_configurado=="financeiro" and fin_pendente.get("disponivel") and not falha_financeiro_efeito:
             vta={"metodo":"financeiro","disponivel":True,
-                 "executado_atualizado":round(fin_pendente["vta"]-fin_pendente["saldo_remanescente"],2),
+                 "executado_atualizado":round(fin_pendente["vta"]-fin_pendente["saldo_remanescente"]-fin_pendente.get("movimentos_liquidos",0),2),
+                 "movimentos_liquidos":fin_pendente.get("movimentos_liquidos",0),
                  "potencial_restante_atualizado":fin_pendente["saldo_remanescente"],
                  "valor_total_atualizado":fin_pendente["vta"],
                  "retroativo_potencial_apurado":fin_pendente["retroativo_potencial_apurado"],

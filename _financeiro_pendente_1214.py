@@ -1,8 +1,8 @@
 """Modalidade explícita: execução comprovada ainda não paga no Financeiro.
 
-Escopo inicial: posição itemizada atual na data de corte, sem aditivos ou
-ajustes manuais. Fora desse escopo, indisponível em vez de somar fotografias
-de datas distintas. A diferença físico-financeira não alimenta este cálculo.
+Posição itemizada na data de corte, com aditivos refletidos no saldo e
+ajustes monetários comprovados separadamente. Não somar fotografias de
+datas distintas. A diferença físico-financeira não alimenta este cálculo.
 """
 from datetime import date, datetime
 from decimal import Decimal
@@ -124,11 +124,13 @@ def aplicar_financeiro_pendente(wb):
                        f'ROUND(CICLO_EM_EXECUCAO!C{k}*itens_Remanesc!C{r},2),"INVALIDO"))')
     m["AL12"]='=ROUND(SUM(AM2:AM200),2)'
     m["AL13"]='=ROUND(SUM(CICLO_EM_EXECUCAO!$C$13:$C$211),4)'
+    from _movimentos_financeiro_pendente import instalar_movimentos
+    instalar_movimentos(wb)
     m["AL9"]=(
         '=IF($AL$2=0,"INATIVO",IFERROR(IF(AND($B$4="Financeiro",financeiro!$R$76="Sim",'
         'COUNTIF(financeiro!$R$2:$R$73,"REVISAR")=0,COUNTIF(financeiro!$Q$2:$Q$73,"<0")=0,'
-        '$T$48=0,$T$58=0,$B$24="",$B$25="",N($N$263)=0,'
-        'COUNTA(aditivos!$A$2:$A$200,aditivos!$B$2:$B$200,aditivos!$D$2:$D$200)=0,'
+        '$T$48=0,$T$58=0,$AL$17=1,$AL$18=1,'
+        '$AL$3+$AL$4+$AL$5+$AL$11+$AL$14+$AL$15>=0,'
         'CONTROLE!$G$17="Reconstrução histórica",'
         '$W$49=1,CICLO_EM_EXECUCAO!$D$5=CONTROLE!$B$3,CICLO_EM_EXECUCAO!$C$3=CONTROLE!$B$2,'
         'cobertura_temporal!$B$13=CONTROLE!$B$3,'
@@ -137,7 +139,7 @@ def aplicar_financeiro_pendente(wb):
         'COUNTIF(itens_Remanesc!$A$2:$A$200,"<>")>0,COUNTIF($AM$2:$AM$200,"INVALIDO")=0,'
         'ISNUMBER($AL$3),ISNUMBER($AL$10),ISNUMBER($AL$11),$AL$6<=$AL$11),'
         '"OK","REVISAR"),"REVISAR"))')
-    m["AL8"]='=IF($AL$9="OK",ROUND($AL$3+$AL$4+$AL$5+$AL$11,2),"")'
+    m["AL8"]='=IF($AL$9="OK",ROUND($AL$3+$AL$4+$AL$5+$AL$11+$AL$14+$AL$15,2),"")'
     # Mantém a regra histórica quando os campos opcionais não são usados.
     for addr,novo in (("B26","$AL$8"),("B35","$AL$13"),("C35","$AL$12"),("D35","$AL$11")):
         antigo=m[addr].value
@@ -197,15 +199,15 @@ def ler_financeiro_pendente(wb, leitura):
     pos=leitura.get("ciclo_em_execucao") or {}
     if (m["B4"].value!="Financeiro" or ws["R76"].value!="Sim" or not corte
             or not inicio or c["G17"].value!="Reconstrução histórica"
-            or m["T48"].value!=0 or m["T58"].value!=0 or m["N263"].value!=0
-            or any(not _vazio(m[a].value) for a in ("B24","B25"))
-            or any(not _vazio(wb["aditivos"].cell(r,k).value) for r in range(2,201) for k in (1,2,4))
+            or m["T48"].value!=0 or m["T58"].value!=0
             or not pos.get("valido") or not pos.get("completo")
             or _data(pos.get("data_posicao"))!=corte or pos.get("ciclo")!=c["B2"].value
             or _data(wb["cobertura_temporal"]["B13"].value)!=corte):
-        return falha("Exige Financeiro, confirmação explícita, cobertura e posição itemizada no corte, sem aditivos/ajustes.")
+        return falha("Exige Financeiro, confirmação explícita, cobertura e posição itemizada no corte, com aditivos e ajustes comprovados, quando existentes.")
     registros=[]; pagos=[]
     try:
+        from _movimentos_financeiro_pendente import ler_movimentos
+        movimentos=ler_movimentos(wb,pos,corte)
         for r in range(2,74):
             d=_data(ws.cell(r,1).value)
             pago,fator,atu,delta,efeito=(ws.cell(r,k).value for k in (3,4,5,6,7))
@@ -246,7 +248,11 @@ def ler_financeiro_pendente(wb, leitura):
             if not _num(q) or not _num(preco) or min(q,preco)<0:
                 return falha("Saldo base por item indisponível.")
             quantidade+=Decimal(str(q)); saldo_base+=moeda(Decimal(str(q))*Decimal(str(preco)))
-        apurado.update(saldo_base=float(saldo_base),quantidade=float(quantidade),ativo=True)
+        apurado.update(saldo_base=float(saldo_base),quantidade=float(quantidade),ativo=True,**movimentos)
+        apurado["impacto_futuro_acumulado"]=float(moeda(saldo)-saldo_base)
+        apurado["vta"]=float(moeda(apurado["vta"])+moeda(movimentos["movimentos_liquidos"]))
+        if apurado["vta"]<0:
+            return falha("VTA resultante negativo.")
         provas={"AL3":execucao["atualizado"],"AL4":apurado["principal_pendente"],"AL5":apurado["retroativo_potencial_vta"],
                 "AL6":apurado["saldo_comprometido"],"AL7":apurado["glosa"],"AL8":apurado["vta"],
                 "AL10":apurado["pago"],"AL11":saldo,"AL12":saldo_base,"B26":apurado["vta"]}
@@ -271,8 +277,10 @@ def composicao_financeiro_pendente(p):
     dados=(("Execução paga","pago","execucao"),("Retroativo reconhecido","retroativo_reconhecido","ajustes_devidos"),
            ("Principal pendente","principal_pendente","execucao"),("Retroativo potencial","retroativo_potencial_vta","potencial"),
            ("Saldo comprometido (parte do saldo)","saldo_comprometido","saldo_remanescente"),
-           ("Saldo disponível","saldo_disponivel","saldo_remanescente"))
-    linhas=[{"descricao":label,"valor_atualizado":p[key],"tipo":tipo,"ref":chr(65+i)}
+           ("Saldo disponível","saldo_disponivel","saldo_remanescente"),
+           ("Ajuste monetário autorizado","ajuste_vta","movimento"),
+           ("Complemento histórico autorizado","complemento_historico","movimento"))
+    linhas=[{"descricao":label,"valor_atualizado":p.get(key,0.0),"tipo":tipo,"ref":chr(65+i)}
             for i,(label,key,tipo) in enumerate(dados)]
     execucao=float(moeda(p["pago"])+moeda(p["principal_pendente"])+moeda(p["retroativo_reconhecido"]))
     saldo={"descricao":"Saldo remanescente atualizado","valor_base":p["saldo_base"],"valor_atualizado":p["saldo_remanescente"]}
@@ -283,4 +291,5 @@ def composicao_financeiro_pendente(p):
             "retroativo_potencial_apurado":p["retroativo_potencial_apurado"],"retroativo_potencial_vta":p["retroativo_potencial_vta"],
             "vta_sem_potencial":float(moeda(p["vta"])-moeda(p["retroativo_potencial_vta"])),
             "tem_potencial_apurado":bool(p["retroativo_potencial_apurado"]),"tem_parcela_potencial":bool(p["retroativo_potencial_vta"]),
-            "total_aditivos_atualizados":0.0}
+            "total_aditivos_atualizados":0.0,"aditivos_refletidos_informativos":p.get("aditivos_refletidos"),
+            "movimentos_liquidos":p.get("movimentos_liquidos",0.0)}

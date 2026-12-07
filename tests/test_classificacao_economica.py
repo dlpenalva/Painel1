@@ -130,3 +130,47 @@ def test_comprometido_comum_nao_altera_vta(metodo):
     assert r["comprometido_disponivel"]
     r=classificar_metodo(mem,{},comprometido=dict(ativo=True,valor=700,status="OK",cache_comprometido=700,cache_disponivel=-100))
     assert not r["comprometido_disponivel"] and r["vta"]==1000
+
+
+@pytest.mark.parametrize("delta,manual,complemento",[(100,0,0),(-50,0,0),(100,125,75),(-50,-25,10)])
+def test_financeiro_pendente_com_aditivos_e_ajustes(delta,manual,complemento):
+    from datetime import date
+    from _financeiro_pendente_1214 import ler_financeiro_pendente,composicao_financeiro_pendente
+    w,l=_cache_financeiro_sintetico()
+    pos=l["ciclo_em_execucao"]; item=pos["itens"][0]
+    item.update(data_referencia=date(2024,1,1),alteracoes_liquidas_periodo=delta,remanescente_atual=600+delta)
+    pos["total_valor_remanescente"]=(600+delta)*11
+    a=w["aditivos"]
+    for k,v in dict(A2="I1",B2=date(2024,6,1),D2="Acrescimo" if delta>0 else "Supressao",
+                    E2=abs(delta),J2=11,L2=delta*11,N2=delta,O2="OK").items():
+        a[k]=v
+    w["financeiro"]["R77"]="Sim"
+    det=w.create_sheet("RESULTADOS_DETALHE")
+    for r,v in ((44,manual),(47,complemento)):
+        if v:
+            for k,x in zip("CDEFGH",(v,"Justificativa comprovada","Fiscal",date(2024,12,31),"Sim","VALIDADO")):
+                det[f"{k}{r}"]=x
+    m=w["MEMORIA_RESULTADOS"]
+    total=10900+delta*11+manual+complemento
+    for k,v in dict(AO1="FIN_ADITIVO_VALIDO",AL17=1,AL18=1,AL14=manual,AL15=complemento,AL16=delta*11,
+                    AL11=(600+delta)*11,AL12=(600+delta)*10,AL13=600+delta,AL8=total,B26=total,
+                    B24=manual or None,N263=complemento).items():
+        m[k]=v
+    r=ler_financeiro_pendente(w,l)
+    assert r["disponivel"],r
+    assert r["vta"]==total
+    assert r["aditivos_refletidos"]==delta*11
+    assert r["movimentos_liquidos"]==manual+complemento
+    assert sum(x["valor_atualizado"] for x in composicao_financeiro_pendente(r)["linhas"])==total
+    item["alteracoes_liquidas_periodo"]=delta+1
+    assert not ler_financeiro_pendente(w,l)["disponivel"]
+    item["alteracoes_liquidas_periodo"]=delta
+    w["financeiro"]["R77"]="Nao"
+    assert not ler_financeiro_pendente(w,l)["disponivel"]
+
+
+def test_ajuste_substitutivo_nao_misturado_com_composicao():
+    from _financeiro_pendente_1214 import ler_financeiro_pendente
+    w,l=_cache_financeiro_sintetico()
+    w["MEMORIA_RESULTADOS"]["B25"]=10000
+    assert not ler_financeiro_pendente(w,l)["disponivel"]

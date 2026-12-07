@@ -436,6 +436,8 @@ def adaptar_coleta_reajuste_para_documentos(
         valor_total - rem_atualizado
         if valor_total is not None and rem_atualizado is not None else None
     )
+    if fin_pendente.get("ativo") and fin_pendente.get("disponivel") and execucao_atualizada is not None:
+        execucao_atualizada=round(execucao_atualizada-fin_pendente.get("movimentos_liquidos",0),2)
 
     df_rem = pd.DataFrame(
         [{
@@ -457,6 +459,8 @@ def adaptar_coleta_reajuste_para_documentos(
         [
             {"Componente": "Execução atualizada e retroativo", "Valor": execucao_atualizada},
             {"Componente": "Saldo remanescente atualizado", "Valor": rem_atualizado},
+            *([{"Componente":"Ajustes monetários adicionais comprovados","Valor":fin_pendente["movimentos_liquidos"]}]
+              if fin_pendente.get("ativo") and fin_pendente.get("disponivel") and fin_pendente.get("movimentos_liquidos") else []),
             {"Componente": "Valor Total Atualizado do Contrato", "Valor": valor_total},
         ]
     )
