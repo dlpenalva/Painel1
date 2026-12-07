@@ -142,3 +142,6 @@ M:R da aba financeiro: principal pendente, efeito independente, glosa definitiva
 
 ## GRAFICOS e prova de upload
 A aba passa a GRAFICOS, última, com três gráficos em células: percentual por ciclo (sinal, seleção da apuração), saldo valorizado por referência e diferença de execução por ciclo. Não rotular esta última como impacto total de reajuste. Valores ausentes ficam sem barra; zero numérico distinto de ausência. GUIA_VISUAL anterior permanece aceito como único apoio opcional e as duas juntas são rejeitadas. Tabelas técnicas anteriores permanecem ocultas por compatibilidade. Exige teste Windows e diagnóstico visual.
+
+
+Apresentação RESULTADOS diferencia principal pago/pendente e retroativos na composição financeira; sem nova entrada, preserva fórmulas anteriores. Retentativa COM limitada para chamadas rejeitadas/ocupadas; não suprimir falha original. A conferência local continua obrigatória.

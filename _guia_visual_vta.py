@@ -205,9 +205,10 @@ def formula_observacao_vta():
     itens = '"Itens Consumidos: execução valorizada e remanescente calculado na própria aba itens_Consumidos. A fotografia atual é comparativa nesta regra."'
     adicionais = f'&IF(OR(ISNUMBER({mem}$B$24),N({mem}$N$263)<>0)," Há ajustes adicionais na composição; confira a memória.","")'
     return (f'=IF(NOT(ISNUMBER({mem}$B$26)),"VTA não determinado; confira as bases.",'
+            f'IF({mem}$AL$2>0,"Financeiro: principal pago e pendente + retroativos + saldo na mesma data. Comprometido é parte do saldo.",'
             f'IF(ISNUMBER({mem}$B$25),"VTA informado por ajuste manual substitutivo; confira a justificativa.",'
             f'IF({mem}$B$4="Financeiro",{fin},IF({mem}$B$4="PCs",{pc},IF({mem}$B$4="Itens",{itens},"Consulte a memória de composição.")))'
-            + adicionais + '))')
+            + adicionais + ')))')
 
 
 def observar_vta_resultados(wb):

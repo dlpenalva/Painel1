@@ -80,7 +80,7 @@ def aplicar_financeiro_pendente(wb):
         ws[f"N{r}"].fill=PatternFill("solid",fgColor="FFF2CC")
         # Campo de efeito separado da parcela paga. Zero explícito não
         # exige classificação de reajuste, mas marcação sem principal é erro.
-        nums=",".join(f'OR({c}{r}="",AND(ISNUMBER({c}{r}),{c}{r}>=0))' for c in "MOP")
+        nums=",".join(f'OR({c}{r}="",IFERROR(AND(ISNUMBER({c}{r}),{c}{r}>=0,ABS({c}{r}-ROUND({c}{r},2))<0.00000001),FALSE))' for c in "MOP")
         ativo=f'COUNTA(M{r}:P{r})>0'
         efeito=f'IF(N(M{r})>0,OR(N{r}="Nao",N{r}="Não",AND(N{r}="Sim",ISNUMBER(D{r}),D{r}>0)),N{r}="")'
         gates=f'AND(ISNUMBER(A{r}),A{r}<=CONTROLE!$B$3,OR(B{r}="c0",B{r}="c1",B{r}="c2",B{r}="c3",B{r}="c4"),MEMORIA_RESULTADOS!AJ{r}=1,{nums},{efeito})'
@@ -132,6 +132,7 @@ def aplicar_financeiro_pendente(wb):
         'CONTROLE!$G$17="Reconstrução histórica",'
         '$W$49=1,CICLO_EM_EXECUCAO!$D$5=CONTROLE!$B$3,CICLO_EM_EXECUCAO!$C$3=CONTROLE!$B$2,'
         'cobertura_temporal!$B$13=CONTROLE!$B$3,'
+        'COUNTIFS(financeiro!$A$2:$A$73,">"&CONTROLE!$B$3,financeiro!$C$2:$C$73,"<>",financeiro!$C$2:$C$73,"<>0")=0,'
         'COUNTIF(CICLO_EM_EXECUCAO!$K$13:$K$211,"OK")=COUNTIF(itens_Remanesc!$A$2:$A$200,"<>"),'
         'COUNTIF(itens_Remanesc!$A$2:$A$200,"<>")>0,COUNTIF($AM$2:$AM$200,"INVALIDO")=0,'
         'ISNUMBER($AL$3),ISNUMBER($AL$10),ISNUMBER($AL$11),$AL$6<=$AL$11),'
@@ -147,12 +148,37 @@ def aplicar_financeiro_pendente(wb):
     pend_it='OR(COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + pendência")>0,COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + outros + pendência")>0,COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + glosa + pendência")>0)'
     antigo=rs["D9"].value
     rs["D9"]=f'=IF(MEMORIA_RESULTADOS!$AL$2>0,IF(MEMORIA_RESULTADOS!$AL$9="OK",MEMORIA_RESULTADOS!$AL$5,""),IF(AND(METODO_RETROATIVO="Itens",{pend_it}),IF(ISNUMBER(VTA_FINAL),SUM(itens_Consumidos!$AO$2:$AO$6),""),{antigo[1:]}))'
-    antigo=m["T66"].value
-    m["T66"]=f'=IF(OR($AL$2>0,AND($B$4="Itens",{pend_it})),IF(AND(ISNUMBER(RESULTADOS!D9),ISNUMBER(RESULTADOS_DETALHE!D22)),ROUND(RESULTADOS!D9+RESULTADOS_DETALHE!D22,2),""),{antigo[1:]})'
-    rs["D10"]='=IF(ISNUMBER(D9),"Parcela potencial; não é valor reconhecido a pagar.",IF(METODO_RETROATIVO="PCs",MEMORIA_RESULTADOS!$AG$10,"Não demonstrado para o método selecionado."))'
-    rs["E10"]='=IF(ISNUMBER(D9),"Total apurado: reconhecido + potencial; não autoriza pagamento.",MEMORIA_RESULTADOS!$AG$66)'
-    det=wb["RESULTADOS_DETALHE"]; antigo=det["B3"].value
+    def envolver(ws,addr,novo,gatilho="MEMORIA_RESULTADOS!$AL$2>0"):
+        antigo=ws[addr].value
+        if not isinstance(antigo,str) or not antigo.startswith("="):
+            raise ValueError("Fórmula de apresentação ausente: "+addr)
+        ws[addr]=f'=IF({gatilho},{novo},{antigo[1:]})'
+    fin="MEMORIA_RESULTADOS!$AL$2>0"
+    valido='MEMORIA_RESULTADOS!$AL$9="OK"'
+    itens=f'AND(METODO_RETROATIVO="Itens",{pend_it})'
+    novo_pot=f'OR({fin},{itens})'
+    envolver(rs,"C9",f'IF({valido},ROUND(MEMORIA_RESULTADOS!$AL$3-MEMORIA_RESULTADOS!$AL$10,2),"")')
+    # T66 é apenas a célula-resumo de apresentação, não uma fonte de
+    # cálculo Python ou outra parcela econômica.
+    envolver(m,"T66",'IF(AND(ISNUMBER(RESULTADOS!C9),ISNUMBER(RESULTADOS!D9)),ROUND(RESULTADOS!C9+RESULTADOS!D9,2),"")',f'OR($AL$2>0,AND($B$4="Itens",{pend_it}))')
+    envolver(rs,"D10",'"Parcela potencial; não é valor reconhecido a pagar."',novo_pot)
+    envolver(rs,"E10",'"Reconhecido + potencial; não autoriza pagamento."',novo_pot)
+    envolver(rs,"C21",'IF(AND(ISNUMBER(B9),ISNUMBER(D9)),ROUND(B9-D9,2),"")',novo_pot)
+    envolver(rs,"D21",'"VTA excluindo a parcela potencial, somente para referência."',novo_pot)
+    envolver(rs,"C22",'IF(MEMORIA_RESULTADOS!$AL$2>0,SUMIF(financeiro!$Q$2:$Q$73,"<0"),SUMIF(itens_Consumidos!$AO$2:$AO$6,"<0"))',novo_pot)
+    envolver(rs,"D22",'"Potencial negativo exige avaliação específica; VTA bloqueado quando negativo."',novo_pot)
+    envolver(rs,"D17",'"Principal pago e executado não pago, sem retroativos."')
+    envolver(rs,"D18",'"Reconhecido sobre o pago + potencial sobre o principal pendente."')
+    det=wb["RESULTADOS_DETALHE"]
+    envolver(det,"A83",'"Execução nominal paga e pendente"')
+    envolver(det,"B83",f'IF({valido},ROUND(MEMORIA_RESULTADOS!$AL$10+MEMORIA_RESULTADOS!$AL$4,2),"")')
+    envolver(det,"C83",'"Principal pago e pendente, sem dupla contagem."')
+    envolver(det,"A84",'"(+) Retroativos reconhecido e potencial"')
+    envolver(det,"B84",f'IF({valido},ROUND(MEMORIA_RESULTADOS!$AL$3-MEMORIA_RESULTADOS!$AL$10+MEMORIA_RESULTADOS!$AL$5,2),"")')
+    envolver(det,"C84",'"Potencial não representa obrigação reconhecida a pagar."')
+    antigo=det["B3"].value
     det["B3"]=f'=IF(AND(MEMORIA_RESULTADOS!$AL$2>0,MEMORIA_RESULTADOS!$AL$9<>"OK"),"REVISE",{antigo[1:]})'
+
 
 
 def ler_financeiro_pendente(wb, leitura):
@@ -183,8 +209,8 @@ def ler_financeiro_pendente(wb, leitura):
         for r in range(2,74):
             d=_data(ws.cell(r,1).value)
             pago,fator,atu,delta,efeito=(ws.cell(r,k).value for k in (3,4,5,6,7))
-            if not _vazio(pago) and not d:
-                return falha(f"Competência paga sem data na linha {r}.")
+            if not _vazio(pago) and (not d or ((d>corte or d<inicio) and pago!=0)):
+                return falha(f"Competência paga fora da referência na linha {r}.")
             calculado=valor_financeiro_comprovado(pago,fator,efeito,atu,delta) if not _vazio(pago) else (None if atu in (None,"",0) and delta in (None,"",0) else "inconsistente")
             pagos.append((d,pago,calculado))
             if r not in preenchidas:
@@ -196,7 +222,10 @@ def ler_financeiro_pendente(wb, leitura):
             if ciclo!=esperado or ciclo not in ("C0","C1","C2","C3","C4"):
                 return falha(f"Ciclo pendente inválido na linha {r}.")
             n,marca,g,comp=(ws.cell(r,k).value for k in range(13,17))
-            n,g,comp=(moeda(0 if _vazio(v) else v) for v in (n,g,comp))
+            brutos=(n,g,comp)
+            if any(not _vazio(v) and (not _num(v) or abs(v-round(v,2))>=1e-8) for v in brutos):
+                return falha(f"Valores devem ter até duas casas na linha {r}.")
+            n,g,comp=(moeda(0 if _vazio(v) else v) for v in brutos)
             if n<0 or g<0 or comp<0 or (n==0 and not _vazio(marca)):
                 return falha(f"Parcela pendente inválida na linha {r}.")
             f=_fator(wb,ciclo,marca) if n else Decimal(1)

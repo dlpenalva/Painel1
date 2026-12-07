@@ -647,6 +647,7 @@ def montar_resultado_consolidado(
     return {
         **({"pagamento_pendente_experimental": previa} if previa else {}),
         **({"pagamento_pendente_documental": comp_pendente} if comp_pendente else {}),
+        "classificacao_economica": memoria.get("classificacao_economica") or {},
         "vta": vta,
         "vta_origem": vta_origem,
         # VTA-POT-1: os tres conceitos verificaveis do VTA no metodo PC.

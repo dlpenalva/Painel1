@@ -157,6 +157,13 @@ def reconciliar_xls_python(leitura: dict[str, Any]) -> dict[str, Any]:
         qtd_rem_py = _num(saldo.get("quantidade"))
         rem_base_py = _num(saldo.get("valor_original"))
         rem_atualizado_py = _num(saldo.get("valor_atualizado"))
+    fin_pendente=leitura.get("financeiro_pendente") or {}
+    if fin_pendente.get("ativo"):
+        qtd_rem_py=_num(fin_pendente.get("quantidade")) if fin_pendente.get("disponivel") else None
+        rem_base_py=_num(fin_pendente.get("saldo_base")) if fin_pendente.get("disponivel") else None
+        rem_atualizado_py=_num(fin_pendente.get("saldo_remanescente")) if fin_pendente.get("disponivel") else None
+        if fin_pendente.get("disponivel"):
+            retro_fin_py=retro_oficial_py=_num(fin_pendente.get("retroativo_reconhecido"))
     comparacoes = [
         ("RETRO_FIN", "Retroativo financeiro", retro_fin_py),
         ("RETRO_PC", "Retroativo por PCs", retro_pc_py),
@@ -169,7 +176,7 @@ def reconciliar_xls_python(leitura: dict[str, Any]) -> dict[str, Any]:
     ]
 
     for nome, rotulo, py in comparacoes:
-        obrigatorio = pendente and nome in campos_saldo
+        obrigatorio = (pendente and nome in campos_saldo) or (bool(fin_pendente.get("ativo")) and nome in campos_saldo | {"VTA_FINAL"})
         presente = nome in (rx.get("nomes_presentes") or [])
         if not presente and not obrigatorio:
             continue

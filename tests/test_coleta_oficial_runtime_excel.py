@@ -79,29 +79,52 @@ def _salvar(wb, caminho: Path) -> None:
 
 
 def _recalcular_excel(caminho: Path) -> None:
+    """Retry COM rejeitado; falha explícita se não salvar/confirmar cache."""
     import gc
     import pythoncom
     import win32com.client
 
+    def tentar(acao):
+        for tentativa in range(20):
+            try:
+                return acao()
+            except Exception as exc:
+                codigo=getattr(exc,"hresult",None)
+                if codigo is None and getattr(exc,"args",()):
+                    codigo=exc.args[0]
+                if codigo not in (-2147418111,-2147417846) or tentativa==19:
+                    raise
+                pythoncom.PumpWaitingMessages()
+                time.sleep(.25)
+
     pythoncom.CoInitialize()
-    excel = win32com.client.DispatchEx("Excel.Application")
-    excel.Visible = False
-    excel.DisplayAlerts = False
-    pasta = None
+    excel=None
+    pasta=None
     try:
-        pasta = excel.Workbooks.Open(str(caminho.resolve()))
-        excel.CalculateFullRebuild()
-        pasta.Save()
-        pasta.Close(SaveChanges=False)
-        pasta = None
+        excel=tentar(lambda:win32com.client.DispatchEx("Excel.Application"))
+        tentar(lambda:setattr(excel,"Visible",False))
+        tentar(lambda:setattr(excel,"DisplayAlerts",False))
+        pasta=tentar(lambda:excel.Workbooks.Open(str(caminho.resolve()),UpdateLinks=0,ReadOnly=False,CorruptLoad=0))
+        tentar(lambda:excel.CalculateFullRebuild())
+        tentar(lambda:pasta.Save())
+        tentar(lambda:pasta.Close(SaveChanges=False))
+        pasta=None
     finally:
-        if pasta is not None:
-            pasta.Close(SaveChanges=False)
-            pasta = None
-        excel.Quit()
-        excel = None
-        gc.collect()
-        pythoncom.CoUninitialize()
+        # Limpeza não mascara uma exceção da abertura/cálculo/salvamento.
+        import sys
+        falha_original=sys.exc_info()[0] is not None
+        try:
+            if pasta is not None:
+                tentar(lambda:pasta.Close(SaveChanges=False))
+            if excel is not None:
+                tentar(lambda:excel.Quit())
+        except Exception:
+            if not falha_original:
+                raise
+        finally:
+            pasta=excel=None
+            gc.collect()
+            pythoncom.CoUninitialize()
 
 
 def _excel_editar_e_inspecionar(caminho: Path, editar, inspecionar):

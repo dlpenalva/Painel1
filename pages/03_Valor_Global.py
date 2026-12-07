@@ -5154,6 +5154,16 @@ def render_resultado_consolidado(resultado, diagnostico):
         resultado["resultado_consolidado"] = consolidado
 
     st.markdown(_CSS_RESULTADO_CONSOLIDADO, unsafe_allow_html=True)
+    classe=consolidado.get("classificacao_economica") or {}
+    if classe.get("metodo")=="financeiro" and classe.get("ativo"):
+        with st.expander("Execução pendente e retroativo potencial — Financeiro",expanded=True):
+            st.caption("Modalidade candidata; não utilizar para formalização durante a homologação.")
+            if not classe.get("disponivel"):
+                st.error(classe.get("motivo") or "Base não demonstrada.")
+            else:
+                for titulo,chave in (("Execução paga","pago"),("Retroativo reconhecido","retroativo_reconhecido"),("Principal não pago","principal_pendente"),("Retroativo potencial","retroativo_potencial_vta"),("Saldo comprometido (parte do saldo)","saldo_comprometido"),("Saldo disponível","saldo_disponivel"),("Glosa informativa, não somada","glosa")):
+                    st.write(f"{titulo}: {_moeda_resultado(classe.get(chave))}")
+                st.caption("O saldo comprometido não é somado novamente. A diferença física/financeira é apenas informativa.")
     previa = consolidado.get("pagamento_pendente_experimental")
     if previa:
         with st.container(border=True):
