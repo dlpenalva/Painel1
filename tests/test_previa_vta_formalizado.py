@@ -115,6 +115,7 @@ def test_posicao_atual_tem_prioridade_quando_comprovada():
     w=_wb()
     w.create_sheet("CICLO_EM_EXECUCAO")
     w["CICLO_EM_EXECUCAO"]["D5"]=date(2026,8,1)
+    w["CICLO_EM_EXECUCAO"]["C3"]="C4"
     w["CICLO_EM_EXECUCAO"]["A13"]="1"
     w["CICLO_EM_EXECUCAO"]["C13"]=1000000
     w["MEMORIA_RESULTADOS"]["W49"]=1
@@ -125,3 +126,19 @@ def test_posicao_atual_tem_prioridade_quando_comprovada():
 
 def test_formula_cabe_no_limite_excel():
     assert len(formula_previa())<=8192
+
+
+def test_memoria_por_item_protegida_e_dentro_limite():
+    from _previa_vta_formalizado import formulas_por_item
+    for r in (2,200):
+        q,impacto=formulas_por_item(r)
+        assert len(q)<=8192 and len(impacto)<=8192
+        assert f"$BJ{r}" in q
+        assert f"$BK{r}" in impacto
+    wb=load_workbook(BytesIO(obter_coleta_oficial_bytes()),data_only=False)
+    ir=wb["itens_Remanesc"]
+    for col in ("BK","BL"):
+        assert ir.column_dimensions[col].hidden
+        assert ir[f"{col}2"].protection.locked
+        assert ir[f"{col}200"].data_type=="f"
+    validar_geometria_workbook(wb)

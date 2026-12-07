@@ -151,7 +151,7 @@ def _formula_execucao(row, abertura, coluna):
     fora_dia=f'SUMPRODUCT({janela},--(IFERROR(DAY({a}),0)<>1))'
     zero=f'ISNUMBER({c})*({c}=0)*(({e}="")+ISNUMBER({e})*({e}=0))*(({delta}="")+ISNUMBER({delta})*({delta}=0))'
     sim=f'({efeito}="Sim")*ISNUMBER({fator})*({fator}>0)*ISNUMBER({delta})*(ABS(ROUND({c}*{fator},2)-{e})<=0.005)*(ABS(ROUND({e}-{c},2)-{delta})<=0.005)'
-    nao=f'(({efeito}="Nao")+({efeito}="Não"))*(ABS(ROUND({c},2)-{e})<=0.005)*(({delta}="")+ISNUMBER({delta})*(ABS(ROUND({e}-{c},2)-{delta})<=0.005))'
+    nao=f'(({efeito}="Nao")+({efeito}="Não"))*(ABS(ROUND({c},2)-{e})<=0.005)*(({delta}="")+IFERROR(ISNUMBER({delta})*(ABS(ROUND({e}-{c},2)-{delta})<=0.005),0))'
     valido=f'IFERROR(({zero})+ISNUMBER({c})*({c}>0)*ISNUMBER({e})*(IFERROR({sim},0)+IFERROR({nao},0)),0)'
     validos=f'SUMPRODUCT({janela},--(({valido})>0))'
     erro_pago=f'SUMPRODUCT({janela},--({c}<>""),--(({valido})=0))'

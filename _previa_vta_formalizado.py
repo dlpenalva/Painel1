@@ -19,29 +19,49 @@ HISTORICO = "Reconstrução histórica"
 ROTULO = "COMPOSIÇÃO DO VTA — EM VALIDAÇÃO"
 
 
+def _escolher_numero(ciclo, referencias):
+    """CHOOSE preserva ausência real; nunca transforma célula vazia em zero."""
+    return f'CHOOSE({ciclo},'+','.join(f'IF(ISNUMBER({ref}),{ref},"")' for ref in referencias)+')'
+
+
+def formulas_por_item(r):
+    """Memória por item: quantidade elegível e impacto, sem fórmula gigante."""
+    c="CONTROLE!"
+    ciclo=f'MATCH({c}$B$2,{{"C1","C2","C3","C4"}},0)'
+    row=f'{ciclo}+2'
+    efeito=f'INDEX(parametros!$H$1:$H$6,{row})'
+    foto=f'INDEX(parametros!$I$1:$I$6,{row})'
+    data_atual='INDIRECT("CICLO_EM_EXECUCAO!$D$5")'
+    ciclo_atual='INDIRECT("CICLO_EM_EXECUCAO!$C$3")'
+    id_atual=f'INDIRECT("CICLO_EM_EXECUCAO!$A${r+11}")'
+    qtd_atual=f'INDIRECT("CICLO_EM_EXECUCAO!$C${r+11}")'
+    atual_ok=f'IFERROR(AND(MEMORIA_RESULTADOS!$W$49=1,{ciclo_atual}={c}$B$2,ISNUMBER({data_atual}),{data_atual}<={c}$B$3,OR({data_atual}={efeito},{c}$G$18="Atual")),FALSE)'
+    abertura_ok=f'AND(ISNUMBER({foto}),{foto}<={c}$B$3,OR({foto}={efeito},{c}$G$18="Sim",{c}$G$18="Abertura"))'
+    abertura=_escolher_numero(ciclo,[f'${col}{r}' for col in ("E","G","I","K")])
+    old=_escolher_numero(ciclo,[f'historico_VU!${col}{r}' for col in ("C","D","E","F")])
+    new=_escolher_numero(ciclo,[f'historico_VU!${col}{r}' for col in ("D","E","F","G")])
+    item=f'$A{r}'
+    direta=f'$BJ{r}'
+    q=f'$BK{r}'
+    qtd=(f'=IFERROR(IF({item}="","",IF({direta}<>"",IF(ISNUMBER({direta}),{direta},""),'
+         f'IF({atual_ok},IF(AND({id_atual}={item},ISNUMBER({qtd_atual})),{qtd_atual},""),'
+         f'IF({abertura_ok},{abertura},"")))),"")')
+    impacto=(f'=IFERROR(IF(OR({item}="",historico_VU!$A{r}<>{item},NOT(ISNUMBER({q})),{q}<0),"",'
+             f'IF({q}=0,0,IF(AND(ISNUMBER({old}),ISNUMBER({new}),{old}>=0,{new}>=0),'
+             f'ROUND({q}*{new},2)-ROUND({q}*{old},2),""))),"")')
+    return qtd,impacto
+
+
 def formula_previa():
     c = "CONTROLE!"
     ciclo = f'MATCH({c}$B$2,{{"C1","C2","C3","C4"}},0)'
     row = f'{ciclo}+2'
     alvo = f'INDEX(parametros!$A$1:$A$6,{row})'
     efeito = f'INDEX(parametros!$H$1:$H$6,{row})'
-    foto = f'INDEX(parametros!$I$1:$I$6,{row})'
     ids = 'itens_Remanesc!$A$2:$A$200'
-    q_abertura = f'CHOOSE({ciclo},itens_Remanesc!$E$2:$E$200,itens_Remanesc!$G$2:$G$200,itens_Remanesc!$I$2:$I$200,itens_Remanesc!$K$2:$K$200)'
-    direta = 'itens_Remanesc!$BJ$2:$BJ$200'
-    data_atual = 'INDIRECT("CICLO_EM_EXECUCAO!$D$5")'
-    ids_atual = 'INDIRECT("CICLO_EM_EXECUCAO!$A$13:$A$211")'
-    qtd_atual = 'INDIRECT("CICLO_EM_EXECUCAO!$C$13:$C$211")'
-    atual_ok = f'IFERROR(AND(MEMORIA_RESULTADOS!$W$49=1,ISNUMBER({data_atual}),{data_atual}<={c}$B$3,OR({data_atual}={efeito},{c}$G$18="Atual")),FALSE)'
-    abertura_ok = f'AND(ISNUMBER({foto}),{foto}<={c}$B$3,OR({foto}={efeito},{c}$G$18="Sim",{c}$G$18="Abertura"))'
-    # A quantidade direta é evidência independente da fotografia. Quando
-    # ausente, prioriza-se a posição atual compatível, depois a abertura.
-    q = f'IF({direta}<>"",{direta},IF({atual_ok},{qtd_atual},IF({abertura_ok},{q_abertura},"")))'
-    comprovada = f'IF({direta}<>"",ISNUMBER({direta}),IF({atual_ok},({ids_atual}={ids})*ISNUMBER({qtd_atual}),IF({abertura_ok},ISNUMBER({q_abertura}),FALSE)))'
-    old = f'CHOOSE({ciclo},historico_VU!$C$2:$C$200,historico_VU!$D$2:$D$200,historico_VU!$E$2:$E$200,historico_VU!$F$2:$F$200)'
-    new = f'CHOOSE({ciclo},historico_VU!$D$2:$D$200,historico_VU!$E$2:$E$200,historico_VU!$F$2:$F$200,historico_VU!$G$2:$G$200)'
+    impactos = 'itens_Remanesc!$BL$2:$BL$200'
     n = f'COUNTIF({ids},"<>")'
-    validos = f'SUMPRODUCT(--({ids}<>""),--({comprovada}),--ISNUMBER({q}),--({q}>=0),--((({q}=0)+ISNUMBER({old})*ISNUMBER({new})*({old}>=0)*({new}>=0))>0))'
+    validos = f'SUMPRODUCT(--({ids}<>""),--ISNUMBER({impactos}))'
     duplicados = f'SUMPRODUCT(--({ids}<>""),--(COUNTIF({ids},{ids})>1))'
     aditivos = 'COUNTA(aditivos!$A$2:$A$200,aditivos!$B$2:$B$200,aditivos!$D$2:$D$200)'
     gates = [
@@ -59,8 +79,7 @@ def formula_previa():
         f'SUMPRODUCT(--({ids}<>""),--(historico_VU!$A$2:$A$200={ids}))={n}',
         f'SUMPRODUCT(--(ROW(parametros!$E$3:$E$6)<={row}),--ISNUMBER(parametros!$E$3:$E$6),--(ABS(IFERROR(parametros!$E$3:$E$6-ROUND(parametros!$E$3:$E$6,4),0))>=0.0000000001))=0',
     ]
-    impacto = f'SUMPRODUCT(IFERROR(ROUND({q}*{new},2)-ROUND({q}*{old},2),0),--({ids}<>""))'
-    total=f'ROUND(ROUND({c}$G$8,2)+{impacto}+ROUND(N({c}$G$19),2),2)'
+    total=f'ROUND(ROUND({c}$G$8,2)+SUM({impactos})+ROUND(N({c}$G$19),2),2)'
     return '=IFERROR(IF(AND('+','.join(gates)+f'),IF({total}>=0,{total},""),""),"")'
 
 
@@ -141,6 +160,18 @@ def aplicar_previa_base_formalizada(wb):
         q.number_format="#,##0.00"
         q.protection=Protection(locked=False)
         q.fill=PatternFill("solid",fgColor="FFF2CC")
+    for col,rotulo in (("BK","QUANTIDADE ELEGÍVEL COMPROVADA"),("BL","IMPACTO ECONÔMICO ELEGÍVEL")):
+        if any(ir[f"{col}{r}"].value is not None for r in range(1,201)):
+            raise ValueError(f"Coluna auxiliar {col} já ocupada.")
+        ir[f"{col}1"]=rotulo
+        ir.column_dimensions[col].hidden=True
+    for r in range(2,201):
+        q,impacto=formulas_por_item(r)
+        for col,formula,fmt in (("BK",q,"#,##0.00"),("BL",impacto,'#,##0.00')):
+            cel=ir[f"{col}{r}"]
+            cel.value=formula
+            cel.protection=Protection(locked=True)
+            cel.number_format=fmt
     guia = wb["GUIA_VISUAL"]
     from _guia_visual_vta import _bloco, AZUL, CINZA, AMBAR, MOEDA
     _bloco(guia,"A54:J54","7. Composição pelo último VTA — prévia em validação",fundo=AZUL,negrito=True)
@@ -200,7 +231,7 @@ def ler_previa_base_formalizada(wb):
     corte=_data(c["B3"].value)
     atual=wb["CICLO_EM_EXECUCAO"] if "CICLO_EM_EXECUCAO" in wb.sheetnames else None
     data_atual=_data(atual["D5"].value) if atual is not None else None
-    atual_ok=bool(efeito and corte and data_atual and data_atual<=corte and wb["MEMORIA_RESULTADOS"]["W49"].value==1 and (data_atual==efeito or c["G18"].value=="Atual"))
+    atual_ok=bool(efeito and corte and data_atual and data_atual<=corte and wb["MEMORIA_RESULTADOS"]["W49"].value==1 and atual["C3"].value==ciclo and (data_atual==efeito or c["G18"].value=="Atual"))
     abertura_ok=bool(efeito and corte and foto and foto<=corte and (foto==efeito or c["G18"].value in ("Sim","Abertura")))
     parcelas=[]
     fontes=set()

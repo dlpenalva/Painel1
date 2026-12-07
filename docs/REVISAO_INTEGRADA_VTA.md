@@ -81,3 +81,5 @@ CI Linux não comprova recálculo nativo Excel; a execução explícita desse
 gate e os cenários de aditivos, pendências e C2/C3 são requisitos da
 homologação, não resultados já aprovados. Não publicar dados contratuais
 reais no repositório.
+
+A memória da composição incremental é itemizada em BK:BL de itens_Remanesc (ocultas e protegidas), preservando o limite nativo de 8.192 caracteres por fórmula Excel e a distinção entre zero e célula sem dado. A prova de posição atual também exige o ciclo da fotografia compatível com o vigente.
