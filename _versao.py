@@ -147,7 +147,8 @@ from pathlib import Path
 # 12.27 / Coleta 12.11: reorganizacao visual de CONTROLE; leitura 12.10 preservada.
 # 12.29: Solucao 2 experimental (sem publicacao); preserva correcao do upload 12.28.
 # 12.30 / Coleta 12.13: documentos e apresentação de pagamentos pendentes; gate por parcela.
-CL8US_VERSION = "12.30"
+# 12.31: download PNG de RC SAP sem rerun; Coleta inalterada.
+CL8US_VERSION = "12.31"
 COLETA_VERSION = "12.13"
 # Modelos de Coleta da familia 11.x aceitos SEM adaptacao: o 11.1 so acrescentou
 # um quadro informativo na RESULTADOS/MEMORIA_RESULTADOS (formulas); a Coleta 11.0
@@ -195,7 +196,7 @@ COLETA_COMPATIBILIDADE_ANTERIORES = 2
 
 # Fallback conservador da ultima publicacao confirmada antes deste hotfix.
 # Quando o Git esta disponivel, este valor nunca prevalece sobre o commit real.
-ATUALIZADO_EM_FALLBACK = "06/12/2026 12:00"
+ATUALIZADO_EM_FALLBACK = "07/12/2026 09:35"
 
 
 def _data_ultimo_commit() -> str | None:
