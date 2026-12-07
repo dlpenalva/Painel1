@@ -80,8 +80,12 @@ def test_fotografia_em_meados_do_mes_sem_detalhe_diario():
     assert _fin(date(2026,8,13))["valor"] is None
 
 
-def test_competencia_nao_preenchida_nao_e_zero():
-    assert _fin(competencias=[dict(competencia=date(2026,6,1),valor_atualizado=100)])["valor"] is None
+def test_competencia_nao_preenchida_sob_cobertura_confirmada_e_zero():
+    assert _fin(competencias=[dict(competencia=date(2026,6,1),valor_atualizado=100)])["valor"] == Decimal("100.00")
+
+
+def test_fotografia_de_outra_data_confirmada_sem_movimentos():
+    assert _base(data_quantidades=date(2026,8,13),sem_movimentos_entre_datas=True)["valor"] == Decimal("12440000.00")
 
 
 def test_cobertura_ate_data_anterior_insuficiente():
