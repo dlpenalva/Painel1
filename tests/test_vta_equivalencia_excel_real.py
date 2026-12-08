@@ -138,3 +138,87 @@ def test_financeiro_pendente_excel_python(tmp_path):
     assert leitura["ok"]
     assert leitura["financeiro_pendente"]["disponivel"],leitura["financeiro_pendente"]
     assert leitura["composicao_vta"]["vta_composicao"]==pytest.approx(10900,abs=.005)
+
+
+# --------------------------------------------------------------------------
+# Cobertura complementar 12.14 (estabilização do PR #217). Não duplica os
+# testes nativos da cadeia histórica homologada (aditivos/supressões 29c1 e
+# 117, efeito financeiro e preclusão, vazio x zero em cobertura_temporal,
+# fotografias 116/118, compatibilidade 125), que rodam sobre a mesma Coleta
+# gerada e provam o ramo padrão. Aqui: C2/C3 na fonte incremental, ramo
+# histórico Excel x Python e fail-closed das modalidades novas.
+# --------------------------------------------------------------------------
+def _recalculado(tmp_path, nome, wb):
+    caminho = tmp_path / nome
+    wb.save(caminho)
+    wb.close()
+    _recalcular_excel(caminho)
+    cache = load_workbook(caminho, data_only=True)
+    memoria = {c: cache["MEMORIA_RESULTADOS"][c].value for c in ("B26", "AT4", "AY202", "T25")}
+    cache.close()
+    return caminho.read_bytes(), memoria
+
+
+def _vta_runtime(dados):
+    """VTA do upload; bloqueio explícito do upload também é fail-closed."""
+    try:
+        resultado, _ = processar_coleta_oficial_runtime(dados)
+    except ValueError:
+        return None
+    return resultado.get("valor_atualizado_contrato")
+
+
+@pytest.mark.parametrize("n", [2, 3])
+@pytest.mark.parametrize("metodo", [ROTULO_PRINCIPAL, ROTULO_PC, ROTULO_CONSUMIDOS])
+def test_ultimo_vta_c2_c3(tmp_path, n, metodo):
+    """Mesma base econômica do caso C1/C4: 10000 formalizado + 900 x 10 x 10%."""
+    wb = load_workbook(BytesIO(gerar_coleta_oficial_preenchida(_dados(n))))
+    _preencher(wb, n, metodo, 300)
+    dados, memoria = _recalculado(tmp_path, f"c{n}.xlsx", wb)
+    assert memoria["AT4"] == "OK"
+    assert memoria["B26"] == pytest.approx(10900.0, abs=.005, rel=0)
+    assert _vta_runtime(dados) == pytest.approx(10900.0, abs=.005, rel=0)
+
+
+@pytest.mark.parametrize("n", [1, 4])
+@pytest.mark.parametrize("metodo", [ROTULO_PRINCIPAL, ROTULO_PC, ROTULO_CONSUMIDOS])
+def test_reconstrucao_historica_excel_igual_python(tmp_path, n, metodo):
+    """Ramo padrão (G17 = Reconstrução histórica): a extensão 12.14 fica
+    inativa e Excel e Python apuram o mesmo VTA. Não impõe igualdade entre
+    métodos: cada um tem a sua base econômica."""
+    from _previa_vta_formalizado import HISTORICO
+
+    wb = load_workbook(BytesIO(gerar_coleta_oficial_preenchida(_dados(n))))
+    _preencher(wb, n, metodo, 300)
+    wb["CONTROLE"]["G17"] = HISTORICO
+    dados, memoria = _recalculado(tmp_path, f"hist{n}.xlsx", wb)
+    assert memoria["AT4"] == "INATIVO"
+    assert isinstance(memoria["B26"], (int, float)), memoria
+    assert _vta_runtime(dados) == pytest.approx(memoria["B26"], abs=.005, rel=0)
+
+
+def test_pc_temporal_sem_prova_nao_produz_vta(tmp_path):
+    """G29 = Sim sem fotografia anterior ao corte nem consumo comprovado:
+    T25 pede cálculo manual, B26 vazio e o upload não apura VTA."""
+    from _previa_vta_formalizado import HISTORICO
+
+    wb = load_workbook(BytesIO(gerar_coleta_oficial_preenchida(_dados(1))))
+    _preencher(wb, 1, ROTULO_PC, 300)
+    wb["CONTROLE"]["G17"] = HISTORICO
+    wb["CONTROLE"]["G29"] = "Sim"
+    dados, memoria = _recalculado(tmp_path, "pc_temporal.xlsx", wb)
+    assert memoria["AY202"] != "OK"
+    assert memoria["T25"] == "CALCULO MANUAL REQUERIDO"
+    assert memoria["B26"] in (None, "")
+    assert _vta_runtime(dados) is None
+
+
+def test_ultimo_vta_sem_base_formalizada_nao_recai_no_historico(tmp_path):
+    """Fonte incremental escolhida sem o VTA formalizado (G8): sem fallback."""
+    wb = load_workbook(BytesIO(gerar_coleta_oficial_preenchida(_dados(1))))
+    _preencher(wb, 1, ROTULO_PRINCIPAL, 300)
+    wb["CONTROLE"]["G8"] = None
+    dados, memoria = _recalculado(tmp_path, "sem_base.xlsx", wb)
+    assert memoria["AT4"] != "OK"
+    assert memoria["B26"] in (None, "")
+    assert _vta_runtime(dados) is None

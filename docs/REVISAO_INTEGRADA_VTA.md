@@ -209,3 +209,32 @@ diferencial (tools/gate_diferencial_regressao.py) que reprova falha nova,
 divergência não classificada, teste removido ou skip novo. Falhas
 preexistentes idênticas continuam falhas e dependem de decisão do usuário;
 as divergências classificadas estão em docs/regressao_pr217_classificacao.json.
+
+## Rodada consolidada de estabilização (pós-CI #495)
+Adequação (tests/test_adequacao_web_golden.py): o motor estava correto. Pela
+regra vigente desde a 12.20 (PR #204), a projeção futura só é determinada com
+saldo contratual elegível demonstrado e nunca o supera; a fixture do golden
+não trazia saldo, e a página exibiu corretamente o total parcial (R$ 16.888,59,
+só o retroativo). Memória independente: média = 557.972,10 / 39 meses =
+14.306,98; referência = round(média bruta × 1,1201; 2) = 16.025,24; diferença
+= 16.025,24 − 14.306,98 = 1.718,26; 11 meses = 18.900,86; 2026 = 16.888,59 +
+6 × 1.718,26 = 27.198,15; 2027 = 5 × 1.718,26 = 8.591,30. A fixture recebeu
+saldo explícito e o teste prova os três regimes (saldo suficiente, saldo de
+R$ 10.000,00 → 16.888,59 + 10.000 × 12,01% = 18.089,59, e sem saldo).
+Baseline de RESULTADOS: as fotografias dos 12 cenários são idênticas na
+candidata e na produção (bf9e637); a diferença para o snapshot do PR 0 é
+estrutural/textual, sem nenhum valor monetário alterado na web e nos documentos.
+Gate diferencial: classificação vinculada à assinatura SHA-256 do corpo
+normalizado (candidata e base); falha que vira skip, teste removido e
+classificação órfã bloqueiam; a versão só é normalizada entre aspas exatas ou
+após "Cl8us"/"Coleta", nunca em números soltos.
+CICLO_EM_EXECUCAO: o template alcança a aba só por INDIRECT protegido; a
+Coleta gerada acrescenta referências diretas (1.404 na 12.14). Sem a aba e com
+referência direta ou #REF!, o upload bloqueia com orientação; arquivos sem
+referência direta continuam aceitos.
+Itens Consumidos: no template homologado T49 = 0 e D35 = D33 para Itens; a
+posição reconstruída (G29) é conferência por item (oficial = False) e não
+altera o VTA. A diretriz de priorizar CICLO_EM_EXECUCAO "nos três métodos" não
+se cumpre para Itens nem na produção; limitação pendente de decisão.
+Modalidade escolhida sem prova: B26/T25/T40 devolvem "" ou CALCULO MANUAL
+REQUERIDO e o Python devolve VTA indisponível (sem recair no histórico).

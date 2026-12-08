@@ -137,3 +137,88 @@ def test_conferencias_da_candidata_em_funcao_propria_chamada_uma_vez():
     )
     assert PAGINA.count(chamada) == 1
     assert PAGINA.count("_render_conferencias_candidata_1214(resultado)") == 2
+
+
+# --------------------------------------------------------------------------
+# CICLO_EM_EXECUCAO excluída: detecção segura, bloqueio e orientação.
+# --------------------------------------------------------------------------
+def _sem_ciclo_em_execucao(coleta_bytes, *, como_excel: bool) -> bytes:
+    import re
+
+    wb = load_workbook(io.BytesIO(coleta_bytes))
+    del wb["CICLO_EM_EXECUCAO"]
+    if como_excel:  # o Excel reescreve cada referência à aba excluída como #REF!
+        padrao = re.compile(r"'?CICLO_EM_EXECUCAO'?!\$?[A-Z]+\$?\d+(?::\$?[A-Z]+\$?\d+)?")
+        for ws in wb.worksheets:
+            for linha in ws.iter_rows():
+                for c in linha:
+                    if isinstance(c.value, str) and c.value.startswith("="):
+                        c.value = padrao.sub("#REF!", c.value)
+    return _salvar(wb)
+
+
+@pytest.mark.parametrize("como_excel", [True, False], ids=["excel_ref", "aba_sumida"])
+def test_exclusao_da_aba_ciclo_em_execucao_bloqueia_com_orientacao(coleta_bytes, como_excel):
+    from _coleta_reajuste import MENSAGEM_CICLO_EM_EXECUCAO_EXCLUIDA
+    from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
+
+    conteudo = _sem_ciclo_em_execucao(coleta_bytes, como_excel=como_excel)
+    diagnostico = ler_coleta_reajuste(conteudo)
+    assert diagnostico["valido"] is False
+    assert any(b.startswith(MENSAGEM_CICLO_EM_EXECUCAO_EXCLUIDA)
+               for b in diagnostico["bloqueios_estruturais"])
+    with pytest.raises(ValueError):
+        processar_coleta_oficial_runtime(conteudo)
+
+
+def test_coleta_sem_aba_e_sem_referencia_direta_continua_aceita():
+    """Retrocompatibilidade: o template alcança a aba só por INDIRECT protegido."""
+    from _coleta_oficial import TEMPLATE_COLETA_OFICIAL
+
+    conteudo = Path(TEMPLATE_COLETA_OFICIAL).read_bytes()
+    assert "CICLO_EM_EXECUCAO" not in load_workbook(io.BytesIO(conteudo)).sheetnames
+    diagnostico = ler_coleta_reajuste(conteudo)
+    assert not any("CICLO_EM_EXECUCAO foi excluída" in b
+                   for b in diagnostico.get("bloqueios_estruturais") or [])
+
+
+# --------------------------------------------------------------------------
+# Modalidade nova escolhida sem evidência suficiente: VTA indisponível,
+# nunca o valor histórico como se fosse válido (sem fallback silencioso).
+# --------------------------------------------------------------------------
+HISTORICO_VALIDO = {"disponivel": True, "valor_total_atualizado": 10900.0,
+                    "executado_atualizado": 1000.0, "potencial_restante_atualizado": 9900.0}
+
+
+@pytest.mark.parametrize("previa", [
+    {"modo_integrado": True, "disponivel": False, "oficial": False},
+    {"modo_integrado": True, "disponivel": True, "oficial": False, "valor": 10900.0},
+    {"modo_integrado": True, "disponivel": False, "oficial": True},
+])
+@pytest.mark.parametrize("metodo", ["financeiro", "pc", "consumidos"])
+def test_ultimo_vta_sem_prova_nao_recai_no_historico(previa, metodo):
+    from _integracao_vta_incremental import aplicar_incremental_ao_vta
+
+    assert aplicar_incremental_ao_vta(dict(HISTORICO_VALIDO), previa, metodo) is None
+
+
+def test_ultimo_vta_com_pendencia_e_decomposicao_divergente_fica_indisponivel():
+    from _integracao_vta_incremental import aplicar_incremental_ao_vta
+
+    previa = {"modo_integrado": True, "disponivel": True, "oficial": True, "valor": 11000.0,
+              "base": 10000.0, "impacto": 1000.0, "movimentos": 0.0}
+    assert aplicar_incremental_ao_vta(dict(HISTORICO_VALIDO), previa, "financeiro",
+                                      pendente=True) is None
+
+
+def test_ramos_novos_sem_prova_devolvem_vazio_no_xls(coleta_bytes):
+    """B26/T25/T40: com a modalidade escolhida e sem prova, o ramo é "" ou
+    CALCULO MANUAL REQUERIDO; a fórmula histórica só roda fora da modalidade."""
+    mem = load_workbook(io.BytesIO(coleta_bytes))["MEMORIA_RESULTADOS"]
+    assert mem["B26"].value.startswith(
+        '=IF(CONTROLE!$G$17="Último VTA formalizado",IF(AT4="OK",AT2,""),'
+        'IF($AL$2>0,IF($AL$9="OK",$AL$8,""),')
+    assert mem["T25"].value.startswith(
+        '=IF(AND(AND($B$4="PCs",CONTROLE!$G$29="Sim"),$AY$202<>"OK"),"CALCULO MANUAL REQUERIDO",')
+    assert mem["T40"].value.startswith(
+        '=IF(AND(AND($B$4="PCs",CONTROLE!$G$29="Sim"),$AY$202<>"OK"),"",')
