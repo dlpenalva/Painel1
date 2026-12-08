@@ -238,3 +238,46 @@ altera o VTA. A diretriz de priorizar CICLO_EM_EXECUCAO "nos três métodos" nã
 se cumpre para Itens nem na produção; limitação pendente de decisão.
 Modalidade escolhida sem prova: B26/T25/T40 devolvem "" ou CALCULO MANUAL
 REQUERIDO e o Python devolve VTA indisponível (sem recair no histórico).
+
+## Fechamento do PR 217 — preclusão, Itens, gráfico 04 (Coleta 12.14)
+Causa raiz (comprovada no Excel nativo): a marca de efeito "Nao" era tratada
+como "sem reajuste algum". financeiro!E=C para G<>"Sim"; itens_PC!H/J=0 para
+L="Nao"; MEMORIA_RESULTADOS!B10:B14 somava só G="Sim". O gerador marca "Nao"
+no ciclo precluso e nas competências anteriores ao início do efeito — a
+parcela voltava ao preço original, embora historico_VU mostrasse o preço já
+reajustado (C1 5%, C2 4%, C3/C4 preclusos: VU 109,20; execução de C3/C4 a
+100,00; VTA 6.170,40 em vez de 6.391,20 no caso sonda).
+Regra aplicada: "Nao" = sem reajuste PRÓPRIO; a parcela conserva o fator dos
+reajustes já ADQUIRIDOS na data — último ciclo computado cujo início do efeito
+(parametros!H) é <= data, lido em parametros!E11:E15. O fim da janela não é
+usado (o início do efeito desloca as janelas seguintes; comprovado no cenário
+"efeito_parcial"). Ciclos formalizados (COMPUTAR = Nao) não entram: pagamento
+já pelo preço atualizado não é reajustado de novo. Fator anterior 1 reproduz a
+forma homologada. A expressão é escalar (quatro termos IF), porque fórmula
+gravada pelo openpyxl é avaliada com interseção implícita no Excel e uma forma
+matricial sobre H2:H6 lia só a linha corrente.
+Mudança de regra a ratificar: o PC anterior ao início do efeito do próprio
+ciclo (Etapa 26C, PC-C3-PRE de 10/04/2025) deixa de ter retroativo zero e
+conserva o reajuste de C2 computado (20,00 sobre 1.000,00). O template bruto
+não recebe a instalação; a Coleta gerada sim.
+Espelhos Python: leitor do Financeiro (parcela sombra), leitor de PCs, motor
+por ciclo (fator dos reajustes adquiridos na data do PC), conferência AK e
+Financeiro pendente. Sem cache de E11:E15 o fator é derivado de parametros!A/E.
+Coleta anterior à correção (cache sem o fator) é bloqueada no upload.
+Itens Consumidos: posição de CICLO_EM_EXECUCAO válida, completa, no ciclo
+vigente e coincidente item a item com contratado − consumido declarado
+(|dif| <= 0,005) passa a ser o saldo oficial (D35 = AL11, prova BB2); senão o
+saldo derivado D33 é mantido; Excel × Python divergentes fecham o VTA. A
+tolerância é concatenada ao critério do COUNTIF ("<"&-0,005): o literal
+"<-0.005" é lido com o separador decimal do Excel (pt-BR) e contava as "".
+GRAFICOS 04 (linhas 69-80): VU por ciclo do item selecionado (historico_VU),
+percentual próprio, variação acumulada, precluso destacado; sem média entre
+itens; aba segue delimitada (A1:J80, sem objetos), 01-03 preservados.
+Reconciliação (defeito já presente na produção 7fad1be/bf9e637): no método PC
+sem abertura/posição completa (T26 = 1) o Excel devolve "CALCULO MANUAL
+REQUERIDO" e B26 vazio, mas o Python apresentava VTA (414,20 na produção para
+o cenário dirigido) como CONCILIADO e sem bloqueio, porque o VTA vazio era lido
+como "sem cache". Numa Coleta recalculada, VTA vazio no Excel com valor no
+Python passa a ser DIVERGENCIA_RELEVANTE: formalização bloqueada e VTA_FINAL
+deixado em branco nos documentos, sem escolher nenhum dos lados. Coleta sem
+cache mantém o status RESULTADO_XLS_INDISPONIVEL_POR_CACHE.

@@ -183,6 +183,11 @@ def reconciliar_xls_python(leitura: dict[str, Any]) -> dict[str, Any]:
         xls = _num(valores.get(nome)) if presente else None
         status = (STATUS_RELEVANTE if obrigatorio and (xls is None or py is None)
                   else _classificar(xls, py, tolerancia))
+        # VTA vazio numa Coleta recalculada é decisão do Excel (ex.: "CALCULO
+        # MANUAL REQUERIDO"), não ausência de cache: Python com valor diverge.
+        if (nome == "VTA_FINAL" and presente and xls is None and py is not None
+                and not resultado["sem_cache"]):
+            status = STATUS_RELEVANTE
         campo = {
             "campo": nome, "rotulo": rotulo, "xls": xls, "python": py,
             "status": status,

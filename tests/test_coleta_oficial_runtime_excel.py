@@ -102,12 +102,17 @@ def _recalcular_excel(caminho: Path) -> None:
     pasta=None
     try:
         excel=tentar(lambda:win32com.client.DispatchEx("Excel.Application"))
+        # Ligação tardia: uma consulta de tipo rejeitada pelo Excel ocupado
+        # pode registrar o método como propriedade ("'bool' object is not
+        # callable"). Declarar os métodos usados evita a consulta.
+        excel._FlagAsMethod("CalculateFullRebuild","Quit")
         tentar(lambda:setattr(excel,"Visible",False))
         tentar(lambda:setattr(excel,"DisplayAlerts",False))
         pasta=tentar(lambda:excel.Workbooks.Open(str(caminho.resolve()),UpdateLinks=0,ReadOnly=False,CorruptLoad=0))
+        pasta._FlagAsMethod("Save","Close")
         tentar(lambda:excel.CalculateFullRebuild())
         tentar(lambda:pasta.Save())
-        tentar(lambda:pasta.Close(SaveChanges=False))
+        tentar(lambda:pasta.Close(False))  # SaveChanges=False, posicional
         pasta=None
     finally:
         # Limpeza não mascara uma exceção da abertura/cálculo/salvamento.
@@ -115,7 +120,7 @@ def _recalcular_excel(caminho: Path) -> None:
         falha_original=sys.exc_info()[0] is not None
         try:
             if pasta is not None:
-                tentar(lambda:pasta.Close(SaveChanges=False))
+                tentar(lambda:pasta.Close(False))  # SaveChanges=False, posicional
             if excel is not None:
                 tentar(lambda:excel.Quit())
         except Exception:

@@ -10,9 +10,12 @@ Semântica das marcas:
 
 * ``financeiro!G`` / ``itens_PC!L`` = efeito do reajuste próprio do ciclo da
   competência (ou do PC). "Sim" ⇒ fator acumulado do ciclo (inalterado).
-  Qualquer outra marca preenchida ⇒ fator acumulado ANTERIOR: produto dos
-  reajustes computados nesta apuração cujo ciclo já se encerrou na data da
-  parcela (``parametros!E11:E15`` indexado pelos ciclos com DATA_FIM anterior).
+  Qualquer outra marca preenchida ⇒ fator acumulado ANTERIOR: o dos reajustes
+  já ADQUIRIDOS na data da parcela, isto é, do último ciclo cujo início do
+  efeito financeiro (``parametros!H``) é anterior ou igual à data
+  (``parametros!E11:E15`` indexado por esse ciclo). Ciclo precluso não tem
+  início do efeito e nunca é o ciclo de referência; o fim da janela não é
+  usado, porque o início do efeito pode deslocar as janelas seguintes.
 * Ciclos já formalizados em apuração anterior (COMPUTAR = "Nao") não entram no
   fator: o pagamento já os incorpora — nada é reaplicado sobre preço pago já
   atualizado.
@@ -44,16 +47,21 @@ MENSAGEM_COLETA_SEM_FATOR_ANTERIOR = (
 
 
 def expressao_fator_anterior(celula_data: str) -> str:
-    """Fator acumulado dos ciclos computados encerrados antes da data.
+    """Fator acumulado dos reajustes já adquiridos na data.
 
     ``parametros!E11:E15`` é o FATOR_ACUMULADO_APURACAO de C0..C4 (só ciclos
-    com COMPUTA? = "Sim"). O número de ciclos com DATA_FIM anterior à data
-    indica o último ciclo encerrado; C0 (E11) vale 1.
+    com COMPUTA? = "Sim"). O índice é o do último ciclo com início do efeito
+    financeiro (``parametros!H2:H6``) numérico e <= data; sem nenhum, C0 (E11)
+    vale 1.
     """
-    return (
-        'INDEX(parametros!$E$11:$E$15,MAX(1,MIN(5,'
-        f'COUNTIF(parametros!$D$2:$D$6,"<"&{celula_data}))))'
+    # Forma escalar (sem matriz): fórmula gravada pelo openpyxl é avaliada
+    # com interseção implícita no Excel; uma expressão matricial sobre H2:H6
+    # leria só a linha corrente (comprovado no Excel nativo).
+    termos = ",".join(
+        f"IF(AND(ISNUMBER(parametros!$H${r}),parametros!$H${r}<={celula_data}),{r - 1},0)"
+        for r in range(3, 7)
     )
+    return f"INDEX(parametros!$E$11:$E$15,MAX(1,{termos}))"
 
 
 # ------------------------------------------------------------------ financeiro
@@ -88,6 +96,13 @@ def _trecho_retro_homologado(ciclo: int) -> str:
 
 def _trecho_retro(ciclo: int) -> str:
     return f'ROUND(SUMIFS(financeiro!$F$2:$F$73,financeiro!$B$2:$B$73,"c{ciclo}"),2)'
+
+
+def forma_retro_ciclo_1214(celula: str, formula_126: str) -> str:
+    """Forma 12.14 de MEMORIA_RESULTADOS!B10:B14 a partir da forma 12.6."""
+    ciclo = int(celula[1:]) - 10
+    assert formula_126.count(_trecho_retro_homologado(ciclo)) == 1
+    return formula_126.replace(_trecho_retro_homologado(ciclo), _trecho_retro(ciclo))
 
 
 # -------------------------------------------------------------------- itens_PC
@@ -187,7 +202,7 @@ def _numero(valor: Any) -> float | None:
 
 
 def fatores_da_apuracao(wb) -> tuple[list[date | None], list[float | None]] | None:
-    """(DATA_FIM de C0..C4, FATOR_ACUMULADO_APURACAO de C0..C4) do cache.
+    """(INÍCIO DO EFEITO de C0..C4, FATOR_ACUMULADO_APURACAO de C0..C4) do cache.
 
     ``None`` quando o arquivo não tem o quadro oficial (layouts anteriores).
     """
@@ -197,9 +212,21 @@ def fatores_da_apuracao(wb) -> tuple[list[date | None], list[float | None]] | No
     if (str(p["A10"].value or "").strip().upper() != "CICLO"
             or str(p["A11"].value or "").strip().upper() != "C0"):
         return None
-    fins = [_data(p.cell(r, 4).value) for r in range(2, 7)]
+    inicios = [_data(p.cell(r, 8).value) for r in range(2, 7)]
     fatores = [_numero(p.cell(r, 5).value) for r in range(11, 16)]
-    return fins, fatores
+    if any(f is None for f in fatores):
+        # Sem cache (arquivo não recalculado): mesma regra do quadro, a partir
+        # das entradas — produto de (1 + E) dos ciclos com COMPUTAR = "Sim".
+        fator, fatores = 1.0, [1.0]
+        for r in range(3, 7):
+            if str(p.cell(r, 1).value or "").strip().casefold() == "sim":
+                pct = _numero(p.cell(r, 5).value)
+                if pct is None:
+                    fatores = [None] * 5
+                    break
+                fator = round(fator * (1 + pct), 12)
+            fatores.append(fator)
+    return inicios, fatores
 
 
 def fator_anterior(base, data_parcela: Any) -> float | None:
@@ -212,9 +239,9 @@ def fator_anterior(base, data_parcela: Any) -> float | None:
     d = _data(data_parcela)
     if d is None:
         return None
-    fins, fatores = base
-    encerrados = sum(1 for fim in fins if fim is not None and fim < d)
-    return fatores[max(1, min(5, encerrados)) - 1]
+    inicios, fatores = base
+    adquiridos = [k for k, inicio in enumerate(inicios, 1) if inicio is not None and inicio <= d]
+    return fatores[max([1, *adquiridos]) - 1]
 
 
 def _centavos(valor: float) -> Decimal:

@@ -48,9 +48,15 @@ DOCS_FORMALIZADORES = ("sumario_executivo", "despacho_saneador", "termo_apostila
 @pytest.mark.parametrize("origem", ["template", "gerada"])
 def test_formulas_exigem_efeito_comprovado(origem):
     fonte = TEMPLATE if origem == "template" else io.BytesIO(obter_coleta_oficial_bytes())
+    from _fator_anterior_preservado import forma_retro_ciclo_1214
+
     mem = load_workbook(fonte, data_only=False)["MEMORIA_RESULTADOS"]
     for celula, formula in _FORMULAS_RETRO_FINANCEIRO_126.items():
-        assert mem[celula].value == formula
+        # Coleta 12.14: o retroativo do ciclo soma também as competências sem
+        # reajuste próprio (fator anterior preservado); a guarda 12.6 de
+        # efeito comprovado permanece integral.
+        esperado = formula if origem == "template" else forma_retro_ciclo_1214(celula, formula)
+        assert mem[celula].value == esperado
         assert 'financeiro!$G$2:$G$73="Nao"' in formula
         assert "ISNUMBER(financeiro!$F$2:$F$73)" in formula
     assert mem["B15"].value == _FORMULA_B15_126 and "$B$44>0" in _FORMULA_B15_126

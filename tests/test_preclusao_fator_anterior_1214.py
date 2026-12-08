@@ -78,17 +78,18 @@ def test_instalacao_idempotente_e_fail_closed(gerada):
         fa._trocar(ws, "E2", fa.formula_financeiro_e_homologada(2), fa.formula_financeiro_e(2))
 
 
-BASE = ([date(2023, 12, 31), date(2024, 12, 31), date(2025, 12, 31), date(2026, 12, 31), date(2027, 12, 31)],
+# (início do efeito de C0..C4 em parametros!H, FATOR_ACUMULADO_APURACAO C0..C4)
+BASE = ([None, date(2024, 4, 1), date(2025, 3, 1), None, None],
         [1.0, 1.05, 1.092, 1.092, 1.092])
 
 
 @pytest.mark.parametrize("data,esperado", [
     (date(2023, 6, 1), 1.0),      # C0
     (date(2024, 2, 1), 1.0),      # C1 antes do início do efeito: só C0
+    (date(2024, 4, 1), 1.05),     # início do efeito de C1 (inclusive)
     (date(2025, 2, 1), 1.05),     # C2 antes do início: C1 adquirido
-    (date(2026, 6, 1), 1.092),    # C3 precluso: C1 e C2
-    (date(2027, 6, 1), 1.092),    # C4 precluso
-    (date(2031, 6, 1), 1.092),    # limite superior do quadro
+    (date(2026, 1, 1), 1.092),    # janela deslocada: C2 já adquirido
+    (date(2027, 6, 1), 1.092),    # C3/C4 preclusos: sem início próprio
 ])
 def test_espelho_python_do_fator_anterior(data, esperado):
     assert fa.fator_anterior(BASE, data) == esperado
@@ -107,8 +108,8 @@ def _cache_minimo(e_fin, h_pc, marca="Nao"):
     p = wb.active
     p.title = "parametros"
     p["A10"], p["A11"] = "CICLO", "C0"
-    for i, (fim, fator) in enumerate(zip(*BASE)):
-        p.cell(2 + i, 4, fim)
+    for i, (inicio, fator) in enumerate(zip(*BASE)):
+        p.cell(2 + i, 8, inicio)
         p.cell(11 + i, 5, fator)
     f = wb.create_sheet("financeiro")
     f["A2"], f["C2"], f["E2"], f["G2"] = date(2026, 3, 1), 100, e_fin, marca
@@ -181,13 +182,12 @@ class Oraculo:
         return fator
 
     def fator_na_data(self, d):
-        k = d.year - 2023
-        if k == 0:
-            return 1.0
-        _, precluso, inicio = self.ciclos[k]
-        if not precluso and d >= inicio:
-            return self.acumulado(k)
-        return self.acumulado(k - 1)
+        """Reajustes já adquiridos: ciclos não preclusos com início <= data."""
+        fator = 1.0
+        for pct, precluso, inicio in self.ciclos.values():
+            if not precluso and inicio <= d:
+                fator *= 1 + pct
+        return fator
 
     def vu(self, k):
         return _q(100 * self.acumulado(k))
@@ -273,11 +273,12 @@ def test_nativo_financeiro_preserva_fator_anterior(cenario, tmp_path):
         esperado = _q(100 * oraculo.fator_na_data(d.date()))
         assert f.cell(r, 5).value == pytest.approx(esperado, abs=0.005), (cenario, d, f.cell(r, 7).value)
         assert f.cell(r, 6).value == pytest.approx(_q(esperado - 100), abs=0.005)
-        retro_ciclo[d.year - 2023] += esperado - 100
+        retro_ciclo[int(str(f.cell(r, 2).value)[1])] += esperado - 100  # ciclo da coluna B
         total_e += esperado
     for k in range(5):
         assert m[f"B{10 + k}"].value == pytest.approx(_q(retro_ciclo[k]), abs=0.01), (cenario, k)
-    assert all(v == "VALIDO" for v in (m[f"AK{r}"].value for r in range(2, 74)) if v not in (None, ""))
+    ak = [m[f"AK{r}"].value for r in range(2, 74)]
+    assert set(ak) <= {"VALIDO", "VAZIO"} and ak.count("VALIDO") == 60  # 60 competências pagas
     assert m["B26"].value == pytest.approx(_q(total_e) + (m["D35"].value or 0), abs=0.01)
     resultado, diag = _runtime(caminho)
     assert diag["valido"]
@@ -310,8 +311,17 @@ def test_nativo_pc_preserva_fator_anterior(cenario, tmp_path):
     resultado, diag = _runtime(caminho)
     assert diag["valido"]
     assert resultado["valor_represado_a_pagar"] == pytest.approx(_q(retro), abs=0.01)
-    assert resultado["valor_atualizado_contrato"] == pytest.approx(
-        c["MEMORIA_RESULTADOS"]["B26"].value, abs=0.01)
+    vta_excel = c["MEMORIA_RESULTADOS"]["B26"].value
+    rec = resultado["reconciliacao_xls_python"]
+    if vta_excel in (None, ""):
+        # Sem posição/abertura completa o Excel exige cálculo manual; o VTA
+        # Python não pode ser apresentado como conciliado (defeito da produção).
+        assert c["MEMORIA_RESULTADOS"]["T25"].value == "CALCULO MANUAL REQUERIDO"
+        assert rec["status_geral"] == "DIVERGENCIA_RELEVANTE"
+        assert resultado["formalizacao_bloqueada"]
+        assert "VTA_FINAL" in diag["campos_nao_confiaveis_documentos"]
+    else:
+        assert resultado["valor_atualizado_contrato"] == pytest.approx(vta_excel, abs=0.01)
 
 
 def _posicao(qtd):
@@ -387,3 +397,16 @@ def test_nativo_documentos_usam_os_valores_do_motor_corrigido(tmp_path):
     # Valor de produção (sem o fator anterior) não pode aparecer.
     assert "6.170,40" not in textos["termo"] and "6.170,40" not in textos["despacho"]
     assert gerar_sumario_executivo(resultado)[:4] == b"%PDF"
+
+
+@pytest.mark.parametrize("cache_ausente,esperado", [(False, "DIVERGENCIA_RELEVANTE"),
+                                                     (True, "RESULTADO_XLS_INDISPONIVEL_POR_CACHE")])
+def test_vta_vazio_no_excel_recalculado_diverge_do_python(cache_ausente, esperado):
+    from _reconciliacao_xls_python import reconciliar_xls_python
+    leitura = {
+        "resultados_xls": {"disponivel": True, "cache_ausente": cache_ausente,
+                           "nomes_presentes": ["VTA_FINAL"], "valores": {"VTA_FINAL": ""}},
+        "objeto_processo": {"memoria_por_ciclo": {"ciclos": [], "vta": {"valor_total_atualizado": 423.4}}},
+        "controle": {"modo": "pc"},
+    }
+    assert reconciliar_xls_python(leitura)["status_geral"] == esperado

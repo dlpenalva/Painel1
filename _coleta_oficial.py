@@ -1203,9 +1203,11 @@ def _garantir_retro_zero_e_referencias_temporais(wb) -> None:
     if "MEMORIA_RESULTADOS" not in wb.sheetnames:
         return
     mem = wb["MEMORIA_RESULTADOS"]
+    from _fator_anterior_preservado import forma_retro_ciclo_1214
     for celula, nova in _FORMULAS_RETRO_FINANCEIRO_126.items():
         atual = str(mem[celula].value or "")
-        if atual == nova:
+        # Coleta 12.14 já aplicada (fator anterior preservado): nada a migrar.
+        if atual in (nova, forma_retro_ciclo_1214(celula, nova)):
             continue
         v1 = _FORMULAS_RETRO_FINANCEIRO_126_V1[celula]
         antiga = v1.replace(

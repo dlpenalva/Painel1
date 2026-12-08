@@ -46,8 +46,10 @@ def formula_prova_itens() -> str:
         f'{pos}$D$5<=CONTROLE!$B$3,CONTROLE!$B$3<={pos}$H$3,'
         f'{itens}>0,COUNT(${col}$2:${col}$200)={itens},'
         f'COUNTIF(itens_Consumidos!$A$2:$A$200,"<>")={itens},'
-        f'COUNTIF(${col}$2:${col}$200,">{TOLERANCIA_QTD}")'
-        f'+COUNTIF(${col}$2:${col}$200,"<-{TOLERANCIA_QTD}")=0),1,0),0)'
+        # Tolerância concatenada ao critério: o literal "<-0.005" seria lido
+        # com o separador decimal do Excel (pt-BR: texto) e contaria as "".
+        f'COUNTIF(${col}$2:${col}$200,">"&{TOLERANCIA_QTD})'
+        f'+COUNTIF(${col}$2:${col}$200,"<"&-{TOLERANCIA_QTD})=0),1,0),0)'
     )
 
 
@@ -117,7 +119,11 @@ def ler_prova_posicao_itens(wb, leitura: dict) -> dict:
     foto = _data(pos.get("data_posicao"))
     inicio, fim = _data(pos.get("data_inicio")), _data(pos.get("data_fim"))
     if not (corte and foto and inicio and fim and inicio <= foto <= corte <= fim
-            and pos.get("ciclo") == c["B2"].value and pos.get("valido") and pos.get("completo")):
+            and pos.get("ciclo") == c["B2"].value and pos.get("completo")
+            and pos.get("itens") and not pos.get("erros")):
+        # Saldo medido não depende de o consumo desde a referência física ser
+        # mensurável no ciclo (``valido``); exige posição completa e sem erro,
+        # como CICLO_EM_EXECUCAO!A9/K na prova BB2.
         return falha("Posição do ciclo vigente ausente, incompleta ou fora da referência do corte.")
     if m["T48"].value != 0 or m["AL18"].value != 1 or m["AQ1"].value != "FIN_QTD_NO_CORTE":
         return falha("Aditivos ou movimentos do período sem comprovação.")

@@ -2098,6 +2098,10 @@ def _ler_parcelas_sombra_financeiro(wb) -> list[dict[str, Any]]:
 
     parcelas: list[dict[str, Any]] = []
     novo_mensal = isinstance(ws.cell(2, col_comp).value, (date, datetime))
+    # 12.14: competência sem reajuste próprio ("Nao") conserva o fator
+    # acumulado anterior (espelho de financeiro!E na Coleta 12.14).
+    from _fator_anterior_preservado import fatores_da_apuracao, fator_anterior, valor_com_fator_anterior
+    base_fatores = fatores_da_apuracao(wb)
     if novo_mensal:
         linhas: Any = range(2, min(ws.max_row, 200) + 1)
     else:
@@ -2151,6 +2155,11 @@ def _ler_parcelas_sombra_financeiro(wb) -> list[dict[str, Any]]:
                     round(base + delta, 2)
                     if (efeito == "Sim" and delta) else base
                 )
+                if efeito_norm in ("nao", "não"):
+                    anterior = valor_com_fator_anterior(
+                        base, fator_anterior(base_fatores, ws.cell(r, col_comp).value))
+                    if anterior is not None:
+                        atualizado = float(anterior)
             parcelas.append({
                 "linha": r,
                 "identificador": f"financeiro:{ciclo}:base:{r}",
