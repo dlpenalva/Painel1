@@ -96,6 +96,7 @@ def formula_previa():
         'MEMORIA_RESULTADOS!$B$25=""',
         f'{n}>0', f'{validos}={n}',
         'ISNUMBER(MEMORIA_RESULTADOS!$T$48)', 'MEMORIA_RESULTADOS!$T$48=0',
+        'MEMORIA_RESULTADOS!$T$58<>1',
         f'COUNT(parametros!$E$3:INDEX(parametros!$E$1:$E$6,{row}))={ciclo}',
         # Validação escalar: percentuais futuros vazios não entram em ROUND.
         *[f'IF({row}>={r},IFERROR(AND(ISNUMBER(parametros!$E${r}),ABS(parametros!$E${r}-ROUND(parametros!$E${r},4))<0.0000000001),FALSE),TRUE)'
@@ -268,6 +269,8 @@ def ler_previa_base_formalizada(wb):
         return indisponivel("Selecione a fonte vigente do VTA.")
     if integrado and m["B25"].value not in (None,""):
         return indisponivel("VTA substitutivo manual não pode coexistir com cálculo incremental.")
+    if integrado and m["T58"].value==1:
+        return indisponivel("Método selecionado sem a base de execução requerida.")
     ciclo=str(c["B2"].value or "").upper()
     if ciclo not in ("C1","C2","C3","C4"):
         return indisponivel("Ciclo vigente ausente ou fora do escopo.")

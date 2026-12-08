@@ -258,8 +258,9 @@ def test_coleta_11_2_e_11_3_com_detalhe_sao_aceitas(marcador) -> None:
 
     wb = load_workbook(io.BytesIO(obter_coleta_oficial_bytes()), data_only=False)
     # Simulação de arquivo antigo: a guia surgiu somente na 12.14.
-    if "GUIA_VISUAL" in wb.sheetnames:
-        wb.remove(wb["GUIA_VISUAL"])
+    for nome in ("GUIA_VISUAL","GRAFICOS"):
+        if nome in wb.sheetnames:
+            wb.remove(wb[nome])
     wb["CONTROLE"]["B16"] = marcador
     deteccao = detectar_linhagem_coleta(wb)
     assert deteccao["codigo"] == LINHAGEM_COLETA_11

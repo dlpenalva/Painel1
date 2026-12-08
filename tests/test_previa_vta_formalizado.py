@@ -241,3 +241,13 @@ def test_modo_integrado_sem_marcador_nao_faz_fallback():
     w["CONTROLE"]["G17"]=MODO
     r=ler_previa_base_formalizada(w)
     assert r["modo_integrado"] and not r["disponivel"]
+
+
+def test_incremental_nao_contorna_bloqueio_do_metodo():
+    w=_wb()
+    w["CONTROLE"]["G17"]=MODO
+    m=w["MEMORIA_RESULTADOS"]
+    for k,v in dict(AT1="VTA_INCREMENTAL_1214",AT2=12440000,AT4="OK",B26=12440000,T58=1).items():
+        m[k]=v
+    r=ler_previa_base_formalizada(w)
+    assert not r["disponivel"] and r["modo_integrado"]

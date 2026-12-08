@@ -161,7 +161,14 @@ def test_cabecalhos_e_grade_preservados():
         assert ic["D2"].value == '=IF(OR(A2="",B2="",C2=""),"",ROUND(B2*C2,2))'
         assert ic.freeze_panes == "D2"
         assert pc.auto_filter.ref == "A1:L5001"
-        assert {str(d.sqref) for d in fin.data_validations.dataValidation} == {"G2:G73"}
+        esperadas={"G2:G73"}
+        if "GRAFICOS" in wb.sheetnames:
+            esperadas |= {"M2:M73 O2:O73 P2:P73","N2:N73 R76","R77","R78"}
+            from _financeiro_pendente_1214 import HEADERS
+            assert tuple(fin.cell(1,k).value for k in range(13,19))==HEADERS
+            assert all(not fin[f"{c}2"].protection.locked for c in "MNOP")
+            assert all(fin[f"{c}2"].protection.locked for c in "QR")
+        assert {str(d.sqref) for d in fin.data_validations.dataValidation} == esperadas
         assert {str(d.sqref) for d in pc.data_validations.dataValidation} == {"G2:G5001"}
         assert {str(d.sqref) for d in ic.data_validations.dataValidation} == {"Z2:Z6"}
         assert {str(m) for m in pc.merged_cells.ranges} >= {"M1:T1", "M31:T31", "M32:T32"}
@@ -204,7 +211,11 @@ def test_geometria_cabe_no_gate_de_upload():
     assert wb["itens_PC"].max_column == 35
     assert _template()["itens_Consumidos"].max_column == 38
     assert wb["itens_Consumidos"].max_column == 42  # extensão AM:AP; A:AL intacto
-    assert wb["financeiro"].max_column <= 13
+    assert _template()["financeiro"].max_column <= 13
+    assert wb["financeiro"].max_column == 18
+    assert wb["financeiro"].max_row <= 78
+    from _seguranca_xlsx import validar_geometria_workbook
+    validar_geometria_workbook(wb)
     assert max(ws.max_column for ws in wb.worksheets) <= MAX_COLUNAS_POR_ABA
     assert sum(ws.max_row * ws.max_column for ws in wb.worksheets) < MAX_AREA_TOTAL_WORKBOOK
 
