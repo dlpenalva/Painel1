@@ -5028,6 +5028,62 @@ _CSS_RESULTADO_CONSOLIDADO = """
 """
 
 
+def _render_conferencias_candidata_1214(resultado):
+    """Conferências da Coleta 12.14 em homologação, após o resultado consolidado.
+
+    Cada bloco só aparece com a respectiva modalidade ativa; nenhum repete os
+    quatro cards de resumo nem substitui o VTA oficial ou libera documentos.
+    """
+    conferencia_fin = resultado.get("conferencia_vta_financeiro") or {}
+    if conferencia_fin:
+        with st.expander("Conferência temporal do VTA Financeiro — em homologação"):
+            st.caption("Comparação técnica. Não substitui o VTA oficial nem libera documentos.")
+            if conferencia_fin.get("disponivel"):
+                st.metric("VTA pela referência compatível", moeda(conferencia_fin["valor"]))
+                st.caption(conferencia_fin["observacao"])
+            else:
+                st.warning(conferencia_fin.get("motivo") or "Base insuficiente.")
+            if conferencia_fin.get("referencias"):
+                st.dataframe(conferencia_fin["referencias"], hide_index=True, use_container_width=True)
+            comp = conferencia_fin.get("comparacao_consumo") or {}
+            if comp.get("disponivel"):
+                st.write(f'{comp["ciclo"]}: {comp["data_abertura"]} a {comp["data_posicao"]}')
+                fis, fin, dif = st.columns(3)
+                fis.metric("Consumo físico atualizado", moeda(comp["fisico"]))
+                fin.metric("Execução financeira atualizada", moeda(comp["financeiro"]))
+                dif.metric("Diferença físico − financeiro", moeda(comp["diferenca"]))
+                if abs(comp["diferenca"]) > .05:
+                    st.warning("As fontes apresentam valores distintos. Confira os dados; a diferença não é automaticamente adicionada ao VTA.")
+    temporal=resultado.get("saldo_temporal_comum") or {}
+    if temporal.get("ativo"):
+        with st.expander("Saldo por item reconstruído no corte — conferência",expanded=True):
+            if temporal.get("pc_aplicavel"):
+                st.caption("PC: posição física reconstruída no corte para a composição histórica; pagamentos anteriores e potencial preservados.")
+            else:
+                st.caption("Conferência quantitativa, sem substituir pagamentos ou consumos declarados.")
+                if temporal.get("motivo_pc"):
+                    st.warning(temporal["motivo_pc"])
+            if temporal.get("disponivel"):
+                st.metric("Saldo atualizado na referência do corte",moeda(temporal["saldo"]))
+                st.caption(f"Fotografia: {temporal['data_fotografia']} · corte: {temporal['data_saldo']}")
+                st.dataframe(pd.DataFrame(temporal["itens"]),hide_index=True,use_container_width=True)
+                if temporal.get("conferencia_itens"):
+                    st.dataframe(pd.DataFrame(temporal["conferencia_itens"]),hide_index=True,use_container_width=True)
+            else:
+                st.warning(temporal.get("motivo") or "Base insuficiente.")
+    previa_vta = resultado.get("previa_vta_formalizado") or {}
+    if previa_vta.get("selecionada"):
+        with st.expander("Composição pelo último VTA — fonte em homologação" if previa_vta.get("modo_integrado") else "Composição pelo último VTA — prévia", expanded=True):
+            st.caption("Fonte selecionada na candidata. Documentos formalizadores permanecem bloqueados." if previa_vta.get("modo_integrado") else "Referência comparativa legada. Não substitui o VTA.")
+            if previa_vta.get("disponivel"):
+                st.metric("Último VTA formalizado", moeda(previa_vta["base"]))
+                st.metric("Impacto econômico do ciclo", moeda(previa_vta["impacto"]))
+                st.metric("Novo VTA incremental" if previa_vta.get("modo_integrado") else "Novo VTA — prévia", moeda(previa_vta["valor"]))
+                st.metric("Movimentos líquidos não incorporados", moeda(previa_vta["movimentos"]))
+            else:
+                st.warning(previa_vta.get("motivo") or "Base insuficiente para a prévia.")
+
+
 def _moeda_resultado(valor, *, nao_aplicavel=False):
     if nao_aplicavel:
         return "NÃO APLICÁVEL"
@@ -5652,62 +5708,6 @@ def _render_comunicados_pos_documentos() -> None:
     ):
         st.markdown(_MARCADOR_COMUNICADO_FISCAL, unsafe_allow_html=True)
         st.code(TEXTO_EMAIL_APOSTILA_CONTRATADA, language=None)
-
-
-def _render_conferencias_candidata_1214(resultado):
-    """Conferências da Coleta 12.14 em homologação, após o resultado consolidado.
-
-    Cada bloco só aparece com a respectiva modalidade ativa; nenhum repete os
-    quatro cards de resumo nem substitui o VTA oficial ou libera documentos.
-    """
-    conferencia_fin = resultado.get("conferencia_vta_financeiro") or {}
-    if conferencia_fin:
-        with st.expander("Conferência temporal do VTA Financeiro — em homologação"):
-            st.caption("Comparação técnica. Não substitui o VTA oficial nem libera documentos.")
-            if conferencia_fin.get("disponivel"):
-                st.metric("VTA pela referência compatível", moeda(conferencia_fin["valor"]))
-                st.caption(conferencia_fin["observacao"])
-            else:
-                st.warning(conferencia_fin.get("motivo") or "Base insuficiente.")
-            if conferencia_fin.get("referencias"):
-                st.dataframe(conferencia_fin["referencias"], hide_index=True, use_container_width=True)
-            comp = conferencia_fin.get("comparacao_consumo") or {}
-            if comp.get("disponivel"):
-                st.write(f'{comp["ciclo"]}: {comp["data_abertura"]} a {comp["data_posicao"]}')
-                fis, fin, dif = st.columns(3)
-                fis.metric("Consumo físico atualizado", moeda(comp["fisico"]))
-                fin.metric("Execução financeira atualizada", moeda(comp["financeiro"]))
-                dif.metric("Diferença físico − financeiro", moeda(comp["diferenca"]))
-                if abs(comp["diferenca"]) > .05:
-                    st.warning("As fontes apresentam valores distintos. Confira os dados; a diferença não é automaticamente adicionada ao VTA.")
-    temporal=resultado.get("saldo_temporal_comum") or {}
-    if temporal.get("ativo"):
-        with st.expander("Saldo por item reconstruído no corte — conferência",expanded=True):
-            if temporal.get("pc_aplicavel"):
-                st.caption("PC: posição física reconstruída no corte para a composição histórica; pagamentos anteriores e potencial preservados.")
-            else:
-                st.caption("Conferência quantitativa, sem substituir pagamentos ou consumos declarados.")
-                if temporal.get("motivo_pc"):
-                    st.warning(temporal["motivo_pc"])
-            if temporal.get("disponivel"):
-                st.metric("Saldo atualizado na referência do corte",moeda(temporal["saldo"]))
-                st.caption(f"Fotografia: {temporal['data_fotografia']} · corte: {temporal['data_saldo']}")
-                st.dataframe(pd.DataFrame(temporal["itens"]),hide_index=True,use_container_width=True)
-                if temporal.get("conferencia_itens"):
-                    st.dataframe(pd.DataFrame(temporal["conferencia_itens"]),hide_index=True,use_container_width=True)
-            else:
-                st.warning(temporal.get("motivo") or "Base insuficiente.")
-    previa_vta = resultado.get("previa_vta_formalizado") or {}
-    if previa_vta.get("selecionada"):
-        with st.expander("Composição pelo último VTA — fonte em homologação" if previa_vta.get("modo_integrado") else "Composição pelo último VTA — prévia", expanded=True):
-            st.caption("Fonte selecionada na candidata. Documentos formalizadores permanecem bloqueados." if previa_vta.get("modo_integrado") else "Referência comparativa legada. Não substitui o VTA.")
-            if previa_vta.get("disponivel"):
-                st.metric("Último VTA formalizado", moeda(previa_vta["base"]))
-                st.metric("Impacto econômico do ciclo", moeda(previa_vta["impacto"]))
-                st.metric("Novo VTA incremental" if previa_vta.get("modo_integrado") else "Novo VTA — prévia", moeda(previa_vta["valor"]))
-                st.metric("Movimentos líquidos não incorporados", moeda(previa_vta["movimentos"]))
-            else:
-                st.warning(previa_vta.get("motivo") or "Base insuficiente para a prévia.")
 
 
 def render_documentos_funcionais_upload(resultado):

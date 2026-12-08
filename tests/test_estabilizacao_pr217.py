@@ -116,7 +116,10 @@ def test_celulas_executivas_alteradas_tem_forma_exata(coleta_bytes):
 
 def test_conferencias_da_candidata_em_funcao_propria_chamada_uma_vez():
     inicio = PAGINA.index("def _render_conferencias_candidata_1214(resultado):")
-    fim = PAGINA.index("def render_documentos_funcionais_upload", inicio)
+    # Fim na próxima função de topo; a função fica fora dos trechos medidos
+    # por testes homologados (comunicados pós-documentos e documentos).
+    fim = PAGINA.index("\ndef ", inicio + 1)
+    assert PAGINA.index("def _render_comunicados_pos_documentos") > fim
     corpo = PAGINA[inicio:fim]
     for marcador in (
         'resultado.get("conferencia_vta_financeiro")',
