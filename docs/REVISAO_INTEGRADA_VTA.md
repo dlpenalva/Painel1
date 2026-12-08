@@ -277,7 +277,14 @@ Reconciliação (defeito já presente na produção 7fad1be/bf9e637): no método
 sem abertura/posição completa (T26 = 1) o Excel devolve "CALCULO MANUAL
 REQUERIDO" e B26 vazio, mas o Python apresentava VTA (414,20 na produção para
 o cenário dirigido) como CONCILIADO e sem bloqueio, porque o VTA vazio era lido
-como "sem cache". Numa Coleta recalculada, VTA vazio no Excel com valor no
+como "sem cache". Com T25 = "CALCULO MANUAL REQUERIDO", VTA vazio no Excel com valor no
 Python passa a ser DIVERGENCIA_RELEVANTE: formalização bloqueada e VTA_FINAL
 deixado em branco nos documentos, sem escolher nenhum dos lados. Coleta sem
 cache mantém o status RESULTADO_XLS_INDISPONIVEL_POR_CACHE.
+Limite pelo ciclo da linha: o índice do fator anterior nunca passa do ciclo
+anterior ao da própria linha (financeiro!B, itens_PC!C). Uma marca "Nao"
+gravada depois do início do efeito do próprio ciclo continua sem o reajuste
+PRÓPRIO (regra homologada EF-G1, "o cálculo respeita G"), mas conserva os
+ciclos anteriores. Baseline 11 (PC-2025-003, C2, posterior ao corte): delta
+potencial 0 -> 7.436,80 = 145.250,00 x 5,12% de C1, vigente desde 01/07/2024
+— consequência direta da correção, não regressão.

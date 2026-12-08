@@ -39,7 +39,7 @@ def _fator(wb, ciclo, marca, data=None):
     if marca in ("Nao","Não"):
         # Sem reajuste próprio, preserva os reajustes anteriores (12.14).
         from _fator_anterior_preservado import fatores_da_apuracao, fator_anterior
-        anterior=fator_anterior(fatores_da_apuracao(wb),data)
+        anterior=fator_anterior(fatores_da_apuracao(wb),data,ciclo)
         if not _num(anterior) or anterior<=0:
             raise ValueError("Fator anterior não comprovado.")
         return Decimal(str(anterior))
@@ -91,7 +91,7 @@ def aplicar_financeiro_pendente(wb):
         efeito=f'IF(N(M{r})>0,OR(N{r}="Nao",N{r}="Não",AND(N{r}="Sim",ISNUMBER(D{r}),D{r}>0)),N{r}="")'
         gates=f'AND(ISNUMBER(A{r}),A{r}<=CONTROLE!$B$3,OR(B{r}="c0",B{r}="c1",B{r}="c2",B{r}="c3",B{r}="c4"),MEMORIA_RESULTADOS!AJ{r}=1,{nums},{efeito})'
         ws[f"R{r}"]=f'=IFERROR(IF({ativo},IF({gates},"OK","REVISAR"),""),"REVISAR")'
-        anterior=expressao_fator_anterior(f"A{r}")
+        anterior=expressao_fator_anterior(f"A{r}",f"B{r}")
         ws[f"Q{r}"]=(f'=IF(R{r}="OK",IF(N(M{r})>0,IF(N{r}="Sim",ROUND(ROUND(M{r},2)*D{r},2)-ROUND(M{r},2),'
                      f'IF({anterior}=1,0,ROUND(ROUND(M{r},2)*{anterior},2)-ROUND(M{r},2))),0),"")')
         ws[f"Q{r}"].number_format=FMT

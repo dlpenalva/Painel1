@@ -44,7 +44,7 @@ def test_financeiro_e_f_usam_fator_anterior_sem_reajuste_proprio(gerada):
     for r in (2, 30, 73):
         e, fcol = f[f"E{r}"].value, f[f"F{r}"].value
         assert e == fa.formula_financeiro_e(r) and fcol == fa.formula_financeiro_f(r)
-        assert fa.expressao_fator_anterior(f"A{r}") in e
+        assert fa.expressao_fator_anterior(f"A{r}", f"B{r}") in e
         # Ramo "Sim" homologado intacto: C × D.
         assert f'IF(G{r}="Sim",IF(NOT(ISNUMBER(D{r})),"",ROUND(C{r}*D{r},2))' in e
         assert _balanceada(e) and _balanceada(fcol) and e.isascii() and fcol.isascii()
@@ -63,7 +63,7 @@ def test_itens_pc_retro_e_potencial_preservam_fator_anterior(gerada):
     for r in (2, 5001):
         assert pc[f"H{r}"].value == fa.formula_pc_h(r)
         assert pc[f"J{r}"].value == fa.formula_pc_j(r)
-        assert fa.expressao_fator_anterior(f"B{r}") in pc[f"H{r}"].value
+        assert fa.expressao_fator_anterior(f"B{r}", f"C{r}") in pc[f"H{r}"].value
         assert _balanceada(pc[f"H{r}"].value) and _balanceada(pc[f"J{r}"].value)
 
 
@@ -93,6 +93,15 @@ BASE = ([None, date(2024, 4, 1), date(2025, 3, 1), None, None],
 ])
 def test_espelho_python_do_fator_anterior(data, esperado):
     assert fa.fator_anterior(BASE, data) == esperado
+
+
+@pytest.mark.parametrize("ciclo,esperado", [("c0", 1), ("c1", 1), ("c2", 1.05), ("C3", 1.092),
+                                            ("c4", 1.092), ("", 1.092), (None, 1.092)])
+def test_fator_anterior_nunca_inclui_o_reajuste_proprio(ciclo, esperado):
+    """Marca "Nao" depois do início do efeito do próprio ciclo: só os ciclos
+    anteriores ao da linha (regra homologada "o cálculo respeita G")."""
+    assert fa.fator_anterior(BASE, date(2026, 1, 1), ciclo) == esperado
+    assert "MIN(IFERROR(VALUE(RIGHT(B9,1)),5)," in fa.expressao_fator_anterior("A9", "B9")
 
 
 def test_valor_com_fator_anterior_nao_reaplica_quando_fator_e_1():
@@ -399,12 +408,13 @@ def test_nativo_documentos_usam_os_valores_do_motor_corrigido(tmp_path):
     assert gerar_sumario_executivo(resultado)[:4] == b"%PDF"
 
 
-@pytest.mark.parametrize("cache_ausente,esperado", [(False, "DIVERGENCIA_RELEVANTE"),
-                                                     (True, "RESULTADO_XLS_INDISPONIVEL_POR_CACHE")])
-def test_vta_vazio_no_excel_recalculado_diverge_do_python(cache_ausente, esperado):
+@pytest.mark.parametrize("manual,esperado", [(True, "DIVERGENCIA_RELEVANTE"),
+                                             (False, "RESULTADO_XLS_INDISPONIVEL_POR_CACHE")])
+def test_vta_vazio_no_excel_recalculado_diverge_do_python(manual, esperado):
     from _reconciliacao_xls_python import reconciliar_xls_python
     leitura = {
-        "resultados_xls": {"disponivel": True, "cache_ausente": cache_ausente,
+        "resultados_xls": {"disponivel": True, "cache_ausente": False,
+                           "calculo_manual_requerido": manual,
                            "nomes_presentes": ["VTA_FINAL"], "valores": {"VTA_FINAL": ""}},
         "objeto_processo": {"memoria_por_ciclo": {"ciclos": [], "vta": {"valor_total_atualizado": 423.4}}},
         "controle": {"modo": "pc"},

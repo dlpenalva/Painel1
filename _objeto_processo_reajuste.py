@@ -725,8 +725,9 @@ def _montar_memoria_por_ciclo(
                 fator *= 1.0 + percentual
         return round(fator, 12)
 
-    def fator_pc_adquirido(data_iso: Any) -> float | None:
-        """Produto dos percentuais computados com início do efeito <= data."""
+    def fator_pc_adquirido(data_iso: Any, ciclo: str = "") -> float | None:
+        """Produto dos percentuais computados com início do efeito <= data,
+        só de ciclos anteriores ao do PC (sem o reajuste próprio)."""
         try:
             data_pc = date.fromisoformat(str(data_iso)[:10])
         except ValueError:
@@ -737,7 +738,8 @@ def _montar_memoria_por_ciclo(
             computar = str(reg.get("computar_nesta_apuracao") or "").strip().lower()
             inicio = reg.get("inicio_efeito_financeiro_parametros")
             inicio = inicio.date() if isinstance(inicio, datetime) else inicio
-            if computar not in {"sim", "s", "true", "1", "yes"} or not isinstance(inicio, date) or inicio > data_pc:
+            if (computar not in {"sim", "s", "true", "1", "yes"} or not isinstance(inicio, date)
+                    or inicio > data_pc or (ciclo[-1:].isdigit() and numero >= int(ciclo[-1]))):
                 continue
             percentual = _f_none(reg.get("percentual_reajuste"))
             if percentual is not None:
@@ -773,7 +775,7 @@ def _montar_memoria_por_ciclo(
         # já adquiridos na data do PC (início do efeito <= data), como
         # itens_PC!H na Coleta 12.14.
         fator_pc = (
-            fator_pc_adquirido(pc.get("data"))
+            fator_pc_adquirido(pc.get("data"), ciclo_pc)
             if efeito_pc == "Nao"
             else fator_pc_na_apuracao(ciclo_pc) if efeito_pc == "Sim"
             else None

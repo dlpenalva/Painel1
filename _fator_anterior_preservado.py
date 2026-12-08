@@ -46,13 +46,16 @@ MENSAGEM_COLETA_SEM_FATOR_ANTERIOR = (
 )
 
 
-def expressao_fator_anterior(celula_data: str) -> str:
+def expressao_fator_anterior(celula_data: str, celula_ciclo: str | None = None) -> str:
     """Fator acumulado dos reajustes já adquiridos na data.
 
     ``parametros!E11:E15`` é o FATOR_ACUMULADO_APURACAO de C0..C4 (só ciclos
     com COMPUTA? = "Sim"). O índice é o do último ciclo com início do efeito
     financeiro (``parametros!H2:H6``) numérico e <= data; sem nenhum, C0 (E11)
-    vale 1.
+    vale 1. Com ``celula_ciclo`` (rótulo cK da linha) o índice não passa do
+    ciclo anterior ao da linha: "Nao" nunca aplica o reajuste PRÓPRIO, nem
+    quando a marca é trocada depois do início do efeito (regra homologada
+    "o cálculo respeita G").
     """
     # Forma escalar (sem matriz): fórmula gravada pelo openpyxl é avaliada
     # com interseção implícita no Excel; uma expressão matricial sobre H2:H6
@@ -61,7 +64,10 @@ def expressao_fator_anterior(celula_data: str) -> str:
         f"IF(AND(ISNUMBER(parametros!$H${r}),parametros!$H${r}<={celula_data}),{r - 1},0)"
         for r in range(3, 7)
     )
-    return f"INDEX(parametros!$E$11:$E$15,MAX(1,{termos}))"
+    if celula_ciclo is None:
+        return f"INDEX(parametros!$E$11:$E$15,MAX(1,{termos}))"
+    limite = f"IFERROR(VALUE(RIGHT({celula_ciclo},1)),5)"
+    return f"INDEX(parametros!$E$11:$E$15,MAX(1,MIN({limite},MAX({termos}))))"
 
 
 # ------------------------------------------------------------------ financeiro
@@ -76,7 +82,7 @@ def formula_financeiro_f_homologada(r: int) -> str:
 
 
 def formula_financeiro_e(r: int) -> str:
-    anterior = expressao_fator_anterior(f"A{r}")
+    anterior = expressao_fator_anterior(f"A{r}", f"B{r}")
     return (f'=IF(C{r}="","",IF(G{r}="","",IF(G{r}="Sim",IF(NOT(ISNUMBER(D{r})),"",'
             f'ROUND(C{r}*D{r},2)),IF({anterior}=1,C{r},ROUND(C{r}*{anterior},2)))))')
 
@@ -117,7 +123,7 @@ def formula_pc_j_homologada(r: int) -> str:
 
 
 def _delta_anterior_pc(r: int) -> str:
-    anterior = expressao_fator_anterior(f"B{r}")
+    anterior = expressao_fator_anterior(f"B{r}", f"C{r}")
     return f'IF({anterior}=1,0,ROUND(ROUND(D{r}*{anterior},2)-D{r},2))'
 
 
@@ -229,7 +235,12 @@ def fatores_da_apuracao(wb) -> tuple[list[date | None], list[float | None]] | No
     return inicios, fatores
 
 
-def fator_anterior(base, data_parcela: Any) -> float | None:
+def _numero_ciclo(ciclo: Any) -> int:
+    texto = str(ciclo or "").strip()
+    return int(texto[-1]) if texto[-1:].isdigit() else 5
+
+
+def fator_anterior(base, data_parcela: Any, ciclo: Any = None) -> float | None:
     """Espelho de :func:`expressao_fator_anterior` (``base`` de
     :func:`fatores_da_apuracao`). Sem o quadro oficial (``base`` None,
     layouts anteriores) vale a forma homologada: fator 1. ``None`` quando a
@@ -241,7 +252,7 @@ def fator_anterior(base, data_parcela: Any) -> float | None:
         return None
     inicios, fatores = base
     adquiridos = [k for k, inicio in enumerate(inicios, 1) if inicio is not None and inicio <= d]
-    return fatores[max([1, *adquiridos]) - 1]
+    return fatores[max(1, min(_numero_ciclo(ciclo), max([0, *adquiridos]))) - 1]
 
 
 def _centavos(valor: float) -> Decimal:
@@ -282,7 +293,7 @@ def detectar_coleta_sem_fator_anterior(wb) -> list[str]:
             pago, atualizado, marca = (f.cell(r, k).value for k in (3, 5, 7))
             if marca in (None, "") or _marca_sim(marca) or not _numero(pago):
                 continue
-            esperado = valor_com_fator_anterior(pago, fator_anterior(base, f.cell(r, 1).value))
+            esperado = valor_com_fator_anterior(pago, fator_anterior(base, f.cell(r, 1).value, f.cell(r, 2).value))
             if esperado is None or esperado == _centavos(_numero(pago)):
                 continue
             atual = _numero(atualizado)
@@ -295,7 +306,7 @@ def detectar_coleta_sem_fator_anterior(wb) -> list[str]:
             marca = pc.cell(r, 12).value
             if not _numero(valor) or marca in (None, "") or _marca_sim(marca):
                 continue
-            esperado = valor_com_fator_anterior(valor, fator_anterior(base, pc.cell(r, 2).value))
+            esperado = valor_com_fator_anterior(valor, fator_anterior(base, pc.cell(r, 2).value, pc.cell(r, 3).value))
             if esperado is None or esperado == _centavos(_numero(valor)):
                 continue
             coluna = 8 if _marca_sim(pc.cell(r, 30).value) else 10

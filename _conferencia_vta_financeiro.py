@@ -145,7 +145,7 @@ def _formulas_competencia(r):
     sim=(f'IFERROR(AND({g}="Sim",ISNUMBER({d}),{d}>0,ISNUMBER({f}),'
          f'ABS(ROUND({c}*{d},2)-{e})<=0.005,ABS(ROUND({e}-{c},2)-{f})<=0.005),FALSE)')
     from _fator_anterior_preservado import expressao_fator_anterior
-    anterior=expressao_fator_anterior(a)
+    anterior=expressao_fator_anterior(a,f"financeiro!$B${r}")
     # Sem reajuste próprio o valor econômico mantém o fator anterior (12.14).
     nao=(f'IFERROR(AND(OR({g}="Nao",{g}="Não"),ABS(IF({anterior}=1,ROUND({c},2),ROUND({c}*{anterior},2))-{e})<=0.005,'
          f'IF({f}="",TRUE,AND(ISNUMBER({f}),ABS(ROUND({e}-{c},2)-{f})<=0.005))),FALSE)')
@@ -307,7 +307,7 @@ def ler_conferencia_financeira(wb):
         if pago in (None,""):
             considerado=None if atualizado in (None,"",0) and delta in (None,"",0) else "inconsistente"
         else:
-            considerado=valor_financeiro_comprovado(pago,fator,efeito,atualizado,delta,fator_anterior(base_fatores,d))
+            considerado=valor_financeiro_comprovado(pago,fator,efeito,atualizado,delta,fator_anterior(base_fatores,d,f.cell(r,2).value))
         regs.append((_data(d),pago,considerado))
     rs=wb["RESULTADOS"]
     ciclo=c["B2"].value

@@ -2157,7 +2157,7 @@ def _ler_parcelas_sombra_financeiro(wb) -> list[dict[str, Any]]:
                 )
                 if efeito_norm in ("nao", "não"):
                     anterior = valor_com_fator_anterior(
-                        base, fator_anterior(base_fatores, ws.cell(r, col_comp).value))
+                        base, fator_anterior(base_fatores, ws.cell(r, col_comp).value, ciclo))
                     if anterior is not None:
                         atualizado = float(anterior)
             parcelas.append({
@@ -3265,7 +3265,7 @@ def _ler_itens_pc_v10(
         # fator anterior nao comprovado -> None (nunca zero silencioso).
         fator_ant_pc = (
             1.0 if enquadramento.e_precluso
-            else fator_anterior(base_fatores_pc, data_pc)
+            else fator_anterior(base_fatores_pc, data_pc, ciclo_norm)
         )
         if efeito_pc == "Nao" and valor_num is not None and fator_ant_pc is not None:
             incremento_nao = (
@@ -3754,6 +3754,11 @@ def _ler_resultados_xls(wb) -> dict[str, Any]:
     resultado["cache_ausente"] = bool(presentes_calc) and all(
         resultado["valores"].get(n) is None for n in presentes_calc
     )
+    # Decisao explicita do Excel recalculado (status do VTA em T25): VTA vazio
+    # por calculo manual exigido nao e ausencia de cache.
+    memoria = wb["MEMORIA_RESULTADOS"] if "MEMORIA_RESULTADOS" in wb.sheetnames else None
+    resultado["calculo_manual_requerido"] = bool(memoria is not None and str(
+        memoria["T25"].value or "").strip().upper() == "CALCULO MANUAL REQUERIDO")
     return resultado
 
 

@@ -186,7 +186,7 @@ def reconciliar_xls_python(leitura: dict[str, Any]) -> dict[str, Any]:
         # VTA vazio numa Coleta recalculada é decisão do Excel (ex.: "CALCULO
         # MANUAL REQUERIDO"), não ausência de cache: Python com valor diverge.
         if (nome == "VTA_FINAL" and presente and xls is None and py is not None
-                and not resultado["sem_cache"]):
+                and rx.get("calculo_manual_requerido")):
             status = STATUS_RELEVANTE
         campo = {
             "campo": nome, "rotulo": rotulo, "xls": xls, "python": py,
