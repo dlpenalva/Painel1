@@ -21,11 +21,14 @@ def _num(x):
     return isinstance(x,(int,float,Decimal)) and not isinstance(x,bool)
 
 
-def valor_financeiro_comprovado(pago, fator, efeito, atualizado, delta):
+def valor_financeiro_comprovado(pago, fator, efeito, atualizado, delta, fator_anterior=1):
     """Recompõe o valor econômico de C/D/G e confere E/F a centavos.
 
     Zero explícito não exige fator ou efeito; um pagamento positivo com
-    efeito inválido não se torna nominal por conveniência.
+    efeito inválido não se torna nominal por conveniência. Sem reajuste
+    próprio (efeito "Não") vale o ``fator_anterior`` (12.14): os reajustes
+    já adquiridos em ciclos anteriores computados nesta apuração. ``None``
+    significa fator anterior não comprovado — resultado indisponível.
     """
     if not _num(pago):
         return None
@@ -47,7 +50,10 @@ def valor_financeiro_comprovado(pago, fator, efeito, atualizado, delta):
                 return None
             esperado=(base*fat).quantize(centavo,rounding=ROUND_HALF_UP)
         elif marca in ("nao","não"):
-            esperado=base.quantize(centavo,rounding=ROUND_HALF_UP)
+            if not _num(fator_anterior) or Decimal(str(fator_anterior))<=0:
+                return None
+            anterior=Decimal(str(fator_anterior))
+            esperado=(base if anterior==1 else base*anterior).quantize(centavo,rounding=ROUND_HALF_UP)
         else:
             return None
         if not _num(atualizado):
@@ -138,7 +144,10 @@ def _formulas_competencia(r):
     vazios=f'AND(OR({e}="",AND(ISNUMBER({e}),{e}=0)),OR({f}="",AND(ISNUMBER({f}),{f}=0)))'
     sim=(f'IFERROR(AND({g}="Sim",ISNUMBER({d}),{d}>0,ISNUMBER({f}),'
          f'ABS(ROUND({c}*{d},2)-{e})<=0.005,ABS(ROUND({e}-{c},2)-{f})<=0.005),FALSE)')
-    nao=(f'IFERROR(AND(OR({g}="Nao",{g}="Não"),ABS(ROUND({c},2)-{e})<=0.005,'
+    from _fator_anterior_preservado import expressao_fator_anterior
+    anterior=expressao_fator_anterior(a)
+    # Sem reajuste próprio o valor econômico mantém o fator anterior (12.14).
+    nao=(f'IFERROR(AND(OR({g}="Nao",{g}="Não"),ABS(IF({anterior}=1,ROUND({c},2),ROUND({c}*{anterior},2))-{e})<=0.005,'
          f'IF({f}="",TRUE,AND(ISNUMBER({f}),ABS(ROUND({e}-{c},2)-{f})<=0.005))),FALSE)')
     pago=(f'=IFERROR(IF({c}="",IF({vazios},"VAZIO","INVALIDO"),'
           f'IF(AND(ISNUMBER({c}),{c}>=0),IF({c}=0,IF({vazios},"VALIDO","INVALIDO"),'
@@ -291,12 +300,14 @@ def ler_conferencia_financeira(wb):
     corte=_data(c["B3"].value)
     conf=_data(wb["cobertura_temporal"]["B13"].value) if "cobertura_temporal" in wb.sheetnames else None
     regs=[]
+    from _fator_anterior_preservado import fatores_da_apuracao, fator_anterior
+    base_fatores=fatores_da_apuracao(wb)
     for r in range(2,74):
         d,pago,fator,atualizado,delta,efeito=(f.cell(r,k).value for k in (1,3,4,5,6,7))
         if pago in (None,""):
             considerado=None if atualizado in (None,"",0) and delta in (None,"",0) else "inconsistente"
         else:
-            considerado=valor_financeiro_comprovado(pago,fator,efeito,atualizado,delta)
+            considerado=valor_financeiro_comprovado(pago,fator,efeito,atualizado,delta,fator_anterior(base_fatores,d))
         regs.append((_data(d),pago,considerado))
     rs=wb["RESULTADOS"]
     ciclo=c["B2"].value

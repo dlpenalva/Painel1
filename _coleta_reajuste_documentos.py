@@ -414,6 +414,10 @@ def adaptar_coleta_reajuste_para_documentos(
     if fin_pendente.get("ativo") and fin_pendente.get("disponivel"):
         rem_original=fin_pendente["saldo_base"]
         rem_atualizado=fin_pendente["saldo_remanescente"]
+    prova_itens=(leitura or {}).get("prova_posicao_itens_1214") or {}
+    if metodo_python == "consumidos" and prova_itens.get("oficial"):
+        rem_original=prova_itens["saldo_base"]
+        rem_atualizado=prova_itens["saldo"]
     temporal=(leitura or {}).get("saldo_temporal_comum") or {}
     pc_temporal=temporal.get("ativo") and temporal.get("metodo")=="pc"
     if pc_temporal and temporal.get("pc_aplicavel"):

@@ -218,9 +218,11 @@ def _valor_considerado(item: dict[str, Any]) -> float:
     """Valor historico EFETIVAMENTE considerado de um PC.
 
     Base paga somada ao retroativo reconhecido a pagar. PC sem efeito financeiro
-    e PC do intervalo precluso ficam no valor original — o fator matematico
-    integral existe como dado tecnico em VALOR_ATUALIZADO, mas nunca alimenta o
-    valor efetivo, o retroativo nem o VTA. Arquivos anteriores a essa medida
+    proprio conserva apenas o fator acumulado ANTERIOR (12.14: preclusao nao
+    apaga reajustes ja adquiridos; itens_PC!H); PC do intervalo precluso fica
+    no valor original — o fator matematico integral existe como dado tecnico
+    em VALOR_ATUALIZADO, mas nunca alimenta o valor efetivo, o retroativo nem
+    o VTA. Arquivos anteriores a essa medida
     caem no comportamento anterior (VALOR_ATUALIZADO).
     """
     considerado = item.get("valor_historico_considerado")
@@ -346,7 +348,7 @@ def _composicao_vta_pc(
         considerado = _valor_considerado(it)
         # Nao ha categoria de execucao "entre ciclos": ciclos consecutivos sao
         # contiguos e as competencias anteriores ao inicio do efeito financeiro
-        # pertencem ao proprio ciclo (efeito Nao, fator efetivo 1).
+        # pertencem ao proprio ciclo (efeito Nao: fator acumulado anterior).
         n = _ciclo_num(it.get("ciclo"))
         if n is None:
             continue

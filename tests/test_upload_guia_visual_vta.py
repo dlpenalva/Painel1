@@ -74,7 +74,7 @@ def test_upload_real_rejeita_excecoes_fora_da_guia(payload,violacao):
         if violacao=="aba_desconhecida":
             w.create_sheet("EXTRA")
         elif violacao=="linha":
-            w["GRAFICOS"]["A68"]="fora"
+            w["GRAFICOS"]["A81"]="fora"  # limite 12.14: 80 linhas (gráfico 04)
         elif violacao=="coluna":
             w["GRAFICOS"]["K1"]="fora"
         elif violacao=="oculta":

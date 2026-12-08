@@ -2531,6 +2531,10 @@ def _ler_itens_pc_v10(
     somente a classificacao do retroativo: Sim -> reconhecido; Nao ou
     vazio -> potencial (vazio = pagamento nao confirmado).
     """
+    from _fator_anterior_preservado import (
+        fatores_da_apuracao, fator_anterior, valor_com_fator_anterior,
+    )
+    base_fatores_pc = fatores_da_apuracao(wb)
     resultado: dict[str, Any] = {
         "itens": [], "totais": {}, "alertas": [],
         "ok": False, "pc_unitarios": [], "pc_globais": [],
@@ -3247,9 +3251,23 @@ def _ler_itens_pc_v10(
         # Retroativo/delta continuam GOVERNADOS PELO EFEITO (espelha itens_PC!H/J):
         # efeito "Nao" -> retroativo/delta 0; indeterminado -> None. O valor
         # historico (vatual) NAO participa desse gate.
+        # 12.14: sem reajuste proprio (efeito "Nao") o PC mantem o fator
+        # acumulado anterior (ciclos computados ja encerrados na DATA_PC);
+        # fator anterior nao comprovado -> None (nunca zero silencioso).
+        fator_ant_pc = (
+            1.0 if enquadramento.e_precluso
+            else fator_anterior(base_fatores_pc, data_pc)
+        )
+        if efeito_pc == "Nao" and valor_num is not None and fator_ant_pc is not None:
+            incremento_nao = (
+                0.0 if fator_ant_pc == 1
+                else round(float(valor_com_fator_anterior(valor_num, fator_ant_pc)) - valor_num, 2)
+            )
+        else:
+            incremento_nao = None
         incremento_retroativo = (
             incremento if efeito_pc == "Sim"
-            else 0.0 if efeito_pc == "Nao" else None
+            else incremento_nao if efeito_pc == "Nao" else None
         )
         # Etapa 27B: G="Sim" -> reconhecido; G="Nao" OU vazio -> potencial
         # (vazio = pagamento nao confirmado; nunca zera silenciosamente).
@@ -3265,7 +3283,8 @@ def _ler_itens_pc_v10(
         # substitui VALOR_ATUALIZADO (que segue sendo o valor-base x fator
         # historico integral, desacoplado do efeito): e o valor que a apuracao
         # de fato reconhece — base paga mais o retroativo reconhecido a pagar.
-        # PC sem efeito financeiro e PC do intervalo precluso ficam no valor
+        # PC sem efeito financeiro proprio mantem o fator acumulado anterior
+        # (12.14; itens_PC!H); PC do intervalo precluso fica no valor
         # original; PC nao pago/em analise nao antecipa retroativo potencial.
         retro_reconhecido = _tofl(retro_lido, default=0.0)
         valor_hist_considerado = (
@@ -3291,7 +3310,7 @@ def _ler_itens_pc_v10(
             "valor_pc":         _tofl(valor),
             "fator_acumulado":  _tofl(fator, default=None),
             "fator_efetivo_considerado": (
-                1.0 if enquadramento.e_precluso or efeito_pc == "Nao"
+                fator_ant_pc if efeito_pc == "Nao" or enquadramento.e_precluso
                 else _tofl(fator, default=None)
             ),
             "valor_atualizado": _tofl(vatual, default=None),
@@ -4377,6 +4396,8 @@ def ler_masterfile_v10(
     res["financeiro_pendente"] = ler_financeiro_pendente(wb,res)
     from _saldo_temporal_comum import ler_saldo_temporal_comum
     res["saldo_temporal_comum"]=ler_saldo_temporal_comum(wb,res)
+    from _itens_posicao_1214 import ler_prova_posicao_itens
+    res["prova_posicao_itens_1214"] = ler_prova_posicao_itens(wb, res)
     from _classificacao_economica import ler_comprometido_comum
     res["comprometido_comum"] = ler_comprometido_comum(wb)
     if res["ciclo_em_execucao"].get("utilizado"):

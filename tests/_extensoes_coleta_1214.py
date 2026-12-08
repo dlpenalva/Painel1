@@ -48,6 +48,11 @@ def formula_esperada(aba: str, celula: str, legado: str) -> str:
                 f"{_corpo(historico)})"
             )
         destinos = {"B35": "$AL$13", "C35": "$AL$12", "D35": "$AL$11"}
+        if celula == "D35":
+            # Itens Consumidos 12.14: saldo medido no corte quando a prova BB2 passa.
+            itens = 'IF($B$4="Itens",D33,"")'
+            assert legado.count(itens) == 1
+            legado = legado.replace(itens, 'IF($B$4="Itens",IF($BB$2=1,$AL$11,D33),"")')
         if celula in destinos:
             return _financeiro_pendente(destinos[celula], legado)
         if celula == "T25":
@@ -124,11 +129,17 @@ def formula_esperada(aba: str, celula: str, legado: str) -> str:
             'saldo na mesma referência da abertura; potencial PC separado.",'
             f"{_corpo(legado)})"
         )
-        return (
+        pc = (
             '=IF(AND(MEMORIA_RESULTADOS!$B$4="PCs",CONTROLE!$G$29="Sim",'
             'MEMORIA_RESULTADOS!$AY$202="OK"),"Posição física reconstruída no corte; '
             'execução anterior por PC e potencial separados.",'
             f"{_corpo(posicao)})"
+        )
+        return (
+            '=IF(AND(MEMORIA_RESULTADOS!$B$4="Itens",MEMORIA_RESULTADOS!$BB$2=1),'
+            '"Itens Consumidos: saldo remanescente oficial medido no corte (CICLO_EM_EXECUCAO), '
+            'coincidente item a item com o consumo declarado.",'
+            f"{_corpo(pc)})"
         )
     return legado
 

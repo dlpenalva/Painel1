@@ -12,6 +12,7 @@ from openpyxl.styles import Alignment, Font, PatternFill, Protection
 from openpyxl.worksheet.datavalidation import DataValidation
 from _classificacao_economica import moeda, compor_financeiro_por_competencia
 from _conferencia_vta_financeiro import valor_financeiro_comprovado, execucao_na_referencia, _formula_execucao
+from _fator_anterior_preservado import expressao_fator_anterior
 
 HEADERS=("PRINCIPAL_PENDENTE","EFEITO_PENDENTE","GLOSA_DEFINITIVA",
          "SALDO_COMPROMETIDO_ATUALIZADO","RETROATIVO_POTENCIAL","STATUS_PENDENTE")
@@ -34,9 +35,14 @@ def _mes(v):
     return v.replace(day=1)
 
 
-def _fator(wb, ciclo, marca):
+def _fator(wb, ciclo, marca, data=None):
     if marca in ("Nao","Não"):
-        return Decimal(1)
+        # Sem reajuste próprio, preserva os reajustes anteriores (12.14).
+        from _fator_anterior_preservado import fatores_da_apuracao, fator_anterior
+        anterior=fator_anterior(fatores_da_apuracao(wb),data)
+        if not _num(anterior) or anterior<=0:
+            raise ValueError("Fator anterior não comprovado.")
+        return Decimal(str(anterior))
     if marca!="Sim" or ciclo not in ("C0","C1","C2","C3","C4"):
         raise ValueError("Efeito da parcela pendente não informado.")
     n=int(ciclo[1])
@@ -85,7 +91,9 @@ def aplicar_financeiro_pendente(wb):
         efeito=f'IF(N(M{r})>0,OR(N{r}="Nao",N{r}="Não",AND(N{r}="Sim",ISNUMBER(D{r}),D{r}>0)),N{r}="")'
         gates=f'AND(ISNUMBER(A{r}),A{r}<=CONTROLE!$B$3,OR(B{r}="c0",B{r}="c1",B{r}="c2",B{r}="c3",B{r}="c4"),MEMORIA_RESULTADOS!AJ{r}=1,{nums},{efeito})'
         ws[f"R{r}"]=f'=IFERROR(IF({ativo},IF({gates},"OK","REVISAR"),""),"REVISAR")'
-        ws[f"Q{r}"]=f'=IF(R{r}="OK",IF(AND(N(M{r})>0,N{r}="Sim"),ROUND(ROUND(M{r},2)*D{r},2)-ROUND(M{r},2),0),"")'
+        anterior=expressao_fator_anterior(f"A{r}")
+        ws[f"Q{r}"]=(f'=IF(R{r}="OK",IF(N(M{r})>0,IF(N{r}="Sim",ROUND(ROUND(M{r},2)*D{r},2)-ROUND(M{r},2),'
+                     f'IF({anterior}=1,0,ROUND(ROUND(M{r},2)*{anterior},2)-ROUND(M{r},2))),0),"")')
         ws[f"Q{r}"].number_format=FMT
         for col in "QR":
             ws[f"{col}{r}"].protection=Protection(locked=True)
@@ -214,6 +222,8 @@ def ler_financeiro_pendente(wb, leitura):
             or _data(wb["cobertura_temporal"]["B13"].value)!=corte):
         return falha("Exige Financeiro, confirmação explícita, cobertura e posição itemizada no corte, com aditivos e ajustes comprovados, quando existentes.")
     registros=[]; pagos=[]
+    from _fator_anterior_preservado import fatores_da_apuracao, fator_anterior
+    base_fatores=fatores_da_apuracao(wb)
     try:
         from _movimentos_financeiro_pendente import ler_movimentos
         movimentos=ler_movimentos(wb,pos,corte)
@@ -222,7 +232,7 @@ def ler_financeiro_pendente(wb, leitura):
             pago,fator,atu,delta,efeito=(ws.cell(r,k).value for k in (3,4,5,6,7))
             if not _vazio(pago) and (not d or ((d>corte or d<inicio) and pago!=0)):
                 return falha(f"Competência paga fora da referência na linha {r}.")
-            calculado=valor_financeiro_comprovado(pago,fator,efeito,atu,delta) if not _vazio(pago) else (None if atu in (None,"",0) and delta in (None,"",0) else "inconsistente")
+            calculado=valor_financeiro_comprovado(pago,fator,efeito,atu,delta,fator_anterior(base_fatores,d)) if not _vazio(pago) else (None if atu in (None,"",0) and delta in (None,"",0) else "inconsistente")
             pagos.append((d,pago,calculado))
             if r not in preenchidas:
                 continue
@@ -239,7 +249,7 @@ def ler_financeiro_pendente(wb, leitura):
             n,g,comp=(moeda(0 if _vazio(v) else v) for v in brutos)
             if n<0 or g<0 or comp<0 or (n==0 and not _vazio(marca)):
                 return falha(f"Parcela pendente inválida na linha {r}.")
-            f=_fator(wb,ciclo,marca) if n else Decimal(1)
+            f=_fator(wb,ciclo,marca,d) if n else Decimal(1)
             if marca=="Sim" and (not _num(fator) or abs(Decimal(str(fator))-f)>Decimal("0.0000000001")):
                 return falha(f"Fator divergente na linha {r}.")
             registros.append(dict(linha=r,ciclo=ciclo,principal=n,glosa=g,comprometido=comp,fator=f))

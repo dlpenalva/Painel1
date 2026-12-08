@@ -1040,6 +1040,17 @@ def _montar_memoria_por_ciclo(
                 original_consumidos,
                 round(original_consumidos * fator_vigente_consumidos, 2),
             )
+    # 12.14: posição de CICLO_EM_EXECUCAO comprovada e coincidente item a item
+    # com o consumo declarado passa a ser o saldo oficial do método (espelho de
+    # MEMORIA_RESULTADOS!D35/BB2). Excel × Python divergentes fecham o VTA.
+    prova_itens = leitura.get("prova_posicao_itens_1214") or {}
+    if prova_itens.get("divergente"):
+        remanescente_consumidos = "FALHA"
+    elif prova_itens.get("oficial") and remanescente_consumidos != "FALHA":
+        remanescente_consumidos = (
+            round(float(prova_itens["saldo_base"]), 2),
+            round(float(prova_itens["saldo"]), 2),
+        )
     pendencia_consumidos = ajustes_resumo.get("pagamento_pendente") or {}
     # Nao adotar politica de potencial negativo por analogia com PC.
     # Enquanto nao homologada, manter apuracao informativa e fechar o VTA.

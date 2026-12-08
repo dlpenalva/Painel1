@@ -129,12 +129,98 @@ def criar_guia_visual(wb):
     return ws
 
 
+# Gráfico 04 (12.14): linhas 69-80. A aba segue delimitada (sem objetos de
+# gráfico, A:J) e o limite de linhas da segurança acompanha esta constante.
+LINHA_FINAL_GRAFICOS = 80
+LINHAS_VU = range(73, 78)
+CELULA_ITEM_VU = "C70"
+
+
+def _vu_do_item(coluna_historico):
+    # Fonte canônica: historico_VU (mesma cadeia de fatores da Coleta). Sem
+    # recálculo próprio: o gráfico só localiza o VU do item selecionado.
+    return (f'IFERROR(INDEX(historico_VU!${coluna_historico}$2:${coluna_historico}$210,'
+            f'MATCH(${CELULA_ITEM_VU[0]}${CELULA_ITEM_VU[1:]},historico_VU!$A$2:$A$210,0)),"")')
+
+
+def instalar_grafico_vu(wb):
+    """04 — Evolução do valor unitário contratual por ciclo (item selecionado).
+
+    Representação em células, como os gráficos 01-03. VU por ciclo lido de
+    historico_VU (C0..C4); percentual próprio de parametros!E; variação
+    acumulada = VU do ciclo / VU de C0 − 1. Ciclo precluso: rótulo explícito e
+    continuidade do preço já alcançado (o VU vem da cadeia, não é recriado).
+    Vazio/ausente aparece como traço; zero é valor. Não há média entre itens.
+    """
+    from openpyxl.worksheet.datavalidation import DataValidation
+    ws=wb[ABA_GUIA_VTA]
+    if any(ws.cell(r,c).value is not None for r in range(68,LINHA_FINAL_GRAFICOS+1) for c in range(1,11)):
+        raise ValueError("Área do gráfico 04 ocupada na aba GRAFICOS.")
+    for r in range(69,LINHA_FINAL_GRAFICOS+1):
+        ws.row_dimensions[r].height=23
+    _bloco(ws,"A69:J69","04   Evolução do valor unitário contratual por ciclo",fundo=AZUL,negrito=True)
+    _bloco(ws,"A70:B70","Item",negrito=True)
+    sel=ws[CELULA_ITEM_VU]
+    ws.merge_cells("C70:E70")
+    sel.value='=IF(itens_Remanesc!$A$2="","",itens_Remanesc!$A$2)'
+    sel.font=Font(name="Calibri",size=11,color=MARINHO,bold=True)
+    sel.fill=PatternFill("solid",fgColor=AMBAR)
+    sel.alignment=Alignment(horizontal="left",vertical="center",indent=1)
+    sel.protection=Protection(locked=False)
+    dv=DataValidation(type="list",formula1="itens_Remanesc!$A$2:$A$200",allow_blank=True,
+                      showErrorMessage=True,errorStyle="stop",showInputMessage=True)
+    dv.promptTitle="Item"
+    dv.prompt="Selecione o item cadastrado em itens_Remanesc. Cada item tem a sua própria evolução."
+    ws.add_data_validation(dv); dv.add(CELULA_ITEM_VU)
+    _bloco(ws,"F70:J70","Selecione um item: preços de itens diferentes não são somados nem combinados.",fundo=CINZA,tamanho=9)
+    for faixa,t in (("A71:B71","Ciclo"),("C71:F71","Variação acumulada"),("G71:H71","VU"),("I71","% próprio"),("J71","Acumulada")):
+        if ":" in faixa:
+            _bloco(ws,faixa,t,fundo=MARINHO,cor="FFFFFF",negrito=True)
+        else:
+            c=ws[faixa]; c.value=t
+            c.font=Font(name="Calibri",size=10,color="FFFFFF",bold=True)
+            c.fill=PatternFill("solid",fgColor=MARINHO)
+            c.alignment=Alignment(horizontal="center",vertical="center",wrap_text=True)
+    _bloco(ws,"A72:J72",'=IF($C$70="","Nenhum item cadastrado.","VU original (C0): "&IF(ISNUMBER(G73),"R$ "&TEXT(G73,"#,##0.00"),"não informado"))',fundo=CINZA,tamanho=10)
+    vu0=f"$G${LINHAS_VU[0]}"
+    for k,(r,col) in enumerate(zip(LINHAS_VU,"CDEFG")):
+        vu=f"G{r}"
+        precluso=f'ISNUMBER(SEARCH("PRECLUSO",parametros!$G${k+2}))'
+        rotulo=(f'="C{k}"&IF(CONTROLE!$B$2="C{k}"," • vigente","")&IF({precluso}," • precluso","")'
+                if k else '="C0 (original)"&IF(CONTROLE!$B$2="C0"," • vigente","")')
+        _bloco(ws,f"A{r}:B{r}",rotulo,negrito=True,tamanho=10)
+        acum=(f'IF(AND(ISNUMBER({vu}),ISNUMBER({vu0}),{vu0}<>0),{vu}/{vu0}-1,"")')
+        escala=",".join(f'IF(AND(ISNUMBER(G{x}),ISNUMBER({vu0}),{vu0}<>0),ABS(G{x}/{vu0}-1),0)' for x in LINHAS_VU)
+        barra=_bloco(ws,f"C{r}:F{r}",
+                     f'=IFERROR(IF(ISNUMBER({acum}),IF({acum}=0,"│",REPT(IF({acum}>0,"█","▒"),MAX(1,ROUND(14*ABS({acum})/MAX({escala}),0)))),""),"")')
+        barra.font=Font(name="Consolas",size=11,color="527BA5",bold=True)
+        c=_bloco(ws,f"G{r}:H{r}",f'=IF(ISNUMBER({_vu_do_item(col)}),{_vu_do_item(col)},"—")',negrito=True)
+        c.number_format=MOEDA; c.alignment=Alignment(horizontal="right",vertical="center")
+        proprio=ws[f"I{r}"]
+        proprio.value=f'=IF(ISNUMBER(parametros!$E${k+2}),parametros!$E${k+2},"—")' if k else "—"
+        ws[f"J{r}"].value=f'=IF(ISNUMBER({acum}),{acum},"—")'
+        for cel in (proprio,ws[f"J{r}"]):
+            cel.number_format=PCT
+            cel.font=Font(name="Calibri",size=10,color=MARINHO)
+            cel.alignment=Alignment(horizontal="right",vertical="center")
+    alvo=",".join(f"G{x}" for x in LINHAS_VU)
+    _bloco(ws,"A78:F78","VU vigente (ciclo selecionado em CONTROLE)",negrito=True)
+    c=_bloco(ws,"G78:H78",f'=IFERROR(IF(ISNUMBER(CHOOSE(MATCH(CONTROLE!$B$2,{{"C0","C1","C2","C3","C4"}},0),{alvo})),CHOOSE(MATCH(CONTROLE!$B$2,{{"C0","C1","C2","C3","C4"}},0),{alvo}),"—"),"—")',negrito=True,fundo="F4F7FA")
+    c.number_format=MOEDA; c.alignment=Alignment(horizontal="right",vertical="center")
+    ws["J78"].value=f'=IFERROR(IF(AND(ISNUMBER(G78),ISNUMBER({vu0}),{vu0}<>0),G78/{vu0}-1,"—"),"—")'
+    ws["J78"].number_format=PCT
+    ws["J78"].alignment=Alignment(horizontal="right",vertical="center")
+    _bloco(ws,"A79:J80","Fonte: historico_VU (cadeia de fatores da Coleta). Ciclo precluso não adquire reajuste próprio e conserva o preço já alcançado. Traço: não informado; zero é valor. Item novo por aditivo começa no ciclo de inclusão.",fundo=CINZA,tamanho=9)
+
+
 def finalizar_painel_visual(wb):
     """Preserva caches legados da prévia, mas retira todas as tabelas da vista."""
     ws=wb[ABA_GUIA_VTA]
     for r in range(28,68):
         ws.row_dimensions[r].hidden=True
-    ws.print_area="A1:J27"
+    instalar_grafico_vu(wb)
+    # Linhas ocultas não são impressas: a página reúne os gráficos 01-04.
+    ws.print_area=f"A1:J{LINHA_FINAL_GRAFICOS}"
     ws.page_setup.fitToHeight=1
     ws.sheet_properties.pageSetUpPr.fitToPage=True
 

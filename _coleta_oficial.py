@@ -2213,6 +2213,9 @@ def obter_coleta_oficial_bytes() -> bytes:
     _garantir_historico_vu_base_economica(wb)
     _garantir_gate_vta_alertas_aditivos(wb)
     _garantir_retro_zero_e_referencias_temporais(wb)
+    # 12.14: precluso/antes do início do efeito preserva o fator anterior.
+    from _fator_anterior_preservado import instalar_fator_anterior
+    instalar_fator_anterior(wb)
     _garantir_destaque_novos_itens(wb)
     from _apresentacao_pc_xls import garantir_apresentacao_pc
     garantir_apresentacao_pc(wb)
@@ -2239,6 +2242,8 @@ def obter_coleta_oficial_bytes() -> bytes:
     aplicar_financeiro_pendente(wb)
     from _pc_temporal_1214 import instalar_pc_temporal
     instalar_pc_temporal(wb)
+    from _itens_posicao_1214 import aplicar_prioridade_itens
+    aplicar_prioridade_itens(wb)
     from _classificacao_economica import aplicar_comprometido_comum
     aplicar_comprometido_comum(wb)
     from _integracao_vta_incremental import instalar_vta_incremental

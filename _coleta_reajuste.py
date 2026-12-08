@@ -1038,6 +1038,20 @@ def ler_coleta_reajuste(conteudo: bytes, *, contexto=None) -> dict[str, Any]:
                         erros.append(f"{ws.title}!{cell.coordinate}={cell.value}")
         if erros:
             lacunas_apuracao.append("O Excel salvou erros de cálculo: " + ", ".join(erros[:8]))
+        # 12.14: Coleta anterior à preservação do fator anterior com parcela
+        # sem reajuste próprio avaliada pelo preço sem reajustes já
+        # adquiridos. O cache subestima o VTA: bloqueio com orientação.
+        from _fator_anterior_preservado import (
+            MENSAGEM_COLETA_SEM_FATOR_ANTERIOR,
+            detectar_coleta_sem_fator_anterior,
+        )
+        sem_fator_anterior = detectar_coleta_sem_fator_anterior(wb_valores)
+        if sem_fator_anterior:
+            bloqueios_estruturais.append(
+                MENSAGEM_COLETA_SEM_FATOR_ANTERIOR
+                + f" Parcelas afetadas: {len(sem_fator_anterior)} (ex.: "
+                + ", ".join(sem_fator_anterior[:3]) + ")."
+            )
         if possui_posicao_contratual:
             contagens["posicao_contratual_itens"] = sum(
                 1 for row in range(2, 201)

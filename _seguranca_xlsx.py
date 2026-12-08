@@ -221,6 +221,11 @@ def planilha_padrao_vazia(wb) -> bool:
     )
 
 
+# Coleta 12.14: gráfico 04 (VU por ciclo) nas linhas 69-80 da aba GRAFICOS.
+# Continua sem objetos de desenho e limitado a A:J.
+LIMITE_LINHAS_GRAFICOS = 80
+
+
 def guia_visual_delimitado(wb) -> bool:
     """Mesmo contrato da aba de apoio na segurança e na linhagem."""
     nomes=[n for n in ("GRAFICOS","GUIA_VISUAL") if n in wb.sheetnames]
@@ -229,7 +234,7 @@ def guia_visual_delimitado(wb) -> bool:
     ws = wb[nomes[0]]
     return (
         ws.sheet_state == "visible"
-        and ws.max_row <= 67 and ws.max_column <= 10
+        and ws.max_row <= LIMITE_LINHAS_GRAFICOS and ws.max_column <= 10
         and not ws._charts and not ws._images and not ws.tables
     )
 

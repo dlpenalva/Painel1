@@ -6,7 +6,7 @@ from openpyxl import Workbook, load_workbook
 
 from _coleta_oficial import obter_coleta_oficial_bytes
 from _seguranca_xlsx import (
-    ABAS_PERMITIDAS, XlsxLimiteError, validar_geometria_workbook,
+    ABAS_PERMITIDAS, LIMITE_LINHAS_GRAFICOS, XlsxLimiteError, validar_geometria_workbook,
     validar_xlsx_antes_do_parser,
 )
 
@@ -25,7 +25,7 @@ def test_guia_visual_real_preserva_resultados(wb):
     guia = wb["GRAFICOS"]
     assert guia.sheet_state == "visible"
     assert guia.protection.sheet
-    assert guia.max_row <= 67 and guia.max_column <= 10
+    assert guia.max_row <= LIMITE_LINHAS_GRAFICOS == 80 and guia.max_column <= 10
     assert "REPT(" in guia["E6"].value and "REPT(" in guia["E25"].value
     assert "parametros!$E$3" in guia["E6"].value
     assert "RESULTADOS!$D$67" in guia["E13"].value
@@ -35,7 +35,9 @@ def test_guia_visual_real_preserva_resultados(wb):
     assert "Impacto monetário" in guia["A20"].value
     assert all(guia.row_dimensions[r].hidden for r in range(28,68))
     assert not any(guia.row_dimensions[r].hidden for r in range(1,28))
-    assert "A1:J27" in guia.print_area.replace("$","")
+    # 12.14: gráfico 04 (linhas 69-80) visível e impresso; 28-67 seguem ocultas.
+    assert not any(guia.row_dimensions[r].hidden for r in range(69,81))
+    assert "A1:J80" in guia.print_area.replace("$","")
     assert "R$" in wb["CONTROLE"]["G8"].number_format
     assert "não é VTA" in guia["A29"].value
     assert guia["F35"].value == '=IF(ISNUMBER(RESULTADOS!D71),RESULTADOS!D71,"")'
@@ -76,7 +78,7 @@ def test_guia_tem_orcamento_proprio_restrito(violacao):
     if violacao == "coluna":
         guia["K1"] = "fora"
     elif violacao == "linha":
-        guia["A68"] = "fora"
+        guia[f"A{LIMITE_LINHAS_GRAFICOS + 1}"] = "fora"
     else:
         guia.sheet_state = "hidden"
     with pytest.raises(XlsxLimiteError):
