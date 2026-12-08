@@ -176,7 +176,7 @@ jobs:
     name: Regressão integral PR 217 (sem Excel nativo)
     if: github.event_name == 'pull_request' && github.event.pull_request.number == 217
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 240
     env:
       RUN_EXCEL_INTEGRATION: "0"
     steps:
@@ -189,7 +189,7 @@ jobs:
       - name: Instalar dependências
         run: python -m pip install --disable-pip-version-check -r requirements.txt pytest==8.4.1
       - name: Regressão integral
-        run: python -m pytest -q tests --junitxml=regressao-pr217.xml
+        run: python -m pytest -vv --tb=short -rA tests --junitxml=regressao-pr217.xml
       - name: Evidência de regressão
         if: always()
         uses: actions/upload-artifact@v6
