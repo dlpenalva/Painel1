@@ -604,6 +604,7 @@ def adaptar_coleta_reajuste_para_documentos(
             "previa_vta_formalizado": leitura.get("previa_vta_formalizado") or {},
             "conferencia_vta_financeiro": leitura.get("conferencia_vta_financeiro") or {},
             "financeiro_pendente": leitura.get("financeiro_pendente") or {},
+            "saldo_temporal_comum": leitura.get("saldo_temporal_comum") or {},
             "classificacao_economica": memoria.get("classificacao_economica") or {},
             # Payload canonico unico dos PCs: as sete medidas separadas por
             # significado (informado, ate o corte, enquadrado nos ciclos, com

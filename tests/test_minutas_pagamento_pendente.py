@@ -78,3 +78,23 @@ def test_painel_usa_mesma_composicao_documental():
     bloqueado = montar_resultado_consolidado(resultado)
     assert "pagamento_pendente_documental" not in bloqueado
     assert bloqueado["pagamento_pendente_experimental"]
+
+
+def test_candidata_tem_quadro_informativo_e_trava_emissao_direta():
+    obj=_objeto()
+    obj["dados_operacionais"]["financeiro_pendente"]={"ativo":True,"disponivel":True}
+    obj["memoria_por_ciclo"]["classificacao_economica"]={
+        "disponivel":True,"pago":3000,"principal_pendente":1000,
+        "retroativo_reconhecido":200,"retroativo_potencial_apurado":100,
+        "retroativo_potencial_vta":100,"saldo_remanescente":6600,
+        "saldo_comprometido":1000,"saldo_disponivel":5600,"glosa":0}
+    dados=montar_dados_sumario_executivo(obj)
+    quadro=dados["parcelas_candidatas"]
+    assert quadro["bloqueia_formalizacao"] and quadro["disponivel"]
+    assert "não somável" in quadro["nota"]
+    valores={r["campo"]:r["valor"] for r in quadro["linhas"]}
+    assert valores["retroativo_potencial_apurado"]==100 and valores["saldo_comprometido"]==1000
+    assert gerar_sumario_executivo_pdf(dados).startswith(b"%PDF")
+    for gerador in (gerar_termo_apostila,gerar_despacho_saneador):
+        with pytest.raises(ValueError,match="Emissão bloqueada"):
+            gerador(obj)

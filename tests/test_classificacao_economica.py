@@ -214,3 +214,41 @@ def test_reclassificacao_parcial_e_posterior_sem_dupla_contagem():
     assert len({r["vta"] for r in estados})==1
     assert [r["retroativo_potencial_vta"] for r in estados]==[100,50,0]
     assert [r["retroativo_reconhecido"] for r in estados]==[300,350,400]
+
+
+def test_conferencia_temporal_itens_sem_compensar_divergencias():
+    from _saldo_temporal_comum import comparar_itens_corte
+    r=comparar_itens_corte([dict(item="A",quantidade_corte=600),dict(item="B",quantidade_corte=40)],
+        [dict(item="A",qtd_contratada=1000,qtd_total=410,check="OK"),
+         dict(item="B",qtd_contratada=100,qtd_total=50,check="OK")])
+    assert [x["diferenca"] for x in r]==[10,-10]
+    assert [x["status"] for x in r]==["CONFERIR","CONFERIR"]
+    assert all("vta" not in x for x in r)
+    assert comparar_itens_corte([dict(item="A",quantidade_corte=0)],[])[0]["status"]=="BASE INSUFICIENTE"
+
+def test_saldo_temporal_comum_pc_itens():
+    from datetime import date
+    from _saldo_temporal_comum import ler_saldo_temporal_comum
+    w,l=_cache_financeiro_sintetico()
+    pos=l["ciclo_em_execucao"]
+    pos.update(data_posicao=date(2024,10,31),data_fim=date(2024,12,31),total_valor_remanescente=7700)
+    pos["itens"][0].update(remanescente_atual=700,vu_atualizado=11,
+                           data_referencia=date(2024,1,1),alteracoes_liquidas_periodo=0)
+    w["CONTROLE"]["B16"]="12.14";w["CONTROLE"]["G29"]="Sim"
+    w["itens_Remanesc"]["BO2"]=150
+    a=w["aditivos"]
+    for k,v in dict(A2="I1",B2=date(2024,11,1),D2="Acrescimo",E2=50,J2=11,L2=550,N2=50,O2="OK").items():
+        a[k]=v
+    m=w["MEMORIA_RESULTADOS"]
+    for k,v in dict(AO1="FIN_ADITIVO_VALIDO",AL18=1,AQ1="FIN_QTD_NO_CORTE",AQ2=600,AR2=6000,AS2=6600,AL19=1).items():
+        m[k]=v
+    l["itens_consumidos_v10"]={"itens":[dict(item="I1",qtd_contratada=1050,qtd_total=450,check="OK")]}
+    for metodo in ("PCs","Itens"):
+        m["B4"]=metodo
+        r=ler_saldo_temporal_comum(w,l)
+        assert r["disponivel"],r
+        assert r["saldo"]==6600 and r["quantidade"]==600 and not r["oficial"]
+        if metodo=="Itens":
+            assert r["conferencia_itens"][0]["status"]=="OK"
+    w["itens_Remanesc"]["BO2"]=None
+    assert not ler_saldo_temporal_comum(w,l)["disponivel"]

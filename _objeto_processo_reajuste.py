@@ -229,6 +229,7 @@ def _montar_dados_operacionais(leitura: dict[str, Any]) -> dict[str, Any]:
         "itens_contrato", "vta_sombra", "reconciliacao", "composicao_vta",
         "potencial_futuro", "posicao_contratual_sombra", "avisos",
         "reconciliacao_evidencias_sombra",
+        "saldo_temporal_comum", "financeiro_pendente", "previa_vta_formalizado", "comprometido_comum",
     )
     return {chave: copy.deepcopy(leitura.get(chave)) for chave in chaves}
 

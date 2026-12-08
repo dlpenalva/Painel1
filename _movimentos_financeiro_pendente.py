@@ -74,23 +74,7 @@ def instalar_movimentos(wb):
 def ler_movimentos(wb,pos,corte):
     """Reconstituir deltas e ajustes a partir dos dados brutos, não do total."""
     m=wb["MEMORIA_RESULTADOS"]; a=wb["aditivos"]; f=wb["financeiro"]
-    eventos=[]
-    por_item={_id(x.get("item")):x for x in pos.get("itens") or []}
-    for r in range(2,201):
-        vals=[a[f"{c}{r}"].value for c in "ABDEFGHM"]
-        if all(_vazio(v) for v in vals):
-            continue
-        item,data,tipo,q=vals[:4]; data=_data(data)
-        tipo=str(tipo or "").upper()
-        if not _id(item) or _id(item) not in por_item or not data or not tipo.startswith(("ACR","SUPR","DECR")):
-            raise ValueError(f"Aditivo na linha {r} sem item, data ou tipo válido.")
-        if data<_data(wb["parametros"]["C2"].value):
-            raise ValueError(f"Aditivo anterior ao contrato na linha {r}.")
-        delta=abs(_quant(q))*(1 if tipo.startswith("ACR") else -1)
-        vu=moeda(a[f"J{r}"].value); valor=moeda(delta*vu)
-        if not delta or vu<0 or a[f"O{r}"].value!="OK" or moeda(a[f"N{r}"].value)!=delta or moeda(a[f"L{r}"].value)!=valor:
-            raise ValueError(f"Aditivo sem comprovação quantitativa e monetária na linha {r}.")
-        eventos.append(dict(linha=r,item=_id(item),data=data,delta=delta,valor=valor))
+    eventos=ler_eventos_quantitativos(wb,pos,corte)
     det=wb["RESULTADOS_DETALHE"] if "RESULTADOS_DETALHE" in wb.sheetnames else None
     ajustes={}
     if det is not None:
@@ -114,15 +98,6 @@ def ler_movimentos(wb,pos,corte):
         raise ValueError("VTA manual substitutivo não é composição automática.")
     if moeda(0 if _vazio(m["B24"].value) else m["B24"].value)!=manual or moeda(m["N263"].value)!=complemento:
         raise ValueError("Ajustes manuais divergem dos registros autorizados.")
-    for ident,item in por_item.items():
-        ref=_data(item.get("data_referencia"))
-        if eventos or m["AO1"].value=="FIN_ADITIVO_VALIDO":
-            foto=_data(pos.get("data_posicao"))
-            if not ref or not foto or ref>foto:
-                raise ValueError("Referência física por item não comprovada.")
-            delta=sum((x["delta"] for x in eventos if x["item"]==ident and ref<x["data"]<=foto),Decimal(0))
-            if moeda(item.get("alteracoes_liquidas_periodo"))!=delta:
-                raise ValueError("Movimentos do item divergem da posição declarada: "+ident)
     valor_ref=sum((x["valor"] for x in eventos if x["data"]<=corte),Decimal(0))
     if m["AO1"].value=="FIN_ADITIVO_VALIDO":
         if m["AL17"].value!=1 or m["AL18"].value!=1:
@@ -135,3 +110,35 @@ def ler_movimentos(wb,pos,corte):
     return dict(ajuste_vta=float(manual),complemento_historico=float(complemento),
                 aditivos_refletidos=float(valor_ref),movimentos_liquidos=float(manual+complemento),
                 quantidade_aditivos=len(eventos))
+
+
+def ler_eventos_quantitativos(wb,pos,corte):
+    """Valida somente a abrangência física; não classifica pagamentos ou ajustes."""
+    m=wb["MEMORIA_RESULTADOS"]; a=wb["aditivos"]
+    eventos=[]
+    por_item={_id(x.get("item")):x for x in pos.get("itens") or []}
+    for r in range(2,201):
+        vals=[a[f"{c}{r}"].value for c in "ABDEFGHM"]
+        if all(_vazio(v) for v in vals):
+            continue
+        item,data,tipo,q=vals[:4]; data=_data(data)
+        tipo=str(tipo or "").upper()
+        if not _id(item) or _id(item) not in por_item or not data or not tipo.startswith(("ACR","SUPR","DECR")):
+            raise ValueError(f"Aditivo na linha {r} sem item, data ou tipo válido.")
+        if data<_data(wb["parametros"]["C2"].value):
+            raise ValueError(f"Aditivo anterior ao contrato na linha {r}.")
+        delta=abs(_quant(q))*(1 if tipo.startswith("ACR") else -1)
+        vu=moeda(a[f"J{r}"].value); valor=moeda(delta*vu)
+        if not delta or vu<0 or a[f"O{r}"].value!="OK" or moeda(a[f"N{r}"].value)!=delta or moeda(a[f"L{r}"].value)!=valor:
+            raise ValueError(f"Aditivo sem comprovação quantitativa e monetária na linha {r}.")
+        eventos.append(dict(linha=r,item=_id(item),data=data,delta=delta,valor=valor))
+    for ident,item in por_item.items():
+        ref=_data(item.get("data_referencia"))
+        if eventos or m["AO1"].value=="FIN_ADITIVO_VALIDO":
+            foto=_data(pos.get("data_posicao"))
+            if not ref or not foto or ref>foto:
+                raise ValueError("Referência física por item não comprovada.")
+            delta=sum((x["delta"] for x in eventos if x["item"]==ident and ref<x["data"]<=foto),Decimal(0))
+            if moeda(item.get("alteracoes_liquidas_periodo"))!=delta:
+                raise ValueError("Movimentos do item divergem da posição declarada: "+ident)
+    return eventos

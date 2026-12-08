@@ -142,6 +142,8 @@ def mensagens_bloqueio_documental_duro(leitura: dict[str, Any]) -> list[str]:
         mensagens.append("Execução pendente no Financeiro: modalidade candidata em homologação; emissão formal bloqueada.")
     if (leitura.get("previa_vta_formalizado") or {}).get("modo_integrado"):
         mensagens.append("Último VTA formalizado: fonte incremental em homologação; emissão formal bloqueada.")
+    if (leitura.get("saldo_temporal_comum") or {}).get("ativo"):
+        mensagens.append("Reconstrução temporal PC/Itens em homologação; emissão formal bloqueada.")
     classe=((leitura.get("objeto_processo") or {}).get("memoria_por_ciclo") or {}).get("classificacao_economica") or {}
     if (leitura.get("comprometido_comum") or {}).get("ativo") and not classe.get("comprometido_disponivel"):
         mensagens.append("Saldo comprometido não demonstrado na mesma data de corte.")

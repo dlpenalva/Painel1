@@ -6365,6 +6365,18 @@ if resultado:
                 dif.metric("Diferença físico − financeiro", moeda(comp["diferenca"]))
                 if abs(comp["diferenca"]) > .05:
                     st.warning("As fontes apresentam valores distintos. Confira os dados; a diferença não é automaticamente adicionada ao VTA.")
+    temporal=resultado.get("saldo_temporal_comum") or {}
+    if temporal.get("ativo"):
+        with st.expander("Saldo por item reconstruído no corte — conferência",expanded=True):
+            st.caption("A posição reconstruída não substitui pagamentos, consumo declarado nem o VTA do método selecionado.")
+            if temporal.get("disponivel"):
+                st.metric("Saldo atualizado na referência do corte",moeda(temporal["saldo"]))
+                st.caption(f"Fotografia: {temporal['data_fotografia']} · corte: {temporal['data_saldo']}")
+                st.dataframe(pd.DataFrame(temporal["itens"]),hide_index=True,use_container_width=True)
+                if temporal.get("conferencia_itens"):
+                    st.dataframe(pd.DataFrame(temporal["conferencia_itens"]),hide_index=True,use_container_width=True)
+            else:
+                st.warning(temporal.get("motivo") or "Base insuficiente.")
     previa_vta = resultado.get("previa_vta_formalizado") or {}
     if previa_vta.get("selecionada"):
         with st.expander("Composição pelo último VTA — fonte em homologação" if previa_vta.get("modo_integrado") else "Composição pelo último VTA — prévia", expanded=True):
