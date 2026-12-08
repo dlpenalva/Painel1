@@ -150,8 +150,15 @@ def aplicar_financeiro_pendente(wb):
         m[addr]=f'=IF($AL$2>0,IF($AL$9="OK",{novo},""),{antigo[1:]})'
     # Potencial reconhecido e potencial apurado continuam separados.
     pend_it='OR(COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + pendência")>0,COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + outros + pendência")>0,COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + glosa + pendência")>0)'
+    # Contrato homologado da aba executiva: RESULTADOS só espelha, sem
+    # SUM/ROUND. As parcelas novas são calculadas na memória oculta.
+    m["AL20"]='=IF($AL$9="OK",ROUND($AL$3-$AL$10,2),"")'
+    m["AL21"]='=IF(ISNUMBER(VTA_FINAL),SUM(itens_Consumidos!$AO$2:$AO$6),"")'
+    m["AL22"]='=IF(AND(ISNUMBER(RESULTADOS!B9),ISNUMBER(RESULTADOS!D9)),ROUND(RESULTADOS!B9-RESULTADOS!D9,2),"")'
+    for r in (20,21,22):
+        m[f"AL{r}"].protection=Protection(locked=True)
     antigo=rs["D9"].value
-    rs["D9"]=f'=IF(MEMORIA_RESULTADOS!$AL$2>0,IF(MEMORIA_RESULTADOS!$AL$9="OK",MEMORIA_RESULTADOS!$AL$5,""),IF(AND(METODO_RETROATIVO="Itens",{pend_it}),IF(ISNUMBER(VTA_FINAL),SUM(itens_Consumidos!$AO$2:$AO$6),""),{antigo[1:]}))'
+    rs["D9"]=f'=IF(MEMORIA_RESULTADOS!$AL$2>0,IF(MEMORIA_RESULTADOS!$AL$9="OK",MEMORIA_RESULTADOS!$AL$5,""),IF(AND(METODO_RETROATIVO="Itens",{pend_it}),MEMORIA_RESULTADOS!$AL$21,{antigo[1:]}))'
     def envolver(ws,addr,novo,gatilho="MEMORIA_RESULTADOS!$AL$2>0"):
         antigo=ws[addr].value
         if not isinstance(antigo,str) or not antigo.startswith("="):
@@ -161,13 +168,13 @@ def aplicar_financeiro_pendente(wb):
     valido='MEMORIA_RESULTADOS!$AL$9="OK"'
     itens=f'AND(METODO_RETROATIVO="Itens",{pend_it})'
     novo_pot=f'OR({fin},{itens})'
-    envolver(rs,"C9",f'IF({valido},ROUND(MEMORIA_RESULTADOS!$AL$3-MEMORIA_RESULTADOS!$AL$10,2),"")')
+    envolver(rs,"C9",'MEMORIA_RESULTADOS!$AL$20')
     # T66 é apenas a célula-resumo de apresentação, não uma fonte de
     # cálculo Python ou outra parcela econômica.
     envolver(m,"T66",'IF(AND(ISNUMBER(RESULTADOS!C9),ISNUMBER(RESULTADOS!D9)),ROUND(RESULTADOS!C9+RESULTADOS!D9,2),"")',f'OR($AL$2>0,AND($B$4="Itens",{pend_it}))')
     envolver(rs,"D10",'"Parcela potencial; não é valor reconhecido a pagar."',novo_pot)
     envolver(rs,"E10",'"Reconhecido + potencial; não autoriza pagamento."',novo_pot)
-    envolver(rs,"C21",'IF(AND(ISNUMBER(B9),ISNUMBER(D9)),ROUND(B9-D9,2),"")',novo_pot)
+    envolver(rs,"C21",'MEMORIA_RESULTADOS!$AL$22',novo_pot)
     envolver(rs,"D21",'"VTA excluindo a parcela potencial, somente para referência."',novo_pot)
     envolver(rs,"C22",'IF(MEMORIA_RESULTADOS!$AL$2>0,SUMIF(financeiro!$Q$2:$Q$73,"<0"),SUMIF(itens_Consumidos!$AO$2:$AO$6,"<0"))',novo_pot)
     envolver(rs,"D22",'"Potencial negativo exige avaliação específica; VTA bloqueado quando negativo."',novo_pot)

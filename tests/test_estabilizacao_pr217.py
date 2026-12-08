@@ -1,0 +1,136 @@
+"""Estabilização PR #217 — regressões corrigidas na Coleta 12.14 candidata.
+
+1. Upload: a aba de apoio GRAFICOS (última por construção) não pode gerar o
+   aviso de que RESULTADOS deixou de ser a última aba; RESULTADOS fora do
+   lugar continua avisado.
+2. Gate de aditivos do VTA (11.7): reconhecido através dos ramos exatos da
+   12.14, sem aceitar núcleo sem gate nem envoltório desconhecido.
+3. Página de upload: as conferências da candidata ficam em função própria,
+   chamada uma vez após o resultado consolidado.
+"""
+from __future__ import annotations
+
+import io
+from pathlib import Path
+
+import pytest
+from openpyxl import load_workbook
+
+from _coleta_oficial import _gate_vta_canonico, obter_coleta_oficial_bytes
+from _coleta_reajuste import ler_coleta_reajuste
+
+AVISO_ULTIMA = "A aba RESULTADOS deve permanecer como a última aba do arquivo."
+PAGINA = (Path(__file__).resolve().parents[1] / "pages" / "03_Valor_Global.py").read_text(
+    encoding="utf-8"
+)
+
+
+@pytest.fixture(scope="module")
+def coleta_bytes():
+    return obter_coleta_oficial_bytes()
+
+
+def _salvar(wb) -> bytes:
+    saida = io.BytesIO()
+    wb.save(saida)
+    return saida.getvalue()
+
+
+def test_coleta_gerada_nao_emite_aviso_falso_de_ultima_aba(coleta_bytes):
+    wb = load_workbook(io.BytesIO(coleta_bytes))
+    assert wb.sheetnames[-2:] == ["RESULTADOS", "GRAFICOS"]
+    diagnostico = ler_coleta_reajuste(coleta_bytes)
+    assert diagnostico["valido"]
+    assert AVISO_ULTIMA not in (diagnostico.get("avisos") or [])
+
+
+def test_resultados_fora_do_lugar_continua_avisado(coleta_bytes):
+    wb = load_workbook(io.BytesIO(coleta_bytes))
+    wb.move_sheet("RESULTADOS", offset=-1)
+    assert wb.sheetnames[-2:] == ["RESULTADOS_DETALHE", "GRAFICOS"]
+    diagnostico = ler_coleta_reajuste(_salvar(wb))
+    assert AVISO_ULTIMA in (diagnostico.get("avisos") or [])
+
+
+def test_gate_canonico_atravessa_somente_os_ramos_exatos_da_1214(coleta_bytes):
+    wb = load_workbook(io.BytesIO(coleta_bytes))
+    mem = wb["MEMORIA_RESULTADOS"]
+    assert _gate_vta_canonico(mem)
+    original = mem["B26"].value
+    # Núcleo sem o gate de aditivos: não canônico.
+    mem["B26"] = original.replace('IF($T$48>0,"",', "", 1)[:-1]
+    assert not _gate_vta_canonico(mem)
+    # Envoltório desconhecido: não canônico.
+    mem["B26"] = '=IF(CONTROLE!$G$99="x",0,' + original[1:] + ")"
+    assert not _gate_vta_canonico(mem)
+    mem["B26"] = original
+    assert _gate_vta_canonico(mem)
+    mem["T40"] = '=IF(TRUE,"",' + mem["T40"].value[1:] + ")"
+    assert not _gate_vta_canonico(mem)
+
+
+def test_aba_executiva_gerada_nao_tem_motor_de_calculo(coleta_bytes):
+    """Contrato homologado: RESULTADOS só espelha; a 12.14 calcula em AL20:AL22."""
+    import re
+
+    wb = load_workbook(io.BytesIO(coleta_bytes))
+    ws = wb["RESULTADOS"]
+    proibidas = ("SUM", "ROUND", "PRODUCT", "AVERAGE", "MINIFS", "MAXIFS", "INDIRECT")
+    for linha in ws.iter_rows():
+        for c in linha:
+            if isinstance(c.value, str) and c.value.startswith("="):
+                corpo = re.sub(r'"[^"]*"', '""', c.value)[1:].upper()
+                for funcao in proibidas:
+                    assert funcao + "(" not in corpo, f"RESULTADOS!{c.coordinate} usa {funcao}"
+    mem = wb["MEMORIA_RESULTADOS"]
+    assert mem.column_dimensions["AL"].hidden
+    assert mem["AL20"].value == '=IF($AL$9="OK",ROUND($AL$3-$AL$10,2),"")'
+    assert mem["AL21"].value == '=IF(ISNUMBER(VTA_FINAL),SUM(itens_Consumidos!$AO$2:$AO$6),"")'
+    assert mem["AL22"].value == (
+        '=IF(AND(ISNUMBER(RESULTADOS!B9),ISNUMBER(RESULTADOS!D9)),'
+        'ROUND(RESULTADOS!B9-RESULTADOS!D9,2),"")'
+    )
+    assert all(mem[f"AL{r}"].protection.locked for r in (20, 21, 22))
+
+
+def test_celulas_executivas_alteradas_tem_forma_exata(coleta_bytes):
+    from _coleta_oficial import TEMPLATE_COLETA_OFICIAL
+    from tests._extensoes_coleta_1214 import CELULAS_RESULTADOS_1214, formula_esperada
+
+    template = load_workbook(TEMPLATE_COLETA_OFICIAL)["RESULTADOS"]
+    gerada = load_workbook(io.BytesIO(coleta_bytes))["RESULTADOS"]
+    formulas = lambda ws: {
+        c.coordinate: c.value for linha in ws.iter_rows() for c in linha
+        if isinstance(c.value, str) and c.value.startswith("=")
+    }
+    ft, fg = formulas(template), formulas(gerada)
+    assert set(ft) == set(fg)
+    for celula, formula in ft.items():
+        esperado = (
+            formula_esperada("RESULTADOS", celula, formula)
+            if celula in CELULAS_RESULTADOS_1214 else formula
+        )
+        assert fg[celula] == esperado, celula
+        assert fg[celula].count("(") == fg[celula].count(")"), celula
+
+
+def test_conferencias_da_candidata_em_funcao_propria_chamada_uma_vez():
+    inicio = PAGINA.index("def _render_conferencias_candidata_1214(resultado):")
+    fim = PAGINA.index("def render_documentos_funcionais_upload", inicio)
+    corpo = PAGINA[inicio:fim]
+    for marcador in (
+        'resultado.get("conferencia_vta_financeiro")',
+        'resultado.get("saldo_temporal_comum")',
+        'resultado.get("previa_vta_formalizado")',
+    ):
+        assert corpo.count(marcador) == 1
+        assert PAGINA.count(marcador) == 1
+    # Nenhum dos quatro cards de resumo é repetido nas conferências.
+    for card in ('"Índice"', '"Ciclos analisados"', '"Retroativo reconhecido"', '"Percentual acumulado"'):
+        assert card not in corpo
+    chamada = (
+        "    render_resultado_consolidado(resultado, diagnostico_coleta)\n"
+        "    _render_conferencias_candidata_1214(resultado)\n"
+    )
+    assert PAGINA.count(chamada) == 1
+    assert PAGINA.count("_render_conferencias_candidata_1214(resultado)") == 2

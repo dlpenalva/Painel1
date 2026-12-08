@@ -751,7 +751,15 @@ def ler_coleta_reajuste(conteudo: bytes, *, contexto=None) -> dict[str, Any]:
     nomes_ausentes = sorted(NOMES_RESULTADOS_OBRIGATORIOS - nomes_definidos)
     if nomes_ausentes:
         bloqueios_estruturais.append("Nomes estruturais da aba RESULTADOS ausentes: " + ", ".join(nomes_ausentes[:8]))
-    if wb.sheetnames[-1] != "RESULTADOS":
+    # Coleta 12.14: a aba de apoio gráfico delimitada (GRAFICOS, ou a
+    # GUIA_VISUAL anterior) vem depois de RESULTADOS por construção; só ela
+    # é admitida após a página executiva.
+    from _seguranca_xlsx import guia_visual_delimitado
+
+    ordem_abas = list(wb.sheetnames)
+    if ordem_abas[-1] in ("GRAFICOS", "GUIA_VISUAL") and guia_visual_delimitado(wb):
+        ordem_abas = ordem_abas[:-1]
+    if ordem_abas[-1] != "RESULTADOS":
         avisos.append("A aba RESULTADOS deve permanecer como a última aba do arquivo.")
     # PR3B-1: a regra historica exigia que SOMENTE a RESULTADOS tivesse cor.
     # Ela nasceu do modelo legado (Coleta_Reajuste.xlsx, 1 guia colorida), mas o

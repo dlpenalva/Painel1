@@ -25,7 +25,7 @@ from _ciclo_em_execucao import (
     ler_ciclo_em_execucao,
 )
 from _coleta_oficial import (
-    ABAS_COLETA_OFICIAL,
+    ABAS_COLETA_GERADA,
     TEMPLATE_COLETA_OFICIAL,
     obter_coleta_oficial_bytes,
 )
@@ -237,7 +237,8 @@ def coleta_runtime():
 def test_aba_runtime_tem_sete_colunas_visiveis_e_marcador_oculto(coleta_runtime):
     _, wb = coleta_runtime
     ws = wb[ABA_CICLO_EM_EXECUCAO]
-    assert wb.sheetnames == ABAS_COLETA_OFICIAL
+    # Coleta 12.14: a geração acrescenta somente GRAFICOS, após RESULTADOS.
+    assert wb.sheetnames == ABAS_COLETA_GERADA
     assert tuple(ws.cell(LINHA_CABECALHO, c).value for c in range(1, 8)) == COLUNAS_VISIVEIS
     assert ws["H1"].value == MARCADOR_LAYOUT
     assert ws["H2"].value == VERSAO_LAYOUT_ITEMIZADO

@@ -302,7 +302,7 @@ def test_coluna_nascimento_por_data_existe_e_usa_abertura():
     assert str(pc["AL2"].value).count("N($A") == 5
 
 
-def test_aplicador_canonico_sincronizado_com_o_template_homologado():
+def test_aplicador_canonico_sincronizado_com_o_template_homologado(monkeypatch):
     """ETAPA 48.3 — o aplicador nao pode regredir a fronteira fisica.
 
     `tools/aplicar_temporalidade_aditivos.py` e o dono canonico de
@@ -310,6 +310,23 @@ def test_aplicador_canonico_sincronizado_com_o_template_homologado():
     parametros!C (pre-Etapa 48) ou perder a guarda de I vazio (Etapa 48.3),
     uma reexecucao futura destruiria o template homologado.
     """
+    import sys
+    import types
+
+    # O aplicador importa COM no topo; a funcao exercitada e pura. Sem
+    # pywin32 (CI Linux), stubs locais (desfeitos ao final) so tornam o
+    # modulo importavel, sem depender da ordem de outros arquivos de teste.
+    try:
+        import pythoncom  # noqa: F401
+    except ModuleNotFoundError:
+        monkeypatch.setitem(sys.modules, "pythoncom", types.ModuleType("pythoncom"))
+    try:
+        import win32com.client  # noqa: F401
+    except ModuleNotFoundError:
+        win32com = types.ModuleType("win32com")
+        win32com.client = types.ModuleType("win32com.client")
+        monkeypatch.setitem(sys.modules, "win32com", win32com)
+        monkeypatch.setitem(sys.modules, "win32com.client", win32com.client)
     from tools.aplicar_temporalidade_aditivos import (
         COLS_DELTA_POSTERIOR, PC_FIM, PC_INI, _formula_delta_posterior,
     )

@@ -181,3 +181,31 @@ PCs/Itens podem preencher BO e confirmar G29 em CONTROLE para reconstrução da 
 
 ### PC temporal: composição histórica com prova explícita
 G29 habilita a recomposição PC na mesma referência do corte com abertura completa, movimentos comprovados e consumo adicional BO declarado. AY guarda a execução física acumulada, AQ:AS o saldo. T49:T53 usam essa posição somente com AY202=OK. T25/T40 não recorrem ao histórico alternativo se a seleção explícita não estiver comprovada. PCs anteriores e retroativo potencial preservados. W50 compara execução e saldo na mesma referência sem ajuste pela diferença. Itens Consumidos mantém sua própria execução; a posição reconstruída é conferência por item. Emissão formal bloqueada. Recálculo nativo indispensável.
+
+
+## Estabilização técnica (CI #492 → revisão seguinte)
+Onze falhas exclusivas da candidata no CI #492 classificadas individualmente.
+Regressões reais corrigidas no código: (1) o upload passava a avisar que
+RESULTADOS deixou de ser a última aba em toda Coleta 12.14 (GRAFICOS é a
+última por construção); o aviso agora só ignora a aba de apoio delimitada;
+(2) `_gate_vta_canonico` deixava de reconhecer o gate de aditivos na própria
+Coleta gerada; agora atravessa somente os envoltórios exatos da 12.14 e exige
+o gate no núcleo homologado; (3) cálculo (ROUND/SUM) introduzido na aba
+executiva RESULTADOS (C9, D9, C21), contrário ao contrato homologado e
+mascarado pela falha preexistente de contagem; os cálculos passaram para a
+memória oculta MEMORIA_RESULTADOS!AL20:AL22, com a mesma semântica.
+Expectativas legadas atualizadas apenas com a forma exata das extensões
+auditadas no diferencial célula a célula produção × candidata
+(tests/_extensoes_coleta_1214.py): fórmula homologada integral no ramo
+padrão, ramos condicionais literais, BJ:BO acrescentadas à direita de
+itens_Remanesc sem deslocamento, GRAFICOS como única aba após RESULTADOS.
+As conferências da página de upload foram isoladas em função própria
+(sem duplicar os quatro cards). A falha exclusiva da produção dependia da
+ordem de execução (stub de pythoncom criado por outro arquivo); o teste
+passou a criar seus próprios stubs locais.
+CI do PR 217: regressão integral da candidata e da produção em quatro fatias
+determinísticas (crc32 do arquivo), com PYTHONHASHSEED fixo, e gate
+diferencial (tools/gate_diferencial_regressao.py) que reprova falha nova,
+divergência não classificada, teste removido ou skip novo. Falhas
+preexistentes idênticas continuam falhas e dependem de decisão do usuário;
+as divergências classificadas estão em docs/regressao_pr217_classificacao.json.

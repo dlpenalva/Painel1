@@ -1063,12 +1063,42 @@ def _formula_com_gate_vta(celula: str, formula: str) -> str:
     return f"{ancora}{_GATE_VTA}{formula[len(ancora):]})"
 
 
+def _envoltorios_vta_1214() -> dict[str, tuple[tuple[str, str], ...]]:
+    """Ramos condicionais da Coleta 12.14 em volta da formula homologada.
+
+    Do mais externo ao mais interno. Cada ramo novo tem gate proprio
+    ($T$48=0 em AT2/AL9; AY202 no PC temporal) e o ramo padrao mantem a
+    formula homologada integral, inclusive o gate de aditivos.
+    """
+    from _previa_vta_formalizado import MODO
+
+    return {
+        "B26": (
+            (f'=IF(CONTROLE!$G$17="{MODO}",IF(AT4="OK",AT2,""),', ")"),
+            ('=IF($AL$2>0,IF($AL$9="OK",$AL$8,""),', ")"),
+        ),
+        "T40": (
+            ('=IF(AND(AND($B$4="PCs",CONTROLE!$G$29="Sim"),$AY$202<>"OK"),"",', ")"),
+        ),
+    }
+
+
+def _nucleo_homologado_vta(celula: str, formula: str) -> str:
+    """Remove somente os envoltorios exatos da 12.14; nada mais e aceito."""
+    for prefixo, sufixo in _envoltorios_vta_1214().get(celula, ()):
+        if formula.startswith(prefixo) and formula.endswith(sufixo):
+            formula = "=" + formula[len(prefixo):-len(sufixo)]
+    return formula
+
+
 def _gate_vta_canonico(ws) -> bool:
     return (
         ws["S48"].value == _ROTULO_GATE_VTA
         and ws[_CELULA_GATE_VTA].value == _FORMULA_GATE_VTA
         and all(
-            str(ws[celula].value or "").startswith(ancora + _GATE_VTA)
+            _nucleo_homologado_vta(celula, str(ws[celula].value or "")).startswith(
+                ancora + _GATE_VTA
+            )
             for celula, ancora in _ANCORAS_GATE_VTA.items()
         )
     )

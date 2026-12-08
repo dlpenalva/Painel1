@@ -108,10 +108,14 @@ def test_guarda_fail_closed_estrutura_nao_reconhecida(wb_runtime):
 def test_caso_f_nada_fora_de_t27_mudou(wb_runtime, wb_template):
     runtime = wb_runtime["MEMORIA_RESULTADOS"]
     template = wb_template["MEMORIA_RESULTADOS"]
+    from tests._extensoes_coleta_1214 import assert_identica_ou_extensao_1214
+
+    # Coleta 12.14: T25 e B26 só podem diferir pelos ramos condicionais
+    # exatos da candidata, com a fórmula homologada integral no ramo padrão.
     for celula in ("X2", "T20", "T21", "T22", "T23", "T24", "T25", "T26",
                    "W46", "W47", "W48", "W53", "W54", "W55", "W56", "W57", "B26"):
-        assert runtime[celula].value == template[celula].value, (
-            f"{celula} mudou — fora do escopo da Etapa 44.1"
+        assert_identica_ou_extensao_1214(
+            "MEMORIA_RESULTADOS", celula, template[celula].value, runtime[celula].value
         )
     # W41:W45 seguem com o criterio temporal entregue pela Etapa 44.
     for celula, limiar in (("W41", 0), ("W42", 1), ("W43", 2), ("W44", 3), ("W45", 4)):

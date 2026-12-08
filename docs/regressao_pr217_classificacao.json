@@ -1,0 +1,21 @@
+{
+  "descricao": "Falhas compartilhadas com a base de produção (bf9e637) cujo corpo difere na candidata. A classificação explica a diferença; não aprova a falha. Todas permanecem falhas preexistentes pendentes de decisão explícita do usuário.",
+  "classificadas": {
+    "tests.test_baseline_inventario_resultados::test_inventario_dos_testes_acoplados_esta_registrado": {
+      "classe": "preexistente_agravada_nao_economica",
+      "justificativa": "Inventário de testes acoplados à aba RESULTADOS desatualizado já na produção (esperado 53 arquivos; produção 85). A candidata acrescenta 7 arquivos de teste que leem RESULTADOS (92). Sem efeito em cálculo ou documento; regravar o inventário legitimaria a dívida da produção e depende de decisão do usuário."
+    },
+    "tests.test_baseline_resultados::test_as_entradas_de_ajuste_manual_sao_contrato_dentro_do_excel": {
+      "classe": "preexistente_mesma_causa",
+      "justificativa": "Mesmo conjunto de 24 células nas duas árvores (C26 excedente na produção e na candidata); a diferença era apenas a ordem de impressão do set. Os jobs passam a fixar PYTHONHASHSEED=0."
+    },
+    "tests.test_ciclo_em_execucao_opcionalidade_29c2::test_nenhuma_formula_legada_depende_da_aba_opcional": {
+      "classe": "preexistente_agravada_estrutural",
+      "justificativa": "Já na produção 399 fórmulas referenciam CICLO_EM_EXECUCAO. As memórias ocultas da 12.14 (AM, AN, AQ:AS, AY e outras) acrescentam referências. A aba continua opcional no upload de Coletas anteriores, que não contêm as memórias 12.14; a Coleta 12.14 gerada sempre cria CICLO_EM_EXECUCAO. Risco remanescente: exclusão manual da aba numa Coleta já gerada produziria #REF!, como já ocorre na produção; requer verificação no gate Excel nativo."
+    },
+    "tests.test_resultados_executivo_v3::test_gerado_preserva_aba_executiva_no_roundtrip_openpyxl": {
+      "classe": "preexistente_com_extensao_auditada",
+      "justificativa": "Na produção o descritor c125 está defasado em C13. Na candidata a primeira diferença é C9, envolvida pelo ramo Financeiro pendente (AL2>0) que espelha MEMORIA_RESULTADOS!AL20 e mantém a fórmula homologada integral. A forma exata de C9, D9, D10, E10, C13, D17, D18, D20, C21, D21, C22 e D22 é verificada em tests/test_estabilizacao_pr217.py."
+    }
+  }
+}

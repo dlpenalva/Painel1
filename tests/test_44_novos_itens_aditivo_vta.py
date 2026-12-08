@@ -233,10 +233,14 @@ def test_caso_e_vta_oficial_intacto(wb_runtime, wb_template):
     template = wb_template["MEMORIA_RESULTADOS"]
     # T27 saiu desta lista na Etapa 44.1 (validacao temporal da base fisica de
     # C0); ver tests/test_441_base_fisica_c0_temporal.py.
+    from tests._extensoes_coleta_1214 import assert_identica_ou_extensao_1214
+
+    # Coleta 12.14: B26/T25 aceitam somente os ramos condicionais exatos da
+    # candidata; a fórmula homologada permanece integral no ramo padrão.
     for celula in ("B26", "T21", "T22", "T23", "T24", "T25", "T26",
                    "W46", "W47", "W48", "W53", "W54", "W55", "W56", "W57"):
-        assert runtime[celula].value == template[celula].value, (
-            f"{celula} foi alterada — fora do escopo da Etapa 44"
+        assert_identica_ou_extensao_1214(
+            "MEMORIA_RESULTADOS", celula, template[celula].value, runtime[celula].value
         )
 
 
@@ -310,11 +314,20 @@ def test_orientacao_indica_comecar_por_itens_remanesc(wb_runtime):
 def test_orientacao_nao_desloca_layout(wb_runtime, wb_template):
     """Sem aba nova, sem linha nova e sem aumento de altura das areas."""
     novas = set(wb_runtime.sheetnames) - set(wb_template.sheetnames)
-    assert novas == {"CICLO_EM_EXECUCAO"}  # ja criada em runtime desde a 29C.1
+    # CICLO_EM_EXECUCAO: runtime desde a 29C.1; GRAFICOS: apoio delimitado
+    # da Coleta 12.14, sempre após RESULTADOS. Nenhuma outra aba nova.
+    assert novas == {"CICLO_EM_EXECUCAO", "GRAFICOS"}
+    assert wb_runtime.sheetnames[-1] == "GRAFICOS"
+    # Coleta 12.14: itens_Remanesc ganha somente BJ:BO, à direita da grade
+    # homologada (BK:BL ocultas); nenhuma coluna existente é deslocada.
+    novas_colunas = {"aditivos": (), "itens_Remanesc": ("BJ", "BK", "BL", "BM", "BN", "BO")}
     for aba in ("aditivos", "itens_Remanesc"):
         runtime, template = wb_runtime[aba], wb_template[aba]
         assert runtime.max_row == template.max_row
-        assert runtime.max_column == template.max_column
+        assert runtime.max_column == template.max_column + len(novas_colunas[aba])
+        for coluna in range(1, template.max_column + 1):
+            assert runtime.cell(1, coluna).value == template.cell(1, coluna).value
+        assert all(runtime[f"{c}1"].value for c in novas_colunas[aba])
         altura_rt = getattr(runtime.row_dimensions.get(1), "height", None)
         altura_tp = getattr(template.row_dimensions.get(1), "height", None)
         assert altura_rt == altura_tp

@@ -198,8 +198,16 @@ def test_camada_tecnica_preserva_formulas_homologadas():
 @pytest.mark.parametrize("origem", ["template", "gerado"])
 def test_ordem_e_visibilidade_das_abas(origem):
     wb = _template() if origem == "template" else _gerado()
-    assert wb.sheetnames[-1] == ABA_RESULTADOS
-    assert wb.sheetnames[-2] == ABA_RESULTADOS_DETALHE
+    abas = list(wb.sheetnames)
+    if origem == "gerado":
+        # Coleta 12.14: somente a aba de apoio GRAFICOS, delimitada e visivel,
+        # vem apos a pagina executiva.
+        from _seguranca_xlsx import guia_visual_delimitado
+
+        assert abas[-1] == "GRAFICOS" and guia_visual_delimitado(wb)
+        abas = abas[:-1]
+    assert abas[-1] == ABA_RESULTADOS
+    assert abas[-2] == ABA_RESULTADOS_DETALHE
     assert wb[ABA_RESULTADOS].sheet_state == "visible"
     # AJUSTES-XLS-UX pos-174: camada tecnica oculta por padrao (hidden normal,
     # reexibivel; nunca veryHidden).
@@ -299,11 +307,28 @@ def test_formatacao_condicional_executiva_sobrevive_a_geracao():
 
 
 def test_seguranca_aceita_a_estrutura_nova_com_17_abas():
-    from _seguranca_xlsx import ABAS_PERMITIDAS, MAX_ABAS_WORKBOOK
+    from _seguranca_xlsx import (
+        ABAS_PERMITIDAS,
+        MAX_ABAS_WORKBOOK,
+        guia_visual_delimitado,
+        validar_geometria_workbook,
+    )
 
-    nomes = _gerado().sheetnames
-    assert len(nomes) == 17 <= MAX_ABAS_WORKBOOK
+    # A estrutura homologada de 17 abas (16 do modelo + CICLO_EM_EXECUCAO
+    # criada em runtime) e o orcamento geral nao mudam; a Coleta 12.14 gerada
+    # so acrescenta GRAFICOS, admitida acima do orcamento apenas como aba de
+    # apoio delimitada (sem elevar o limite geral).
+    assert MAX_ABAS_WORKBOOK == 17
+    wb = _gerado()
+    nomes = wb.sheetnames
+    assert len(nomes) == MAX_ABAS_WORKBOOK + 1
+    assert [n for n in nomes if n not in _template().sheetnames] == [
+        "CICLO_EM_EXECUCAO", "GRAFICOS",
+    ]
+    assert nomes[-1] == "GRAFICOS"
+    assert guia_visual_delimitado(wb)
     assert set(nomes) <= ABAS_PERMITIDAS
+    validar_geometria_workbook(wb)
 
 
 def test_versionamento_e_linhagem():

@@ -172,13 +172,23 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # Regressão integral do PR 217 em 4 fatias determinísticas: cada arquivo
+  # tests/test_*.py cai na fatia crc32(nome) % 4, a mesma partição na
+  # candidata e na base. A união das fatias é a suíte inteira; nenhuma
+  # verificação é omitida. PYTHONHASHSEED fixo torna a impressão de sets
+  # comparável entre as árvores.
   regressao-integral-candidata:
-    name: Regressão integral PR 217 (sem Excel nativo)
+    name: Regressão integral PR 217 (sem Excel nativo) — fatia ${{ matrix.fatia }}/4
     if: github.event_name == 'pull_request' && github.event.pull_request.number == 217
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        fatia: [0, 1, 2, 3]
     env:
       RUN_EXCEL_INTEGRATION: "0"
+      PYTHONHASHSEED: "0"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -188,24 +198,41 @@ jobs:
           cache-dependency-path: requirements.txt
       - name: Instalar dependências
         run: python -m pip install --disable-pip-version-check -r requirements.txt pytest==8.4.1
-      - name: Regressão integral
-        run: python -m pytest -vv --tb=short -rA tests --junitxml=regressao-pr217.xml
+      - name: Selecionar arquivos da fatia
+        run: |
+          python - "${{ matrix.fatia }}" 4 > fatia.txt <<'PY'
+          import pathlib, sys, zlib
+          i, n = int(sys.argv[1]), int(sys.argv[2])
+          for p in sorted(pathlib.Path("tests").glob("test_*.py")):
+              if zlib.crc32(p.name.encode()) % n == i:
+                  print(p.as_posix())
+          PY
+          wc -l fatia.txt
+      - name: Regressão integral (fatia)
+        run: python -m pytest -vv --tb=short -rA $(cat fatia.txt) --junitxml=regressao-pr217-${{ matrix.fatia }}.xml
       - name: Evidência de regressão
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: regressao-integral-pr217
-          path: regressao-pr217.xml
-          if-no-files-found: warn
+          name: regressao-integral-pr217-${{ matrix.fatia }}
+          path: |
+            regressao-pr217-${{ matrix.fatia }}.xml
+            fatia.txt
+          if-no-files-found: error
           retention-days: 14
 
   diagnostico-baseline-pr217:
-    name: Diagnóstico diferencial PR 217 (base de produção)
+    name: Regressão integral da base de produção (PR 217) — fatia ${{ matrix.fatia }}/4
     if: github.event_name == 'pull_request' && github.event.pull_request.number == 217
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        fatia: [0, 1, 2, 3]
     env:
       RUN_EXCEL_INTEGRATION: "0"
+      PYTHONHASHSEED: "0"
     steps:
       - uses: actions/checkout@v7
         with:
@@ -215,56 +242,67 @@ jobs:
           python-version: "3.11"
       - name: Instalar dependências da base
         run: python -m pip install --disable-pip-version-check -r requirements.txt pytest==8.4.1
-      - name: Reproduzir arquivos com falhas do CI 491 na base
+      - name: Selecionar arquivos da fatia (mesma partição da candidata)
         run: |
-          python -m pytest -vv --tb=short -ra --junitxml=baseline-pr217.xml \
-            tests/test_26h_novos_itens.py \
-            tests/test_441_base_fisica_c0_temporal.py \
-            tests/test_44_novos_itens_aditivo_vta.py \
-            tests/test_acabamento_visual_coleta_ui.py \
-            tests/test_adequacao_web_golden.py \
-            tests/test_admissibilidade_comunicacoes_expanders.py \
-            tests/test_ajustes_finais_layout.py \
-            tests/test_ajustes_integrados_ux_comunicacao_vta.py \
-            tests/test_ajustes_ux_homologacao.py \
-            tests/test_ajustes_xls_51c.py \
-            tests/test_baseline_inventario_resultados.py \
-            tests/test_baseline_resultados.py \
-            tests/test_baseline_resultados_goldens.py \
-            tests/test_ciclo_em_execucao_itemizado_29c1.py \
-            tests/test_ciclo_em_execucao_opcionalidade_29c2.py \
-            tests/test_ciclos_12_competencias.py \
-            tests/test_coleta_114_aditivos_ciclo_execucao.py \
-            tests/test_coleta_117_historico_vu_base_economica.py \
-            tests/test_coleta_118_ajustes_em_uso.py \
-            tests/test_coleta_124_precisao_saldo.py \
-            tests/test_efeitos_financeiros_itens_pc.py \
-            tests/test_efeitos_financeiros_metodo_financeiro.py \
-            tests/test_escala_pcs_26g.py \
-            tests/test_formalizacao_compat_etapa3.py \
-            tests/test_hotfix_resultados_retro_vta.py \
-            tests/test_integridade_template_xlsx.py \
-            tests/test_pc_ux_1.py \
-            tests/test_referencia_temporal_e_nome_coleta.py \
-            tests/test_reidratacao_apuracao_valor_global.py \
-            tests/test_resultados_51a_retroativo.py \
-            tests/test_resultados_consolidados_26f.py \
-            tests/test_resultados_contract_pr1.py \
-            tests/test_resultados_executivo_v3.py \
-            tests/test_resultados_sem_efeito_150.py \
-            tests/test_retroativo_potencial_pc.py \
-            tests/test_temporalidade_aditivos_data_efeito.py \
-            tests/test_upload_docs_flow.py \
-            tests/test_ux_pos174_itens_consumidos.py \
-            tests/test_ux_posicao_datas_arredondamento.py \
-            tests/test_vta_posicoes_resultados.py \
-            tests/test_vta_u2_uniformidade_global.py \
-            tests/test_vta_u2_uniformizacao.py
-      - name: Evidência diferencial da base
+          python - "${{ matrix.fatia }}" 4 > fatia.txt <<'PY'
+          import pathlib, sys, zlib
+          i, n = int(sys.argv[1]), int(sys.argv[2])
+          for p in sorted(pathlib.Path("tests").glob("test_*.py")):
+              if zlib.crc32(p.name.encode()) % n == i:
+                  print(p.as_posix())
+          PY
+          wc -l fatia.txt
+      - name: Regressão integral da base (fatia)
+        run: python -m pytest -vv --tb=short -rA $(cat fatia.txt) --junitxml=baseline-pr217-${{ matrix.fatia }}.xml
+      - name: Evidência da base
         if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: baseline-pr217
-          path: baseline-pr217.xml
+          name: baseline-pr217-${{ matrix.fatia }}
+          path: |
+            baseline-pr217-${{ matrix.fatia }}.xml
+            fatia.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  # Não é gate de aceitação da suíte: as regressões acima continuam
+  # vermelhas enquanto houver falha. Este job reprova apenas o que a
+  # candidata acrescenta em relação à produção (docs/regressao_pr217_classificacao.json).
+  gate-diferencial-pr217:
+    name: Gate diferencial PR 217 (candidata × produção)
+    if: always() && github.event_name == 'pull_request' && github.event.pull_request.number == 217
+    needs: [regressao-integral-candidata, diagnostico-baseline-pr217]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BASE_PRODUCAO: bf9e6379bae86312ca256ed3a2e2f5b72f52fe1b
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Obter relatórios
+        uses: actions/download-artifact@v7
+        with:
+          path: relatorios
+      - name: Comparar candidata e produção
+        run: |
+          set -euo pipefail
+          mkdir -p junit/candidata junit/base
+          cp relatorios/regressao-integral-pr217-*/regressao-pr217-*.xml junit/candidata/
+          cp relatorios/baseline-pr217-*/baseline-pr217-*.xml junit/base/
+          git fetch --no-tags --depth=1 origin "$BASE_PRODUCAO"
+          git show "$BASE_PRODUCAO:_versao.py" > versao_base.py
+          python tools/gate_diferencial_regressao.py \
+            --candidata junit/candidata --base junit/base \
+            --versao-candidata _versao.py --versao-base versao_base.py \
+            --classificadas docs/regressao_pr217_classificacao.json \
+            --fatias 4 --resumo "$GITHUB_STEP_SUMMARY" | tee gate-diferencial-pr217.md
+      - name: Evidência do gate
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: gate-diferencial-pr217
+          path: gate-diferencial-pr217.md
           if-no-files-found: warn
           retention-days: 14
