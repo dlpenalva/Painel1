@@ -198,3 +198,73 @@ jobs:
           path: regressao-pr217.xml
           if-no-files-found: warn
           retention-days: 14
+
+  diagnostico-baseline-pr217:
+    name: Diagnóstico diferencial PR 217 (base de produção)
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 217
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      RUN_EXCEL_INTEGRATION: "0"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: bf9e6379bae86312ca256ed3a2e2f5b72f52fe1b
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Instalar dependências da base
+        run: python -m pip install --disable-pip-version-check -r requirements.txt pytest==8.4.1
+      - name: Reproduzir arquivos com falhas do CI 491 na base
+        run: |
+          python -m pytest -vv --tb=short -ra --junitxml=baseline-pr217.xml \
+            tests/test_26h_novos_itens.py \
+            tests/test_441_base_fisica_c0_temporal.py \
+            tests/test_44_novos_itens_aditivo_vta.py \
+            tests/test_acabamento_visual_coleta_ui.py \
+            tests/test_adequacao_web_golden.py \
+            tests/test_admissibilidade_comunicacoes_expanders.py \
+            tests/test_ajustes_finais_layout.py \
+            tests/test_ajustes_integrados_ux_comunicacao_vta.py \
+            tests/test_ajustes_ux_homologacao.py \
+            tests/test_ajustes_xls_51c.py \
+            tests/test_baseline_inventario_resultados.py \
+            tests/test_baseline_resultados.py \
+            tests/test_baseline_resultados_goldens.py \
+            tests/test_ciclo_em_execucao_itemizado_29c1.py \
+            tests/test_ciclo_em_execucao_opcionalidade_29c2.py \
+            tests/test_ciclos_12_competencias.py \
+            tests/test_coleta_114_aditivos_ciclo_execucao.py \
+            tests/test_coleta_117_historico_vu_base_economica.py \
+            tests/test_coleta_118_ajustes_em_uso.py \
+            tests/test_coleta_124_precisao_saldo.py \
+            tests/test_efeitos_financeiros_itens_pc.py \
+            tests/test_efeitos_financeiros_metodo_financeiro.py \
+            tests/test_escala_pcs_26g.py \
+            tests/test_formalizacao_compat_etapa3.py \
+            tests/test_hotfix_resultados_retro_vta.py \
+            tests/test_integridade_template_xlsx.py \
+            tests/test_pc_ux_1.py \
+            tests/test_referencia_temporal_e_nome_coleta.py \
+            tests/test_reidratacao_apuracao_valor_global.py \
+            tests/test_resultados_51a_retroativo.py \
+            tests/test_resultados_consolidados_26f.py \
+            tests/test_resultados_contract_pr1.py \
+            tests/test_resultados_executivo_v3.py \
+            tests/test_resultados_sem_efeito_150.py \
+            tests/test_retroativo_potencial_pc.py \
+            tests/test_temporalidade_aditivos_data_efeito.py \
+            tests/test_upload_docs_flow.py \
+            tests/test_ux_pos174_itens_consumidos.py \
+            tests/test_ux_posicao_datas_arredondamento.py \
+            tests/test_vta_posicoes_resultados.py \
+            tests/test_vta_u2_uniformidade_global.py \
+            tests/test_vta_u2_uniformizacao.py
+      - name: Evidência diferencial da base
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: baseline-pr217
+          path: baseline-pr217.xml
+          if-no-files-found: warn
+          retention-days: 14
