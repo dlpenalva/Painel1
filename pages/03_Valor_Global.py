@@ -6368,7 +6368,12 @@ if resultado:
     temporal=resultado.get("saldo_temporal_comum") or {}
     if temporal.get("ativo"):
         with st.expander("Saldo por item reconstruído no corte — conferência",expanded=True):
-            st.caption("A posição reconstruída não substitui pagamentos, consumo declarado nem o VTA do método selecionado.")
+            if temporal.get("pc_aplicavel"):
+                st.caption("PC: posição física reconstruída no corte para a composição histórica; pagamentos anteriores e potencial preservados.")
+            else:
+                st.caption("Conferência quantitativa, sem substituir pagamentos ou consumos declarados.")
+                if temporal.get("motivo_pc"):
+                    st.warning(temporal["motivo_pc"])
             if temporal.get("disponivel"):
                 st.metric("Saldo atualizado na referência do corte",moeda(temporal["saldo"]))
                 st.caption(f"Fotografia: {temporal['data_fotografia']} · corte: {temporal['data_saldo']}")

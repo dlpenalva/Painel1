@@ -55,12 +55,19 @@ def ler_saldo_temporal_comum(wb,leitura):
            and m["AL18"].value==1 and m["AQ1"].value=="FIN_QTD_NO_CORTE"):
         return falha("Exige fotografia válida do ciclo vigente anterior ao corte e movimentos comprovados.")
     try:
-        ler_eventos_quantitativos(wb,pos,corte)
+        eventos=ler_eventos_quantitativos(wb,pos,corte)
         res=recompor_saldo_ao_corte(wb,pos,corte,confirmacao_comum=True,detalhar=True)
         res.update(ativo=True,disponivel=True,metodo=metodo,oficial=False)
         if metodo=="consumidos":
             regs=(leitura.get("itens_consumidos_v10") or {}).get("itens") or []
             res["conferencia_itens"]=comparar_itens_corte(res["itens"],regs)
+        else:
+            from _pc_temporal_1214 import comprovar_pc_temporal
+            try:
+                res.update(comprovar_pc_temporal(wb,pos,res,corte,eventos))
+                res["oficial"]=True
+            except (ValueError,TypeError,ArithmeticError,KeyError) as e:
+                res.update(pc_aplicavel=False,motivo_pc=str(e))
         return res
     except (ValueError,TypeError,ArithmeticError,KeyError) as e:
         return falha(str(e))

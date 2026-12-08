@@ -252,3 +252,29 @@ def test_saldo_temporal_comum_pc_itens():
             assert r["conferencia_itens"][0]["status"]=="OK"
     w["itens_Remanesc"]["BO2"]=None
     assert not ler_saldo_temporal_comum(w,l)["disponivel"]
+
+
+def test_pc_temporal_prova_execucao_e_saldo_por_item():
+    from datetime import date
+    from _saldo_temporal_comum import ler_saldo_temporal_comum
+    w,l=_cache_financeiro_sintetico()
+    pos=l["ciclo_em_execucao"]
+    pos.update(data_posicao=date(2024,10,31),data_fim=date(2024,12,31),total_valor_remanescente=7700)
+    pos["itens"][0].update(remanescente_atual=700,vu_atualizado=11,
+                           quantidade_consumida=200,ciclo_referencia="C1",
+                           data_referencia=date(2024,1,1),alteracoes_liquidas_periodo=0)
+    w["CONTROLE"]["B16"]="12.14"; w["CONTROLE"]["G29"]="Sim"
+    w["parametros"]["I3"]=date(2024,1,1)
+    w["itens_Remanesc"]["BO2"]=150
+    a=w["aditivos"]
+    for k,v in dict(A2="I1",B2=date(2024,11,1),D2="Acrescimo",E2=50,J2=11,L2=550,N2=50,O2="OK").items():
+        a[k]=v
+    m=w["MEMORIA_RESULTADOS"]
+    for k,v in dict(B4="PCs",AO1="FIN_ADITIVO_VALIDO",AL18=1,AQ1="FIN_QTD_NO_CORTE",AQ2=600,AR2=6000,AS2=6600,AL19=1,
+                    T26=0,W49=1,T58=0,AY2=3850,AY201=3850,AY202="OK",T49=1,T50=3850,T51=6600,T52=600,T53=6000).items():
+        m[k]=v
+    r=ler_saldo_temporal_comum(w,l)
+    assert r["disponivel"] and r["oficial"] and r["pc_aplicavel"],r
+    assert r["execucao_fisica_atualizada"]==3850 and r["saldo"]==6600
+    m["AY2"]=3849
+    assert not ler_saldo_temporal_comum(w,l)["pc_aplicavel"]

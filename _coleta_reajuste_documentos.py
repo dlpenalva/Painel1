@@ -414,9 +414,14 @@ def adaptar_coleta_reajuste_para_documentos(
     if fin_pendente.get("ativo") and fin_pendente.get("disponivel"):
         rem_original=fin_pendente["saldo_base"]
         rem_atualizado=fin_pendente["saldo_remanescente"]
+    temporal=(leitura or {}).get("saldo_temporal_comum") or {}
+    pc_temporal=temporal.get("ativo") and temporal.get("metodo")=="pc"
+    if pc_temporal and temporal.get("pc_aplicavel"):
+        rem_original=temporal["saldo_base"]
+        rem_atualizado=temporal["saldo"]
     previa=(leitura or {}).get("previa_vta_formalizado") or {}
     incremental=bool(previa.get("modo_integrado"))
-    if (metodo_python == "consumidos" and vta_python is None) or pendencia_efeito_financeiro or (fin_pendente.get("ativo") and not fin_pendente.get("disponivel")) or (incremental and vta_python is None):
+    if (metodo_python == "consumidos" and vta_python is None) or pendencia_efeito_financeiro or (fin_pendente.get("ativo") and not fin_pendente.get("disponivel")) or ((incremental or pc_temporal) and vta_python is None):
         valor_total = None
     else:
         # P0-ROBUSTEZ-VALORES-1: idem para o VTA — ausencia de calculo canonico

@@ -434,6 +434,15 @@ def _composicao_vta_pc(
         fisico.get("disponivel") and fisico.get("completo") and fisico.get("valido")
     )
     prova=leitura.get("prova_posicao_pc_1214") or {}
+    temporal=leitura.get("saldo_temporal_comum") or {}
+    if temporal.get("ativo") and temporal.get("metodo")=="pc":
+        if not temporal.get("disponivel") or not temporal.get("pc_aplicavel"):
+            return {"disponivel":False,"motivo":temporal.get("motivo_pc") or temporal.get("motivo") or "PC temporal sem prova da abertura e corte."}
+        from datetime import date
+        fisico=dict(fisico,total_valor_consumido=temporal["execucao_fisica_atualizada"],
+                    total_valor_remanescente=temporal["saldo"],data_posicao=date.fromisoformat(temporal["data_saldo"]))
+        prova={"abertura_completa":True,"atual":True}
+        fisico_ok=True
     if prova.get("abertura_completa"):
         fisico_ok = fisico_ok and prova.get("atual") is True
         if not fisico_ok:

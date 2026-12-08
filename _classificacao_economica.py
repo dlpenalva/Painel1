@@ -166,8 +166,9 @@ def aplicar_comprometido_comum(wb):
     c.add_data_validation(dv); dv.add("G28")
     m["AN1"]="SALDO_COMPROMETIDO_PC_ITENS"
     m["AN2"]=('=IF(CONTROLE!$G$28="","INATIVO",IFERROR(IF(AND(OR($B$4="Itens",'
-              'AND($B$4="PCs",$W$49=1,CICLO_EM_EXECUCAO!$D$5=CONTROLE!$B$3,'
-              'ISNUMBER(CICLO_EM_EXECUCAO!$A$9),ABS(CICLO_EM_EXECUCAO!$A$9-$D$35)<=0.005)),'
+              'AND($B$4="PCs",OR(AND($W$49=1,CICLO_EM_EXECUCAO!$D$5=CONTROLE!$B$3,'
+              'ISNUMBER(CICLO_EM_EXECUCAO!$A$9),ABS(CICLO_EM_EXECUCAO!$A$9-$D$35)<=0.005),'
+              'AND(CONTROLE!$G$29="Sim",$AY$202="OK",ISNUMBER($AL$11),ABS($AL$11-$D$35)<=0.005)))),'
               'ISNUMBER($B$26),ISNUMBER($D$35),ISNUMBER(CONTROLE!$G$28),'
               'CONTROLE!$G$28>=0,CONTROLE!$G$28<=$D$35,'
               'ABS(CONTROLE!$G$28-ROUND(CONTROLE!$G$28,2))<0.00000001),"OK","REVISAR"),"REVISAR"))')

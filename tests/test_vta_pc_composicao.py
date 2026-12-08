@@ -199,3 +199,14 @@ def test_coleta_1214_instala_prioridade_pc_sem_alterar_template():
     assert "CICLO_EM_EXECUCAO!$Q$13:$Q$211" not in legado["MEMORIA_RESULTADOS"]["T49"].value
     wb.close()
     legado.close()
+
+
+def test_pc_temporal_mantem_historico_sem_duplicar_execucao():
+    leitura=_leitura(pcs=_PC_POR_CICLO | {"C4":999999.0})
+    leitura["saldo_temporal_comum"]={"ativo":True,"metodo":"pc","disponivel":True,"pc_aplicavel":True,
+        "execucao_fisica_atualizada":1000,"saldo":GOLDEN["C4_REM"]-1000,"data_saldo":"2026-12-07"}
+    comp=C.montar_composicao_vta(leitura)
+    assert comp["disponivel"] and comp["vta_composicao"]==GOLDEN["VTA"]
+    assert comp["saldo_remanescente"]["valor_atualizado"]==GOLDEN["C4_REM"]-1000
+    leitura["saldo_temporal_comum"]["pc_aplicavel"]=False
+    assert not C.montar_composicao_vta(leitura)["disponivel"]

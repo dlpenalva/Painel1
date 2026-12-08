@@ -2207,6 +2207,8 @@ def obter_coleta_oficial_bytes() -> bytes:
     aplicar_prioridade_pc(wb)
     from _financeiro_pendente_1214 import aplicar_financeiro_pendente
     aplicar_financeiro_pendente(wb)
+    from _pc_temporal_1214 import instalar_pc_temporal
+    instalar_pc_temporal(wb)
     from _classificacao_economica import aplicar_comprometido_comum
     aplicar_comprometido_comum(wb)
     from _integracao_vta_incremental import instalar_vta_incremental

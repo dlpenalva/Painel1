@@ -1192,6 +1192,11 @@ def _montar_memoria_por_ciclo(
                  "retroativo_potencial_vta":fin_pendente["retroativo_potencial_vta"]}
         else:
             vta=None
+    temporal=leitura.get("saldo_temporal_comum") or {}
+    if _metodo_configurado=="pc" and temporal.get("ativo") and not composicao.get("disponivel"):
+        vta=None
+        metodo_escolhido="pc"
+        vta_pc_fail_closed=True
     previa=leitura.get("previa_vta_formalizado") or {}
     if previa.get("modo_integrado"):
         from _integracao_vta_incremental import aplicar_incremental_ao_vta

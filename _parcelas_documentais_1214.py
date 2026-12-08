@@ -22,10 +22,12 @@ def projetar_parcelas_documentais(objeto,leitura=None,campos_nc=()):
     # Se faltar prova material, não publicar nem mesmo as parcelas numéricas.
     comprovada=bool(classe.get("disponivel") and not campos_nc
                      and (not fin.get("ativo") or fin.get("disponivel"))
+                     and (not temp.get("ativo") or temp.get("disponivel") and (temp.get("metodo")!="pc" or temp.get("pc_aplicavel")))
                      and (not inc.get("modo_integrado") or inc.get("disponivel") and
                           (memoria.get("vta") or {}).get("decomposicao_historica_comprovada"))
                      and (not comprometido.get("ativo") or classe.get("comprometido_disponivel")))
     specs=(
+        ("vta","VTA da apuração"),
         ("pago","Principal pago"),
         ("pago_comprovado","Pagamento comprovado — subtotal quando aplicável"),
         ("principal_pendente","Principal executado não pago"),
