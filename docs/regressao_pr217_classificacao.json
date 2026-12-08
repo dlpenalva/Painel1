@@ -3,8 +3,8 @@
   "classificadas": {
     "tests.test_baseline_inventario_resultados::test_inventario_dos_testes_acoplados_esta_registrado": {
       "classe": "divida_tecnica_sem_impacto_funcional",
-      "justificativa": "Inventário de testes acoplados à aba RESULTADOS desatualizado já na produção (esperado 53 arquivos; produção 85). A candidata acrescenta arquivos de teste que leem RESULTADOS. Sem efeito em cálculo ou documento.",
-      "assinatura_candidata": "3b53dd2c06c85c922500f687f0f1304ac45a898fb563b35c15caccf5d8b81122",
+      "justificativa": "Inventário de testes acoplados à aba RESULTADOS desatualizado já na produção (esperado 53 arquivos; produção 85). A candidata acrescenta arquivos de teste que leem RESULTADOS. Sem efeito em cálculo ou documento. Reauditada no CI #496: +2 ocorrências textuais da classe E vindas dos testes da estabilização (642 contra 640), sem efeito econômico.",
+      "assinatura_candidata": "9c14a1d4adad03f656709ac37de078ec0bd547fdaece3a16ad6d3fe58c8394ee",
       "assinatura_base": "7709a4f1c246f4a951c6ea669412931621c93a57668305627851168f7ec14430"
     },
     "tests.test_ciclo_em_execucao_opcionalidade_29c2::test_nenhuma_formula_legada_depende_da_aba_opcional": {
