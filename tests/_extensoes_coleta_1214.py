@@ -148,10 +148,51 @@ def formula_esperada(aba: str, celula: str, legado: str) -> str:
     return legado
 
 
+# 12.33 — travas econômicas (auditoria independente E1/E3/E4, A2, A4).
+# Envoltório mais externo, instalado depois das camadas 12.14. Literais
+# escritos aqui de forma independente do módulo de produção.
+_T = 'MEMORIA_RESULTADOS!$BF$5="BLOQUEADO"'
+_A2 = 'MEMORIA_RESULTADOS!$BF$7="DECOMPOSICAO"'
+_A4 = 'MEMORIA_RESULTADOS!$BF$8="INCREMENTAL"'
+TRAVAS_1233 = {
+    ("MEMORIA_RESULTADOS", "B26"): ('$BF$5="BLOQUEADO"', '""'),
+    ("MEMORIA_RESULTADOS", "E26"): ('$BF$5="BLOQUEADO"', '"REVISE - VTA BLOQUEADO (VER MEMORIA_RESULTADOS!BF6)"'),
+    ("RESULTADOS_DETALHE", "B3"): (_T, '"REVISE"'),
+    ("RESULTADOS", "D20"): (_T, "MEMORIA_RESULTADOS!$BF$6"),
+    ("RESULTADOS", "C9"): (_A2, "MEMORIA_RESULTADOS!$AG$2"),
+    ("RESULTADOS", "E9"): (_A2, "MEMORIA_RESULTADOS!$AG$2"),
+    ("RESULTADOS", "C10"): (_A2, '"Itens consumidos: a decomposição do reajuste por ciclo não é retroativo '
+                                 'reconhecido (não há evidência de pagamento); ver RESULTADOS_DETALHE."'),
+    ("RESULTADOS", "E10"): (_A2, '"Sem retroativo reconhecido neste método sem evidência de pagamento."'),
+    ("RESULTADOS_DETALHE", "A83"): (_A4, '"Último VTA formalizado"'),
+    ("RESULTADOS_DETALHE", "B83"): (_A4, "ROUND(CONTROLE!$G$8,2)"),
+    ("RESULTADOS_DETALHE", "C83"): (_A4, '"Base formalizada informada em CONTROLE (G8)."'),
+    ("RESULTADOS_DETALHE", "A84"): (_A4, '"(+) Impacto elegível do reajuste"'),
+    ("RESULTADOS_DETALHE", "B84"): (_A4, "ROUND(SUM(itens_Remanesc!$BL$2:$BL$200),2)"),
+    ("RESULTADOS_DETALHE", "C84"): (_A4, '"Quantidade elegível na data do efeito x (VU novo - VU anterior); '
+                                         'já contém o retroativo."'),
+    ("RESULTADOS_DETALHE", "A85"): (_A4, '"(+) Movimentos líquidos não incorporados"'),
+    ("RESULTADOS_DETALHE", "B85"): (_A4, "ROUND(N(CONTROLE!$G$19),2)"),
+    ("RESULTADOS_DETALHE", "C85"): (_A4, '"Alterações contratuais ainda não refletidas no último VTA (CONTROLE G19)."'),
+    ("RESULTADOS", "D17"): (_A4, '"Base formalizada informada em CONTROLE (G8)."'),
+    ("RESULTADOS", "D18"): (_A4, '"Impacto elegível do reajuste; já contém o retroativo."'),
+    ("RESULTADOS", "D19"): (_A4, '"Movimentos líquidos ainda não incorporados ao último VTA."'),
+}
+
+
+def formula_esperada_1233(aba: str, celula: str, legado: str) -> str:
+    """Forma exata na Coleta 12.33: extensão 12.14 + trava econômica externa."""
+    base = formula_esperada(aba, celula, legado)
+    if (aba, celula) not in TRAVAS_1233:
+        return base
+    cond, novo = TRAVAS_1233[(aba, celula)]
+    return f"=IF({cond},{novo},{_corpo(base)})"
+
+
 def assert_identica_ou_extensao_1214(aba: str, celula: str, legado, obtido) -> None:
-    """Igualdade com o template, ou a extensão 12.14 exata desta célula."""
+    """Igualdade com o template, ou a extensão 12.14/12.33 exata desta célula."""
     esperado = (
-        formula_esperada(aba, celula, legado)
+        formula_esperada_1233(aba, celula, legado)
         if isinstance(legado, str) and legado.startswith("=")
         else legado
     )

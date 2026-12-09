@@ -128,7 +128,8 @@ def aplicar_conferencias(wb):
     if ("GRAFICOS" in wb.sheetnames) != ("GUIA_VISUAL" in wb.sheetnames):
         from _guia_visual_vta import formula_alerta_vta, formula_observacao_vta
         wb["RESULTADOS"]["C13"] = formula_alerta_vta(FORMULAS_MENSAGENS_RESULTADOS["C13"])
-        wb["RESULTADOS"]["D20"] = formula_observacao_vta()
+        from _travas_economicas_1233 import preservar_trava_d20
+        wb["RESULTADOS"]["D20"] = preservar_trava_d20(wb["RESULTADOS"]["D20"].value, formula_observacao_vta())
     for endereco, texto in TEXTOS_MEMORIA_RESULTADOS.items():
         mem[endereco] = texto
 

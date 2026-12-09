@@ -131,7 +131,7 @@ def test_migracao_nao_age_sem_base_economica_canonica_em_aditivos():
 
 def test_gate_do_vta_na_origem_canonica(wb_template, wb_coleta_117):
     from _coleta_oficial import _nucleo_homologado_vta
-    from tests._extensoes_coleta_1214 import formula_esperada
+    from tests._extensoes_coleta_1214 import formula_esperada_1233 as formula_esperada
 
     for wb in (wb_template, wb_coleta_117):
         mem = wb["MEMORIA_RESULTADOS"]

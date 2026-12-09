@@ -195,7 +195,7 @@ def test_geracao_nao_conserta_os_pontos_da_11_8():
     pontos += list(co._TRECHOS_POSICAO_ATUAL_VTA)
     pontos += [("itens_PC", "K2"), ("itens_PC", "L2"), ("itens_PC", "K5001"),
                ("cobertura_temporal", "B8")]
-    from tests._extensoes_coleta_1214 import formula_esperada
+    from tests._extensoes_coleta_1214 import formula_esperada_1233 as formula_esperada
 
     # Coleta 12.14: a geracao nao reescreve os pontos da 11.8; so admite os
     # ramos condicionais exatos da candidata em volta da formula homologada.
