@@ -140,7 +140,7 @@ jobs:
 
   evidencia-documental-solucao-2:
     name: Evidência documental Solução 2
-    if: github.event_name == 'pull_request' && (github.event.pull_request.number == 212 || github.head_ref == 'ajuste/cl8us-1230-documentos-leiaute')
+    if: github.event_name == 'pull_request' && (github.event.pull_request.number == 217 || github.event.pull_request.number == 212 || github.head_ref == 'ajuste/cl8us-1230-documentos-leiaute')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

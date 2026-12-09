@@ -504,17 +504,31 @@ def _faixa_aditivos(adt: Mapping[str, Any], chave: str) -> str:
     return f"aditivos!${letra}$2:${letra}$200"
 
 
+def _data_abertura_atual() -> str:
+    """Data da fotografia, independente do calendário mensal F3:H3.
+
+    O modelo com DATA_ABERTURA_FISICA_EXATA não inventa fotografia para
+    ciclo futuro. F3 permanece fallback somente no layout legado sem I1.
+    """
+    ref = f'INDEX(parametros!$I$2:$I$6,MATCH($C$3,{_CICLOS_REFERENCIA},0))'
+    return (
+        f'IFERROR(IF(AND(ISNUMBER({ref}),{ref}>0),{ref},'
+        'IF(parametros!$I$1="DATA_ABERTURA_FISICA_EXATA","",$F$3)),"")'
+    )
+
+
 def _abertura_ciclo_atual(
     linha: int, origem: int, adt: Mapping[str, Any] = COLUNAS_ADITIVOS_12_1,
 ) -> str:
     """Fotografia de abertura do ciclo em execucao — regra da Coleta 11.5.
 
-    Mantida sem alteracao: e ela que alimenta A9 e, por ela, a cadeia oficial
-    (MEMORIA_RESULTADOS!W49/W50). Aditivos com DATA_EFEITO ate a abertura do
-    ciclo ja integram a fotografia (Regra B: o delta entra uma unica vez, aqui
-    e nao no periodo, pois a coluna I so soma movimentos com data
-    ESTRITAMENTE posterior a abertura).
+    A regra de saldo e aditivos permanece, mas usa a data física exata
+    (parametros!I) também no ciclo atual, não o início mensal F3.
+    Aditivos até a fotografia entram aqui; os posteriores entram em I,
+    uma única vez. Sem data declarada no modelo novo, recua à referência
+    anterior ou mantém o consumo indisponível.
     """
+    foto = _data_abertura_atual()
     escolha = "\"\""
     for ciclo, coluna, _linha, _indice in reversed(_REFERENCIAS_FISICAS):
         ref = f"posicao_contratual!${coluna}{origem}"
@@ -524,15 +538,15 @@ def _abertura_ciclo_atual(
         f'ROUND(SUMIFS({delta},'
         f'aditivos!$A$2:$A$200,A{linha},'
         f'aditivos!$C$2:$C$200,$C$3,'
-        f'aditivos!$B$2:$B$200,"<"&(INT($F$3)+1)),2)'
+        f'aditivos!$B$2:$B$200,"<"&(INT({foto})+1)),2)'
     )
     return (
-        f'IF(AND(posicao_contratual!$Z{origem},'
+        f'IF(NOT(ISNUMBER({foto})),"",IF(AND(posicao_contratual!$Z{origem},'
         f'COUNTIFS(aditivos!$A$2:$A$200,itens_Remanesc!$A{origem},'
-        f'aditivos!$B$2:$B$200,"<"&(INT($F$3)+1),'
+        f'aditivos!$B$2:$B$200,"<"&(INT({foto})+1),'
         f'{delta},">0")=0),0,'
         f'IF(ISNUMBER({escolha}),ROUND({escolha}+{delta_abertura},2),'
-        f'IF({delta_abertura}>0,{delta_abertura},"")))'
+        f'IF({delta_abertura}>0,{delta_abertura},""))))'
     )
 
 
@@ -561,9 +575,9 @@ def _formula_ciclo_referencia(
 
 
 def _formula_data_referencia(linha: int) -> str:
-    """Data da referencia (coluna Q): abertura $F$3 ou parametros!I de Ck."""
+    """Data da fotografia de P; F3 é apenas fallback de layout legado."""
     return (
-        f'=IF(OR(A{linha}="",P{linha}=""),"",IF(P{linha}=$C$3,$F$3,'
+        f'=IF(OR(A{linha}="",P{linha}=""),"",IF(P{linha}=$C$3,{_data_abertura_atual()},'
         f'IFERROR(INDEX(parametros!$I$2:$I$6,'
         f'MATCH(P{linha},{_CICLOS_REFERENCIA},0)),"")))'
     )
@@ -879,7 +893,7 @@ def _criar_aba_itemizada(wb):
         ws.cell(linha, 3).value = None  # vazio real; zero somente quando confirmado
         ws.cell(linha, 4).value = (
             f'=IF(OR(A{linha}="",$D$5="",C{linha}=""),"",'
-            f'IF(NOT(ISNUMBER(B{linha})),"",ROUND(B{linha}+I{linha}-C{linha},2)))'
+            f'IF(OR(NOT(ISNUMBER(B{linha})),NOT(ISNUMBER(I{linha}))),"",ROUND(B{linha}+I{linha}-C{linha},2)))'
         )
         ws.cell(linha, 5).value = _formula_vu(linha, origem, adt)
         ws.cell(linha, 6).value = (
@@ -889,7 +903,7 @@ def _criar_aba_itemizada(wb):
             f'=IF(OR(C{linha}="",E{linha}=""),"",ROUND(C{linha}*E{linha},2))'
         )
         ws.cell(linha, 9).value = (
-            f'=IF(OR(A{linha}="",$D$5="",NOT(ISNUMBER(Q{linha}))),"",'
+            f'=IF(OR(A{linha}="",$D$5="",NOT(ISNUMBER(Q{linha})),Q{linha}>$D$5),"",'
             f'ROUND(SUMIFS({delta},'
             f'aditivos!$A$2:$A$200,A{linha},'
             f'aditivos!$B$2:$B$200,">="&(INT(Q{linha})+1),'
@@ -902,7 +916,8 @@ def _criar_aba_itemizada(wb):
         ws.cell(linha, 11).value = (
             f'=IF(A{linha}="","",IF(OR(NOT(ISNUMBER($D$5)),'
             f'NOT(ISNUMBER($F$3)),NOT(ISNUMBER($H$3)),$D$5<$F$3,$D$5>$H$3),'
-            f'"ERRO: DATA FORA DO CICLO",IF(COUNTIF($A$13:$A$211,A{linha})>1,'
+            f'"ERRO: DATA FORA DO CICLO",IF(AND(ISNUMBER(Q{linha}),Q{linha}>$D$5),'
+            f'"ERRO: REFERENCIA FISICA POSTERIOR A POSICAO",IF(COUNTIF($A$13:$A$211,A{linha})>1,'
             f'"ERRO: ITEM DUPLICADO",IF(C{linha}="",'
             f'"INCOMPLETO: QTD ATUAL",IF(OR(NOT(ISNUMBER(C{linha})),C{linha}<0),'
             f'"ERRO: QTD INVALIDA",IF(NOT(ISNUMBER(B{linha})),'
@@ -912,7 +927,7 @@ def _criar_aba_itemizada(wb):
             f'"ERRO: REMANESCENTE SUPERA DISPONIVEL",IF(D{linha}<0,'
             f'"ERRO: CONSUMO NEGATIVO",IF(NOT(ISNUMBER(E{linha})),'
             f'"INCOMPLETO: VU",IF(ABS(J{linha})>0.005,'
-            f'"ERRO: CHECK FISICO","OK")))))))))))'
+            f'"ERRO: CHECK FISICO","OK"))))))))))))'
         )
         ws.cell(linha, 12).value = _formula_conferencia(linha, contar=False)
         ws.cell(linha, 13).value = (
@@ -1194,6 +1209,8 @@ def validar_posicao_ciclo_lida(
             erros_item.append(f"STATUS_XLS_{status_xls_normalizado}")
         elif status_xls_normalizado.startswith("ERRO:"):
             erros_item.append(f"STATUS_XLS_{status_xls_normalizado}")
+        if data_referencia is not None and posicao is not None and data_referencia > posicao:
+            erros_item.append("REFERENCIA_FISICA_POSTERIOR_A_POSICAO")
         referencia_conhecida = abertura is not None and (
             data_referencia is not None or "data_referencia" not in registro
         )
@@ -1368,9 +1385,22 @@ def ler_ciclo_em_execucao(
         # Compatibilidade com inspeções/manipulações sem recálculo do Excel:
         # se B foi materializada mas as novas colunas técnicas ainda não têm
         # cache, a semântica anterior era referência no próprio ciclo.
+        status_xls = ws.cell(linha, 11).value
         if abertura_bruta not in (None, ""):
             ciclo_referencia = ciclo_referencia or ciclo
-            data_referencia = data_referencia or inicio
+            par = wb["parametros"] if "parametros" in wb.sheetnames else None
+            usa_foto_exata = (layout_ultima_referencia and par is not None
+                              and par["I1"].value == "DATA_ABERTURA_FISICA_EXATA")
+            if usa_foto_exata:
+                cr = str(ciclo_referencia or "").strip().upper()
+                declarada = (_data(par.cell(int(cr[1]) + 2, 9).value)
+                             if re.fullmatch(r"C[0-4]", cr) else None)
+                # Não substituir a data em cache: o saldo e os deltas podem
+                # ter sido apurados em outro intervalo. Exigir novo recálculo.
+                if declarada is None or _data(data_referencia) != declarada:
+                    status_xls = "ERRO: REFERENCIA FISICA DIVERGENTE DE PARAMETROS"
+            else:
+                data_referencia = data_referencia or inicio
         itens_lidos.append({
             "origem_linha": linha,
             "item": ident,
@@ -1387,7 +1417,7 @@ def ler_ciclo_em_execucao(
             "valor_remanescente_atualizado": ws.cell(linha, 7).value,
             "alteracoes_liquidas_periodo": ws.cell(linha, 9).value,
             "check_fisico": ws.cell(linha, 10).value,
-            "status_xls": ws.cell(linha, 11).value,
+            "status_xls": status_xls,
             "consumo_itens_conferencia_xls": ws.cell(linha, 12).value,
             "divergencia_consumo_xls": ws.cell(linha, 13).value,
             "qtd_eventos_positivos_ate_data": ws.cell(linha, 15).value,

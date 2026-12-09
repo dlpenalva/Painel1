@@ -300,13 +300,14 @@ def test_formulas_aplicam_janela_exata_e_nao_referenciam_vta(coleta_runtime):
     formula_consumo = ws["D13"].value
     formula_valor_consumido = ws["F13"].value
     formula_remanescente = ws["G13"].value
-    # A janela do periodo comeca no dia SEGUINTE a referencia do item (Q13 =
-    # $F$3 no ciclo em execucao): o aditivo datado NO dia da referencia pertence
-    # a fotografia (coluna B), uma unica vez.
+    # O aditivo datado NO dia da fotografia pertence à coluna B, uma vez;
+    # o período começa no dia seguinte a Q13, não no início mensal F3.
     assert '">="&(INT(Q13)+1)' in formula_delta
     assert '"<="&$D$5' in formula_delta
     assert "NOT(ISNUMBER(Q13))" in formula_delta
-    assert "IF(P13=$C$3,$F$3," in ws["Q13"].value
+    assert f"IF(P13=$C$3,{FOTO_ATUAL_ESPERADA}," in ws["Q13"].value
+    assert "Q13>$D$5" in formula_delta
+    assert "Q13>$D$5" in ws["K13"].value
     assert "B13+I13-C13" in formula_consumo
     assert "D13*E13" in formula_valor_consumido
     assert "C13*E13" in formula_remanescente
@@ -329,17 +330,23 @@ def test_novo_item_usa_data_de_nascimento_e_suprimido_fica_visivel(coleta_runtim
     assert "$O13>0" in ws["A13"].value
     assert "posicao_contratual!$Z2" in ws["B13"].value
     # Fronteira por DIA: aditivo com efeito ate a abertura compoe a coluna B.
-    assert '"<"&(INT($F$3)+1)' in ws["B13"].value
+    assert f'"<"&(INT({FOTO_ATUAL_ESPERADA})+1)' in ws["B13"].value
     for coluna in ("V2", "R2", "N2", "J2", "F2"):
         assert f"posicao_contratual!${coluna}" in ws["B13"].value
     assert ws["P13"].value.startswith("=IF(")
     assert ws["Q13"].value.startswith("=IF(")
 
 
-# Fotografia de abertura do ciclo em execucao exatamente como na Coleta 11.5
-# (main 5df85eb). Ela alimenta A9 e, por ela, MEMORIA_RESULTADOS!W49/W50: a
+# Regra de abertura da Coleta 11.5 preservada, com a data exata da fotografia.
+# Ela alimenta A9 e, por ela, MEMORIA_RESULTADOS!W49/W50: a
 # ultima referencia conhecida (11.6) so pode RECUAR quando esta regra nao
 # produzir numero, nunca substitui-la.
+FOTO_ATUAL_ESPERADA = (
+    'IFERROR(IF(AND(ISNUMBER(INDEX(parametros!$I$2:$I$6,MATCH($C$3,{"C0","C1","C2","C3","C4"},0))),'
+    'INDEX(parametros!$I$2:$I$6,MATCH($C$3,{"C0","C1","C2","C3","C4"},0))>0),'
+    'INDEX(parametros!$I$2:$I$6,MATCH($C$3,{"C0","C1","C2","C3","C4"},0)),'
+    'IF(parametros!$I$1="DATA_ABERTURA_FISICA_EXATA","",$F$3)),"")'
+)
 ABERTURA_CICLO_ATUAL_COLETA_115 = (
     'IF(AND(posicao_contratual!$Z2,COUNTIFS(aditivos!$A$2:$A$200,itens_Re'
     'manesc!$A2,aditivos!$B$2:$B$200,"<"&(INT($F$3)+1),aditivos!$L$2:$L$2'
@@ -363,8 +370,12 @@ def test_ciclo_em_execucao_prevalece_com_a_regra_da_coleta_115(coleta_runtime):
     ws = wb[ABA_CICLO_EM_EXECUCAO]
     # P escolhe o ciclo em execucao sempre que a regra 11.5 da numero; B usa a
     # regra 11.5 integral nesse ramo. Recuo a Ck so na falta dela.
-    assert f"IF(ISNUMBER({ABERTURA_CICLO_ATUAL_COLETA_115}),$C$3," in ws["P13"].value
-    assert f"IF(P13=$C$3,{ABERTURA_CICLO_ATUAL_COLETA_115}," in ws["B13"].value
+    abertura = (
+        f'IF(NOT(ISNUMBER({FOTO_ATUAL_ESPERADA})),"",'
+        + ABERTURA_CICLO_ATUAL_COLETA_115.replace("INT($F$3)", f"INT({FOTO_ATUAL_ESPERADA})") + ")"
+    )
+    assert f"IF(ISNUMBER({abertura}),$C$3," in ws["P13"].value
+    assert f"IF(P13=$C$3,{abertura}," in ws["B13"].value
     # Referencia anterior: mesma convencao de QTD_REM_ABERTURA (aditivos do
     # proprio Ck com efeito ate a data da fotografia, uma unica vez).
     assert 'aditivos!$C$2:$C$200,P13,aditivos!$B$2:$B$200,"<"&(INT(Q13)+1)' in ws["B13"].value
@@ -525,3 +536,97 @@ def test_excel_com_recalcula_sem_reparo_ref_ou_erro():
             if isinstance(c.value, str) and c.value.startswith("=")
         ]
         assert not any("#REF!" in f.upper() for f in formulas)
+
+
+# Cenários independentes: calendário começa dia 1, fotografia exata dia 13.
+# O saldo-base 80 não inclui os aditivos informados: +7 no dia 5, +3 no
+# dia 13, +4 no dia 14 e +10 no mês seguinte. Portanto 90 na fotografia,
+# +14 no período, consumo 39 e saldo 65, ao VU 110.
+def _wb_foto_exata(foto, corte):
+    wb = Workbook()
+    wb.active.title = "posicao_referencia"
+    ctrl = wb.create_sheet("CONTROLE")
+    ctrl["B2"] = "C3"
+    par = wb.create_sheet("parametros")
+    par["B5"], par["C5"], par["D5"] = "C3", T0, FIM
+    par["I1"], par["I5"] = "DATA_ABERTURA_FISICA_EXATA", foto
+    rem = wb.create_sheet("itens_Remanesc")
+    rem["A2"], rem["C2"], rem["I2"] = "ITEM-1", 100, 80
+    pos = wb.create_sheet("posicao_contratual")
+    pos["R2"], pos["Z2"] = 80, False
+    hv = wb.create_sheet("historico_VU")
+    hv["F2"] = 110
+    ad = wb.create_sheet("aditivos")
+    for r, (d, delta) in enumerate(((date(2026,5,5),7),(date(2026,5,13),3),
+                                     (date(2026,5,14),4),(date(2026,6,15),10)), 2):
+        ad[f"A{r}"], ad[f"B{r}"], ad[f"C{r}"], ad[f"L{r}"] = "ITEM-1", d, "C3", delta
+    cons = wb.create_sheet("itens_Consumidos")
+    cons["A2"], cons["K2"] = "ITEM-1", 39
+    garantir_aba_ciclo_em_execucao(wb)
+    ce = wb[ABA_CICLO_EM_EXECUCAO]
+    ce["D5"], ce["C13"] = corte, 65
+    return wb
+
+
+@pytest.mark.parametrize("q,esperado", [(date(2026,5,13),True),(T0,False),(None,False)])
+def test_leitor_rejeita_fotografia_declarada_diferente_do_cache(q, esperado):
+    wb = _wb_foto_exata(date(2026,5,13),D)
+    ce = wb[ABA_CICLO_EM_EXECUCAO]
+    for cel, valor in {"C3":"C3","F3":T0,"H3":FIM,"A13":"ITEM-1","B13":90,
+                       "D13":39,"E13":110,"F13":4290,"G13":7150,"I13":14,
+                       "J13":0,"K13":"OK","P13":"C3","Q13":q,"R13":True}.items():
+        ce[cel]=valor
+    lido = ler_ciclo_em_execucao(wb)
+    assert lido["valido"] is esperado
+    if esperado:
+        assert lido["total_valor_consumido"] == 4290
+        assert lido["total_valor_remanescente"] == 7150
+    else:
+        assert any("REFERENCIA FISICA DIVERGENTE DE PARAMETROS" in e for e in lido["erros"])
+        assert lido["total_valor_consumido"] is None
+
+
+def test_leitor_bloqueia_posicao_anterior_a_fotografia():
+    wb = _wb_foto_exata(date(2026,5,13),date(2026,5,10))
+    ce = wb[ABA_CICLO_EM_EXECUCAO]
+    for cel, valor in {"C3":"C3","F3":T0,"H3":FIM,"A13":"ITEM-1","B13":90,
+                       "D13":25,"E13":110,"F13":2750,"G13":7150,"I13":0,
+                       "J13":0,"K13":"OK","P13":"C3","Q13":date(2026,5,13),"R13":True}.items():
+        ce[cel]=valor
+    lido = ler_ciclo_em_execucao(wb)
+    assert not lido["valido"]
+    assert any("REFERENCIA_FISICA_POSTERIOR_A_POSICAO" in e for e in lido["erros"])
+
+
+@pytest.mark.skipif(os.environ.get("RUN_EXCEL_INTEGRATION")!="1", reason="Excel COM opt-in")
+@pytest.mark.parametrize("foto,corte,modo", [
+    (date(2026,5,13),D,"exata"),
+    (date(2026,5,13),date(2026,5,10),"posterior"),
+    (None,D,"ausente"),
+])
+def test_nativo_fotografia_fisica_exata(tmp_path, foto, corte, modo):
+    from tests.test_coleta_oficial_runtime_excel import _recalcular_excel
+    wb = _wb_foto_exata(foto,corte)
+    caminho = tmp_path / f"foto_{modo}.xlsx"
+    wb.save(caminho)
+    wb.close()
+    _recalcular_excel(caminho)
+    w = load_workbook(caminho,data_only=True)
+    ce = w[ABA_CICLO_EM_EXECUCAO]
+    assert ce["F3"].value.date() == T0
+    if modo == "exata":
+        assert ce["Q13"].value.date() == foto
+        assert [ce[c].value for c in ("B13","I13","D13","F13","G13","A9")] == [90,14,39,4290,7150,7150]
+        assert ce["K13"].value == "OK"
+        assert ler_ciclo_em_execucao(w)["valido"]
+    else:
+        assert ce["D13"].value in (None,"")
+        assert ce["F13"].value in (None,"")
+        assert not ler_ciclo_em_execucao(w)["valido"]
+        if modo == "posterior":
+            assert ce["K13"].value == "ERRO: REFERENCIA FISICA POSTERIOR A POSICAO"
+            assert ce["A9"].value in (None,"")
+        else:
+            assert ce["Q13"].value in (None,"")
+            assert ce["B13"].value in (None,"")
+    w.close()
