@@ -420,3 +420,91 @@ def test_vta_vazio_no_excel_recalculado_diverge_do_python(manual, esperado):
         "controle": {"modo": "pc"},
     }
     assert reconciliar_xls_python(leitura)["status_geral"] == esperado
+
+
+# Auditoria pós-CI 501: limites do fator e posição em datas distintas.
+@pytest.mark.parametrize("computar_c2,pago,esperado", [
+    ("Nao", 109.20, Decimal("109.20")),
+    ("Sim", 105.00, Decimal("109.20")),
+])
+def test_base_pago_com_reajustes_ja_formalizados(computar_c2, pago, esperado):
+    """A base informada incorpora C1 (e C2 se já formalizado)."""
+    wb = Workbook()
+    p = wb.active
+    p.title = "parametros"
+    p["A10"], p["A11"] = "CICLO", "C0"
+    p["A3"], p["E3"], p["H3"] = "Nao", .05, date(2024, 1, 1)
+    p["A4"], p["E4"], p["H4"] = computar_c2, .04, date(2025, 1, 1)
+    p["A5"], p["A6"] = "Nao", "Nao"
+    fator = fa.fator_anterior(fa.fatores_da_apuracao(wb), date(2026, 6, 1), "C3")
+    assert fa.valor_com_fator_anterior(pago, fator) == esperado
+
+
+def test_financeiro_pendente_pago_nao_inclui_reajuste_proprio(monkeypatch):
+    """A conferência dos pagos deve respeitar o mesmo limite de ciclo do Excel."""
+    import _financeiro_pendente_1214 as pend
+    import _movimentos_financeiro_pendente as movimentos
+
+    wb = Workbook()
+    c = wb.active
+    c.title = "CONTROLE"
+    c["B2"], c["B3"], c["G17"] = "C4", CORTE, "Reconstrução histórica"
+    p = wb.create_sheet("parametros")
+    p["C2"], p["A10"], p["A11"] = date(2023, 1, 1), "CICLO", "C0"
+    for i, (inicio, fator) in enumerate(zip(*BASE)):
+        p.cell(2 + i, 8, inicio)
+        p.cell(11 + i, 5, fator)
+    m = wb.create_sheet("MEMORIA_RESULTADOS")
+    m["B4"], m["T48"], m["T58"] = "Financeiro", 0, 0
+    cobertura = wb.create_sheet("cobertura_temporal")
+    cobertura["B13"] = CORTE
+    f = wb.create_sheet("financeiro")
+    for col, header in enumerate(pend.HEADERS, 13):
+        f.cell(1, col, header)
+    f["R76"] = "Sim"
+    f["A2"], f["B2"], f["C2"], f["D2"] = date(2025, 6, 1), "c2", 100, 1.092
+    f["E2"], f["F2"], f["G2"] = 105, 5, "Nao"
+    f["M2"], f["N2"] = 1, "Nao"
+    pos = {"valido": True, "completo": True, "data_posicao": CORTE, "ciclo": "C4"}
+    monkeypatch.setattr(movimentos, "ler_movimentos", lambda *args: {})
+    observados = []
+
+    def conferir(pagos, *args, **kwargs):
+        observados.extend(pagos)
+        return None  # encerra após a verificação individual, sem simular saldo
+
+    monkeypatch.setattr(pend, "execucao_na_referencia", conferir)
+    pend.ler_financeiro_pendente(wb, {"ciclo_em_execucao": pos})
+    assert observados
+    assert observados[0] == (date(2025, 6, 1), 100, Decimal("105.00"))
+
+
+@nativo
+@pytest.mark.parametrize("confirmacao,oficial", [("Sim", True), (None, False)])
+def test_nativo_itens_fotografia_anterior_ao_corte(confirmacao, oficial, tmp_path):
+    """950 na foto anterior - 10 consumidos = 940 no corte; sem dupla contagem."""
+    caminho = tmp_path / "itens_foto_anterior.xlsx"
+
+    def ajustar(wb):
+        w = wb["CICLO_EM_EXECUCAO"]
+        w["D5"], w["C13"] = date(2027, 11, 30), 950
+        wb["itens_Remanesc"]["BO2"] = 10
+        wb["CONTROLE"]["G29"] = confirmacao
+
+    oraculo = _coleta("consecutivos", ROTULO_CONSUMIDOS, caminho, ajustar)
+    c = load_workbook(caminho, data_only=True)
+    m = c["MEMORIA_RESULTADOS"]
+    saldo = _q(940 * oraculo.vu(4))
+    execucao = sum(_q(12 * 100 * oraculo.acumulado(k)) for k in range(5))
+    assert m["BB2"].value == int(oficial)
+    if oficial:
+        assert m["AQ2"].value == pytest.approx(940)
+        assert m["AL11"].value == pytest.approx(saldo, abs=.01)
+    assert m["F20"].value == pytest.approx(execucao, abs=.01)
+    assert m["D35"].value == pytest.approx(saldo, abs=.01)
+    assert m["B26"].value == pytest.approx(execucao + saldo, abs=.01)
+    if oficial:
+        resultado, diag = _runtime(caminho)
+        assert diag["valido"]
+        assert resultado["valor_atualizado_contrato"] == pytest.approx(execucao + saldo, abs=.01)
+        assert resultado["remanescente_reajustado"] == pytest.approx(saldo, abs=.01)

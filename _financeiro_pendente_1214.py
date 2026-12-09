@@ -232,7 +232,7 @@ def ler_financeiro_pendente(wb, leitura):
             pago,fator,atu,delta,efeito=(ws.cell(r,k).value for k in (3,4,5,6,7))
             if not _vazio(pago) and (not d or ((d>corte or d<inicio) and pago!=0)):
                 return falha(f"Competência paga fora da referência na linha {r}.")
-            calculado=valor_financeiro_comprovado(pago,fator,efeito,atu,delta,fator_anterior(base_fatores,d)) if not _vazio(pago) else (None if atu in (None,"",0) and delta in (None,"",0) else "inconsistente")
+            calculado=valor_financeiro_comprovado(pago,fator,efeito,atu,delta,fator_anterior(base_fatores,d,ws.cell(r,2).value)) if not _vazio(pago) else (None if atu in (None,"",0) and delta in (None,"",0) else "inconsistente")
             pagos.append((d,pago,calculado))
             if r not in preenchidas:
                 continue
