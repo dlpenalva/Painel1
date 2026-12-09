@@ -23,13 +23,21 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt pytest==8.4.1
       - name: Regressao economica C4 e VTA (Python)
-        run: python -m pytest -q tests/test_vta_referencia_financeiro_segura.py -k 'not nativo' --junitxml=gate-economico.xml
+        run: >
+          python -m pytest -q
+          tests/test_vta_referencia_financeiro_segura.py
+          tests/test_ciclo_em_execucao_itemizado_29c1.py::test_formulas_aplicam_janela_exata_e_nao_referenciam_vta
+          tests/test_ciclo_em_execucao_itemizado_29c1.py::test_ciclo_em_execucao_prevalece_com_a_regra_da_coleta_115
+          tests/test_ciclo_em_execucao_itemizado_29c1.py::test_novo_item_usa_data_de_nascimento_e_suprimido_fica_visivel
+          tests/test_ciclo_em_execucao_itemizado_29c1.py::test_leitor_rejeita_fotografia_declarada_diferente_do_cache
+          tests/test_ciclo_em_execucao_itemizado_29c1.py::test_leitor_bloqueia_posicao_anterior_a_fotografia
+          -k 'not nativo' --junitxml=gate-economico.xml
       - name: Exigir cobertura sem skips
         run: |
           python - <<'PY'
           import xml.etree.ElementTree as ET
           cases = list(ET.parse('gate-economico.xml').getroot().iter('testcase'))
-          assert len(cases) >= 19, f'Cobertura insuficiente: {len(cases)}'
+          assert len(cases) >= 26, f'Cobertura insuficiente: {len(cases)}'
           assert all(not any(c.find(k) is not None for k in ('failure','error','skipped')) for c in cases)
           PY
       - uses: actions/upload-artifact@v4
