@@ -3438,6 +3438,18 @@ def _ds_ha_providencia_gestora(dados: dict) -> bool:
     )
 
 
+def _ds_vta_pendente(dados: dict) -> bool:
+    """A minuta não comprova saneamento sem VTA oficial, inclusive se há prévia."""
+    from math import isfinite
+    valor = dados.get("vta")
+    return not (
+        isinstance(valor, (int, float))
+        and not isinstance(valor, bool)
+        and isfinite(valor)
+        and valor >= 0
+    )
+
+
 def _ds_secao6_pendencias(doc: Document, dados: dict, cm: dict) -> None:
     _ds_titulo(doc, 6, "Pendências")
     if dados.get("_modo_branco"):
@@ -3456,7 +3468,8 @@ def _ds_secao6_pendencias(doc: Document, dados: dict, cm: dict) -> None:
     ha_providencia = _ds_ha_providencia_gestora(dados)
     # A frase padrao AFIRMA ausencia de pendencias: no documento processado
     # ela nao pode conviver com uma providencia real da area gestora.
-    omitir_frase_padrao = ha_providencia or bool(dados.get("pagamento_pendente_documental"))
+    vta_pendente = _ds_vta_pendente(dados)
+    omitir_frase_padrao = ha_providencia or vta_pendente or bool(dados.get("pagamento_pendente_documental"))
     if dados.get("pagamento_pendente_documental"):
         _adicionar_run(doc.add_paragraph(), "PROVIDÊNCIA DA ÁREA GESTORA: confirmar as parcelas declaradas e sua exigibilidade. O retroativo potencial não constitui reconhecimento de obrigação a pagar.")
 
@@ -3485,6 +3498,12 @@ def _ds_secao6_pendencias(doc: Document, dados: dict, cm: dict) -> None:
         p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         _ressalva_documental(p, iniciar=True)
+
+    if vta_pendente:
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        _adicionar_run(p, "PENDÊNCIA TÉCNICA: ", negrito=True)
+        _adicionar_run(p, "O Valor Total Atualizado do Contrato ainda precisa ser apurado e validado.")
 
     if ha_providencia:
         potencial = _num_ou_none(
@@ -3642,7 +3661,8 @@ def _ds_secao7_conclusao(doc: Document, dados: dict, cm: dict) -> None:
         )
     elif dados.get("pagamento_pendente_documental"):
         _adicionar_run(p, "A geração da minuta não substitui a validação da área gestora e da GCC. Após a conferência das informações e documentos, avaliar o prosseguimento para formalização.")
-    elif _ds_pendencias_tecnicas(dados, cm) or _ds_ha_pendencia_documental(dados, cm):
+    elif (_ds_pendencias_tecnicas(dados, cm) or _ds_ha_pendencia_documental(dados, cm)
+          or _ds_vta_pendente(dados)):
         _adicionar_run(
             p,
             "Após a complementação e conferência das informações documentais "
