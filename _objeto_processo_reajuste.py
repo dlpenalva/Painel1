@@ -1000,6 +1000,12 @@ def _montar_memoria_por_ciclo(
                 "origem": "posicao_contratual",
             })
 
+    auditoria_c4 = leitura.get("auditoria_c4_referencia") or {}
+    prova_c4 = auditoria_c4.get("temporal") or {}
+    if prova_c4.get("status") == "ATUAL" and not auditoria_c4.get("bloqueado") and vigente in ciclos:
+        ciclos[vigente]["residuais"].update(quantidade=prova_c4["quantidade"],
+            valor_original=prova_c4["saldo_base"], valor_atualizado=prova_c4["saldo"],
+            itens=len(prova_c4["itens"]), fotografias=copy.deepcopy(prova_c4["itens"]))
     potencial_info = leitura.get("potencial_futuro") or {}
     potencial_raw = potencial_info.get("valor_atualizado_vigente")
     potencial_disponivel = bool(potencial_info.get("disponivel") and potencial_raw is not None)
@@ -1239,6 +1245,13 @@ def _montar_memoria_por_ciclo(
         vta=aplicar_incremental_ao_vta(vta,previa,_metodo_configurado,
             pendente=bool(fin_pendente.get("ativo") or pendencia_consumidos))
         metodo_escolhido=_metodo_configurado
+    if auditoria_c4.get("bloqueado"):
+        vta = None
+        metodo_escolhido = _metodo_configurado
+        for conf in conferencias:
+            if conf.get("metodo") == _metodo_configurado:
+                conf["disponivel"] = False
+                conf["valor_total_atualizado"] = None
     return {
         "ciclos": [ciclos[c] for c in ("C0", "C1", "C2", "C3", "C4")],
         "vu_itens": vu_itens,
@@ -1261,6 +1274,8 @@ def _montar_memoria_por_ciclo(
             "valor_total_atualizado": None, "metodo": metodo_escolhido,
             "natureza": "INDETERMINADO",
             "motivo": (
+                " | ".join(auditoria_c4.get("motivos") or [])
+                if auditoria_c4.get("bloqueado") else
                 "VTA pelo metodo PC requer a composicao canonica (PCs "
                 "validos anteriores a linha de corte + remanescente do "
                 "mesmo corte); sem essa base o VTA nao e fabricado a "

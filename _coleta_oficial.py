@@ -1074,6 +1074,7 @@ def _envoltorios_vta_1214() -> dict[str, tuple[tuple[str, str], ...]]:
 
     return {
         "B26": (
+            ('=IF(OR($BD$2="BLOQUEADO",$BD$3="BLOQUEADO"),"",', ")"),
             (f'=IF(CONTROLE!$G$17="{MODO}",IF(AT4="OK",AT2,""),', ")"),
             ('=IF($AL$2>0,IF($AL$9="OK",$AL$8,""),', ")"),
         ),
@@ -2252,6 +2253,8 @@ def obter_coleta_oficial_bytes() -> bytes:
     instalar_vta_incremental(wb)
     from _impacto_reajuste_ciclo import instalar_impactos
     instalar_impactos(wb)
+    from _vta_referencia_financeiro_segura import instalar_referencia_segura
+    instalar_referencia_segura(wb)
     from _guia_visual_vta import finalizar_painel_visual
     finalizar_painel_visual(wb)
     from _terminologia_apresentacao import padronizar_textos_coleta

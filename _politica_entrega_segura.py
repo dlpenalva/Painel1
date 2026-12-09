@@ -147,6 +147,9 @@ def mensagens_bloqueio_documental_duro(leitura: dict[str, Any]) -> list[str]:
     classe=((leitura.get("objeto_processo") or {}).get("memoria_por_ciclo") or {}).get("classificacao_economica") or {}
     if (leitura.get("comprometido_comum") or {}).get("ativo") and not classe.get("comprometido_disponivel"):
         mensagens.append("Saldo comprometido não demonstrado na mesma data de corte.")
+    auditoria_c4 = leitura.get("auditoria_c4_referencia") or {}
+    if auditoria_c4.get("bloqueado"):
+        mensagens.extend(auditoria_c4.get("motivos") or ["VTA sem referência temporal ou preços comprovados."])
     return mensagens
 
 

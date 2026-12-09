@@ -1,0 +1,39 @@
+name: Gate economico Cl8us
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gate-economico-python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RUN_EXCEL_INTEGRATION: '0'
+      PYTHONHASHSEED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt pytest==8.4.1
+      - name: Regressao economica C4 e VTA (Python)
+        run: python -m pytest -q tests/test_vta_referencia_financeiro_segura.py -k 'not nativo' --junitxml=gate-economico.xml
+      - name: Exigir cobertura sem skips
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          cases = list(ET.parse('gate-economico.xml').getroot().iter('testcase'))
+          assert len(cases) >= 19, f'Cobertura insuficiente: {len(cases)}'
+          assert all(not any(c.find(k) is not None for k in ('failure','error','skipped')) for c in cases)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gate-economico-python
+          path: gate-economico.xml

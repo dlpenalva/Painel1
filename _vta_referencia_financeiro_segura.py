@@ -1,0 +1,177 @@
+"""VTA temporal: não adotar abertura antiga somada a execução posterior.
+Correção restrita ao ramo histórico Financeiro com fotografia de abertura.
+Outras modalidades preservam seus próprios gates. Sem prova, fecha o VTA.
+"""
+from datetime import date, datetime
+from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
+
+MARCADOR = 'VTA_REFERENCIA_SEGURA_1214'
+MODO = 'Último VTA formalizado'
+CENT = Decimal('0.01')
+MOTIVO_T = ('VTA Financeiro: pagamento em competência alcançada pela fotografia de abertura; '
+            'execução e saldo na mesma referência não comprovados. Não somar datas distintas. '
+            'Confira a cobertura, a posição física e as parcelas pagas/pendentes ou a base formalizada.')
+MOTIVO_P = ('C4 isolado: cadeia histórica dos preços incompleta ou divergente. '
+            'Comprove C1/C2/C3 (zero explícito se não houve reajuste) e confira o preço vigente antes de formalizar.')
+
+def _data(v):
+    return v.date() if isinstance(v,datetime) else v if isinstance(v,date) else None
+
+def _d(v):
+    if not isinstance(v,(int,float,Decimal)) or isinstance(v,bool):
+        raise ValueError('número não comprovado')
+    d=Decimal(str(v))
+    if not d.is_finite(): raise ValueError('número inválido')
+    return d
+
+def _q(v): return _d(v).quantize(CENT,rounding=ROUND_HALF_UP)
+
+def _n(v):
+    try: _d(v); return True
+    except (ValueError,InvalidOperation): return False
+
+def _sim(v): return str(v or '').strip().casefold()=='sim'
+
+def _id(v): return str(v if v is not None else '').strip().casefold()
+
+def _mes(d): return d.replace(day=1)
+
+def risco_temporal(wb):
+    if not all(x in wb.sheetnames for x in ('CONTROLE','parametros','MEMORIA_RESULTADOS','financeiro')):
+        return False, None, None, []
+    m,c,p,f=(wb[x] for x in ('MEMORIA_RESULTADOS','CONTROLE','parametros','financeiro'))
+    if m['B4'].value!='Financeiro' or m['T26'].value!=0:
+        return False,None,None,[]
+    if c['G17'].value==MODO:
+        return False,None,None,[]  # gate incremental existente
+    if m['AL1'].value=='FINANCEIRO_PENDENTE_1214' and _n(m['AL2'].value) and m['AL2'].value>0:
+        return False,None,None,[]  # gate de pendências existente
+    ciclo=c['B2'].value
+    if ciclo not in ('C1','C2','C3','C4'): return False,None,None,[]
+    foto=_data(p.cell(int(ciclo[1])+2,9).value); corte=_data(c['B3'].value)
+    if not foto or not corte: return False,foto,corte,[]
+    linhas=[]
+    for r in range(2,74):
+        d=_data(f.cell(r,1).value); v=f.cell(r,3).value
+        if d and d>=_mes(foto) and _n(v) and v!=0:
+            linhas.append(r)
+    return bool(linhas),foto,corte,linhas
+
+def _preco_c4(wb):
+    c,p,ir,h=(wb[x] for x in ('CONTROLE','parametros','itens_Remanesc','historico_VU'))
+    if c['B2'].value!='C4' or not _sim(p['A6'].value) or sum(_sim(p.cell(r,1).value) for r in range(3,7))!=1:
+        return {'status':'INATIVO'}
+    valores=[p.cell(r,5).value for r in range(3,7)]
+    historico=_sim(c['G7'].value) or any(_sim(p.cell(r,7).value) for r in range(13,16)) or any(_n(v) and v!=0 for v in valores[:3])
+    if not historico: return {'status':'INATIVO'}
+    if not all(_n(v) and v>-1 for v in valores): return {'status':'BLOQUEADO','motivo':MOTIVO_P,'percentuais':valores}
+    # Um índice teórico de ciclo expressamente precluso não é prova de concessão.
+    if 'PRECLUSO' in str(p['G5'].value or '').upper() and p['H5'].value in (None,'') and valores[2]!=0:
+        return {'status':'BLOQUEADO','motivo':MOTIVO_P,'percentuais':valores}
+    fatores=[]; f=Decimal(1)
+    for v in valores:
+        f*=Decimal(1)+_d(v); fatores.append(f)
+    # Item original (nascimento C0) mantém base econômica C0 mesmo com aditivo.
+    # Itens nascidos depois de C0 continuam sob as regras próprias do motor.
+    pos=wb['posicao_contratual']; itens=[]; falhas=[]
+    for r in range(2,201):
+        item=ir.cell(r,1).value
+        if item in (None,'') or pos.cell(r,25).value!=0: continue
+        try:
+            original=_d(ir.cell(r,3).value)
+            esperado=[_q(original*f) for f in fatores]
+            real=[_q(h.cell(r,k).value) for k in range(4,8)]
+            itens.append({'item':str(item),'esperado':[float(v) for v in esperado],'cache':[float(v) for v in real]})
+            if _id(h.cell(r,1).value)!=_id(item) or esperado!=real: falhas.append(str(item))
+        except (ValueError,InvalidOperation): falhas.append(str(item))
+    return {'status':'BLOQUEADO' if falhas else 'OK','motivo':MOTIVO_P if falhas else '',
+            'percentuais':valores,'fator_historico':float(fatores[-1]),'itens':itens,'falhas':falhas}
+
+def auditar_referencia(wb, conferencia=None):
+    # Somente estrutura oficial reconhecível; outros leitores têm seus gates.
+    if not all(x in wb.sheetnames for x in ('CONTROLE','parametros','MEMORIA_RESULTADOS','financeiro','itens_Remanesc','historico_VU','posicao_contratual','aditivos')):
+        return {'bloqueado':False,'temporal':{'status':'INATIVO'},'preco':{'status':'INATIVO'},'motivos':[]}
+    preco=_preco_c4(wb); risco,foto,corte,linhas=risco_temporal(wb)
+    temporal={'status':'INATIVO','foto':foto.isoformat() if foto else None,'corte':corte.isoformat() if corte else None,'linhas':linhas}
+    if risco:
+        temporal.update(status='BLOQUEADO',motivo=MOTIVO_T)
+        m=wb['MEMORIA_RESULTADOS']; c=wb['CONTROLE']; conf=conferencia or {}; comp=conf.get('comparacao_consumo') or {}
+        try:
+            if not (m['BD1'].value==MARCADOR and m['BD2'].value=='ATUAL' and m['T49'].value==1
+                    and conf.get('disponivel') and conf.get('fonte')=='CICLO_EM_EXECUCAO'
+                    and corte and conf.get('data')==corte.isoformat() and comp.get('disponivel') and _q(comp.get('diferenca'))==0
+                    and comp.get('data_abertura')==foto.isoformat()
+                    and comp.get('data_posicao')==corte.isoformat() and comp.get('ciclo')==c['B2'].value
+                    and 'CICLO_EM_EXECUCAO' in wb.sheetnames and 'cobertura_temporal' in wb.sheetnames):
+                raise ValueError('prova temporal insuficiente')
+            w=wb['CICLO_EM_EXECUCAO']; ir=wb['itens_Remanesc']; h=wb['historico_VU']
+            if _data(w['D5'].value)!=corte or w['C3'].value!=c['B2'].value: raise ValueError('data ou ciclo')
+            total=base=qtd=Decimal(0); n=0; vistos=set(); detalhes=[]; k=int(c['B2'].value[1])+3
+            for r in range(2,201):
+                i=ir.cell(r,1).value
+                if i in (None,''): continue
+                j=r+11; ident=_id(i)
+                if ident in vistos or _id(w.cell(j,1).value)!=ident or _id(h.cell(r,1).value)!=ident or w.cell(j,11).value!='OK' or w.cell(j,16).value!=c['B2'].value or _data(w.cell(j,17).value)!=foto:
+                    raise ValueError('item ou referência divergente')
+                vistos.add(ident); n+=1
+                q,vu,original=(_d(v) for v in (w.cell(j,3).value,w.cell(j,5).value,ir.cell(r,3).value))
+                if min(q,vu,original)<0 or _q(vu)!=_q(h.cell(r,k).value): raise ValueError('preço ou quantidade')
+                qtd+=q; base+=q*original; total+=_q(q*vu)
+                detalhes.append({'item':i,'qtd_remanescente':float(q),'valor_original':float(_q(q*original)),'valor_atualizado':float(_q(q*vu)),'ciclo':c['B2'].value,'origem':'CICLO_EM_EXECUCAO'})
+            if not n or { _id(w.cell(r,1).value) for r in range(13,212) if w.cell(r,1).value not in (None,'')}!=vistos: raise ValueError('cadastro incompleto')
+            pago=_q(conf['executado']); ajuste=_q(conf['ajustes']); saldo=_q(total); base=_q(base)
+            if _q(m['D20'].value)!=pago or _q(m['B21'].value)!=ajuste or _q(conf['saldo'])!=saldo or _q(conf['valor'])!=_q(pago+ajuste+saldo): raise ValueError('execução divergente')
+            for addr,val in (('B35',_q(qtd)),('C35',base),('D35',saldo),('B26',_q(pago+ajuste+saldo))):
+                if _q(m[addr].value)!=val: raise ValueError('Excel × Python divergente em '+addr)
+            temporal.update(status='ATUAL',motivo='',quantidade=float(qtd),saldo_base=float(base),saldo=float(saldo),pago=float(pago),ajustes=float(ajuste),vta=float(_q(pago+ajuste+saldo)),itens=detalhes)
+        except (ValueError,InvalidOperation,TypeError,KeyError): pass
+    motivos=[x['motivo'] for x in (temporal,preco) if x.get('status')=='BLOQUEADO']
+    return {'bloqueado':bool(motivos),'temporal':temporal,'preco':preco,'motivos':motivos}
+
+def instalar_referencia_segura(wb):
+    """Camada técnica no XLS gerado; sem editar o template binário."""
+    m=wb['MEMORIA_RESULTADOS']; det=wb['RESULTADOS_DETALHE']
+    if any(m[f'BD{r}'].value is not None for r in range(1,209)): raise ValueError('Área BD ocupada')
+    m.column_dimensions['BD'].hidden=True; m['BD1']=MARCADOR
+    foto='INDEX(parametros!$I$2:$I$6,$T$20+1)'; corte='CONTROLE!$B$3'; c='CICLO_EM_EXECUCAO!'; g='GRAFICOS!'
+    mes=f'DATE(YEAR({foto}),MONTH({foto}),1)'
+    janela=f'COUNTIFS(financeiro!$A$2:$A$73,">="&{mes},financeiro!$C$2:$C$73,"<>",financeiro!$C$2:$C$73,"<>0")'
+    risco=f'AND($B$4="Financeiro",$T$26=0,ISNUMBER($T$26),$T$20>=1,$T$20<=4,ISNUMBER({foto}),ISNUMBER({corte}),CONTROLE!$G$17<>"{MODO}",$AL$2=0,{janela}>0)'
+    jopen=f'INDEX({g}$J$60:$J$64,$T$20+1)'; fopen=f'INDEX({g}$F$60:$F$64,$T$20+1)'
+    ids=c+'$A$13:$A$211'; fs=c+'$F$13:$F$211'; ps=c+'$P$13:$P$211'; qs=c+'$Q$13:$Q$211'; ks=c+'$K$13:$K$211'
+    # Contar resultados não vazios, não a presença de fórmulas nas linhas.
+    # As seis células reservadas deixam cada etapa verificável no Excel.
+    # F65/Fabertura já demonstram a cobertura de competências: B13 só é
+    # necessário quando a própria prova de cobertura o exige.
+    m['BD4']=f'=SUMPRODUCT(--({ids}<>""))'
+    m['BD5']='=SUMPRODUCT(--(itens_Remanesc!$A$2:$A$200<>""))'
+    m['BD6']=f'=SUMPRODUCT(--({ids}<>""),--ISNUMBER({fs}),--({ps}=CONTROLE!$B$2),--({qs}={foto}),--({ks}="OK"))'
+    m['BD7']=(f'=IFERROR(AND(ISNUMBER({g}$J$65),ISNUMBER({jopen}),ISNUMBER({g}$F$65),ISNUMBER({fopen}),'
+               f'ABS(ROUND({g}$F$65-{fopen}-SUM({fs}),2))<0.005,ABS(ROUND({g}$F$65-$D$20-$B$21,2))<0.005),FALSE)')
+    m['BD8']=(f'=IFERROR(AND($W$49=1,{c}$C$3=CONTROLE!$B$2,ISNUMBER({c}$D$5),'
+               f'{c}$D$5={corte},ISNUMBER({c}$A$9)),FALSE)')
+    m['BD9']='=IFERROR(AND($BD$4>0,$BD$4=$BD$5,$BD$4=$BD$6),FALSE)'
+    prova='AND($BD$7,$BD$8,$BD$9)'
+    # IFERROR separado: arquivo incompleto em ramo não aplicável não vira bloqueio.
+    m['BD2']=f'=IF($B$4<>"Financeiro","INATIVO",IFERROR(IF({risco},IF(IFERROR({prova},FALSE),"ATUAL","BLOQUEADO"),"INATIVO"),"INATIVO"))'
+    escopo='AND(CONTROLE!$B$2="C4",parametros!$A$6="Sim",COUNTIF(parametros!$A$3:$A$6,"Sim")=1,OR(CONTROLE!$G$7="Sim",COUNTIF(parametros!$G$13:$G$15,"Sim")>0,COUNTIF(parametros!$E$3:$E$5,">0")>0,COUNTIF(parametros!$E$3:$E$5,"<0")>0))'
+    for r in range(2,201):
+        item=f'itens_Remanesc!A{r}'; orig=f'itens_Remanesc!C{r}'; prod=orig; cond=[]
+        for j,col in zip(range(3,7),'DEFG'):
+            prod+=f'*(1+parametros!$E${j})'; val=f'historico_VU!{col}{r}'
+            cond.extend([f'ISNUMBER({val})',f'ABS({val}-ROUND({prod},2))<0.005'])
+        m[f'BD{r+8}']=(f'=IFERROR(IF(OR({item}="",posicao_contratual!Y{r}<>0),"",'
+                       f'IF(AND(ISNUMBER({orig}),historico_VU!A{r}={item},'+','.join(cond)+'),"OK","ERRO")),"ERRO")')
+    m['BD3']=(f'=IFERROR(IF({escopo},IF(AND(COUNT(parametros!$E$3:$E$6)=4,MIN(parametros!$E$3:$E$6)>-1,'
+               'NOT(AND(ISNUMBER(SEARCH("PRECLUSO",parametros!$G$5)),parametros!$H$5="",parametros!$E$5<>0)),'
+               'COUNTIF($BD$10:$BD$208,"ERRO")=0),"OK","BLOQUEADO"),"INATIVO"),"BLOQUEADO")')
+    def envolver(ws,addr,cond,novo):
+        antigo=ws[addr].value
+        if not isinstance(antigo,str) or not antigo.startswith('='): raise ValueError('Fórmula não reconhecida: '+addr)
+        ws[addr]=f'=IF({cond},{novo},{antigo[1:]})'
+    envolver(m,'T49','$BD$2="ATUAL"','1')
+    gate='OR($BD$2="BLOQUEADO",$BD$3="BLOQUEADO")'
+    envolver(m,'B26',gate,'""')
+    envolver(m,'E26',gate,'"REVISE - REFERENCIA/CADEIA HISTORICA"')
+    envolver(det,'B3','OR(MEMORIA_RESULTADOS!$BD$2="BLOQUEADO",MEMORIA_RESULTADOS!$BD$3="BLOQUEADO")','"REVISE"')
+    envolver(m,'W52','$BD$2="ATUAL"','"POSICAO ATUAL - REFERENCIA FINANCEIRA COMPROVADA"')

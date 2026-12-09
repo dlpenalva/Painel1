@@ -194,10 +194,10 @@ def test_financeiro_com_efeito_pendente_nao_libera_retro_vta_nem_formalizacao(mo
 _DATA_FOTO = date(2025, 10, 15)
 
 
-def _cenario(destino: Path, efeitos: tuple[str | None, str | None]) -> Path:
+def _cenario(destino: Path, efeitos: tuple[str | None, str | None], *, foto=_DATA_FOTO) -> Path:
     wb = load_workbook(io.BytesIO(obter_coleta_oficial_bytes()))
     ctl = wb["CONTROLE"]
-    ctl["B1"], ctl["B2"], ctl["B3"] = "Financeiro (Mensalidade)", "C1", _DATA_FOTO
+    ctl["B1"], ctl["B2"], ctl["B3"] = "Financeiro (Mensalidade)", "C1", foto
     par = wb["parametros"]
     par["A2"], par["B2"], par["C2"], par["D2"], par["I2"] = (
         "Nao", "C0", date(2024, 8, 1), date(2025, 7, 31), date(2024, 8, 1)
@@ -205,7 +205,7 @@ def _cenario(destino: Path, efeitos: tuple[str | None, str | None]) -> Path:
     par["A3"], par["B3"], par["C3"], par["D3"], par["E3"] = (
         "Sim", "C1", date(2025, 8, 1), date(2026, 7, 31), 0.0375
     )
-    par["H3"], par["I3"] = date(2025, 10, 1), _DATA_FOTO
+    par["H3"], par["I3"] = date(2025, 10, 1), foto
     fin = wb["financeiro"]
     linhas = [
         (date(2025, 7, 15), 100_000.0, "Nao"),
@@ -218,7 +218,7 @@ def _cenario(destino: Path, efeitos: tuple[str | None, str | None]) -> Path:
     rem["A2"], rem["B2"], rem["C2"], rem["E2"] = "ITEM-01", 1730.5, 250.0, 1234.5
     garantir_aba_ciclo_em_execucao(wb)
     cee = wb["CICLO_EM_EXECUCAO"]
-    cee["D5"], cee["C13"] = _DATA_FOTO, 1234.5
+    cee["D5"], cee["C13"] = foto, 1234.5
     wb.save(destino)
     return destino
 
@@ -272,7 +272,7 @@ com = pytest.mark.skipif(
     (("Nao", "Sim"), 450.0, 444_654.61),       # diferenca aplicavel
 ])
 def test_excel_c1_em_execucao_com_efeito_valido(excel, tmp_path, efeitos, retro, vta):
-    v = _valores(excel, _cenario(tmp_path / "valido.xlsx", efeitos))
+    v = _valores(excel, _cenario(tmp_path / "valido.xlsx", efeitos, foto=date(2025, 11, 1)))
     assert float(v["B44"]) == 0
     assert float(v["B11"]) == pytest.approx(retro, abs=TOL)
     assert float(v["B15"]) == pytest.approx(retro, abs=TOL)
@@ -290,3 +290,15 @@ def test_excel_c1_em_execucao_sem_efeito_valido_nao_libera(excel, tmp_path, efei
         assert v[celula] in (None, ""), celula
     assert "CALCULADO" not in str(v["F16"])
     assert v["DET_H14"] == "REVISE" and v["DET_H8"] == "REVISE" and v["DET_B3"] == "REVISE"
+
+
+@com
+@pytest.mark.parametrize("efeitos, retro", [(("Nao", "Nao"), 0.0), (("Nao", "Sim"), 450.0)])
+def test_excel_c1_efeito_valido_sem_cobertura_parcial_preserva_retro_e_bloqueia_vta(excel, tmp_path, efeitos, retro):
+    # Mesmo cenário original: 15/10, competência de outubro sem cobertura
+    # parcial confirmada. Retroativo válido não é prova da composição do VTA.
+    v = _valores(excel, _cenario(tmp_path / "corte_parcial.xlsx", efeitos))
+    assert float(v["B44"]) == 0
+    assert float(v["B11"]) == pytest.approx(retro, abs=TOL)
+    assert float(v["B15"]) == pytest.approx(retro, abs=TOL)
+    assert v["B26"] in (None, "")

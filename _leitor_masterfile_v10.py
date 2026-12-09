@@ -4475,6 +4475,16 @@ def ler_masterfile_v10(
 
     # Potencial futuro: saldo remanescente x fator concedido (aditivo).
     res["potencial_futuro"] = _montar_potencial_futuro(res)
+    from _vta_referencia_financeiro_segura import auditar_referencia
+    res["auditoria_c4_referencia"] = auditar_referencia(wb, res.get("conferencia_vta_financeiro"))
+    auditoria_c4 = res["auditoria_c4_referencia"]
+    prova_c4 = auditoria_c4["temporal"]
+    if prova_c4["status"] == "ATUAL" and not auditoria_c4["bloqueado"]:
+        res["potencial_futuro"].update(disponivel=True,
+            saldo_remanescente_base=prova_c4["saldo_base"],
+            valor_atualizado_vigente=prova_c4["saldo"], origem="CICLO_EM_EXECUCAO")
+    for motivo in auditoria_c4["motivos"]:
+        res["avisos"].append(motivo)
 
     # Fase 4.2 — Event Log + Estado Contratual sombra (aditivo, paralelo ao
     # retorno oficial; nao altera VTA, historico!B51, formulas nem parsing).
@@ -4524,6 +4534,10 @@ def ler_masterfile_v10(
     # fiscal das apostilas (executado x fator por ciclo + saldo do corte
     # atualizado + aditivos pelo fator do ciclo-marco).
     res["composicao_vta"] = montar_composicao_vta(res)
+    if auditoria_c4["bloqueado"]:
+        res["composicao_vta"] = {"disponivel": False, "metodo": {"principal":"financeiro", "pc":"pc", "d":"consumidos"}.get(modo),
+            "motivo": " | ".join(auditoria_c4["motivos"]), "alertas": auditoria_c4["motivos"],
+            "bloqueia_formalizacao": True, "vta_composicao": None}
     for alerta in res["composicao_vta"].get("alertas", []):
         res["avisos"].append(f"composicao_vta: {alerta}")
 

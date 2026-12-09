@@ -425,7 +425,7 @@ def adaptar_coleta_reajuste_para_documentos(
         rem_atualizado=temporal["saldo"]
     previa=(leitura or {}).get("previa_vta_formalizado") or {}
     incremental=bool(previa.get("modo_integrado"))
-    if (metodo_python == "consumidos" and vta_python is None) or pendencia_efeito_financeiro or (fin_pendente.get("ativo") and not fin_pendente.get("disponivel")) or ((incremental or pc_temporal) and vta_python is None):
+    if ((leitura or {}).get("auditoria_c4_referencia") or {}).get("bloqueado") or (metodo_python == "consumidos" and vta_python is None) or pendencia_efeito_financeiro or (fin_pendente.get("ativo") and not fin_pendente.get("disponivel")) or ((incremental or pc_temporal) and vta_python is None):
         valor_total = None
     else:
         # P0-ROBUSTEZ-VALORES-1: idem para o VTA — ausencia de calculo canonico
@@ -738,8 +738,12 @@ def _processar_com_contexto(
     # Etapa 5b: campos oficiais nao-confiaveis (divergentes + dependentes) que os
     # 3 documentos liberados devem deixar em branco, sem adotar XLS nem Python.
     campos_nao_confiaveis = sorted(campos_nao_confiaveis_para_documentos(reconciliacao))
+    if (leitura.get("auditoria_c4_referencia") or {}).get("bloqueado"):
+        campos_nao_confiaveis = sorted(set(campos_nao_confiaveis) | {"VTA_FINAL"})
 
     diagnostico["reconciliacao_xls_python"] = reconciliacao
+    diagnostico["auditoria_c4_referencia"] = leitura.get("auditoria_c4_referencia") or {}
+    resultado["auditoria_c4_referencia"] = diagnostico["auditoria_c4_referencia"]
     diagnostico["politica_entrega_segura"] = politica
     # Etapa 3/03: decisao canonica de compatibilidade formalizavel (motor), com
     # a auditoria da adaptacao. A UI apenas consome estes campos.
