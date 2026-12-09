@@ -216,7 +216,8 @@ def test_ramos_novos_sem_prova_devolvem_vazio_no_xls(coleta_bytes):
     CALCULO MANUAL REQUERIDO; a fórmula histórica só roda fora da modalidade."""
     mem = load_workbook(io.BytesIO(coleta_bytes))["MEMORIA_RESULTADOS"]
     assert mem["B26"].value.startswith(
-        '=IF(CONTROLE!$G$17="Último VTA formalizado",IF(AT4="OK",AT2,""),'
+        '=IF(OR($BD$2="BLOQUEADO",$BD$3="BLOQUEADO"),"",'
+        'IF(CONTROLE!$G$17="Último VTA formalizado",IF(AT4="OK",AT2,""),'
         'IF($AL$2>0,IF($AL$9="OK",$AL$8,""),')
     assert mem["T25"].value.startswith(
         '=IF(AND(AND($B$4="PCs",CONTROLE!$G$29="Sim"),$AY$202<>"OK"),"CALCULO MANUAL REQUERIDO",')
