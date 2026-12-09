@@ -1074,6 +1074,8 @@ def _envoltorios_vta_1214() -> dict[str, tuple[tuple[str, str], ...]]:
 
     return {
         "B26": (
+            # 12.33 — travas econômicas E1/E3/E4 (_travas_economicas_1233).
+            ('=IF($BF$5="BLOQUEADO","",', ")"),
             ('=IF(OR($BD$2="BLOQUEADO",$BD$3="BLOQUEADO"),"",', ")"),
             (f'=IF(CONTROLE!$G$17="{MODO}",IF(AT4="OK",AT2,""),', ")"),
             ('=IF($AL$2>0,IF($AL$9="OK",$AL$8,""),', ")"),
@@ -2255,6 +2257,9 @@ def obter_coleta_oficial_bytes() -> bytes:
     instalar_impactos(wb)
     from _vta_referencia_financeiro_segura import instalar_referencia_segura
     instalar_referencia_segura(wb)
+    # 12.33: travas econômicas (E1 saldo sem fonte, E3/E4 efeito parcial; A2/A4).
+    from _travas_economicas_1233 import instalar_travas_economicas
+    instalar_travas_economicas(wb)
     from _guia_visual_vta import finalizar_painel_visual
     finalizar_painel_visual(wb)
     from _terminologia_apresentacao import padronizar_textos_coleta

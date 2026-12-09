@@ -95,7 +95,9 @@ def test_aba_executiva_gerada_nao_tem_motor_de_calculo(coleta_bytes):
 
 def test_celulas_executivas_alteradas_tem_forma_exata(coleta_bytes):
     from _coleta_oficial import TEMPLATE_COLETA_OFICIAL
-    from tests._extensoes_coleta_1214 import CELULAS_RESULTADOS_1214, formula_esperada
+    from tests._extensoes_coleta_1214 import (
+        CELULAS_RESULTADOS_1214, TRAVAS_1233, formula_esperada_1233,
+    )
 
     template = load_workbook(TEMPLATE_COLETA_OFICIAL)["RESULTADOS"]
     gerada = load_workbook(io.BytesIO(coleta_bytes))["RESULTADOS"]
@@ -107,8 +109,9 @@ def test_celulas_executivas_alteradas_tem_forma_exata(coleta_bytes):
     assert set(ft) == set(fg)
     for celula, formula in ft.items():
         esperado = (
-            formula_esperada("RESULTADOS", celula, formula)
-            if celula in CELULAS_RESULTADOS_1214 else formula
+            formula_esperada_1233("RESULTADOS", celula, formula)
+            if celula in CELULAS_RESULTADOS_1214 or ("RESULTADOS", celula) in TRAVAS_1233
+            else formula
         )
         assert fg[celula] == esperado, celula
         assert fg[celula].count("(") == fg[celula].count(")"), celula
@@ -216,7 +219,8 @@ def test_ramos_novos_sem_prova_devolvem_vazio_no_xls(coleta_bytes):
     CALCULO MANUAL REQUERIDO; a fórmula histórica só roda fora da modalidade."""
     mem = load_workbook(io.BytesIO(coleta_bytes))["MEMORIA_RESULTADOS"]
     assert mem["B26"].value.startswith(
-        '=IF(OR($BD$2="BLOQUEADO",$BD$3="BLOQUEADO"),"",'
+        '=IF($BF$5="BLOQUEADO","",'  # 12.33: trava econômica externa
+        'IF(OR($BD$2="BLOQUEADO",$BD$3="BLOQUEADO"),"",'
         'IF(CONTROLE!$G$17="Último VTA formalizado",IF(AT4="OK",AT2,""),'
         'IF($AL$2>0,IF($AL$9="OK",$AL$8,""),')
     assert mem["T25"].value.startswith(

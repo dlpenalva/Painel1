@@ -4477,6 +4477,9 @@ def ler_masterfile_v10(
     res["potencial_futuro"] = _montar_potencial_futuro(res)
     from _vta_referencia_financeiro_segura import auditar_referencia
     res["auditoria_c4_referencia"] = auditar_referencia(wb, res.get("conferencia_vta_financeiro"))
+    from _travas_economicas_1233 import auditar_travas, mesclar_em_auditoria
+    res["travas_economicas_1233"] = auditar_travas(wb)
+    mesclar_em_auditoria(res["auditoria_c4_referencia"], res["travas_economicas_1233"])
     auditoria_c4 = res["auditoria_c4_referencia"]
     prova_c4 = auditoria_c4["temporal"]
     if prova_c4["status"] == "ATUAL" and not auditoria_c4["bloqueado"]:

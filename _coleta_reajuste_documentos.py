@@ -410,6 +410,21 @@ def adaptar_coleta_reajuste_para_documentos(
     # MEMORIA_RESULTADOS!B26 como se fosse um calculo Python independente —
     # isso mascarava divergencias reais (Python=XLS so porque Python copiou
     # o XLS). Os demais metodos preservam o fallback existente.
+    # 12.33 (A5): PCs com posição atual adotada no Excel (T49 = 1). O resíduo
+    # da memória por ciclo vem da ABERTURA e, somado ao VTA, deslocava a
+    # execução para o saldo (S1: saldo 7.675,84 x 6.704,80). Adota-se a posição
+    # somente quando a leitura Python da CICLO_EM_EXECUCAO e o cache coincidem.
+    if metodo_python == "pc" and resultados.title == "MEMORIA_RESULTADOS":
+        pos = (leitura or {}).get("ciclo_em_execucao") or {}
+        saldo_pos = _numero_opcional(pos.get("total_valor_remanescente"))
+        if (pos.get("valido") and pos.get("completo") and saldo_pos is not None
+                and str(pos.get("ciclo") or "").upper() == ciclo_vigente
+                and _numero_opcional(resultados["T49"].value) == 1
+                and _numero_opcional(resultados["D35"].value) is not None
+                and abs(_numero(resultados["D35"].value) - saldo_pos) <= 0.005
+                and _numero_opcional(resultados["C35"].value) is not None):
+            rem_original = _numero(resultados["C35"].value)
+            rem_atualizado = saldo_pos
     fin_pendente=(leitura or {}).get("financeiro_pendente") or {}
     if fin_pendente.get("ativo") and fin_pendente.get("disponivel"):
         rem_original=fin_pendente["saldo_base"]

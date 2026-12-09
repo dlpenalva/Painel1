@@ -298,10 +298,13 @@ def test_legenda_c10_distingue_calculo_de_aprovacao():
     texto = TEXTOS_MEMORIA_RESULTADOS["AG9"]
     assert "no cálculo" in texto and "reconhecimento administrativo" in texto
     assert "a pagar à contratada" not in texto
-    for wb in (load_workbook(TEMPLATE_COLETA_OFICIAL),
-               load_workbook(io.BytesIO(obter_coleta_oficial_bytes()))):
+    from tests._extensoes_coleta_1214 import TRAVAS_1233
+    cond, novo = TRAVAS_1233[("RESULTADOS", "C10")]  # 12.33 (A2): Itens sem pagamento
+    for wb, c10 in ((load_workbook(TEMPLATE_COLETA_OFICIAL), "=MEMORIA_RESULTADOS!$AG$9"),
+                    (load_workbook(io.BytesIO(obter_coleta_oficial_bytes())),
+                     f"=IF({cond},{novo},MEMORIA_RESULTADOS!$AG$9)")):
         assert wb["MEMORIA_RESULTADOS"]["AG9"].value == texto
-        assert wb["RESULTADOS"]["C10"].value == "=MEMORIA_RESULTADOS!$AG$9"
+        assert wb["RESULTADOS"]["C10"].value == c10
         assert wb["RESULTADOS"]["C8"].value == "RETROATIVO RECONHECIDO"
 
 

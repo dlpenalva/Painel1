@@ -95,7 +95,10 @@ def test_guia_sem_comentarios_e_mensagens_idempotentes(wb):
     anterior=(wb["RESULTADOS"]["C13"].value,wb["RESULTADOS"]["D20"].value)
     aplicar_conferencias(wb)
     assert anterior==(wb["RESULTADOS"]["C13"].value,wb["RESULTADOS"]["D20"].value)
-    assert anterior==(formula_alerta_vta(FORMULAS_MENSAGENS_RESULTADOS["C13"]),formula_observacao_vta())
+    from tests._extensoes_coleta_1214 import TRAVAS_1233
+    cond,novo=TRAVAS_1233[("RESULTADOS","D20")]  # 12.33: trava econômica externa
+    assert anterior==(formula_alerta_vta(FORMULAS_MENSAGENS_RESULTADOS["C13"]),
+                      f"=IF({cond},{novo},{formula_observacao_vta()[1:]})")
 
 
 def test_terminologia_conferencia_preserva_chaves_e_formulas(wb):

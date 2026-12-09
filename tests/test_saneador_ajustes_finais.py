@@ -32,7 +32,7 @@ from test_sumario_executivo import (  # noqa: E402
     leitura_multiciclo_pc,
     leitura_simples_financeiro,
 )
-from test_templates_documentos import CAMPOS_SANEADOR, CAMPOS_TERMO  # noqa: E402
+from test_templates_documentos import CAMPOS_SANEADOR, CAMPOS_TERMO, _leitura_com_vta_oficial  # noqa: E402
 
 SITUACAO_TEMPESTIVO_ASTERISCO = "✅ TEMPESTIVO*"
 
@@ -308,11 +308,11 @@ def test_conclusao_preserva_a_regra_do_segundo_paragrafo():
         "formalização."
     )
     completo = _texto(gerar_despacho_saneador(
-        leitura_multiciclo_pc(), campos_manuais=CAMPOS_SANEADOR
+        _leitura_com_vta_oficial(leitura_multiciclo_pc()), campos_manuais=CAMPOS_SANEADOR
     ))
     assert frase not in completo
     pendente = _texto(gerar_despacho_saneador(
-        leitura_multiciclo_pc(),
+        _leitura_com_vta_oficial(leitura_multiciclo_pc()),
         campos_manuais={
             k: v for k, v in CAMPOS_SANEADOR.items()
             if k != "adequacao_orcamentaria_ref"
