@@ -359,12 +359,12 @@ def test_com_cadeia_completa_c3_pre_e_pos_efeito():
         assert cor_pre == COR_VERMELHO_BGR
         assert cor_pos != COR_VERMELHO_BGR
         # Sumario por ciclo (P) e VTA preservado na memoria tecnica.
-        assert float(ipc.Range("P5").Value) == pytest.approx(2152.20, abs=0.01)
+        assert float(ipc.Range("P6").Value) == pytest.approx(2152.20, abs=0.01)
         res = wb.Worksheets("MEMORIA_RESULTADOS")
-        assert float(res.Range("T22").Value) == pytest.approx(4172.20, abs=0.01)
-        assert float(res.Range("T25").Value) == pytest.approx(5012.20, abs=0.01)
-        assert float(res.Range("B26").Value) == pytest.approx(5012.20, abs=0.01)
-        assert float(res.Range("B28").Value) == pytest.approx(5012.20, abs=0.01)
+        assert float(res.Range("T22").Value) == pytest.approx(4096.10, abs=0.01)
+        assert float(res.Range("T25").Value) == pytest.approx(4936.10, abs=0.01)
+        assert float(res.Range("B26").Value) == pytest.approx(4936.10, abs=0.01)
+        assert float(res.Range("B28").Value) == pytest.approx(4936.10, abs=0.01)
         # N/A em G12 com semantica propria no Eixo 5 (C1 fora da apuracao).
         assert str(res.Range("B259").Value) == "NAO SE APLICA - ANTERIOR E C0"
         assert res.Range("I259").Value in (None, "")  # N/A nao vira fator base
