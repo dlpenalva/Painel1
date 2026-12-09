@@ -50,6 +50,9 @@ class Mundo:
     inicio_c0: date
     corte: date
     consumo: dict = field(default_factory=dict)   # (item, date(ano,mes,1)) -> qtd
+    # M12 — alterações contratuais: (item, data, delta_qtd); novo item tem q0 = 0
+    aditivos: list = field(default_factory=list)
+    base_vu: dict = field(default_factory=dict)   # item -> ciclo cujo reajuste já está no VU0
 
     def ciclo_da_data(self, d: date) -> int:
         k = 0
@@ -77,8 +80,13 @@ class Mundo:
         k = self.ciclo_da_data(d)
         return self.fator_acumulado(self.ciclo_adquirido_na_data(d, limite=k))
 
+    def fator_item(self, item, k: int) -> D:
+        """Fator do item: novo item nasce com o reajuste do ciclo-base já no VU0."""
+        kb = self.base_vu.get(item, 0)
+        return self.fator_acumulado(max(k, kb)) / self.fator_acumulado(kb)
+
     def vu(self, item, k: int) -> D:
-        return q2(D(str(self.vu0[item])) * self.fator_acumulado(k))  # M3
+        return q2(D(str(self.vu0[item])) * self.fator_item(item, k))  # M3/M12
 
     def vu_na_data(self, item, d: date) -> D:
         k = self.ciclo_da_data(d)
@@ -96,8 +104,13 @@ class Mundo:
         linhas = []
         for m in self.meses():
             pago = self.pago_mes(m)
-            atual = q2(pago * self.fator_aplicavel(m))   # M5
-            linhas.append((m, self.ciclo_da_data(m), pago, atual, atual - pago))
+            k = self.ciclo_da_data(m); ka = self.ciclo_adquirido_na_data(m, limite=k)
+            # M5 (+M12): cada item com o próprio fator; item nascido com VU já
+            # reajustado não recebe de novo o reajuste do ciclo-base.
+            bruto = sum((D(str(q)) * D(str(self.vu0[i])) * self.fator_item(i, ka)
+                         for (i, mm), q in self.consumo.items() if mm == m), D(0))
+            atual = q2(pago * self.fator_aplicavel(m)) if not self.base_vu else q2(bruto)
+            linhas.append((m, k, pago, atual, atual - pago))
         return linhas
 
     def execucao_fisica_valorizada(self):
@@ -114,8 +127,12 @@ class Mundo:
     def consumido_antes(self, item, d: date) -> D:
         return sum((D(str(q)) for (i, m), q in self.consumo.items() if i == item and m < d), D(0))
 
+    def contratado_ate(self, item, d: date) -> D:
+        return D(str(self.q0[item])) + sum((D(str(x)) for i, dd, x in self.aditivos
+                                             if i == item and dd <= d), D(0))
+
     def saldo_qtd_corte(self, item) -> D:
-        return D(str(self.q0[item])) - self.consumido_ate(item, self.corte)
+        return self.contratado_ate(item, self.corte) - self.consumido_ate(item, self.corte)
 
     def saldo_corte(self) -> D:
         return sum((q2(self.saldo_qtd_corte(i) * self.vu_na_data(i, self.corte)) for i in self.vu0), D(0))
@@ -138,7 +155,9 @@ def _vta_fisico_por_grupo(w: "Mundo", meses_filtro=None) -> D:
     grupos = {}
     for (i, m), q in w.consumo.items():
         if m <= w.corte and (meses_filtro is None or meses_filtro(m)):
-            chave = (i, w.ciclo_da_data(m), w.fator_aplicavel(m))
+            k = w.ciclo_da_data(m)
+            f = w.fator_item(i, w.ciclo_adquirido_na_data(m, limite=k))
+            chave = (i, k, f)
             grupos[chave] = grupos.get(chave, D(0)) + D(str(q))
     return sum((q2(q * D(str(w.vu0[i])) * f) for (i, _, f), q in grupos.items()), D(0))
 
@@ -156,3 +175,11 @@ def vta_hibrido_ciclo_vigente_fisico(w: "Mundo") -> D:
             vu = w.vu_na_data(i, m); grupos[(i, vu)] = grupos.get((i, vu), D(0)) + D(str(q))
     fis = sum((q2(q * vu) for (_, vu), q in grupos.items()), D(0))
     return fin + fis + w.saldo_corte()
+
+
+def vta_itens_saldo_derivado(w: "Mundo") -> D:
+    """Itens sem posição oficial: saldo = round(qtd remanescente x VU0 x fator, 2)
+    por item (VU não arredondado, política A6 do método), execução por M3'."""
+    kc = w.ciclo_adquirido_na_data(w.corte, limite=w.ciclo_da_data(w.corte))
+    saldo = sum((q2(w.saldo_qtd_corte(i) * D(str(w.vu0[i])) * w.fator_item(i, kc)) for i in w.vu0), D(0))
+    return _vta_fisico_por_grupo(w) + saldo

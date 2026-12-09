@@ -215,7 +215,9 @@ def _comparacao_consumo(wb, abertura, atual):
     if not abertura or not atual or atual["data"]<abertura["data"]:
         return {"disponivel":False,"diferenca":None}
     ws=wb["CICLO_EM_EXECUCAO"]
+    ir=wb["itens_Remanesc"] if "itens_Remanesc" in wb.sheetnames else None
     valores=[]
+    originais=[]
     for row in ws.iter_rows(min_row=13,max_row=211,min_col=1,max_col=17):
         if row[0].value in (None,""):
             continue
@@ -223,12 +225,26 @@ def _comparacao_consumo(wb, abertura, atual):
         if (not _num(f) or ciclo!=abertura["ciclo"] or data!=abertura["data"]):
             return {"disponivel":False,"diferenca":None}
         valores.append(Decimal(str(f)))
+        # 12.33 (A1): consumo do intervalo em preço original (qtd x VU0).
+        vu0=ir.cell(row[0].row-11,3).value if ir is not None else None
+        if ir is not None and str(ir.cell(row[0].row-11,1).value or "").strip()==str(row[0].value).strip() \
+                and _num(row[3].value) and _num(vu0):
+            originais.append(Decimal(str(row[3].value))*Decimal(str(vu0)))
+        else:
+            ir=None  # sem prova item a item: diferença original indisponível
     if not valores:
         return {"disponivel":False,"diferenca":None}
     financeiro=(atual["executado"]+atual["ajustes"]-abertura["executado"]-abertura["ajustes"])
     r=comparar_consumo_financeiro(sum(valores,Decimal(0)),financeiro)
     if r["disponivel"]:
         r.update(data_abertura=abertura["data"].isoformat(),data_posicao=atual["data"].isoformat(),ciclo=abertura["ciclo"])
+        # Prova de correspondência pagamento x consumo em preço original:
+        # identidade exata, sem misturar arredondamentos do reajuste.
+        if ir is not None and originais:
+            o=comparar_consumo_financeiro(sum(originais,Decimal(0)),atual["executado"]-abertura["executado"])
+            if o["disponivel"]:
+                r.update(fisico_original=o["fisico"],financeiro_original=o["financeiro"],
+                         diferenca_original=o["diferenca"])
     return r
 
 

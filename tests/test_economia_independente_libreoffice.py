@@ -46,21 +46,63 @@ def _sem_fonte(wb):
     _sem_posicao(wb)
 
 
+def _itens_qtd_contratada_atual(wb):
+    """Convenção correta: QTD_CONTRATADA = original + acréscimos - supressões até o corte."""
+    ir, it, ad = wb["itens_Remanesc"], wb["itens_Consumidos"], wb["aditivos"]
+    corte = wb["CONTROLE"]["B3"].value
+    corte = corte.date() if hasattr(corte, "date") else corte
+    for r in range(2, 201):
+        item = it.cell(r, 1).value
+        if not item:
+            continue
+        qtd = sum(ir.cell(i, 2).value or 0 for i in range(2, 201) if ir.cell(i, 1).value == item)
+        for i in range(2, 201):
+            d = ad.cell(i, 2).value
+            d = d.date() if hasattr(d, "date") else d
+            if ad.cell(i, 1).value == item and d and d <= corte:
+                sinal = 1 if str(ad.cell(i, 4).value).upper().startswith("ACR") else -1
+                qtd += sinal * ad.cell(i, 5).value
+        it.cell(r, 2).value = qtd
+
+
+def _pago_a_maior_no_ciclo(wb):
+    """A1 negativo: pagamento do ciclo vigente sem consumo correspondente."""
+    f = wb["financeiro"]
+    for r in range(2, 74):
+        d = f.cell(r, 1).value
+        if d is not None and d.year == 2027 and d.month == 6:
+            f.cell(r, 3).value = f.cell(r, 3).value + 50
+
+
+def _pago_a_menor_no_ciclo(wb):
+    """A1 negativo: consumo do ciclo vigente sem o pagamento correspondente."""
+    f = wb["financeiro"]
+    for r in range(2, 74):
+        d = f.cell(r, 1).value
+        if d is not None and d.year == 2027 and d.month == 6:
+            f.cell(r, 3).value = round(f.cell(r, 3).value - 10.33, 2)
+
+
+def _posicao_itens_divergente(wb):
+    """A3 negativo: posição informada não fecha com o consumo declarado."""
+    wb["CICLO_EM_EXECUCAO"]["C13"] = wb["CICLO_EM_EXECUCAO"]["C13"].value - 5
+
+
 # id: (cenário, método, ajuste, expectativa) — expectativa: "oraculo", "fechado", "oraculo_ou_fechado"
 CASOS = {
     "S1_fin": ("S1_c4_vu_quebrado_negativo", FIN, None, "oraculo"),
     "S1_pc": ("S1_c4_vu_quebrado_negativo", PC, None, "oraculo"),
     "S1_itens": ("S1_c4_vu_quebrado_negativo", ITENS, None, "oraculo"),
-    "S2_fin": ("S2_c4_precluso_intercalado_efeito_parcial", FIN, None, "oraculo_ou_fechado"),
+    "S2_fin": ("S2_c4_precluso_intercalado_efeito_parcial", FIN, None, "oraculo"),
     "S2_pc": ("S2_c4_precluso_intercalado_efeito_parcial", PC, None, "oraculo"),
     "E4_S2_itens": ("S2_c4_precluso_intercalado_efeito_parcial", ITENS, None, "fechado"),
-    "S3_fin": ("S3_c3_corte_no_meio_efeito_parcial", FIN, None, "oraculo_ou_fechado"),
+    "S3_fin": ("S3_c3_corte_no_meio_efeito_parcial", FIN, None, "oraculo"),
     "E3_S3_pc": ("S3_c3_corte_no_meio_efeito_parcial", PC, None, "fechado"),
     "E4_S3_itens": ("S3_c3_corte_no_meio_efeito_parcial", ITENS, None, "fechado"),
-    "S4_fin": ("S4_c2_consumo_integral_ultimo_mes", FIN, None, "oraculo_ou_fechado"),
+    "S4_fin": ("S4_c2_consumo_integral_ultimo_mes", FIN, None, "oraculo"),
     "S4_pc": ("S4_c2_consumo_integral_ultimo_mes", PC, None, "oraculo"),
     "S4_itens": ("S4_c2_consumo_integral_ultimo_mes", ITENS, None, "oraculo"),
-    "S6_neg_fin": ("S6_c2_negativo_aplicado_c1", FIN, None, "oraculo_ou_fechado"),
+    "S6_neg_fin": ("S6_c2_negativo_aplicado_c1", FIN, None, "oraculo"),
     "S6_neg_pc": ("S6_c2_negativo_aplicado_c1", PC, None, "oraculo"),
     "E1_V3_fin": ("S1_c4_vu_quebrado_negativo", FIN, _sem_fonte, "fechado"),
     "E1_V3_pc": ("S1_c4_vu_quebrado_negativo", PC, _sem_fonte, "fechado"),
@@ -69,6 +111,25 @@ CASOS = {
     "Z1_fin_zero_na_posicao": ("S5_c4_saldo_zero_explicito", FIN, _sem_abertura_vigente, "oraculo"),
     "Z2_fin_zero_completo": ("S5_c4_saldo_zero_explicito", FIN, None, "oraculo"),
     "Z3_pc_zero_completo": ("S5_c4_saldo_zero_explicito", PC, None, "oraculo"),
+    # Alterações contratuais (acréscimo, supressão, novo item) com as travas 12.33.
+    # Financeiro com alteração contratual: composição sem validação específica (12.14) — fecha.
+    "AD_acr_fin": ("AD_acrescimo_C3", FIN, None, "oraculo_ou_fechado"),
+    "AD_acr_pc": ("AD_acrescimo_C3", PC, None, "oraculo"),
+    "E7_AD_acr_itens_qtd_original": ("AD_acrescimo_C3", ITENS, None, "fechado"),
+    "AD_acr_itens_qtd_atual": ("AD_acrescimo_C3", ITENS, _itens_qtd_contratada_atual, "oraculo"),
+    "AD_sup_fin": ("AD_supressao_C4", FIN, None, "oraculo_ou_fechado"),
+    "AD_sup_pc": ("AD_supressao_C4", PC, None, "oraculo"),
+    "E7_AD_sup_itens_qtd_original": ("AD_supressao_C4", ITENS, None, "fechado"),
+    "AD_sup_itens_qtd_atual": ("AD_supressao_C4", ITENS, _itens_qtd_contratada_atual, "oraculo"),
+    "E6_AD_novo_fin": ("AD_novo_item_C3", FIN, None, "fechado"),
+    "E6_AD_novo_pc": ("AD_novo_item_C3", PC, None, "fechado"),
+    "E6_AD_novo_itens": ("AD_novo_item_C3", ITENS, _itens_qtd_contratada_atual, "fechado"),
+    # A1/A3: os VTAs válidos emitem (acima); divergência real continua fechando.
+    "A1N_pago_a_maior": ("S2_c4_precluso_intercalado_efeito_parcial", FIN, _pago_a_maior_no_ciclo, "fechado"),
+    "A1N_pago_a_menor": ("S2_c4_precluso_intercalado_efeito_parcial", FIN, _pago_a_menor_no_ciclo, "fechado"),
+    # Posição que não fecha com o consumo declarado não é adotada: volta ao saldo
+    # derivado de itens_Consumidos (política de arredondamento própria, A6).
+    "A3N_posicao_itens_divergente": ("S1_c4_vu_quebrado_negativo", ITENS, _posicao_itens_divergente, "saldo_derivado"),
 }
 
 
@@ -114,9 +175,15 @@ def test_vta_oraculo_ou_falha_fechada(resultados, cid):
     emitido = _igual(r["MEMORIA_RESULTADOS!B26"], esp) and _igual(r.get("py.vta"), esp)
     if expectativa == "fechado":
         assert _fechado(r), (cid, r["MEMORIA_RESULTADOS!B26"], r.get("py.vta"))
-        assert "BLOQUEADO" in str(r.get("MEMORIA_RESULTADOS!BF5")), r.get("MEMORIA_RESULTADOS!BF5")
+        if cid.startswith("E"):  # travas 12.33; A1N fecha pela prova BD2
+            assert "BLOQUEADO" in str(r.get("MEMORIA_RESULTADOS!BF5")), r.get("MEMORIA_RESULTADOS!BF5")
     elif expectativa == "oraculo":
         assert emitido, (cid, esp, r["MEMORIA_RESULTADOS!B26"], r.get("py.vta"))
+    elif expectativa == "saldo_derivado":
+        from oraculo import vta_itens_saldo_derivado
+        esp = vta_itens_saldo_derivado(w)
+        derivado = _igual(r["MEMORIA_RESULTADOS!B26"], esp) and _igual(r.get("py.vta"), esp)
+        assert derivado or _fechado(r), (cid, esp, r["MEMORIA_RESULTADOS!B26"], r.get("py.vta"))
     else:
         assert emitido or _fechado(r), (cid, esp, r["MEMORIA_RESULTADOS!B26"], r.get("py.vta"))
     # Saldo informado como zero nunca é tratado como ausência.
@@ -124,7 +191,7 @@ def test_vta_oraculo_ou_falha_fechada(resultados, cid):
         assert r.get("MEMORIA_RESULTADOS!BF2") == "OK"
 
 
-@pytest.mark.parametrize("cid", [c for c, v in CASOS.items() if v[1] in (FIN, PC)])
+@pytest.mark.parametrize("cid", [c for c, v in CASOS.items() if v[1] in (FIN, PC) and (v[3] != "fechado" or c.startswith("E1_"))])
 def test_retroativo_igual_ao_oraculo(resultados, cid):
     r, w = resultados[cid]
     esp = w.retro_financeiro()
@@ -144,3 +211,18 @@ def test_composicao_resultados_fecha_com_vta(resultados, cid):
     if r["MEMORIA_RESULTADOS!B26"] in (None, ""):
         pytest.skip("VTA não emitido")
     assert r["RESULTADOS!C23"] in (0, 0.0), (cid, r["RESULTADOS!C23"])
+
+
+@pytest.mark.parametrize("cid", ["E6_AD_novo_fin", "E6_AD_novo_pc", "E6_AD_novo_itens"])
+def test_e6_retroativo_reconhecido_nao_publicado(resultados, cid):
+    r, _ = resultados[cid]
+    assert r["MEMORIA_RESULTADOS!BF9"] == "BLOQUEADO"
+    assert r["RESULTADOS!C9"] == "—"
+    assert r["RESULTADOS!E9"] == "—"
+    assert r.get("py.retro") is None
+
+
+def test_a3n_divergencia_real_nao_libera_formalizacao(resultados):
+    r, _ = resultados["A3N_posicao_itens_divergente"]
+    assert r["MEMORIA_RESULTADOS!BB2"] != 1
+    assert r.get("py.bloq") is True

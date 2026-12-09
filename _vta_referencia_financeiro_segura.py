@@ -99,7 +99,7 @@ def auditar_referencia(wb, conferencia=None):
         try:
             if not (m['BD1'].value==MARCADOR and m['BD2'].value=='ATUAL' and m['T49'].value==1
                     and conf.get('disponivel') and conf.get('fonte')=='CICLO_EM_EXECUCAO'
-                    and corte and conf.get('data')==corte.isoformat() and comp.get('disponivel') and _q(comp.get('diferenca'))==0
+                    and corte and conf.get('data')==corte.isoformat() and comp.get('disponivel') and _q(comp.get('diferenca_original'))==0
                     and comp.get('data_abertura')==foto.isoformat()
                     and comp.get('data_posicao')==corte.isoformat() and comp.get('ciclo')==c['B2'].value
                     and 'CICLO_EM_EXECUCAO' in wb.sheetnames and 'cobertura_temporal' in wb.sheetnames):
@@ -146,8 +146,26 @@ def instalar_referencia_segura(wb):
     m['BD4']=f'=SUMPRODUCT(--({ids}<>""))'
     m['BD5']='=SUMPRODUCT(--(itens_Remanesc!$A$2:$A$200<>""))'
     m['BD6']=f'=SUMPRODUCT(--({ids}<>""),--ISNUMBER({fs}),--({ps}=CONTROLE!$B$2),--({qs}={foto}),--({ks}="OK"))'
+    # 12.33 (A1): a prova de que os pagamentos desde a abertura correspondem
+    # ao consumo físico do intervalo é feita em PREÇO ORIGINAL (quantidade x
+    # VU0 contra valor pago sem reajuste), identidade exata. A comparação em
+    # valores reajustados misturava duas convenções legítimas de
+    # arredondamento (parcela x VU) e o efeito parcial do ciclo, bloqueando
+    # VTAs corretos. A tolerância permanece 0,005; a diferença reajustada
+    # continua exibida em GRAFICOS!A67 como informação.
+    m['BE1']='A1_CONSUMO_ORIGINAL_1233'
+    m.column_dimensions['BE'].hidden=True
+    for r in range(2,201):
+        d_=f'{c}$D${r+11}'; vu0=f'itens_Remanesc!$C${r}'
+        m[f'BE{r}']=f'=IF(AND(ISNUMBER({d_}),ISNUMBER({vu0})),{d_}*{vu0},0)'
+    dopen=f'INDEX({g}$D$60:$D$64,$T$20+1)'
+    mopen=f'DATE(YEAR({dopen}),MONTH({dopen}),1)'
+    ini=f'IF(DAY({dopen})=1,{mopen},EDATE({mopen},1))'
+    fim=f'EDATE(DATE(YEAR({g}$D$65),MONTH({g}$D$65),1),1)'
+    pago_cv=f'SUMIFS(financeiro!$C$2:$C$73,financeiro!$A$2:$A$73,">="&{ini},financeiro!$A$2:$A$73,"<"&{fim})'
     m['BD7']=(f'=IFERROR(AND(ISNUMBER({g}$J$65),ISNUMBER({jopen}),ISNUMBER({g}$F$65),ISNUMBER({fopen}),'
-               f'ABS(ROUND({g}$F$65-{fopen}-SUM({fs}),2))<0.005,ABS(ROUND({g}$F$65-$D$20-$B$21,2))<0.005),FALSE)')
+               f'ISNUMBER({dopen}),ISNUMBER({g}$D$65),'
+               f'ABS(ROUND(SUM($BE$2:$BE$200)-{pago_cv},2))<0.005,ABS(ROUND({g}$F$65-$D$20-$B$21,2))<0.005),FALSE)')
     m['BD8']=(f'=IFERROR(AND($W$49=1,{c}$C$3=CONTROLE!$B$2,ISNUMBER({c}$D$5),'
                f'{c}$D$5={corte},ISNUMBER({c}$A$9)),FALSE)')
     m['BD9']='=IFERROR(AND($BD$4>0,$BD$4=$BD$5,$BD$4=$BD$6),FALSE)'

@@ -39,7 +39,7 @@ jobs:
           python - <<'PY'
           import xml.etree.ElementTree as ET
           cases = list(ET.parse('gate-economico.xml').getroot().iter('testcase'))
-          assert len(cases) >= 59, f'Cobertura insuficiente: {len(cases)}'
+          assert len(cases) >= 70, f'Cobertura insuficiente: {len(cases)}'
           assert all(not any(c.find(k) is not None for k in ('failure','error','skipped')) for c in cases)
           PY
       - uses: actions/upload-artifact@v4
@@ -76,12 +76,12 @@ jobs:
           python - <<'PY'
           import xml.etree.ElementTree as ET
           cases = list(ET.parse('gate-oraculo.xml').getroot().iter('testcase'))
-          assert len(cases) == 58, f'Cobertura inesperada: {len(cases)}'
+          assert len(cases) == 92, f'Cobertura inesperada: {len(cases)}'
           assert all(c.find('failure') is None and c.find('error') is None for c in cases)
-          permitidos = {f'test_composicao_resultados_fecha_com_vta[{id}]' for id in ('S2_fin','S3_fin','S4_fin','S6_neg_fin')}
+          permitidos = {f'test_composicao_resultados_fecha_com_vta[{id}]' for id in ('AD_acr_fin','AD_sup_fin')}
           pulados = {c.get('name') for c in cases if c.find('skipped') is not None}
           assert pulados <= permitidos, f'Skips não autorizados: {pulados - permitidos}'
-          print('Perdas funcionais A1 ainda registradas:', sorted(pulados))
+          print('Restrição Financeiro com aditivos ainda registrada:', sorted(pulados))
           PY
       - name: Convergência documental (falha se houver achado)
         run: |
@@ -91,10 +91,21 @@ jobs:
           sys.path.insert(0, 'tools/auditoria_economica')
           from convergencia import avaliar
           caminhos = sorted((Path(os.environ['AUD_TMP']) / 'runs').glob('gate_*.xlsx'))
-          assert len(caminhos) == 21, len(caminhos)
+          assert len(caminhos) == 35, len(caminhos)
           saida = [avaliar(p) for p in caminhos]
           Path('convergencia-economica.json').write_text(json.dumps(saida, default=str, ensure_ascii=False, indent=2), encoding='utf-8')
-          assert not any(s['achados'] for s in saida), [s for s in saida if s['achados']]
+          # A3N é um caso negativo: preservar a divergência de saldo para
+          # auditoria, somente se a formalização estiver de fato bloqueada.
+          inesperados = []
+          for s in saida:
+              for achado in s['achados']:
+                  permitido = (s['arquivo'] == 'gate_A3N_posicao_itens_divergente.xlsx'
+                               and s['python']['formal_bloqueada']
+                               and not s['habilitados'].get('minuta_apostilamento')
+                               and achado.startswith('saldo Python '))
+                  if not permitido:
+                      inesperados.append((s['arquivo'], achado))
+          assert not inesperados, inesperados
           PY
       - uses: actions/upload-artifact@v4
         if: always()

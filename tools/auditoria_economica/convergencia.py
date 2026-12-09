@@ -21,7 +21,7 @@ sys.path.insert(0, str(REPO / "tests"))
 
 from openpyxl import load_workbook  # noqa: E402
 
-DOCS = ("sumario_executivo", "despacho_saneador", "termo_apostila")
+DOCS = ("minuta_apostilamento", "sumario_executivo", "despacho_saneador", "termo_apostila")
 
 
 def _moeda(v: float) -> str:
@@ -53,6 +53,7 @@ def avaliar(caminho: Path) -> dict:
     py = {"vta": resultado.get("valor_atualizado_contrato"),
           "saldo": resultado.get("remanescente_reajustado"),
           "bloqueios": len(resultado.get("bloqueios_formalizacao") or []),
+          "formal_bloqueada": bool(resultado.get("formalizacao_bloqueada")),
           "bloqueado_c4": bool((resultado.get("auditoria_c4_referencia") or {}).get("bloqueado"))}
     docs = (resultado.get("capacidades") or {}).get("documentos") or {}
     habil = {d: bool((docs.get(d) or {}).get("habilitado")) for d in DOCS}
@@ -72,16 +73,15 @@ def avaliar(caminho: Path) -> dict:
     if b26 in (None, ""):
         if py["vta"] is not None:
             achados.append(f"Excel fechado mas Python emite VTA {py['vta']}")
-        if any(habil.values()):
-            achados.append(f"documento formalizador habilitado com VTA fechado: {habil}")
+        if habil.get("minuta_apostilamento") or not py["formal_bloqueada"]:
+            achados.append(f"formalização liberada com VTA fechado: {habil}")
     else:
         if py["vta"] is None or abs(float(py["vta"]) - float(b26)) > 0.005:
             achados.append(f"VTA Excel {b26} != Python {py['vta']}")
         else:
             alvo = _moeda(float(b26))
             for nome in ("termo", "despacho"):
-                if habil.get({"termo": "termo_apostila", "despacho": "despacho_saneador"}[nome]) \
-                        and alvo not in textos[nome]:
+                if alvo not in textos[nome]:
                     achados.append(f"{nome}: VTA {alvo} ausente do texto")
         if isinstance(xl["D35"], (int, float)) and py["saldo"] is not None \
                 and abs(float(py["saldo"]) - float(xl["D35"])) > 0.005:

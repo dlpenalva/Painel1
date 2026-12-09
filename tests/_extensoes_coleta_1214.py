@@ -180,13 +180,27 @@ TRAVAS_1233 = {
 }
 
 
+# Envoltório interno (instalado antes do externo): E6 suprime o retroativo
+# reconhecido quando há novo item com VU já reajustado.
+_E6 = 'MEMORIA_RESULTADOS!$BF$9="BLOQUEADO"'
+TRAVAS_1233_INTERNAS = {
+    ("RESULTADOS", "C9"): (_E6, '"—"'),
+    ("RESULTADOS", "E9"): (_E6, '"—"'),
+}
+
+
+def envolver_1233(aba: str, celula: str, base: str) -> str:
+    """Aplica, na ordem de instalação, os envoltórios 12.33 da célula."""
+    for tabela in (TRAVAS_1233_INTERNAS, TRAVAS_1233):
+        if (aba, celula) in tabela:
+            cond, novo = tabela[(aba, celula)]
+            base = f"=IF({cond},{novo},{_corpo(base)})"
+    return base
+
+
 def formula_esperada_1233(aba: str, celula: str, legado: str) -> str:
-    """Forma exata na Coleta 12.33: extensão 12.14 + trava econômica externa."""
-    base = formula_esperada(aba, celula, legado)
-    if (aba, celula) not in TRAVAS_1233:
-        return base
-    cond, novo = TRAVAS_1233[(aba, celula)]
-    return f"=IF({cond},{novo},{_corpo(base)})"
+    """Forma exata na Coleta 12.33: extensão 12.14 + travas econômicas."""
+    return envolver_1233(aba, celula, formula_esperada(aba, celula, legado))
 
 
 def assert_identica_ou_extensao_1214(aba: str, celula: str, legado, obtido) -> None:

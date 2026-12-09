@@ -42,7 +42,7 @@ def recalcular(caminhos):
     subprocess.run([py, str(AUD / "lo_recalc.py"), *map(str, caminhos)], check=True, timeout=1800)
 
 CELULAS = {
-    "MEMORIA_RESULTADOS": ["BF2", "BF3", "BF4", "BF5", "B26", "B23", "B20", "B21", "B22", "C35", "D35", "T25", "T49", "AT2", "AT3", "AT4", "AT5",
+    "MEMORIA_RESULTADOS": ["BF2", "BF3", "BF4", "BF5", "BF9", "BF10", "B26", "B23", "B20", "B21", "B22", "C35", "D35", "T25", "T49", "AT2", "AT3", "AT4", "AT5",
                            "B15", "B16", "C15", "D15", "D20", "F20", "D33", "BB2", "AL2", "AL9"],
     "RESULTADOS": ["B9", "C9", "D9", "E9", "F9", "C17", "C18", "C19", "C20", "C23", "C27", "C12"],
     "CICLO_EM_EXECUCAO": ["A9", "A11"],

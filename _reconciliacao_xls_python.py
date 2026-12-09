@@ -75,6 +75,32 @@ def campos_nao_confiaveis_para_documentos(reconciliacao: dict[str, Any] | None) 
     return nao_confiaveis
 
 
+def _retro_itens_homologado(leitura, memoria, ciclos) -> dict[str, float] | None:
+    """Retroativo por itens, ciclo a ciclo, pela regra homologada do XLS."""
+    if (memoria.get("ajustes_execucao_resumo") or {}).get("aplicados"):
+        return None
+    try:
+        from _objeto_processo_reajuste import _fator_novo_do_ciclo
+    except ImportError:
+        return None
+    por_ciclo = (leitura.get("parametros_v10") or {}).get("por_ciclo") or {}
+    saida: dict[str, float] = {}
+    for c in ciclos:
+        bloco = (c.get("retroativo") or {}).get("consumidos") or {}
+        if not int(bloco.get("evidencias") or 0):
+            continue
+        nome = c.get("ciclo")
+        fator = _num(c.get("fator_acumulado"))
+        novo = _fator_novo_do_ciclo(nome, por_ciclo) if nome else None
+        base = _num(bloco.get("base_original"))
+        if base is None or fator is None:
+            return None
+        if not novo:
+            continue  # ciclo fora da apuração: o XLS também deixa vazio
+        saida[nome] = round(base * (fator - fator / novo), 2)
+    return saida or None
+
+
 def reconciliar_xls_python(leitura: dict[str, Any]) -> dict[str, Any]:
     """Compara os valores nomeados de RESULTADOS com o motor Python."""
     resultado: dict[str, Any] = {
@@ -116,6 +142,16 @@ def reconciliar_xls_python(leitura: dict[str, Any]) -> dict[str, Any]:
     retro_fin_py = _soma("financeiro", "retroativo") if _evid("financeiro") else None
     retro_pc_py = _soma("pc", "retroativo") if _evid("pc") else None
     retro_itens_py = _soma("consumidos", "retroativo") if _evid("consumidos") else None
+    # 12.33 (A3): o XLS publica o retroativo por itens pela regra homologada
+    # base x (F - F/D) por ciclo (impacto do reajuste PRÓPRIO do ciclo sobre o
+    # que foi pago na base vigente anterior; ver _objeto_processo_reajuste).
+    # A soma (atualizado - base) mede outra grandeza (F - 1) e não é
+    # contraparte. Recalcula-se a mesma regra no Python, de forma independente
+    # do cache; com ajuste de execução (glosa) aplicado, mantém-se a
+    # comparação anterior (fail-closed).
+    itens_homologado = _retro_itens_homologado(leitura, memoria, ciclos)
+    if retro_itens_py is not None and itens_homologado is not None:
+        retro_itens_py = round(sum(itens_homologado.values()), 2)
 
     # Retroativo oficial Python: por ciclo, primeiro metodo com evidencia
     # (hierarquia financeiro > pc > consumidos) — espelha a politica.
@@ -126,7 +162,10 @@ def reconciliar_xls_python(leitura: dict[str, Any]) -> dict[str, Any]:
         for metodo in ("financeiro", "pc", "consumidos"):
             reg = retro.get(metodo) or {}
             if int(reg.get("evidencias") or 0) > 0:
-                parcelas_oficial.append(_num(reg.get("retroativo")) or 0.0)
+                if metodo == "consumidos" and itens_homologado is not None:
+                    parcelas_oficial.append(itens_homologado.get(c.get("ciclo"), 0.0))
+                else:
+                    parcelas_oficial.append(_num(reg.get("retroativo")) or 0.0)
                 break
     if parcelas_oficial:
         retro_oficial_py = round(sum(parcelas_oficial), 2)
@@ -157,6 +196,15 @@ def reconciliar_xls_python(leitura: dict[str, Any]) -> dict[str, Any]:
         qtd_rem_py = _num(saldo.get("quantidade"))
         rem_base_py = _num(saldo.get("valor_original"))
         rem_atualizado_py = _num(saldo.get("valor_atualizado"))
+    # 12.33 (A3): Itens com posição oficial no corte (BB2=1) — o Excel adota o
+    # saldo medido (AL11). A contraparte Python é a reconstrução INDEPENDENTE
+    # da mesma posição (prova_posicao_itens_1214, conferida item a item), não
+    # a fotografia de abertura, que é outra referência temporal.
+    prova_itens = leitura.get("prova_posicao_itens_1214") or {}
+    if prova_itens.get("ativo") and prova_itens.get("oficial") and not pendente:
+        qtd_rem_py = _num(prova_itens.get("quantidade"))
+        rem_base_py = _num(prova_itens.get("saldo_base"))
+        rem_atualizado_py = _num(prova_itens.get("saldo"))
     fin_pendente=leitura.get("financeiro_pendente") or {}
     if fin_pendente.get("ativo"):
         qtd_rem_py=_num(fin_pendente.get("quantidade")) if fin_pendente.get("disponivel") else None
