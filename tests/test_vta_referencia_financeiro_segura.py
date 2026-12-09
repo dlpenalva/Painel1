@@ -140,12 +140,16 @@ def test_incremental_so_impacto_e_movimentos_elegiveis():
 
 
 @pytest.mark.skipif(os.environ.get('RUN_EXCEL_INTEGRATION')!='1',reason='Excel COM opt-in')
-@pytest.mark.parametrize('pago,esperado',[(1092,'ATUAL'),(100,'BLOQUEADO')])
+@pytest.mark.parametrize('pago,esperado',[(1092,'ATUAL'),(100,'BLOQUEADO'),(1000,'BLOQUEADO')])
 def test_nativo_financeiro_ref_e_c4_isolado(tmp_path,pago,esperado):
+    from tests.test_coleta_oficial_runtime_excel import _recalcular_excel
+    _executar_financeiro_ref_e_c4_isolado(tmp_path,pago,esperado,_recalcular_excel)
+
+
+def _executar_financeiro_ref_e_c4_isolado(tmp_path,pago,esperado,recalcular):
     from _coleta_oficial import gerar_coleta_oficial_preenchida
     from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
     from _metodo_apuracao import ROTULO_PRINCIPAL
-    from tests.test_coleta_oficial_runtime_excel import _recalcular_excel
     w=load_workbook(BytesIO(gerar_coleta_oficial_preenchida(_payload())))
     c=w['CONTROLE'];c['B1']=ROTULO_PRINCIPAL;c['G7']='Sim'
     ir=w['itens_Remanesc'];ir['A2']='I1';ir['B2']=100;ir['C2']=100
@@ -155,10 +159,12 @@ def test_nativo_financeiro_ref_e_c4_isolado(tmp_path,pago,esperado):
         if d and d.date()<=date(2027,12,31):f.cell(r,3,pago if d.date()==date(2027,1,1) else 0)
     w['cobertura_temporal']['B13']=date(2027,12,31)
     w['CICLO_EM_EXECUCAO']['D5']=date(2027,12,31);w['CICLO_EM_EXECUCAO']['C13']=90
-    caminho=tmp_path/f'c4_{esperado}.xlsx';w.save(caminho);w.close();_recalcular_excel(caminho)
+    caminho=tmp_path/f'c4_{pago}_{esperado}.xlsx';w.save(caminho);w.close();recalcular(caminho)
     v=load_workbook(caminho,data_only=True);m=v['MEMORIA_RESULTADOS'];h=v['historico_VU']
     assert [h[f'{col}2'].value for col in 'DEFG']==pytest.approx([105,109.2,109.2,114.66],abs=.005)
-    assert m['BD2'].value==esperado, {a:m[a].value for a in ('BD2','BD4','BD5','BD6','BD7','BD8','BD9','T49','B26','D35')}
+    assert m['BE201'].value==pytest.approx(1.092,abs=1e-10)
+    assert m['BE2'].value==pytest.approx(1092,abs=.005)
+    assert m['BD2'].value==esperado, {a:m[a].value for a in ('BD2','BD4','BD5','BD6','BD7','BD8','BD9','T49','B26','D35','BE2','BE201')}
     r,d=processar_coleta_oficial_runtime(caminho.read_bytes())
     if esperado=='ATUAL':
         assert m['B26'].value==pytest.approx(11466,abs=.005)
@@ -266,3 +272,34 @@ def test_contagem_excel_exclui_formulas_que_retornam_vazio():
     assert m['BD5'].value=='=SUMPRODUCT(--(itens_Remanesc!$A$2:$A$200<>""))'
     assert 'B13' not in m['BD2'].value and 'B13' not in m['BD8'].value
     assert 'AND($BD$7,$BD$8,$BD$9)' in m['BD2'].value
+
+
+@pytest.mark.parametrize("pago,diferenca", [(1092,0),(1000,92),(1100,-8)])
+def test_a1_base_pagamento_reajustes_ja_formalizados(pago,diferenca):
+    from _conferencia_vta_financeiro import _comparacao_consumo
+    w=_base()
+    p=w["parametros"]
+    p["H3"]=date(2024,1,1);p["H4"]=date(2025,1,1)
+    s=w["CICLO_EM_EXECUCAO"]
+    s["A13"]="I1";s["D13"]=10;s["F13"]=1146.6
+    s["P13"]="C4";s["Q13"]=date(2027,1,1)
+    abertura=dict(data=date(2027,1,1),ciclo="C4",executado=0,ajustes=0)
+    atual=dict(data=date(2027,12,31),executado=pago,ajustes=54.6)
+    comp=_comparacao_consumo(w,abertura,atual)
+    assert comp["fator_base_pagamento"]==1.092
+    assert comp["fisico_original"]==1092
+    assert comp["diferenca_original"]==diferenca
+
+
+@pytest.mark.parametrize("invalido", ["data_ausente","efeito_posterior","precluso"])
+def test_a1_base_pagamento_sem_prova_nao_autoriza(invalido):
+    from _conferencia_vta_financeiro import fator_base_pagamento
+    w=_base();p=w["parametros"]
+    p["H3"]=date(2024,1,1);p["H4"]=date(2025,1,1)
+    if invalido=="data_ausente":
+        p["H4"]=None
+    elif invalido=="efeito_posterior":
+        p["H4"]=date(2027,2,1)
+    else:
+        p["G4"]="PRECLUSO"
+    assert fator_base_pagamento(w,"C4",date(2027,1,1)) is None

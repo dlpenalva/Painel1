@@ -39,7 +39,7 @@ jobs:
           python - <<'PY'
           import xml.etree.ElementTree as ET
           cases = list(ET.parse('gate-economico.xml').getroot().iter('testcase'))
-          assert len(cases) >= 70, f'Cobertura insuficiente: {len(cases)}'
+          assert len(cases) >= 77, f'Cobertura insuficiente: {len(cases)}'
           assert all(not any(c.find(k) is not None for k in ('failure','error','skipped')) for c in cases)
           PY
       - uses: actions/upload-artifact@v4
@@ -76,7 +76,7 @@ jobs:
           python - <<'PY'
           import xml.etree.ElementTree as ET
           cases = list(ET.parse('gate-oraculo.xml').getroot().iter('testcase'))
-          assert len(cases) == 92, f'Cobertura inesperada: {len(cases)}'
+          assert len(cases) == 95, f'Cobertura inesperada: {len(cases)}'
           assert all(c.find('failure') is None and c.find('error') is None for c in cases)
           permitidos = {f'test_composicao_resultados_fecha_com_vta[{id}]' for id in ('AD_acr_fin','AD_sup_fin')}
           pulados = {c.get('name') for c in cases if c.find('skipped') is not None}

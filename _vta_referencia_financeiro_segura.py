@@ -146,25 +146,40 @@ def instalar_referencia_segura(wb):
     m['BD4']=f'=SUMPRODUCT(--({ids}<>""))'
     m['BD5']='=SUMPRODUCT(--(itens_Remanesc!$A$2:$A$200<>""))'
     m['BD6']=f'=SUMPRODUCT(--({ids}<>""),--ISNUMBER({fs}),--({ps}=CONTROLE!$B$2),--({qs}={foto}),--({ks}="OK"))'
-    # 12.33 (A1): a prova de que os pagamentos desde a abertura correspondem
-    # ao consumo físico do intervalo é feita em PREÇO ORIGINAL (quantidade x
-    # VU0 contra valor pago sem reajuste), identidade exata. A comparação em
-    # valores reajustados misturava duas convenções legítimas de
-    # arredondamento (parcela x VU) e o efeito parcial do ciclo, bloqueando
-    # VTAs corretos. A tolerância permanece 0,005; a diferença reajustada
-    # continua exibida em GRAFICOS!A67 como informação.
-    m['BE1']='A1_CONSUMO_ORIGINAL_1233'
+    # A1: comparar na base econômica efetivamente paga, sem o reajuste
+    # em apuração. Ciclos anteriormente formalizados (COMPUTA=Não)
+    # já integram C da aba financeiro. Não presumir fator de ciclo
+    # sem percentual/efeito comprovado na abertura, nem ratear mudança
+    # de base dentro do intervalo de consumo.
+    if any(m[f'BE{r}'].value is not None for r in range(1,202)):
+        raise ValueError('Área BE ocupada')
+    m['BE1']='A1_CONSUMO_BASE_PAGAMENTO_1233'
     m.column_dimensions['BE'].hidden=True
+    fatores=[]
+    for k in range(1,5):
+        r=k+2
+        marca=f'parametros!$A$${r}'.replace('$$','$')
+        pct=f'parametros!$E$${r}'.replace('$$','$')
+        efeito=f'parametros!$H$${r}'.replace('$$','$')
+        situacao=f'parametros!$G$${r}'.replace('$$','$')
+        fatores.append(
+            f'IF($T$20>={k},IF({marca}="Sim",1,'
+            f'IF(AND(OR({marca}="Nao",{marca}="Não"),ISNUMBER({pct}),{pct}>-1),'
+            f'IF({pct}=0,1,IF(AND(ISNUMBER({efeito}),{efeito}<={foto},'
+            f'NOT(ISNUMBER(SEARCH("PRECLUSO",{situacao})))),1+{pct},NA())),NA())),1)'
+        )
+    m['BE201']='='+ '*'.join(fatores)
     for r in range(2,201):
         d_=f'{c}$D${r+11}'; vu0=f'itens_Remanesc!$C${r}'
-        m[f'BE{r}']=f'=IF(AND(ISNUMBER({d_}),ISNUMBER({vu0})),{d_}*{vu0},0)'
+        m[f'BE{r}']=(f'=IF(AND(ISNUMBER({d_}),ISNUMBER({vu0})),'
+                     f'{d_}*IF($BE$201=1,{vu0},ROUND({vu0}*$BE$201,2)),0)')
     dopen=f'INDEX({g}$D$60:$D$64,$T$20+1)'
     mopen=f'DATE(YEAR({dopen}),MONTH({dopen}),1)'
     ini=f'IF(DAY({dopen})=1,{mopen},EDATE({mopen},1))'
     fim=f'EDATE(DATE(YEAR({g}$D$65),MONTH({g}$D$65),1),1)'
     pago_cv=f'SUMIFS(financeiro!$C$2:$C$73,financeiro!$A$2:$A$73,">="&{ini},financeiro!$A$2:$A$73,"<"&{fim})'
     m['BD7']=(f'=IFERROR(AND(ISNUMBER({g}$J$65),ISNUMBER({jopen}),ISNUMBER({g}$F$65),ISNUMBER({fopen}),'
-               f'ISNUMBER({dopen}),ISNUMBER({g}$D$65),'
+               f'ISNUMBER({dopen}),ISNUMBER({g}$D$65),ISNUMBER($BE$201),'
                f'ABS(ROUND(SUM($BE$2:$BE$200)-{pago_cv},2))<0.005,ABS(ROUND({g}$F$65-$D$20-$B$21,2))<0.005),FALSE)')
     m['BD8']=(f'=IFERROR(AND($W$49=1,{c}$C$3=CONTROLE!$B$2,ISNUMBER({c}$D$5),'
                f'{c}$D$5={corte},ISNUMBER({c}$A$9)),FALSE)')

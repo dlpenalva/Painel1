@@ -210,6 +210,36 @@ def comparar_consumo_financeiro(fisico, financeiro):
         return {"disponivel":False,"diferenca":None}
 
 
+def fator_base_pagamento(wb, ciclo, foto):
+    """Fator dos ciclos já formalizados na abertura, independente do cache.
+
+    Se não é possível comprovar uma base de pagamento única no intervalo,
+    não há prova A1. Os ciclos computados agora não integram o preço pago.
+    """
+    if ciclo not in ("C1","C2","C3","C4") or not isinstance(foto,date) or "parametros" not in wb.sheetnames:
+        return None
+    p=wb["parametros"]
+    fator=Decimal(1)
+    for k in range(1,int(ciclo[1])+1):
+        r=k+2
+        marca=str(p.cell(r,1).value or "").strip().casefold()
+        if marca=="sim":
+            continue
+        pct=p.cell(r,5).value
+        if marca not in ("nao","não") or not _num(pct):
+            return None
+        d=Decimal(str(pct))
+        if not d.is_finite() or d<=-1:
+            return None
+        if d==0:
+            continue
+        efeito=_data(p.cell(r,8).value)
+        if not efeito or efeito>foto or "PRECLUSO" in str(p.cell(r,7).value or "").upper():
+            return None
+        fator*=1+d
+    return fator
+
+
 def _comparacao_consumo(wb, abertura, atual):
     """Só compara execução do intervalo quando todas as referências estão provadas."""
     if not abertura or not atual or atual["data"]<abertura["data"]:
@@ -218,6 +248,7 @@ def _comparacao_consumo(wb, abertura, atual):
     ir=wb["itens_Remanesc"] if "itens_Remanesc" in wb.sheetnames else None
     valores=[]
     originais=[]
+    fator_pago=fator_base_pagamento(wb,abertura['ciclo'],abertura['data'])
     for row in ws.iter_rows(min_row=13,max_row=211,min_col=1,max_col=17):
         if row[0].value in (None,""):
             continue
@@ -225,11 +256,14 @@ def _comparacao_consumo(wb, abertura, atual):
         if (not _num(f) or ciclo!=abertura["ciclo"] or data!=abertura["data"]):
             return {"disponivel":False,"diferenca":None}
         valores.append(Decimal(str(f)))
-        # 12.33 (A1): consumo do intervalo em preço original (qtd x VU0).
+        # A1: preço de pagamento, sem reajuste ainda em apuração.
         vu0=ir.cell(row[0].row-11,3).value if ir is not None else None
         if ir is not None and str(ir.cell(row[0].row-11,1).value or "").strip()==str(row[0].value).strip() \
-                and _num(row[3].value) and _num(vu0):
-            originais.append(Decimal(str(row[3].value))*Decimal(str(vu0)))
+                and _num(row[3].value) and _num(vu0) and fator_pago is not None:
+            preco=Decimal(str(vu0))
+            if fator_pago!=1:
+                preco=(preco*fator_pago).quantize(Decimal(".01"),rounding=ROUND_HALF_UP)
+            originais.append(Decimal(str(row[3].value))*preco)
         else:
             ir=None  # sem prova item a item: diferença original indisponível
     if not valores:
@@ -238,13 +272,14 @@ def _comparacao_consumo(wb, abertura, atual):
     r=comparar_consumo_financeiro(sum(valores,Decimal(0)),financeiro)
     if r["disponivel"]:
         r.update(data_abertura=abertura["data"].isoformat(),data_posicao=atual["data"].isoformat(),ciclo=abertura["ciclo"])
-        # Prova de correspondência pagamento x consumo em preço original:
-        # identidade exata, sem misturar arredondamentos do reajuste.
+        # A chave histórica diferenca_original é mantida por compatibilidade.
+        # Compara pagamentos e consumo na mesma base, incluindo somente os
+        # reajustes já formalizados antes da abertura do intervalo.
         if ir is not None and originais:
             o=comparar_consumo_financeiro(sum(originais,Decimal(0)),atual["executado"]-abertura["executado"])
             if o["disponivel"]:
                 r.update(fisico_original=o["fisico"],financeiro_original=o["financeiro"],
-                         diferenca_original=o["diferenca"])
+                         diferenca_original=o["diferenca"],fator_base_pagamento=float(fator_pago))
     return r
 
 

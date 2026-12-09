@@ -226,3 +226,12 @@ def test_a3n_divergencia_real_nao_libera_formalizacao(resultados):
     r, _ = resultados["A3N_posicao_itens_divergente"]
     assert r["MEMORIA_RESULTADOS!BB2"] != 1
     assert r.get("py.bloq") is True
+
+
+@pytest.mark.parametrize("pago,esperado", [(1092,"ATUAL"),(100,"BLOQUEADO"),(1000,"BLOQUEADO")])
+def test_c4_com_reajustes_formalizados_base_pagamento(tmp_path,pago,esperado):
+    # Caso nativo previamente homologado: C1/C2 já concedidos; o pago
+    # incorpora ambos. O VTA correto é 11.466, não um bloqueio.
+    from harness import recalcular
+    from tests.test_vta_referencia_financeiro_segura import _executar_financeiro_ref_e_c4_isolado
+    _executar_financeiro_ref_e_c4_isolado(tmp_path,pago,esperado,lambda caminho: recalcular([caminho]))
