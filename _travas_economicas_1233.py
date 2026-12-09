@@ -48,6 +48,14 @@ MOTIVO_E4 = ("VTA Itens Consumidos não emitido: há ciclo com início do efeito
              "posterior ao início da janela e consumo informado nesse ciclo; a aba não separa o "
              "consumo anterior ao efeito, que não recebe o reajuste próprio.")
 
+MOTIVO_E6 = ("VTA e retroativo não emitidos: há novo item contratual com VU original já reajustado "
+             "(base econômica posterior a C0). Pagamentos, PCs e consumos do método recebem o fator "
+             "acumulado integral e reajustariam de novo os ciclos já incorporados ao VU. Use a fonte "
+             "Último VTA formalizado ou apuração específica do novo item.")
+MOTIVO_E7 = ("VTA Itens Consumidos não emitido: a QTD_CONTRATADA de itens_Consumidos não corresponde "
+             "à quantidade original + acréscimos/supressões registrados em aditivos até o corte; o saldo "
+             "ignoraria (ou contaria em dobro) a alteração contratual.")
+
 # Colunas de quantidade consumida por ciclo em itens_Consumidos (C1..C4).
 _COL_ITENS = {1: "G", 2: "I", 3: "K", 4: "M"}
 _COL_ITENS_IDX = {1: 7, 2: 9, 3: 11, 4: 13}
@@ -96,18 +104,38 @@ def _formulas() -> dict[str, str]:
             f'SUM(itens_Consumidos!${col}$2:${col}$200)>0)')
     e4 = (f'=IF(AND($B$4="Itens",{fonte_hist},{sem_manual}),'
           f'IFERROR(IF(OR({",".join(termos)}),"BLOQUEADO","OK"),"BLOQUEADO"),"OK")')
+    corte = 'CONTROLE!$B$3'
+    e6 = (f'=IF(AND(OR($B$4="Financeiro",$B$4="PCs",$B$4="Itens"),{fonte_hist},{sem_manual}),'
+          f'IFERROR(IF(COUNTIFS(aditivos!$D$2:$D$200,"*novo*",aditivos!$P$2:$P$200,">0",'
+          f'aditivos!$B$2:$B$200,"<="&{corte})>0,"BLOQUEADO","OK"),"BLOQUEADO"),"OK")')
+    e7 = (f'=IF(AND($B$4="Itens",{fonte_hist},{sem_manual}),'
+          'IFERROR(IF(COUNTIF($BG$2:$BG$200,"ERRO")>0,"BLOQUEADO","OK"),"BLOQUEADO"),"OK")')
     return {
         "BF1": MARCADOR,
         "BF2": e1, "BF3": e3, "BF4": e4,
-        "BF5": '=IF(COUNTIF($BF$2:$BF$4,"BLOQUEADO")>0,"BLOQUEADO","OK")',
+        "BF5": '=IF(OR(COUNTIF($BF$2:$BF$4,"BLOQUEADO")>0,$BF$9="BLOQUEADO",$BF$10="BLOQUEADO"),"BLOQUEADO","OK")',
         "BF6": (f'=TRIM(IF($BF$2="BLOQUEADO","{MOTIVO_E1} ","")&IF($BF$3="BLOQUEADO","{MOTIVO_E3} ","")'
-                f'&IF($BF$4="BLOQUEADO","{MOTIVO_E4}",""))'),
+                f'&IF($BF$4="BLOQUEADO","{MOTIVO_E4} ","")&IF($BF$9="BLOQUEADO","{MOTIVO_E6} ","")'
+                f'&IF($BF$10="BLOQUEADO","{MOTIVO_E7}",""))'),
+        "BF9": e6, "BF10": e7,
         # A2: Itens sem modalidade de pagamento -> decomposição, não reconhecido.
         "BF7": ('=IF(AND($B$4="Itens",N($AL$2)=0,COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago*")=0),'
                 '"DECOMPOSICAO","")'),
         # A4: composição incremental exibida quando a fonte incremental está válida.
         "BF8": f'=IF(AND(CONTROLE!$G$17="{MODO_INCREMENTAL}",$AT$4="OK"),"INCREMENTAL","")',
     }
+
+
+def _formula_e7(r: int) -> str:
+    """Linha r de itens_Consumidos: contratado = original + aditivos até o corte."""
+    item = f'itens_Consumidos!$A${r}'
+    aditivos = (f'SUMIFS(aditivos!$N$2:$N$200,aditivos!$A$2:$A$200,{item},'
+                f'aditivos!$B$2:$B$200,"<="&CONTROLE!$B$3)')
+    tem = (f'COUNTIFS(aditivos!$A$2:$A$200,{item},aditivos!$B$2:$B$200,"<="&CONTROLE!$B$3,'
+           f'aditivos!$N$2:$N$200,"<>0")')
+    original = f'SUMIFS(itens_Remanesc!$B$2:$B$200,itens_Remanesc!$A$2:$A$200,{item})'
+    return (f'=IFERROR(IF(OR({item}="",{tem}=0),"",IF(ABS(N(itens_Consumidos!$B${r})-{original}-{aditivos})'
+            f'>0.005,"ERRO","OK")),"ERRO")')
 
 
 def _envolver(ws, addr: str, cond: str, novo: str) -> None:
@@ -131,6 +159,13 @@ def instalar_travas_economicas(wb) -> None:
     for addr, f in formulas.items():
         m[addr] = f
     m.column_dimensions["BF"].hidden = True
+    if any(m[f"BG{r}"].value not in (None, _formula_e7(r) if r > 1 else "E7_ITENS_CONTRATADO_1233")
+           for r in range(1, 201)):
+        raise ValueError("Área MEMORIA_RESULTADOS!BG ocupada")
+    m["BG1"] = "E7_ITENS_CONTRATADO_1233"
+    for r in range(2, 201):
+        m[f"BG{r}"] = _formula_e7(r)
+    m.column_dimensions["BG"].hidden = True
     trava = 'MEMORIA_RESULTADOS!$BF$5="BLOQUEADO"'
     _envolver(m, "B26", '$BF$5="BLOQUEADO"', '""')
     _envolver(m, "E26", '$BF$5="BLOQUEADO"', '"REVISE - VTA BLOQUEADO (VER MEMORIA_RESULTADOS!BF6)"')
@@ -138,6 +173,10 @@ def instalar_travas_economicas(wb) -> None:
     _envolver(det, "B3", trava, '"REVISE"')
     res = wb["RESULTADOS"]
     _envolver(res, "D20", trava, "MEMORIA_RESULTADOS!$BF$6")
+    # E6 — retroativo reconhecido indisponível (novo item com VU já reajustado).
+    e6 = 'MEMORIA_RESULTADOS!$BF$9="BLOQUEADO"'
+    _envolver(res, "C9", e6, '"—"')
+    _envolver(res, "E9", e6, '"—"')
     # A2 — Itens: decomposição não é retroativo reconhecido.
     a2 = 'MEMORIA_RESULTADOS!$BF$7="DECOMPOSICAO"'
     _envolver(res, "C9", a2, "MEMORIA_RESULTADOS!$AG$2")
@@ -215,7 +254,7 @@ def auditar_travas(wb) -> dict[str, Any]:
     det = wb["RESULTADOS_DETALHE"] if "RESULTADOS_DETALHE" in wb.sheetnames else None
     manual = bool(det is not None and str(det["G45"].value or "").strip().casefold() == "sim"
                   and det["C45"].value not in (None, ""))
-    travas: dict[str, bool] = {"E1": False, "E3": False, "E4": False}
+    travas: dict[str, bool] = {"E1": False, "E3": False, "E4": False, "E6": False, "E7": False}
     if not incremental and not manual:
         ciclo = str(c["B2"].value or "").strip().upper()
         k = int(ciclo[1]) if len(ciclo) == 2 and ciclo[0] == "C" and ciclo[1] in "1234" else None
@@ -266,17 +305,64 @@ def auditar_travas(wb) -> dict[str, Any]:
                 consumo = sum(_num(it.cell(i, col).value) or 0 for i in range(2, 201))
                 if _mes(ef) > _mes(ini) and consumo > 0:
                     travas["E4"] = True
+        if metodo in ("Financeiro", "PCs", "Itens") and "aditivos" in wb.sheetnames:
+            _travas_aditivos(wb, metodo, corte, travas)
     cache = None
+    celulas = {"E1": "BF2", "E3": "BF3", "E4": "BF4", "E6": "BF9", "E7": "BF10"}
     if instalado:
-        cache = {cel: m[cel].value for cel in ("BF2", "BF3", "BF4", "BF5")}
+        cache = {cel: m[cel].value for cel in ("BF2", "BF3", "BF4", "BF5", "BF9", "BF10")}
     cache_bloqueia = bool(cache) and ("BLOQUEADO" in cache.values())
-    motivos = [mot for chave, mot in (("E1", MOTIVO_E1), ("E3", MOTIVO_E3), ("E4", MOTIVO_E4))
-               if travas[chave] or (cache and cache.get({"E1": "BF2", "E3": "BF3", "E4": "BF4"}[chave]) == "BLOQUEADO")]
+    motivos = [mot for chave, mot in (("E1", MOTIVO_E1), ("E3", MOTIVO_E3), ("E4", MOTIVO_E4),
+                                      ("E6", MOTIVO_E6), ("E7", MOTIVO_E7))
+               if travas[chave] or (cache and cache.get(celulas[chave]) == "BLOQUEADO")]
     if cache_bloqueia and not motivos:
         motivos.append("VTA bloqueado pelas travas econômicas da Coleta.")
     bloqueado = any(travas.values()) or cache_bloqueia
     return {"bloqueado": bloqueado, "travas": travas, "motivos": motivos, "cache": cache,
             "instalado": instalado}
+
+
+def _delta_aditivo(tipo: Any, qtd: Any) -> float | None:
+    t, q = str(tipo or "").strip().upper(), _num(qtd)
+    if q is None:
+        return None
+    if t.startswith("ACR"):
+        return round(abs(q), 2)
+    if t.startswith("SUPR") or t.startswith("DECR"):
+        return round(-abs(q), 2)
+    return None
+
+
+def _travas_aditivos(wb, metodo: str, corte: date | None, travas: dict[str, bool]) -> None:
+    """E6/E7 a partir das ENTRADAS de aditivos (independente das colunas calculadas)."""
+    ad = wb["aditivos"]
+    deltas: dict[str, float] = {}
+    for r in range(2, 201):
+        item = str(ad.cell(r, 1).value or "").strip()
+        d = _data(ad.cell(r, 2).value)
+        if not item or not d or (corte and d > corte):
+            continue
+        tipo = ad.cell(r, 4).value
+        base = str(ad.cell(r, 7).value or "").strip().upper()
+        if "NOVO" in str(tipo or "").upper() and base in ("C1", "C2", "C3", "C4"):
+            travas["E6"] = True
+        delta = _delta_aditivo(tipo, ad.cell(r, 5).value)
+        if delta:
+            deltas[item] = deltas.get(item, 0.0) + delta
+    if metodo != "Itens" or not deltas or "itens_Consumidos" not in wb.sheetnames:
+        return
+    ir, it = wb["itens_Remanesc"], wb["itens_Consumidos"]
+    original: dict[str, float] = {}
+    for r in range(2, 201):
+        item = str(ir.cell(r, 1).value or "").strip()
+        if item:
+            original[item] = original.get(item, 0.0) + (_num(ir.cell(r, 2).value) or 0.0)
+    for r in range(2, 201):
+        item = str(it.cell(r, 1).value or "").strip()
+        if item in deltas:
+            contratado = _num(it.cell(r, 2).value) or 0.0
+            if abs(contratado - original.get(item, 0.0) - deltas[item]) > 0.005:
+                travas["E7"] = True
 
 
 def mesclar_em_auditoria(auditoria: dict[str, Any], travas: dict[str, Any]) -> dict[str, Any]:

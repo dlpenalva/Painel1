@@ -204,10 +204,10 @@ def test_descritor_bate_com_template_e_coleta_gerada():
         if "GRAFICOS" in wb.sheetnames:
             alteradas={"C9","D9","D10","E10","C21","D21","C22","D22","D17","D18"}
             # 12.33: travas econômicas (A2/A4/E1-E4) como envoltório externo exato.
-            from tests._extensoes_coleta_1214 import TRAVAS_1233
-            for (aba, k), (cond, novo_k) in TRAVAS_1233.items():
+            from tests._extensoes_coleta_1214 import TRAVAS_1233, envolver_1233
+            for (aba, k) in TRAVAS_1233:
                 if aba == "RESULTADOS" and k not in alteradas:
-                    esperado_gerado[k] = f"=IF({cond},{novo_k},{esperado_gerado[k][1:]})"
+                    esperado_gerado[k] = envolver_1233(aba, k, esperado_gerado[k])
             assert set(formulas)==set(esperado_gerado)
             for k in alteradas:
                 assert esperado_gerado[k][1:] in formulas[k], k

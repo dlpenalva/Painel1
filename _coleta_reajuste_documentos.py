@@ -378,7 +378,11 @@ def adaptar_coleta_reajuste_para_documentos(
     # "a pagar". Nao propagar para valor_represado_a_pagar/delta_total (que
     # alimentam resultado_consolidado.retroativo_reconhecido). O valor
     # continua auditavel em memoria_por_ciclo.ciclos[].retroativo.consumidos.
-    if metodo_python == "consumidos" or pendencia_efeito_financeiro:
+    # 12.33 (E6): novo item com VU já reajustado — o método reajusta de novo o
+    # que já estava no VU; retroativo reconhecido não é confiável.
+    trava_e6 = bool((((leitura or {}).get("travas_economicas_1233") or {}).get("travas") or {}).get("E6")
+                    or ((((leitura or {}).get("travas_economicas_1233") or {}).get("cache") or {}).get("BF9") == "BLOQUEADO"))
+    if metodo_python == "consumidos" or pendencia_efeito_financeiro or trava_e6:
         retroativo = None
     else:
         # P0-ROBUSTEZ-VALORES-1: sem retroativo canonico e sem valor apurado nas

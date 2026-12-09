@@ -165,3 +165,81 @@ def test_mesclagem_usa_caminho_fail_closed_existente():
     aud = {"bloqueado": False, "motivos": ["x"]}
     tv.mesclar_em_auditoria(aud, {"bloqueado": True, "motivos": [tv.MOTIVO_E1]})
     assert aud["bloqueado"] and aud["motivos"] == ["x", tv.MOTIVO_E1]
+
+
+# ------------------------------------------------- E6/E7 (aditivos), 12.33
+def _com_aditivo(wb, item, data, tipo, qtd, base=None):
+    ad = wb["aditivos"] if "aditivos" in wb.sheetnames else wb.create_sheet("aditivos")
+    r = 2
+    while ad.cell(r, 1).value:
+        r += 1
+    ad.cell(r, 1, item); ad.cell(r, 2, data); ad.cell(r, 4, tipo); ad.cell(r, 5, qtd)
+    if base:
+        ad.cell(r, 7, base)
+    return wb
+
+
+@pytest.mark.parametrize("metodo", ["PC (Pedidos de Compra)", "Itens Consumidos"])
+def test_e6_novo_item_com_vu_ja_reajustado_bloqueia(metodo):
+    wb = _com_aditivo(_wb(metodo=metodo), "I2", date(2026, 3, 15), "Acréscimo - novo item", 200, "C3")
+    assert tv.auditar_travas(wb)["travas"]["E6"]
+    base_c0 = _com_aditivo(_wb(metodo=metodo), "I2", date(2026, 3, 15), "Acréscimo - novo item", 200, "C0")
+    assert not tv.auditar_travas(base_c0)["travas"]["E6"]  # VU em preço C0: fator integral correto
+    depois = _com_aditivo(_wb(metodo=metodo), "I2", date(2028, 3, 15), "Acréscimo - novo item", 200, "C3")
+    assert not tv.auditar_travas(depois)["travas"]["E6"]  # posterior ao corte
+
+
+def test_e6_tambem_se_aplica_ao_financeiro():
+    # Pagamentos do novo item recebem o fator integral da competência: o
+    # retroativo reconhecido do Financeiro também seria superestimado.
+    wb = _com_aditivo(_wb(), "I2", date(2026, 3, 15), "Acréscimo - novo item", 200, "C3")
+    assert tv.auditar_travas(wb)["travas"]["E6"]
+
+
+def _itens(wb, contratada):
+    it = wb["itens_Consumidos"]
+    it["B2"] = contratada
+    wb["itens_Remanesc"]["B2"] = 1000
+    return wb
+
+
+@pytest.mark.parametrize("tipo,qtd,contratada,bloqueia", [
+    ("Acréscimo", 100, 1000, True),     # aditivo ignorado no saldo
+    ("Acréscimo", 100, 1100, False),    # convenção correta
+    ("Supressão", 50, 1000, True),
+    ("Supressão", 50, 950, False),
+    ("Acréscimo", 100, 1200, True),     # contado em dobro
+])
+def test_e7_itens_quantidade_contratada_reflete_aditivos(tipo, qtd, contratada, bloqueia):
+    wb = _com_aditivo(_itens(_wb(metodo="Itens Consumidos"), contratada), "I1", date(2026, 6, 15), tipo, qtd)
+    assert tv.auditar_travas(wb)["travas"]["E7"] is bloqueia
+
+
+def test_e7_sem_aditivo_nao_compara_abas():
+    wb = _itens(_wb(metodo="Itens Consumidos"), 1234)
+    assert not tv.auditar_travas(wb)["travas"]["E7"]
+
+
+def test_e6_e7_instalados_no_xls(gerada):
+    m = gerada["MEMORIA_RESULTADOS"]
+    assert '*novo*' in m["BF9"].value and 'aditivos!$P$2:$P$200,">0"' in m["BF9"].value
+    assert m["BF10"].value.count("$BG$2:$BG$200") == 1 and m["BG1"].value == "E7_ITENS_CONTRATADO_1233"
+    assert "$BF$9" in m["BF5"].value and "$BF$10" in m["BF5"].value
+    assert m["BG2"].value.startswith('=IFERROR(IF(OR(itens_Consumidos!$A$2="",')
+
+
+# ------------------------------------------------------- A3 (reconciliação)
+def test_a3_itens_retroativo_pela_regra_homologada():
+    from _reconciliacao_xls_python import _retro_itens_homologado
+    ciclos = [{"ciclo": "C1", "fator_acumulado": 1.0512,
+               "retroativo": {"consumidos": {"evidencias": 1, "base_original": 867.72}}},
+              {"ciclo": "C2", "fator_acumulado": 1.093248,
+               "retroativo": {"consumidos": {"evidencias": 1, "base_original": 867.72}}}]
+    leitura = {"parametros_v10": {"por_ciclo": {
+        "C1": {"computar_nesta_apuracao": "Sim", "percentual_reajuste": 0.0512},
+        "C2": {"computar_nesta_apuracao": "Sim", "percentual_reajuste": 0.04}}}}
+    r = _retro_itens_homologado(leitura, {}, ciclos)
+    assert r == {"C1": 44.43, "C2": 36.49}  # base x (F - F/D), igual a MEMORIA_RESULTADOS!D11:D12
+    assert _retro_itens_homologado(leitura, {"ajustes_execucao_resumo": {"aplicados": ["C1"]}}, ciclos) is None
+    ciclos[0]["fator_acumulado"] = None
+    assert _retro_itens_homologado(leitura, {}, ciclos) is None  # sem fator: fecha

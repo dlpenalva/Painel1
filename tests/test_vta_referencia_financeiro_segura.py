@@ -64,14 +64,24 @@ def _prova(w):
     s=w['CICLO_EM_EXECUCAO'];s['D5']=date(2027,12,31);s['C3']='C4'
     for addr,v in {'A13':'I1','C13':90,'E13':114.66,'K13':'OK','P13':'C4','Q13':date(2027,1,1)}.items():s[addr]=v
     for addr,v in {'D20':1092,'B21':54.6,'B35':90,'C35':9000,'D35':10319.4,'B26':11466}.items():m[addr]=v
-    return {'disponivel':True,'fonte':'CICLO_EM_EXECUCAO','data':'2027-12-31','executado':1092,'ajustes':54.6,'saldo':10319.4,'valor':11466,'comparacao_consumo':{'disponivel':True,'diferenca':0,'data_abertura':'2027-01-01','data_posicao':'2027-12-31','ciclo':'C4'}}
+    return {'disponivel':True,'fonte':'CICLO_EM_EXECUCAO','data':'2027-12-31','executado':1092,'ajustes':54.6,'saldo':10319.4,'valor':11466,'comparacao_consumo':{'disponivel':True,'diferenca':0,'diferenca_original':0,'data_abertura':'2027-01-01','data_posicao':'2027-12-31','ciclo':'C4'}}
 
 
 def test_posicao_atual_so_com_prova_independente():
     w=_base();p=_prova(w);a=auditar_referencia(w,p)
     assert not a['bloqueado'] and a['temporal']['vta']==11466 and a['temporal']['saldo']==10319.4
-    p['comparacao_consumo']['diferenca']=.01
+    # 12.33 (A1): a prova é a identidade em preço original (qtd x VU0 = pago).
+    p['comparacao_consumo']['diferenca_original']=.01
     assert auditar_referencia(w,p)['bloqueado']
+    del p['comparacao_consumo']['diferenca_original']
+    assert auditar_referencia(w,p)['bloqueado']  # sem a prova, fecha
+
+
+def test_a1_arredondamento_reajustado_nao_bloqueia_com_identidade_original():
+    # Diferença em valores reajustados (parcela x VU, efeito parcial) é
+    # informativa; pagamento e consumo idênticos em preço original provam.
+    w=_base();p=_prova(w);p['comparacao_consumo']['diferenca']=-.24
+    assert not auditar_referencia(w,p)['bloqueado']
 
 
 def test_cache_antigo_nao_promovido_mesmo_com_conferencia():
