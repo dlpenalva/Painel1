@@ -55,7 +55,6 @@ jobs:
       RUN_AUDITORIA_LO: '1'
       RUN_EXCEL_INTEGRATION: '0'
       PYTHONHASHSEED: '0'
-      AUD_TMP: ${{ runner.temp }}/cl8us-auditoria
     steps:
       - uses: actions/checkout@v4
         with:
@@ -65,6 +64,7 @@ jobs:
           python-version: '3.12'
       - name: Preparar LibreOffice e UNO
         run: |
+          echo "AUD_TMP=$RUNNER_TEMP/cl8us-auditoria" >> "$GITHUB_ENV"
           sudo apt-get update -qq
           sudo apt-get install -y -qq libreoffice-calc python3-uno
           /usr/bin/python3 -c 'import uno'
