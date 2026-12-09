@@ -43,10 +43,11 @@ def formula_esperada(aba: str, celula: str, legado: str) -> str:
     if aba == "MEMORIA_RESULTADOS":
         if celula == "B26":
             historico = _financeiro_pendente("$AL$8", legado)
-            return (
+            incremental = (
                 f'=IF(CONTROLE!$G$17="{MODO_ULTIMO_VTA}",IF(AT4="OK",AT2,""),'
                 f"{_corpo(historico)})"
             )
+            return f'=IF(OR($BD$2="BLOQUEADO",$BD$3="BLOQUEADO"),"",{_corpo(incremental)})'
         destinos = {"B35": "$AL$13", "C35": "$AL$12", "D35": "$AL$11"}
         if celula == "D35":
             # Itens Consumidos 12.14: saldo medido no corte quando a prova BB2 passa.
@@ -63,7 +64,8 @@ def formula_esperada(aba: str, celula: str, legado: str) -> str:
             from _pc_posicao_1214 import formula_prova_pc
 
             posicao = f"=IF({PC_ABERTURA_COMPLETA},IF({formula_prova_pc()},1,0),{_corpo(legado)})"
-            return f'=IF({PC_TEMPORAL_ATIVO},IF($AY$202="OK",1,0),{_corpo(posicao)})'
+            pc = f'=IF({PC_TEMPORAL_ATIVO},IF($AY$202="OK",1,0),{_corpo(posicao)})'
+            return f'=IF($BD$2="ATUAL",1,{_corpo(pc)})'
         if celula == "T50":
             posicao = (
                 f"=IF(AND({PC_ABERTURA_COMPLETA},$T$49=1),"
@@ -80,16 +82,18 @@ def formula_esperada(aba: str, celula: str, legado: str) -> str:
         if celula == "W52":
             antigo = 'IF($T$49=1,"POSICAO ATUAL SEM FOTOGRAFIA'
             assert legado.count(antigo) == 1
-            return legado.replace(
+            anterior = legado.replace(
                 antigo, 'IF(AND($T$49=1,$T$26>0),"POSICAO ATUAL SEM FOTOGRAFIA'
             ).replace(
                 "REVISE — DECOMPOSICOES DO VTA NAO RECONCILIADAS",
                 "REVISE — DECOMPOSICOES DO VTA DIVERGENTES",
             )
+            return f'=IF($BD$2="ATUAL","POSICAO ATUAL - REFERENCIA FINANCEIRA COMPROVADA",{_corpo(anterior)})'
         if celula == "E26":
             antigo = "OR($T$49=1,AND(ISNUMBER($W$51)"
             assert legado.count(antigo) == 1
-            return legado.replace(antigo, "OR(AND($T$49=1,$T$26>0),AND(ISNUMBER($W$51)")
+            anterior = legado.replace(antigo, "OR(AND($T$49=1,$T$26>0),AND(ISNUMBER($W$51)")
+            return f'=IF(OR($BD$2="BLOQUEADO",$BD$3="BLOQUEADO"),"REVISE - REFERENCIA/CADEIA HISTORICA",{_corpo(anterior)})'
     if aba == "RESULTADOS":
         fin = "MEMORIA_RESULTADOS!$AL$2>0"
         novo_pot = f'OR({fin},AND(METODO_RETROATIVO="Itens",{PEND_ITENS}))'
