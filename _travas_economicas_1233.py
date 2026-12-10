@@ -34,6 +34,8 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
+from _itens_posicao_1214 import MOTIVO_A3N, formula_conflito_itens
+
 MARCADOR = "TRAVAS_ECONOMICAS_1233"
 MODO_INCREMENTAL = "Último VTA formalizado"
 
@@ -113,10 +115,12 @@ def _formulas() -> dict[str, str]:
     return {
         "BF1": MARCADOR,
         "BF2": e1, "BF3": e3, "BF4": e4,
-        "BF5": '=IF(OR(COUNTIF($BF$2:$BF$4,"BLOQUEADO")>0,$BF$9="BLOQUEADO",$BF$10="BLOQUEADO"),"BLOQUEADO","OK")',
+        "BF5": '=IF(OR(COUNTIF($BF$2:$BF$4,"BLOQUEADO")>0,$BF$9="BLOQUEADO",$BF$10="BLOQUEADO",$BF$11="BLOQUEADO"),"BLOQUEADO","OK")',
         "BF6": (f'=TRIM(IF($BF$2="BLOQUEADO","{MOTIVO_E1} ","")&IF($BF$3="BLOQUEADO","{MOTIVO_E3} ","")'
                 f'&IF($BF$4="BLOQUEADO","{MOTIVO_E4} ","")&IF($BF$9="BLOQUEADO","{MOTIVO_E6} ","")'
-                f'&IF($BF$10="BLOQUEADO","{MOTIVO_E7}",""))'),
+                f'&IF($BF$10="BLOQUEADO","{MOTIVO_E7} ","")'
+          f'&IF($BF$11="BLOQUEADO","{MOTIVO_A3N}",""))'),
+        "BF11": formula_conflito_itens(),
         "BF9": e6, "BF10": e7,
         # A2: Itens sem modalidade de pagamento -> decomposição, não reconhecido.
         "BF7": ('=IF(AND($B$4="Itens",N($AL$2)=0,COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago*")=0),'
@@ -169,6 +173,10 @@ def instalar_travas_economicas(wb) -> None:
     trava = 'MEMORIA_RESULTADOS!$BF$5="BLOQUEADO"'
     _envolver(m, "B26", '$BF$5="BLOQUEADO"', '""')
     _envolver(m, "E26", '$BF$5="BLOQUEADO"', '"REVISE - VTA BLOQUEADO (VER MEMORIA_RESULTADOS!BF6)"')
+    # A3N: não apresentar como oficial o saldo de nenhuma fonte contraditória.
+    # B33/C33/D33, AL11:AL13 e BA continuam disponíveis para conferência.
+    for addr in ("B35", "C35", "D35"):
+        _envolver(m, addr, '$BF$11="BLOQUEADO"', '""')
     det = wb["RESULTADOS_DETALHE"]
     _envolver(det, "B3", trava, '"REVISE"')
     res = wb["RESULTADOS"]
@@ -237,7 +245,7 @@ def _itens_remanesc(ir) -> list[tuple[int, str]]:
             if str(ir.cell(r, 1).value or "").strip()]
 
 
-def auditar_travas(wb) -> dict[str, Any]:
+def auditar_travas(wb, prova_itens: dict[str, Any] | None = None) -> dict[str, Any]:
     """Avaliação independente das travas a partir das ENTRADAS da Coleta.
 
     Também lê o resultado das travas no cache (BF2:BF5); qualquer um dos dois
@@ -307,14 +315,20 @@ def auditar_travas(wb) -> dict[str, Any]:
                     travas["E4"] = True
         if metodo in ("Financeiro", "PCs", "Itens") and "aditivos" in wb.sheetnames:
             _travas_aditivos(wb, metodo, corte, travas)
+    # A3N também protege a Coleta 12.14 já distribuída, cujo cache não tem BF11.
+    # Uma prova contraditória ou divergente do Excel jamais libera a formalização.
+    prova = prova_itens or {}
+    if metodo == "Itens" and not incremental and (
+            prova.get("conflito_dados") or prova.get("divergente")):
+        travas["A3N"] = True
     cache = None
-    celulas = {"E1": "BF2", "E3": "BF3", "E4": "BF4", "E6": "BF9", "E7": "BF10"}
+    celulas = {"E1": "BF2", "E3": "BF3", "E4": "BF4", "E6": "BF9", "E7": "BF10", "A3N": "BF11"}
     if instalado:
-        cache = {cel: m[cel].value for cel in ("BF2", "BF3", "BF4", "BF5", "BF9", "BF10")}
+        cache = {cel: m[cel].value for cel in ("BF2", "BF3", "BF4", "BF5", "BF9", "BF10", "BF11")}
     cache_bloqueia = bool(cache) and ("BLOQUEADO" in cache.values())
     motivos = [mot for chave, mot in (("E1", MOTIVO_E1), ("E3", MOTIVO_E3), ("E4", MOTIVO_E4),
-                                      ("E6", MOTIVO_E6), ("E7", MOTIVO_E7))
-               if travas[chave] or (cache and cache.get(celulas[chave]) == "BLOQUEADO")]
+                                      ("E6", MOTIVO_E6), ("E7", MOTIVO_E7), ("A3N", MOTIVO_A3N))
+               if travas.get(chave) or (cache and cache.get(celulas[chave]) == "BLOQUEADO")]
     if cache_bloqueia and not motivos:
         motivos.append("VTA bloqueado pelas travas econômicas da Coleta.")
     bloqueado = any(travas.values()) or cache_bloqueia

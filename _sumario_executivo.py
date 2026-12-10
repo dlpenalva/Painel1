@@ -103,6 +103,10 @@ def montar_dados_sumario_executivo(
     campos_nc = campos_nao_confiaveis_para_documentos(
         leitura.get("reconciliacao_xls_python")
     )
+    a3n_bloqueado = bool(memoria_ciclo.get("a3n_bloqueado"))
+    if a3n_bloqueado:
+        from _itens_posicao_1214 import CAMPOS_A3N
+        campos_nc = set(campos_nc) | CAMPOS_A3N
     financeiro_sec = _montar_secao_financeira(resultados, memoria_ciclo)
     _mascarar_financeiro_por_divergencia(financeiro_sec, campos_nc)
     metodo_xls = _metodo_retroativo_xls(leitura)
@@ -117,16 +121,21 @@ def montar_dados_sumario_executivo(
     # Etapa 26H (politica documental da PREVIA): existindo numero XLS oficial
     # sem resultado definitivo, o VTA e exibido como "R$ x — PREVIA". Nunca
     # declara VALIDADO e nao resolve a divergencia XLS x Python (residual 26C).
-    _aplicar_previa_vta(
-        sintese,
-        leitura.get("resultados_xls"),
-        leitura.get("status_resultados"),
-    )
+    if a3n_bloqueado:
+        from _itens_posicao_1214 import MOTIVO_A3N
+        sintese.update(vta=None, vta_previa=None, vta_execucao_atualizada=None,
+                       vta_saldo_remanescente_atualizado=None, vta_motivo=MOTIVO_A3N)
+    else:
+        _aplicar_previa_vta(
+            sintese,
+            leitura.get("resultados_xls"),
+            leitura.get("status_resultados"),
+        )
 
     ciclos_sec = _montar_secao_ciclos(parametros, resultados, identificacao)
     pendencia_experimental = _dados_pagamento_pendente_experimental(memoria_ciclo, campos_nc)
     from _validacao_pagamento_pendente import obter_composicao_documental_pendente
-    pendencia_documental = obter_composicao_documental_pendente(objeto, campos_nc)
+    pendencia_documental = None if a3n_bloqueado else obter_composicao_documental_pendente(objeto, campos_nc)
     if pendencia_documental:
         pendencia_experimental = None
         # Não propagar totais Financeiro/PC de abas residuais para este método.

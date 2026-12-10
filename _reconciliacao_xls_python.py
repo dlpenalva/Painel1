@@ -205,6 +205,13 @@ def reconciliar_xls_python(leitura: dict[str, Any]) -> dict[str, Any]:
         qtd_rem_py = _num(prova_itens.get("quantidade"))
         rem_base_py = _num(prova_itens.get("saldo_base"))
         rem_atualizado_py = _num(prova_itens.get("saldo"))
+    saldo_itens = memoria.get("saldo_consumidos_oficial") or {}
+    if modo == "d" and saldo_itens and not pendente:
+        qtd_rem_py = _num(saldo_itens.get("quantidade"))
+        rem_base_py = _num(saldo_itens.get("valor_original"))
+        rem_atualizado_py = _num(saldo_itens.get("valor_atualizado"))
+    if modo == "d" and memoria.get("a3n_bloqueado"):
+        qtd_rem_py = rem_base_py = rem_atualizado_py = None
     fin_pendente=leitura.get("financeiro_pendente") or {}
     if fin_pendente.get("ativo"):
         qtd_rem_py=_num(fin_pendente.get("quantidade")) if fin_pendente.get("disponivel") else None

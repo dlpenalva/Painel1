@@ -149,8 +149,10 @@ from pathlib import Path
 # 12.30 / Coleta 12.13: documentos e apresentação de pagamentos pendentes; gate por parcela.
 # 12.31: download PNG de RC SAP sem rerun; Coleta inalterada.
 # 12.32: link direto RC_imagem.png; Coleta inalterada.
-CL8US_VERSION = "12.33"
-COLETA_VERSION = "12.14"
+# 12.34 / Coleta 12.15: A3N — saldo e VTA não oficiais diante de conflito
+# físico comprovado; fonte de saldo de Itens única na memória e documentos.
+CL8US_VERSION = "12.34"
+COLETA_VERSION = "12.15"
 # Modelos de Coleta da familia 11.x aceitos SEM adaptacao: o 11.1 so acrescentou
 # um quadro informativo na RESULTADOS/MEMORIA_RESULTADOS (formulas); a Coleta 11.0
 # nao o possui e continua valida. A 11.2 so separa a apresentacao (RESULTADOS
@@ -182,7 +184,7 @@ COLETA_VERSION = "12.14"
 # duas mensagens de entrada (CONTROLE!B3, CICLO_EM_EXECUCAO!D5).
 COLETA_VERSOES_ACEITAS = (
     "11.0", "11.1", "11.2", "11.3", "11.4", "11.5", "11.6", "11.7", "11.8", "11.9",
-    "12.0", "12.1", "12.2", "12.3", "12.4", "12.5", "12.6", "12.7", "12.8", "12.9", "12.10", "12.11", "12.12", "12.13", "12.14",
+    "12.0", "12.1", "12.2", "12.3", "12.4", "12.5", "12.6", "12.7", "12.8", "12.9", "12.10", "12.11", "12.12", "12.13", "12.14", "12.15",
 )
 # Marcadores publicos ANTERIORES a camada tecnica RESULTADOS_DETALHE: so neles
 # a RESULTADOS ainda e a aba tecnica. Qualquer outro marcador (11.2 ou
@@ -197,7 +199,7 @@ COLETA_COMPATIBILIDADE_ANTERIORES = 2
 
 # Fallback conservador da ultima publicacao confirmada antes deste hotfix.
 # Quando o Git esta disponivel, este valor nunca prevalece sobre o commit real.
-ATUALIZADO_EM_FALLBACK = "07/12/2026 15:10"
+ATUALIZADO_EM_FALLBACK = "10/12/2026 09:48"
 
 
 def _data_ultimo_commit() -> str | None:

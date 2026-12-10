@@ -136,7 +136,7 @@ def _abas_para_assinatura(wb) -> set[str]:
     abas = set(wb.sheetnames)
     if planilha_padrao_vazia(wb):
         abas.discard("Planilha1")
-    if guia_visual_delimitado(wb) and _marcador_publico(wb) == "12.14":
+    if guia_visual_delimitado(wb) and _marcador_publico(wb) in ("12.14", "12.15"):
         abas.discard("GUIA_VISUAL")
         abas.discard("GRAFICOS")
     return abas

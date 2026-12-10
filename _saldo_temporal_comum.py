@@ -41,7 +41,7 @@ def ler_saldo_temporal_comum(wb,leitura):
     if "CONTROLE" not in wb.sheetnames or "MEMORIA_RESULTADOS" not in wb.sheetnames:
         return {}
     c=wb["CONTROLE"];m=wb["MEMORIA_RESULTADOS"]
-    if c["B16"].value!="12.14" or m["B4"].value not in ("PCs","Itens") or c["G29"].value not in ("Sim","Nao","Não"):
+    if c["B16"].value not in ("12.14", "12.15") or m["B4"].value not in ("PCs","Itens") or c["G29"].value not in ("Sim","Nao","Não"):
         return {}
     if c["G29"].value!="Sim":
         return {}

@@ -62,7 +62,7 @@ def aplicar_prioridade_pc(wb):
 
 def ler_prova_posicao_pc(wb):
     """Usa os dados da fotografia, não o valor final nem a seleção T49."""
-    if "CONTROLE" not in wb.sheetnames or wb["CONTROLE"]["B16"].value!="12.14":
+    if "CONTROLE" not in wb.sheetnames or wb["CONTROLE"]["B16"].value not in ("12.14", "12.15"):
         return None
     m=wb["MEMORIA_RESULTADOS"]
     if m["B4"].value!="PCs":

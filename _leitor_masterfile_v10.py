@@ -4478,9 +4478,16 @@ def ler_masterfile_v10(
     from _vta_referencia_financeiro_segura import auditar_referencia
     res["auditoria_c4_referencia"] = auditar_referencia(wb, res.get("conferencia_vta_financeiro"))
     from _travas_economicas_1233 import auditar_travas, mesclar_em_auditoria
-    res["travas_economicas_1233"] = auditar_travas(wb)
+    res["travas_economicas_1233"] = auditar_travas(wb, res.get("prova_posicao_itens_1214"))
     mesclar_em_auditoria(res["auditoria_c4_referencia"], res["travas_economicas_1233"])
     auditoria_c4 = res["auditoria_c4_referencia"]
+    a3n = res["travas_economicas_1233"]
+    a3n_bloqueado = bool((a3n.get("travas") or {}).get("A3N") or
+                         (a3n.get("cache") or {}).get("BF11") == "BLOQUEADO")
+    if a3n_bloqueado:
+        res["potencial_futuro"].update(disponivel=False,
+            saldo_remanescente_base=None, valor_atualizado_vigente=None,
+            motivo="Posições físicas contraditórias; saldo oficial indisponível.")
     prova_c4 = auditoria_c4["temporal"]
     if prova_c4["status"] == "ATUAL" and not auditoria_c4["bloqueado"]:
         res["potencial_futuro"].update(disponivel=True,
@@ -4614,7 +4621,7 @@ def ler_masterfile_v10(
         # A composição genérica anterior não conhece o principal pendente.
         # Substituição local apenas na modalidade explícita, pela memória
         # comprovada; não altera reconciliação de evidências nem outros métodos.
-        if (res.get("controle") or {}).get("modo") == "d" and not previa.get("modo_integrado"):
+        if (res.get("controle") or {}).get("modo") == "d" and not previa.get("modo_integrado") and not a3n_bloqueado:
             comp = composicao_vta_pendente_para_runtime(prova_pendente)
             res["composicao_vta"] = comp
             res["objeto_processo"]["dados_operacionais"]["composicao_vta"] = comp

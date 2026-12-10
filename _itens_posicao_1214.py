@@ -10,8 +10,9 @@ pelo VU atualizado de cada item), em lugar do saldo derivado
 Ausência de dupla contagem: a execução continua sendo o consumo declarado em
 itens_Consumidos até o corte (``F20``); o saldo medido só é adotado quando,
 item a item, coincide com contratado − consumido declarado (|dif| ≤ 0,005).
-Havendo divergência o método mantém o saldo derivado e a comparação
-permanece informativa. Financeiro, PCs e Itens não são forçados a coincidir:
+Sem posição comparável, preserva-se o saldo derivado do consumo declarado.
+Havendo contradição quantitativa comprovada, nenhuma das duas fontes é
+promovida: A3N bloqueia saldo e VTA oficiais, mantendo ambas para auditoria. Financeiro, PCs e Itens não são forçados a coincidir:
 cada método mantém sua base econômica.
 """
 from __future__ import annotations
@@ -22,6 +23,11 @@ from typing import Any
 COLUNA_DIFERENCA = "BA"
 CELULA_PROVA = "BB2"
 TOLERANCIA_QTD = 0.005
+MOTIVO_A3N = ("VTA Itens Consumidos não emitido: a posição física e o saldo derivado "
+              "do consumo declarado divergem na mesma data de corte, ou a prova "
+              "da posição diverge entre Excel e Python. Confira as quantidades "
+              "por item e recalcule a Coleta. Nenhum dos saldos é oficial.")
+CAMPOS_A3N = frozenset({"QTD_REM_OFICIAL", "REM_BASE_OFICIAL", "REM_ATUALIZADO_OFICIAL", "VTA_FINAL"})
 
 
 def _formula_diferenca(r: int) -> str:
@@ -50,6 +56,27 @@ def formula_prova_itens() -> str:
         # com o separador decimal do Excel (pt-BR: texto) e contaria as "".
         f'COUNTIF(${col}$2:${col}$200,">"&{TOLERANCIA_QTD})'
         f'+COUNTIF(${col}$2:${col}$200,"<"&-{TOLERANCIA_QTD})=0),1,0),0)'
+    )
+
+
+def formula_conflito_itens() -> str:
+    """A3N: diferença real, nunca ausência ou falta de base comparável.
+
+    Repete somente as precondições temporais e econômicas da prova BB2.
+    BA contém a diferença por item (não a soma). Diferenças de sinais
+    opostos não se anulam. Não se aplica à fonte incremental independente.
+    """
+    col = COLUNA_DIFERENCA
+    pos = "CICLO_EM_EXECUCAO!"
+    return (
+        '=IFERROR(IF(AND($B$4="Itens",CONTROLE!$G$17<>"Último VTA formalizado",'
+        '$T$48=0,$AL$18=1,$AL$19=1,'
+        f'{pos}$C$3=CONTROLE!$B$2,ISNUMBER({pos}$A$9),ISNUMBER({pos}$D$5),'
+        f'ISNUMBER({pos}$F$3),ISNUMBER({pos}$H$3),{pos}$D$5>={pos}$F$3,'
+        f'{pos}$D$5<=CONTROLE!$B$3,CONTROLE!$B$3<={pos}$H$3,'
+        f'COUNTIF(${col}$2:${col}$200,">"&{TOLERANCIA_QTD})'
+        f'+COUNTIF(${col}$2:${col}$200,"<"&-{TOLERANCIA_QTD})>0),'
+        '"BLOQUEADO","OK"),"BLOQUEADO")'
     )
 
 
@@ -105,7 +132,7 @@ def ler_prova_posicao_itens(wb, leitura: dict) -> dict:
         return {}
     c = wb["CONTROLE"]
     m = wb["MEMORIA_RESULTADOS"]
-    if c["B16"].value != "12.14" or m["B4"].value != "Itens" or m["BB1"].value != "ITENS_POSICAO_OFICIAL":
+    if c["B16"].value not in ("12.14", "12.15") or m["B4"].value != "Itens" or m["BB1"].value != "ITENS_POSICAO_OFICIAL":
         return {}
     excel = m[CELULA_PROVA].value
     saida: dict[str, Any] = {"ativo": True, "oficial": False, "excel": excel}
@@ -138,8 +165,14 @@ def ler_prova_posicao_itens(wb, leitura: dict) -> dict:
     except (ValueError, TypeError, ArithmeticError, KeyError) as erro:
         return falha(str(erro))
     saida["conferencia_itens"] = conf
+    saida["conflito_dados"] = any(x["status"] == "CONFERIR" for x in conf)
+    if saida["conflito_dados"]:
+        # Valores separados, somente diagnósticos; não escolher a declaração
+        # nem a fotografia em lugar do fiscal.
+        saida["saldo_medido_diagnostico"] = res["saldo"]
+        return falha(MOTIVO_A3N)
     if not conf or any(x["status"] != "OK" for x in conf):
-        return falha("Saldo medido diverge do consumo declarado em ao menos um item; mantido o saldo derivado.")
+        return falha("Posição sem base comparável completa; não foi adotada como saldo oficial.")
     if excel != 1:
         saida.update(motivo="Prova da posição divergente entre Excel e Python.", divergente=True)
         return saida
