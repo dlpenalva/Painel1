@@ -23,10 +23,9 @@ from typing import Any
 COLUNA_DIFERENCA = "BA"
 CELULA_PROVA = "BB2"
 TOLERANCIA_QTD = 0.005
-MOTIVO_A3N = ("VTA Itens Consumidos não emitido: a posição física e o saldo derivado "
-              "do consumo declarado divergem na mesma data de corte, ou a prova "
-              "da posição diverge entre Excel e Python. Confira as quantidades "
-              "por item e recalcule a Coleta. Nenhum dos saldos é oficial.")
+MOTIVO_A3N = ("VTA Itens Consumidos não emitido: posição física e saldo declarado "
+              "divergem no corte, ou as provas Excel e Python divergem. "
+              "Confira as quantidades por item e recalcule. Nenhum saldo é oficial.")
 CAMPOS_A3N = frozenset({"QTD_REM_OFICIAL", "REM_BASE_OFICIAL", "REM_ATUALIZADO_OFICIAL", "VTA_FINAL"})
 
 
@@ -180,3 +179,47 @@ def ler_prova_posicao_itens(wb, leitura: dict) -> dict:
                  quantidade=res["quantidade"], data_saldo=res["data_saldo"],
                  fonte_saldo=res["fonte_saldo"])
     return saida
+
+
+def composicao_itens_canonica(memoria: dict, anterior: dict, ciclo: str) -> dict | None:
+    """Espelha parcelas já calculadas; não cria segundo motor de VTA.
+
+    Aditivos já refletidos na quantidade contratada não entram de novo.
+    Preserva qualquer bloqueio independente da composição anterior.
+    """
+    saldo = memoria.get("saldo_consumidos_oficial") or {}
+    vta = memoria.get("vta") or {}
+    if not saldo or vta.get("metodo") != "consumidos" or vta.get("valor_total_atualizado") is None:
+        return None
+    linhas = []
+    for reg in memoria.get("ciclos") or []:
+        parcela = (reg.get("retroativo") or {}).get("consumidos") or {}
+        if not parcela.get("evidencias"):
+            continue
+        linhas.append(dict(tipo="execucao", ciclo=reg["ciclo"],
+            descricao=reg["ciclo"]+" executado atualizado",
+            valor_base=parcela["base_original"],
+            valor_atualizado=parcela["valor_atualizado"],
+            fator_acumulado=reg.get("fator_acumulado"), fonte="itens_Consumidos"))
+    execucao = round(sum(x["valor_atualizado"] for x in linhas), 2)
+    base = round(sum(x["valor_base"] for x in linhas), 2)
+    total = vta["valor_total_atualizado"]
+    if (abs(execucao-vta["executado_atualizado"]) > .005
+            or abs(round(execucao+saldo["valor_atualizado"], 2)-total) > .005):
+        return None
+    linha_saldo = dict(tipo="saldo_remanescente", ciclo=ciclo,
+        descricao="Saldo remanescente atualizado no corte",
+        valor_base=saldo["valor_original"], valor_atualizado=saldo["valor_atualizado"],
+        fator_acumulado=(saldo["valor_atualizado"]/saldo["valor_original"]
+                         if saldo["valor_original"] else None),
+        fonte=saldo["fonte"])
+    execucao_por_ciclo = list(linhas)
+    linhas.append(linha_saldo)
+    for i, linha in enumerate(linhas):
+        linha["ref"] = chr(ord("A")+i)
+    return dict(anterior, disponivel=True, metodo="consumidos",
+        motivo="", execucao_por_ciclo=execucao_por_ciclo,
+        saldo_remanescente=linha_saldo, linhas=linhas, aditivos=[],
+        total_aditivos_atualizados=0.0, total_execucao_base=base,
+        total_execucao_atualizada=execucao, retroativo_implicito=round(execucao-base,2),
+        vta_composicao=total)

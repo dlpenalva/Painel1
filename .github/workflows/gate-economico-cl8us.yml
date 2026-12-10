@@ -27,6 +27,7 @@ jobs:
           python -m pytest -q
           tests/test_vta_referencia_financeiro_segura.py
           tests/test_travas_economicas_1233.py
+          tests/test_a3n_posicao_itens_1234.py
           tests/test_oraculo_economico_independente.py
           tests/test_ciclo_em_execucao_itemizado_29c1.py::test_formulas_aplicam_janela_exata_e_nao_referenciam_vta
           tests/test_ciclo_em_execucao_itemizado_29c1.py::test_ciclo_em_execucao_prevalece_com_a_regra_da_coleta_115
@@ -39,7 +40,7 @@ jobs:
           python - <<'PY'
           import xml.etree.ElementTree as ET
           cases = list(ET.parse('gate-economico.xml').getroot().iter('testcase'))
-          assert len(cases) >= 77, f'Cobertura insuficiente: {len(cases)}'
+          assert len(cases) >= 90, f'Cobertura insuficiente: {len(cases)}'
           assert all(not any(c.find(k) is not None for k in ('failure','error','skipped')) for c in cases)
           PY
       - uses: actions/upload-artifact@v4
@@ -76,7 +77,7 @@ jobs:
           python - <<'PY'
           import xml.etree.ElementTree as ET
           cases = list(ET.parse('gate-oraculo.xml').getroot().iter('testcase'))
-          assert len(cases) == 95, f'Cobertura inesperada: {len(cases)}'
+          assert len(cases) == 116, f'Cobertura inesperada: {len(cases)}'
           assert all(c.find('failure') is None and c.find('error') is None for c in cases)
           permitidos = {f'test_composicao_resultados_fecha_com_vta[{id}]' for id in ('AD_acr_fin','AD_sup_fin')}
           pulados = {c.get('name') for c in cases if c.find('skipped') is not None}
@@ -91,21 +92,15 @@ jobs:
           sys.path.insert(0, 'tools/auditoria_economica')
           from convergencia import avaliar
           caminhos = sorted((Path(os.environ['AUD_TMP']) / 'runs').glob('gate_*.xlsx'))
-          assert len(caminhos) == 35, len(caminhos)
+          assert len(caminhos) == 40, len(caminhos)
           saida = [avaliar(p) for p in caminhos]
           Path('convergencia-economica.json').write_text(json.dumps(saida, default=str, ensure_ascii=False, indent=2), encoding='utf-8')
-          # A3N é um caso negativo: preservar a divergência de saldo para
-          # auditoria, somente se a formalização estiver de fato bloqueada.
-          inesperados = []
-          for s in saida:
-              for achado in s['achados']:
-                  permitido = (s['arquivo'] == 'gate_A3N_posicao_itens_divergente.xlsx'
-                               and s['python']['formal_bloqueada']
-                               and not s['habilitados'].get('minuta_apostilamento')
-                               and achado.startswith('saldo Python '))
-                  if not permitido:
-                      inesperados.append((s['arquivo'], achado))
+          # A3N não tem mais exceção: exige convergência ou fechamento integral.
+          inesperados = [(s['arquivo'], a) for s in saida for a in s['achados']]
+          erros_docs = [(s['arquivo'], e) for s in saida for e in s['erros_docs']]
           assert not inesperados, inesperados
+          assert not erros_docs, erros_docs
+          assert sum(s['python']['a3n'] for s in saida) == 3
           PY
       - uses: actions/upload-artifact@v4
         if: always()

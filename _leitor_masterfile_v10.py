@@ -4579,6 +4579,8 @@ def ler_masterfile_v10(
 
     res["ok"] = True
     res["objeto_processo"] = montar_objeto_processo_reajuste(res)
+    if (res["objeto_processo"].get("memoria_por_ciclo") or {}).get("saldo_consumidos_oficial"):
+        res["composicao_vta"] = res["objeto_processo"]["dados_operacionais"]["composicao_vta"]
     previa=res.get("previa_vta_formalizado") or {}
     if previa.get("modo_integrado"):
         from _integracao_vta_incremental import montar_composicao_incremental
