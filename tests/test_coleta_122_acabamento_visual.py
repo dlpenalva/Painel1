@@ -228,7 +228,7 @@ def test_ciclo_em_execucao_gerada_tem_a_mesma_estrutura_da_121():
 
     # 12.34 / Coleta 12.15: assinatura vigente (com a declaracao D6). Depois a
     # camada 12.15 e desfeita numa copia e o teste segue identico ao anterior.
-    assert assinatura(ws) == "eaa1ed6d30d76b9552456b6b795fe8f500e414983726bf8e61ac318ffa5efcab"
+    assert assinatura(ws) == "7bc342ffc75800944d1115161f6c4daaae4674e2ff1b626e7be95d0429af4ea2"
     ws = _desfazer_camada_1215(load_workbook(io.BytesIO(_bytes_gerado()))[ABA_CICLO], retirar_if)
 
     anteriores = {}

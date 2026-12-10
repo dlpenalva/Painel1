@@ -816,7 +816,7 @@ def _criar_aba_itemizada(wb):
 
     # Coleta 12.15: pergunta explicita sobre consumo no ciclo em execucao.
     ws.merge_cells("A6:C6")
-    ws["A6"] = "HOUVE CONSUMO NO CICLO EM EXECUÇÃO ATÉ A DATA DA POSIÇÃO? (PREENCHER)"
+    ws["A6"] = "HOUVE CONSUMO NO CICLO EM EXECUÇÃO ATÉ A DATA DA POSIÇÃO? (ESCOLHA NA LISTA ▼)"
     ws.merge_cells("D6:G6")
     ws["A6"].fill = PatternFill("solid", fgColor=azul_claro)
     ws["A6"].font = Font(name=fonte, size=11, bold=True, color=texto)
