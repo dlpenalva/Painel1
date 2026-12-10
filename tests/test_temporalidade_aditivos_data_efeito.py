@@ -259,8 +259,17 @@ def test_trava_formulas_oficiais_nao_tocadas():
     """T21/T22/T23/T25/B26 e as colunas G/K/O/S/W seguem com a formula homologada."""
     wb = load_workbook(TEMPLATE)
     mem = wb["MEMORIA_RESULTADOS"]
-    assert mem["T23"].value == "=SUM($Y$2:$Y$201)"
-    assert mem["T25"].value.endswith("ROUND($T$21+$T$22+$T$23,2))")
+    from tests._formas_homologadas_1233 import posicao_118, precisao_124
+
+    # Nucleo homologado SUM($Y$2:$Y$201); Coleta 12.4 fechou a soma em 2 casas
+    # e a Coleta 11.8 usa o saldo medido no corte (T51) com posicao valida.
+    assert mem["T23"].value == posicao_118("=" + precisao_124("SUM($Y$2:$Y$201)"))
+    # Parcelas posteriores a esta trava, cada uma documentada e coberta por
+    # teste proprio: T39 = retroativo potencial PC incorporado
+    # (tools/aplicar_vta_potencial_pc.py) e T50 = execucao do ciclo vigente
+    # ate a posicao atual (Coleta 11.8), que vale 0 sem posicao valida.
+    assert mem["T25"].value.endswith("ROUND($T$21+$T$22+$T$50+$T$23+$T$39,2))")
+    assert mem["T50"].value.startswith("=IF($T$49<>1,0,")
     assert "$T$25" in mem["B26"].value
     pc = wb["posicao_contratual"]
     # A abertura OFICIAL segue somando o delta do ciclo por rotulo (homologada).

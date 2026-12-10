@@ -38,9 +38,14 @@ def test_tabela1_wrap_e_alturas(wb):
     for r in (10, 11, 12, 13):
         h = ws.row_dimensions[r].height
         assert h is not None and h >= 45.0, f"linha {r} altura {h}"
-    # Leiaute final (50.2): a linha 9 virou a banda combinada titulo+cabecalho
-    # da secao 1, homologada com 26pt.
-    assert (ws.row_dimensions[9].height or 0) >= 26.0
+    # Leiaute final (50.2): a linha 9 era a banda combinada titulo+cabecalho
+    # da secao 1, com 26pt. PC-UX-1 (tools/aplicar_pc_ux_1.py, homologado na
+    # 12.33) desfez os merges C9:E9/F9:G9, transformou a linha 9 num titulo
+    # unico A9:H9 ("1. COMO O VTA FOI CALCULADO") e fixou 24pt. A trava passa
+    # a ser o valor exato do leiaute vigente (mais estrita que o ">=").
+    assert "A9:H9" in {str(m) for m in ws.merged_cells.ranges}
+    assert ws["A9"].value == "1. COMO O VTA FOI CALCULADO"
+    assert ws.row_dimensions[9].height == 24.0
 
 
 def test_tabela1_coluna_situacao_alargada(wb):

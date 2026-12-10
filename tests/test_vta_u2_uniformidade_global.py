@@ -220,7 +220,9 @@ def test_c2c_o_codigo_nao_produz_mais_as_origens_antigas():
     # STATUS-CANON-1 renomeou o marcador de fim do recorte: a classificacao
     # de completude deixou de existir e o bloco seguinte passou a ser a
     # leitura do status oficial. A regiao vigiada e a mesma.
-    trecho = trecho[:trecho.index("status_oficial = _status_oficial_resultados")]
+    # Estabilizacao 12.34: o mesmo bloco passou a chamar
+    # _status_canonico_apuracao (que le _status_oficial_resultados por dentro).
+    trecho = trecho[:trecho.index("status_oficial = _status_canonico_apuracao(")]
     assert '"posicao_atual"' not in trecho
     assert '"ultima_posicao_disponivel"' not in trecho
     assert "ORIGEM_VTA_CANONICA" in trecho
@@ -285,7 +287,9 @@ def test_e2_regra_de_um_unico_vta_vale_para_todo_metodo():
     # STATUS-CANON-1 renomeou o marcador de fim do recorte: a classificacao
     # de completude deixou de existir e o bloco seguinte passou a ser a
     # leitura do status oficial. A regiao vigiada e a mesma.
-    trecho = trecho[:trecho.index("status_oficial = _status_oficial_resultados")]
+    # Estabilizacao 12.34: o mesmo bloco passou a chamar
+    # _status_canonico_apuracao (que le _status_oficial_resultados por dentro).
+    trecho = trecho[:trecho.index("status_oficial = _status_canonico_apuracao(")]
     assert "vta = vta_atual" in trecho
     assert "forma1_posicao_atual" not in trecho
     assert "forma2_ultima_abertura" not in trecho

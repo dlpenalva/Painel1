@@ -91,6 +91,19 @@ def test_memoria_resultados_t49_t53_e_celulas_do_vta_na_forma_11_8():
         valor = tpl[aba][celula].value
         # Coleta 12.4: a soma do ramo 11.7 passa a fechar em 2 casas.
         valor = valor.replace("ROUND(SUM($Y$2:$Y$201),2)", "SUM($Y$2:$Y$201)")
+        if (aba, celula) == ("MEMORIA_RESULTADOS", "W50"):
+            # Coleta 12.6: no Financeiro a execucao do ciclo vigente vem do
+            # proprio financeiro ate a data real da fotografia; nos demais
+            # metodos segue o ramo 11.8 (T49/T50) intacto. Remove-se so a
+            # camada 12.6, por literal, para conferir a troca 11.8.
+            ramo_126 = (
+                'IF($B$4="Financeiro",IFERROR(SUMIFS(financeiro!$E$2:$E$73,'
+                'financeiro!$B$2:$B$73,"c"&$T$20,financeiro!$A$2:$A$73,"<="&'
+                'INDIRECT("CICLO_EM_EXECUCAO!$D$5")),0),'
+            )
+            ramo_118 = 'IF($T$49=1,$T$50,IFERROR(SUM(INDIRECT("CICLO_EM_EXECUCAO!F13:F211")),0))'
+            assert valor.count(ramo_126 + ramo_118 + ")+") == 1, f"{aba}!{celula}"
+            valor = valor.replace(ramo_126 + ramo_118 + ")+", ramo_118 + "+")
         assert all(troca in valor for _, troca in trocas), f"{aba}!{celula}"
         assert valor.count("(") == valor.count(")")
 

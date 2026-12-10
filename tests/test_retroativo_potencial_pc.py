@@ -32,6 +32,7 @@ import io
 from pathlib import Path
 
 import pytest
+from tests._formas_homologadas_1233 import coerencia_120, posicao_118
 from openpyxl import load_workbook
 
 from _leitor_masterfile_v10 import ler_masterfile_v10
@@ -179,7 +180,8 @@ def test_celulas_canonicas_do_vta_e_do_retro_intactas(wb):
     ws = wb[_aba_tecnica_resultados(wb)]
     assert ws["C5"].value == '=IF(VTA_FINAL="","",VTA_FINAL)'
     assert ws["D5"].value == "=$D$22"
-    assert ws["D22"].value == '=IFERROR(RETRO_OFICIAL,"")'
+    # Coleta 12.0: trava de coerencia metodo x fonte envolve o nucleo homologado.
+    assert ws["D22"].value == coerencia_120('=IFERROR(RETRO_OFICIAL,"")')
     assert ws["B86"].value == '=IF(VTA_FINAL="","",VTA_FINAL)'
     mem = wb["MEMORIA_RESULTADOS"]
     assert mem["T31"].value == (

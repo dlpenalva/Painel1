@@ -212,19 +212,26 @@ def test_edicao_da_contratada_persiste_e_reseta_em_nova_analise(st_email):
     assert st_email.session_state["txt_x"] == base
 
 
-# 17: trava de regressao dos bytes do TXT da main homologada 44aa7be.
+# 17: trava de regressao dos bytes do TXT da main homologada.
+# Atualizada para a 12.33 (42eaf29): o corpo do e-mail foi reorganizado de
+# proposito no commit 20208f0 ("Organiza email preliminar e inclui
+# admissibilidade por ciclo"): secoes "1. RESULTADO PRELIMINAR",
+# "2. ADMISSIBILIDADE DO PEDIDO" e "MANIFESTACAO DA CONTRATADA". Os hashes
+# anteriores (95f609a3..., 1a4e6b0c...) foram reproduzidos exatamente com o
+# _email_contratada.py de 20208f0^, o que prova que a unica causa da troca e
+# esse commit. montar_txt_download (BOM/CRLF) nao mudou.
 def test_bytes_do_txt_permanecem_os_da_main_homologada():
     _assunto, corpo = gerar_rascunho_email_contratada([], None, None)
     assert (
         hashlib.sha256(montar_txt_download(_assunto, corpo)).hexdigest()
-        == "95f609a3ed0987117619499ec18122e957d0c1fd8ed66dc9fb1947f7040674af"
+        == "37f652f947cc0d04cf975cc805f955a074b9ef628e96f46788d77fe00430458b"
     )
     _assunto, corpo = gerar_rascunho_email_contratada(
         CICLO_PADRAO, "CT-99/2026", "ICTI (Ipeadata)"
     )
     assert (
         hashlib.sha256(montar_txt_download(_assunto, corpo)).hexdigest()
-        == "1a4e6b0c424f741a87a67650bd7c3069a996f49819731e3dd502a05eca7d826d"
+        == "e0f008f4d543f11f2d031c4a437f9694cddc861b8e6398ea2116580ca4fe7f23"
     )
 
 

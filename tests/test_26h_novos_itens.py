@@ -135,9 +135,13 @@ def test_posicao_referencia_temporal(wb_template):
 def test_aditivos_mensagem_novo_item(wb_template):
     ws = wb_template["aditivos"]
     m2 = str(ws["O2"].value)  # Coleta 12.1: CHECK em O
-    assert ("NOVO ITEM NAO CADASTRADO - CADASTRAR EM itens_Remanesc; "
-            "QTD_BASE_ORIGINAL sera 0 automaticamente; "
-            "informar VU_ORIGINAL.") in m2
+    # Coleta 12.1 reescreveu a mensagem na ordem em que o fiscal age
+    # (cadastrar ITEM + VU_ORIGINAL; base 0 automatica; depois data e
+    # quantidade). As tres informacoes da 26H continuam literais.
+    assert (
+        "NOVO ITEM NAO CADASTRADO - CADASTRAR EM itens_Remanesc: ITEM + VU_ORIGINAL "
+        "(QTD_BASE_ORIGINAL sera 0 automaticamente); depois a data e a quantidade aqui."
+    ) in m2
     # Validacoes preexistentes preservadas (ciclo, delta, tipo, duplicidade).
     for alerta in ("CICLO_INVALIDO", "QTD_INVALIDA", "TIPO_INVALIDO",
                    "ITEM_DUPLICADO"):
@@ -155,18 +159,27 @@ def test_mensagens_ao_fiscal_sao_literais_e_nao_ambiguas(wb_template):
     assert "deixar vazio - assume 0 automaticamente" in str(ir["B1"].value)
 
     mensagem_cadastro = (
-        "NOVO ITEM NAO CADASTRADO - CADASTRAR EM itens_Remanesc; "
-        "QTD_BASE_ORIGINAL sera 0 automaticamente; informar VU_ORIGINAL."
+        "NOVO ITEM NAO CADASTRADO - CADASTRAR EM itens_Remanesc: ITEM + VU_ORIGINAL "
+        "(QTD_BASE_ORIGINAL sera 0 automaticamente); depois a data e a quantidade aqui."
     )
     assert mensagem_cadastro in str(ad["O2"].value)  # Coleta 12.1: CHECK em O
-    assert "cadastrar em itens_Remanesc" in str(ad["A1"].value)
-    assert "QTD_BASE_ORIGINAL fica 0 automaticamente" in str(ad["A1"].value)
-    assert "informar o VU_ORIGINAL" in str(ad["A1"].value)
+    # Coleta 12.1: o cabecalho aditivos!A1 ficou so "ITEM"; a orientacao ao
+    # fiscal passou para a mensagem de entrada da coluna (A2:A200), com as
+    # mesmas tres instrucoes da 26H.
+    orientacao = " ".join(
+        f"{dv.promptTitle or ''} {dv.prompt or ''}"
+        for dv in ad.data_validations.dataValidation
+        if str(dv.sqref) == "A2:A200"
+    )
+    assert "Cadastre primeiro em itens_Remanesc" in orientacao
+    assert "QTD_BASE_ORIGINAL ficará 0 automaticamente" in orientacao
+    assert "Informe o VU_ORIGINAL" in orientacao
 
     textos_fiscais = (
         str(ir["A1"].value),
         str(ir["B1"].value),
         str(ad["A1"].value),
+        orientacao,
         *(str(ad[f"M{linha}"].value) for linha in range(2, 201)),
     )
     assert all("BASE 0 + VU" not in texto.upper() for texto in textos_fiscais)
@@ -177,7 +190,11 @@ def test_memoria_sem_fail_closed_indevido_para_item_pos_c0(wb_template):
     x2 = str(ws["X2"].value)
     assert "posicao_contratual!$Y2>0),0," in x2.replace(" ", "")
     t27 = str(ws["T27"].value)
-    assert "posicao_contratual!$Y$2:$Y$201" in t27
+    # Etapa 44.1: T27 so cobra base fisica de C0 de quem existia em C0, pelo
+    # nascimento por DATA (AL) num fator proprio em {0,1}
+    # (tests/test_441_base_fisica_c0_temporal.py cobre a forma exata).
+    assert "(1-ISNUMBER(posicao_contratual!$AL$2:$AL$201)" in t27
+    assert "posicao_contratual!$Y$2:$Y$201" not in t27
 
 
 def test_dropdown_g_usa_fonte_robusta(wb_template):

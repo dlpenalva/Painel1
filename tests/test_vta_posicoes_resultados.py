@@ -259,13 +259,19 @@ def test_09_item_novo_c0_vazio_nao_vira_zero(mem):
 # 10. Aditivo no meio do ciclo: nao aplicavel na abertura anterior ao nascimento#
 # --------------------------------------------------------------------------- #
 def test_10_aditivo_nao_retroage_antes_do_nascimento():
-    # A exigencia por ciclo usa CICLO_NASCIMENTO (Y): item so e exigido no ciclo
-    # n quando Y<=n. Antes do nascimento a abertura fica NAO APLICAVEL (nao
-    # conta como pendencia nem como zero).
+    # A exigencia por ciclo usa o ciclo de nascimento do item: item so e
+    # exigido no ciclo n quando nasceu ate n. Antes do nascimento a abertura
+    # fica NAO APLICAVEL (nao conta como pendencia nem como zero).
+    # Etapa 44 (temporalidade dos aditivos por DATA_EFEITO): o nascimento
+    # passou de Y (rotulo do ciclo, CICLO_NASCIMENTO) para AL
+    # (CICLO_NASCIMENTO_DATA, pela data de efeito do aditivo). Mesma regra,
+    # agora sem antecipar item incluido no meio do ciclo.
     wb = load_workbook(TEMPLATE)
+    assert wb["posicao_contratual"]["AL1"].value.strip() == "CICLO_NASCIMENTO_DATA"
     for linha, limiar in (("W41", 0), ("W42", 1), ("W43", 2), ("W44", 3), ("W45", 4)):
         f = wb["MEMORIA_RESULTADOS"][linha].value
-        assert f"posicao_contratual!$Y$2:$Y$201<={limiar}" in f
+        assert f"posicao_contratual!$AL$2:$AL$201<={limiar}" in f
+        assert "posicao_contratual!$Y$2:$Y$201" not in f
 
 
 # --------------------------------------------------------------------------- #

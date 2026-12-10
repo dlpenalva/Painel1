@@ -146,7 +146,17 @@ def test_pcs_posteriores_ao_corte_nao_definem_a_cobertura(wb):
 # --------------------------------------------------------------------------- #
 def test_rotulos_de_data_padronizados(wb, wb_gerado):
     assert str(wb["CONTROLE"]["A3"].value) == "DATA DE CORTE DA APURAÇÃO"
-    assert "Última data considerada" in str(wb["CONTROLE"]["C3"].value)
+    # A orientacao da data de corte saiu da celula C3 e passou a ser a
+    # mensagem de entrada (data validation) de CONTROLE!B3, com texto revisto
+    # na Coleta 12.9; o rotulo A3 e a mesma ideia ("dados considerados ate")
+    # continuam visiveis ao fiscal.
+    assert wb["CONTROLE"]["C3"].value is None
+    mensagens = [
+        (dv.promptTitle or "") + " " + (dv.prompt or "")
+        for dv in wb["CONTROLE"].data_validations.dataValidation
+        if "B3" in str(dv.sqref).split()
+    ]
+    assert any("considerad" in m.lower() for m in mensagens), mensagens
     cob = wb["cobertura_temporal"]
     assert str(cob["A4"].value) == "DATA DE GERAÇÃO/ANÁLISE — AUTO"
     assert str(cob["A13"].value) == "FINANCEIRO CONFERIDO ATÉ — OPCIONAL"
@@ -258,10 +268,27 @@ def test_itens_remanesc_usa_vu_atualizado_arredondado(wb, col, qtd, vu):
 
 
 def test_aditivos_usam_vu_do_historico(wb):
-    formula = str(wb["aditivos"]["J2"].value)
-    assert "VLOOKUP($A2,historico_VU!$A:$G," in formula
-    assert "F2*I2" not in formula          # QTD x VU_ORIGINAL x FATOR eliminado
-    assert formula.startswith('=IF(OR(L2="",F2=""),"",ROUND(L2*')
+    """O aditivo usa o VU atualizado ARREDONDADO (mesma regra do historico_VU),
+    nunca QTD x VU_ORIGINAL x FATOR cru.
+
+    Coleta 12.1 (aditivos reorganizados): o VU atualizado ficou exposto em J
+    (=ROUND(VU original x fator aplicavel, 2)) e o valor da alteracao em L
+    (=ROUND(DELTA x J, 2)). O fator I e a razao parametros!F(ciclo)/F(base),
+    a MESMA fonte de historico_VU (L2:L6 = parametros!F2:F6), que tambem
+    calcula ROUND(VU0 x F(n)/F(base), 2). O VLOOKUP no historico deixou de
+    ser necessario porque a base economica do aditivo (P, Coleta 11.6/11.7)
+    pode ser diferente do nascimento do item usado no historico.
+    """
+    ad = wb["aditivos"]
+    j2, l2, i2 = (str(ad[f"{c}2"].value) for c in "JLI")
+    assert j2 == '=IF(F2="","",IF(UPPER(H2)="SIM",IF(ISNUMBER(I2),ROUND(F2*I2,2),""),F2))'
+    assert l2 == '=IF(OR(N2="",J2=""),"",ROUND(N2*J2,2))'   # QTD x VU ja arredondado
+    assert "E2*F2*I2" not in l2 and "N2*F2*I2" not in l2    # produto cru proibido
+    assert "parametros!$F$2:$F$6" in i2 and "/INDEX(parametros!$F$2:$F$6,($P2)+1)" in i2
+    historico = wb["historico_VU"]
+    assert [historico[f"L{r}"].value for r in range(2, 7)] == [
+        f'=IF(ISNUMBER(parametros!$F${r}),parametros!$F${r},"")' for r in range(2, 7)
+    ]
 
 
 @pytest.mark.parametrize("col,qtd", [("O", "D2"), ("P", "N2"), ("R", "L2")])

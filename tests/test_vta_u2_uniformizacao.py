@@ -163,11 +163,23 @@ def test_a2_xls_d20_le_o_pago_informado_e_nao_a_reconstrucao_quantitativa(wb):
     assert "posicao_contratual" not in d20
 
 
+_TITULO_CARD_VTA = (
+    '=IF(MEMORIA_RESULTADOS!$B$4="PCs","VTA OFICIAL — inclui retroativo '
+    'reconhecido + retroativo potencial","VTA OFICIAL")'
+)
+
+
 def test_a3_card_vta_oficial_aponta_para_a_saida_canonica(wb):
     """RESULTADOS!C5 (card VTA OFICIAL) e a medida 9 do bloco 6 usam
     VTA_FINAL, nunca a referencia fisica B10/W50, e sem hardcode."""
     res = wb[_aba_tecnica_resultados(wb)]
-    for celula in ("C5", "B63"):
+    # PC-UX-1/XLS-PC-VTA-ALIGN-1 inseriram as medidas 6-8 (retroativo
+    # reconhecido, potencial e considerado): o VTA oficial do bloco 6 passou
+    # da medida 9 (B63) para a medida 11 (B65). B63 hoje e "9. Execucao do
+    # ciclo atual" e espelha B36, como deve.
+    assert res["A65"].value == "11. VTA oficial"
+    assert res["A63"].value == "9. Execução do ciclo atual"
+    for celula in ("C5", "B65"):
         formula = str(res[celula].value)
         assert "VTA_FINAL" in formula
         assert "$B$10" not in formula
@@ -222,15 +234,18 @@ def test_a5_area_principal_nao_tem_vta_alternativo(wb):
         assert "VTA OFICIAL - POSICAO FISICA" not in alto
         assert "REFERÊNCIA AUDITÁVEL" not in alto
         assert "POSIÇÃO FÍSICA ATUAL" not in alto
-    # o card principal fala de uma unica grandeza
-    assert str(res["A4"].value) == "VTA OFICIAL"
-    assert res["A6"].value in (None, "")
+    # o card principal fala de uma unica grandeza. XLS-PC-VTA-ALIGN-1: no
+    # metodo PCs o titulo declara que o VTA JA inclui o potencial e A6 mostra
+    # quanto (nao e um VTA alternativo); fora do PCs, titulo literal e A6 vazia.
+    assert str(res["A4"].value) == _TITULO_CARD_VTA
+    assert str(res["A6"].value).startswith('=IF(MEMORIA_RESULTADOS!$B$4<>"PCs","",')
+    assert "RETROATIVO_POTENCIAL_VTA" in str(res["A6"].value)
 
 
 def test_a6_card_principal_tem_titulo_valor_e_status_do_vta(wb):
     """Aceite visual A: o valor em destaque e exclusivamente VTA_FINAL."""
     res = wb[_aba_tecnica_resultados(wb)]
-    assert str(res["A4"].value) == "VTA OFICIAL"
+    assert str(res["A4"].value) == _TITULO_CARD_VTA
     assert "VTA_FINAL" in str(res["C5"].value)
     assert str(res["C4"].value) == "=$H$8"          # status especifico do VTA
     assert "VTA_FINAL" in str(res["H8"].value)
@@ -254,10 +269,12 @@ def test_b1_bloco_didatico_existe_com_as_quatro_parcelas(wb):
     # continua sendo "(+) Ajustes ainda devidos", exatamente como antes; no PC
     # ela e o retroativo POTENCIAL incorporado ao VTA por criterio prudencial.
     # As outras tres parcelas seguem intocadas.
+    # PC-UX-1: no metodo PCs os rotulos dizem o que a parcela e no PC; nos
+    # demais metodos o rotulo homologado continua literal (ramo "senao").
     assert [str(res[f"A{linha}"].value) for linha in (83, 85, 86)] == [
-        "Executado apurado",
-        "(+) Remanescente atualizado",
-        "(=) VTA Oficial",
+        '=IF($B$5="PCs","Execução realizada — valor atualizado","Executado apurado")',
+        '=IF($B$5="PCs","Saldo remanescente final atualizado","(+) Remanescente atualizado")',
+        '=IF($B$5="PCs","VALOR TOTAL ATUALIZADO DO CONTRATO","(=) VTA Oficial")',
     ]
     a84 = str(res["A84"].value)
     assert '"(+) Ajustes ainda devidos"' in a84
@@ -320,7 +337,12 @@ def test_c2_sem_base_a_diferenca_fica_vazia_e_o_status_explica(wb):
         diferenca = str(res[f"D{linha}"].value)
         assert f"NOT(ISNUMBER(C{linha}))" in diferenca
         assert '),"",' in diferenca  # sem base -> vazio, nunca zero
-        assert "Sem dados quantitativos para comparar" in str(res[f"E{linha}"].value)
+        # Coleta 12.7/12.8 (conferencias por periodo): o status passou a ser a
+        # classificacao padronizada; sem base numerica ele diz BASE
+        # INSUFICIENTE (antes: "Sem dados quantitativos para comparar").
+        status = str(res[f"E{linha}"].value)
+        assert f"NOT(ISNUMBER(C{linha}))" in status
+        assert '"BASE INSUFICIENTE"' in status
 
 
 def test_c3_conferencia_nao_alimenta_o_vta_oficial(wb):
