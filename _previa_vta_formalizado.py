@@ -19,7 +19,25 @@ MODO = "Último VTA formalizado"
 HISTORICO = "Reconstrução histórica"
 MOV_ATUAL = "Movimentos atual"
 MOV_ABERTURA = "Movimentos abertura"
-ROTULO = "COMPOSIÇÃO DO VTA — EM VALIDAÇÃO"
+ROTULO = "VTA A PARTIR DO ÚLTIMO VALOR OFICIAL — OPCIONAL, EM TESTE (COMECE PELA LINHA 17)"
+# Coleta 12.15: perguntas reescritas em linguagem simples. Os VALORES das listas
+# (G15:G18) nao mudam: Excel e Python comparam esses textos literalmente,
+# inclusive nas travas E1-E7. Cada opcao e explicada na mensagem de entrada.
+ROTULOS_PREVIA = {
+    14: "Data do último valor oficial do contrato (último termo ou apostila)",
+    15: "Esse valor oficial já inclui todos os reajustes anteriores e os preços atuais?",
+    16: "Você conferiu os itens que entram no reajuste e os acréscimos/supressões, sem contar nada duas vezes?",
+    17: "COMECE AQUI: como calcular o VTA? Na dúvida, mantenha \"Reconstrução histórica\" e ignore as outras perguntas deste quadro.",
+    18: "A contagem dos itens é de outra data que não o início do reajuste? Qual usar?",
+    19: "Acréscimos ou supressões que ainda não estão no valor oficial (R$; supressão em negativo)",
+}
+PROMPTS_PREVIA = {
+    "G14": ("Último valor oficial", "Data do último termo aditivo ou apostila que fixou o valor do contrato."),
+    "G15": ("Valor oficial completo?", "Sim: o último valor oficial já tem todos os reajustes anteriores e os preços vigentes. Não: falta algum reajuste ou preço; o cálculo fica bloqueado."),
+    "G16": ("Conferência feita?", "Sim: você conferiu quais itens entram no reajuste e os acréscimos/supressões, sem contar nada duas vezes. Não: o cálculo fica bloqueado."),
+    "G17": ("Como calcular o VTA", "Reconstrução histórica (padrão): o Cl8us refaz a conta desde o início do contrato. Último VTA formalizado (em teste): parte do último valor oficial e soma só o reajuste novo."),
+    "G18": ("Qual contagem usar", "Abertura: contagem do início do ciclo, nada mudou até o reajuste. Atual: contagem atual, nada mudou desde o reajuste. Movimentos: use a contagem e informe consumo/alterações em itens_Remanesc BM:BN. Não: nenhuma (bloqueia)."),
+}
 
 
 def _escolher_numero(ciclo, referencias):
@@ -117,15 +135,16 @@ def aplicar_previa_base_formalizada(wb):
     ws["D13"] = ROTULO
     ws["D13"].fill = PatternFill("solid", fgColor="DCE8F6")
     ws["D13"].font = Font(name="Calibri",bold=True,color="25465C")
-    for r, label in ((14,"Data do último valor formalizado"),
-                     (15,"A base cobre ciclos anteriores e preços vigentes?"),
-                     (16,"Elegibilidade e movimentos conferidos, sem dupla contagem?")):
+    for r, label in ((14,ROTULOS_PREVIA[14]),
+                     (15,ROTULOS_PREVIA[15]),
+                     (16,ROTULOS_PREVIA[16])):
         ws.merge_cells(start_row=r,start_column=4,end_row=r,end_column=6)
         ws.cell(r,4,label).alignment = Alignment(vertical="center",wrap_text=True)
         ws.merge_cells(start_row=r,start_column=7,end_row=r,end_column=8)
         ws.row_dimensions[r].height = max(ws.row_dimensions[r].height or 0,32)
     ws.merge_cells("D17:F17")
-    ws["D17"] = "Fonte do VTA na candidata"
+    ws["D17"] = ROTULOS_PREVIA[17]
+    ws["D17"].alignment = Alignment(vertical="center",wrap_text=True)
     ws.merge_cells("G17:H17")
     ws["G17"] = HISTORICO
     ws["G14"].number_format = "dd/mm/yyyy"
@@ -135,16 +154,25 @@ def aplicar_previa_base_formalizada(wb):
         c.fill = PatternFill("solid",fgColor="FFF2CC")
         c.alignment = Alignment(wrap_text=True,vertical="center")
     ws.row_dimensions[17].height = max(ws.row_dimensions[17].height or 0,30)
-    for formula, refs in ((f'"{HISTORICO},{MODO}"',("G17",)),('"Sim,Não"',("G15","G16"))):
+    for formula, refs in ((f'"{HISTORICO},{MODO}"',("G17",)),('"Sim,Não"',("G15",)),('"Sim,Não"',("G16",))):
         dv = DataValidation(type="list", formula1=formula,allow_blank=True,
                             showErrorMessage=True,errorStyle="stop")
+        dv.showInputMessage = True
+        dv.promptTitle, dv.prompt = PROMPTS_PREVIA[refs[0]]
         ws.add_data_validation(dv)
         for ref in refs:
             dv.add(ref)
+    # So mensagem de ajuda: nenhuma entrada antes aceita passa a ser recusada.
+    dv_data = DataValidation(type="date",operator="greaterThan",formula1="32874",allow_blank=True,
+                             showErrorMessage=False,showInputMessage=True)
+    dv_data.promptTitle, dv_data.prompt = PROMPTS_PREVIA["G14"]
+    dv_data.errorTitle, dv_data.error = "Data inválida", "Informe uma data (dd/mm/aaaa)."
+    ws.add_data_validation(dv_data)
+    dv_data.add("G14")
     ws.conditional_formatting.add("G14:H16",FormulaRule(
         formula=[f'$G$17<>"{MODO}"'],fill=PatternFill("solid",fgColor="EEEEEE")))
     ws.merge_cells("D18:F18")
-    ws["D18"] = "Fotografia em data distinta do início do efeito: ausência de movimentos ou reconstrução comprovada"
+    ws["D18"] = ROTULOS_PREVIA[18]
     ws["D18"].alignment = Alignment(wrap_text=True,vertical="center")
     ws.merge_cells("G18:H18")
     ws["G18"].protection = Protection(locked=False)
@@ -153,12 +181,11 @@ def aplicar_previa_base_formalizada(wb):
     ws.add_data_validation(dv)
     dv.add("G18")
     dv.showInputMessage=True
-    dv.promptTitle="Fotografia alternativa"
-    dv.prompt="Abertura/Atual: sem movimentos no intervalo. Movimentos abertura/atual: informe consumo e alterações em itens_Remanesc!BM:BN. BJ permite quantidade elegível diretamente comprovada."
+    dv.promptTitle, dv.prompt = PROMPTS_PREVIA["G18"]
 
     ws.row_dimensions[18].height = max(ws.row_dimensions[18].height or 0,42)
     ws.merge_cells("D19:F19")
-    ws["D19"] = "Movimentos líquidos não incorporados ao último VTA (R$)"
+    ws["D19"] = ROTULOS_PREVIA[19]
     ws["D19"].alignment = Alignment(wrap_text=True,vertical="center")
     ws.merge_cells("G19:H19")
     ws["G19"].protection = Protection(locked=False)
@@ -166,9 +193,12 @@ def aplicar_previa_base_formalizada(wb):
     ws["G19"].number_format = '"R$" #,##0.00;[Red]-"R$" #,##0.00'
 
     ws.row_dimensions[19].height = max(ws.row_dimensions[19].height or 0,36)
+    # Coleta 12.15: perguntas mais longas e didaticas precisam de mais altura.
+    for r in range(14, 20):
+        ws.row_dimensions[r].height = max(ws.row_dimensions[r].height or 0, 46)
     dv_mov=DataValidation(type="decimal",operator="between",formula1="-1E15",formula2="1E15",allow_blank=True,showErrorMessage=True,showInputMessage=True,errorStyle="stop")
-    dv_mov.promptTitle="Movimentos ainda não incluídos"
-    dv_mov.prompt="Informe apenas o valor líquido comprovado ainda não incorporado na base anterior nem no impacto do reajuste. Supressões: negativo. Zero: todos já incluídos. Não some o retroativo novamente."
+    dv_mov.promptTitle="Acréscimos/supressões fora"
+    dv_mov.prompt="Some só o valor comprovado que ainda não está no último valor oficial. Supressão: valor negativo. Zero: tudo já está incluído. Não some o retroativo de novo."
     ws.add_data_validation(dv_mov)
     dv_mov.add("G19")
     ws.conditional_formatting.add("G18:H19",FormulaRule(
