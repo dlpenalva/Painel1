@@ -70,3 +70,20 @@ def test_consolidado_presente_mas_sem_a_chave_preserva_fallback_antigo():
     }
     ctx = extrair_contexto_valores(payload)
     assert ctx["valor_represado"] == 16_888.59
+
+
+def test_adequacao_parcelas_financeiras_sem_dupla_contagem():
+    import pandas as pd
+    from _adequacao_ui import saldo_elegivel_da_apuracao,consolidar_resultado_adequacao,linhas_resumo_resultado
+    f={"ativo":True,"disponivel":True,"saldo_base":6000,"saldo_remanescente":6600,
+       "principal_pendente":1000,"saldo_comprometido":1000}
+    saldo=saldo_elegivel_da_apuracao({"financeiro_pendente":f,"valor_atualizado_contrato":10900})
+    assert saldo["valor"]==6000 and saldo["saldo_comprometido"]==1000
+    r=consolidar_resultado_adequacao(retroativo=200,df_projecao=pd.DataFrame(),meses_restantes=0,
+        saldo_info=saldo,retroativo_potencial=100,classificacao=f)
+    assert r["complementacao"]==200 and r["cenario_potencial"]==300
+    assert r["principal_pendente"]==1000 and r["saldo_comprometido"]==1000
+    assert any("Principal executado" in k for k,v in linhas_resumo_resultado(r,mostrar_potencial=True))
+    r=consolidar_resultado_adequacao(retroativo=0,df_projecao=pd.DataFrame(),meses_restantes=0,
+        retroativo_potencial=100,retroativo_incompleto=True)
+    assert r["retroativo_incompleto"] and r["ressalvas"]

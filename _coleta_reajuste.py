@@ -90,6 +90,12 @@ NOMES_RESULTADOS_OBRIGATORIOS = {
 
 ABAS_PROIBIDAS = ("itens_Execucao_Saldo", "Itens_Execução", "REGRA_NEGOCIO_CLAUS", "Regra")
 ERROS_EXCEL = {"#REF!", "#VALUE!", "#DIV/0!", "#NAME?", "#N/A", "#NUM!", "#NULL!"}
+MENSAGEM_CICLO_EM_EXECUCAO_EXCLUIDA = (
+    "A aba CICLO_EM_EXECUCAO foi excluída desta Coleta, mas o cálculo depende "
+    "dela; o resultado não foi apurado. Restaure a aba a partir de uma cópia "
+    "anterior do arquivo ou gere uma nova Coleta no Cl8us e transcreva os dados. "
+    "Para não usar o ciclo em execução, mantenha a aba e deixe-a sem preenchimento."
+)
 
 COR_TEXTO = "FF595959"
 COR_MARINHO = "FF123B63"
@@ -744,6 +750,20 @@ def ler_coleta_reajuste(conteudo: bytes, *, contexto=None) -> dict[str, Any]:
             if chave not in formulas:
                 bloqueios_estruturais.append(f"Fórmula estrutural ausente em {chave}.")
     referencias_quebradas = [chave for chave, formula in formulas.items() if "#REF!" in formula.upper()]
+    # CICLO_EM_EXECUCAO é opcional quando as fórmulas só a alcançam por
+    # INDIRECT("CICLO_EM_EXECUCAO!...") protegido por ISERROR (desenho do
+    # template homologado). Referências DIRETAS, acrescentadas na geração da
+    # Coleta, exigem a aba: excluída pelo Excel, viram #REF!; excluída por
+    # outra ferramenta, apontam para aba inexistente. Em ambos os casos o
+    # resultado é bloqueado, nunca apurado com o cache.
+    if "CICLO_EM_EXECUCAO" not in wb.sheetnames:
+        dependentes = [chave for chave, formula in formulas.items()
+                       if re.search(r"CICLO_EM_EXECUCAO'?!", re.sub(r'"[^"]*"', '""', formula),
+                                    re.IGNORECASE)]
+        if dependentes or referencias_quebradas:
+            bloqueios_estruturais.append(MENSAGEM_CICLO_EM_EXECUCAO_EXCLUIDA + (
+                f" Fórmulas afetadas: {len(dependentes)} (ex.: {', '.join(dependentes[:3])})."
+                if dependentes else ""))
     if referencias_quebradas:
         bloqueios_estruturais.append("Há fórmulas com referência quebrada: " + ", ".join(referencias_quebradas[:5]))
 
@@ -751,7 +771,15 @@ def ler_coleta_reajuste(conteudo: bytes, *, contexto=None) -> dict[str, Any]:
     nomes_ausentes = sorted(NOMES_RESULTADOS_OBRIGATORIOS - nomes_definidos)
     if nomes_ausentes:
         bloqueios_estruturais.append("Nomes estruturais da aba RESULTADOS ausentes: " + ", ".join(nomes_ausentes[:8]))
-    if wb.sheetnames[-1] != "RESULTADOS":
+    # Coleta 12.14: a aba de apoio gráfico delimitada (GRAFICOS, ou a
+    # GUIA_VISUAL anterior) vem depois de RESULTADOS por construção; só ela
+    # é admitida após a página executiva.
+    from _seguranca_xlsx import guia_visual_delimitado
+
+    ordem_abas = list(wb.sheetnames)
+    if ordem_abas[-1] in ("GRAFICOS", "GUIA_VISUAL") and guia_visual_delimitado(wb):
+        ordem_abas = ordem_abas[:-1]
+    if ordem_abas[-1] != "RESULTADOS":
         avisos.append("A aba RESULTADOS deve permanecer como a última aba do arquivo.")
     # PR3B-1: a regra historica exigia que SOMENTE a RESULTADOS tivesse cor.
     # Ela nasceu do modelo legado (Coleta_Reajuste.xlsx, 1 guia colorida), mas o
@@ -1010,6 +1038,20 @@ def ler_coleta_reajuste(conteudo: bytes, *, contexto=None) -> dict[str, Any]:
                         erros.append(f"{ws.title}!{cell.coordinate}={cell.value}")
         if erros:
             lacunas_apuracao.append("O Excel salvou erros de cálculo: " + ", ".join(erros[:8]))
+        # 12.14: Coleta anterior à preservação do fator anterior com parcela
+        # sem reajuste próprio avaliada pelo preço sem reajustes já
+        # adquiridos. O cache subestima o VTA: bloqueio com orientação.
+        from _fator_anterior_preservado import (
+            MENSAGEM_COLETA_SEM_FATOR_ANTERIOR,
+            detectar_coleta_sem_fator_anterior,
+        )
+        sem_fator_anterior = detectar_coleta_sem_fator_anterior(wb_valores)
+        if sem_fator_anterior:
+            bloqueios_estruturais.append(
+                MENSAGEM_COLETA_SEM_FATOR_ANTERIOR
+                + f" Parcelas afetadas: {len(sem_fator_anterior)} (ex.: "
+                + ", ".join(sem_fator_anterior[:3]) + ")."
+            )
         if possui_posicao_contratual:
             contagens["posicao_contratual_itens"] = sum(
                 1 for row in range(2, 201)

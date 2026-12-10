@@ -128,6 +128,11 @@ def montar_objeto_processo_reajuste(
     memoria_por_ciclo = _montar_memoria_por_ciclo(
         leitura, resultados, pcs, assistente_base
     )
+    from _classificacao_economica import classificar_metodo
+    memoria_por_ciclo["classificacao_economica"] = classificar_metodo(
+        memoria_por_ciclo, leitura.get("composicao_vta") or {}, leitura.get("financeiro_pendente"),
+        leitura.get("comprometido_comum")
+    )
     # Issue #195: painel e assistente nascem antes da memoria; recebem aqui o
     # VTA canonico ja apurado, para que os snapshots nao exibam R$ 0,00.
     from _painel_executivo import vincular_vta_canonico
@@ -224,6 +229,7 @@ def _montar_dados_operacionais(leitura: dict[str, Any]) -> dict[str, Any]:
         "itens_contrato", "vta_sombra", "reconciliacao", "composicao_vta",
         "potencial_futuro", "posicao_contratual_sombra", "avisos",
         "reconciliacao_evidencias_sombra",
+        "saldo_temporal_comum", "financeiro_pendente", "previa_vta_formalizado", "comprometido_comum",
     )
     return {chave: copy.deepcopy(leitura.get(chave)) for chave in chaves}
 
@@ -719,6 +725,27 @@ def _montar_memoria_por_ciclo(
                 fator *= 1.0 + percentual
         return round(fator, 12)
 
+    def fator_pc_adquirido(data_iso: Any, ciclo: str = "") -> float | None:
+        """Produto dos percentuais computados com início do efeito <= data,
+        só de ciclos anteriores ao do PC (sem o reajuste próprio)."""
+        try:
+            data_pc = date.fromisoformat(str(data_iso)[:10])
+        except ValueError:
+            return None
+        fator = 1.0
+        for numero in range(1, 5):
+            reg = por_ciclo.get(f"C{numero}") or {}
+            computar = str(reg.get("computar_nesta_apuracao") or "").strip().lower()
+            inicio = reg.get("inicio_efeito_financeiro_parametros")
+            inicio = inicio.date() if isinstance(inicio, datetime) else inicio
+            if (computar not in {"sim", "s", "true", "1", "yes"} or not isinstance(inicio, date)
+                    or inicio > data_pc or (ciclo[-1:].isdigit() and numero >= int(ciclo[-1]))):
+                continue
+            percentual = _f_none(reg.get("percentual_reajuste"))
+            if percentual is not None:
+                fator *= 1.0 + percentual
+        return round(fator, 12)
+
     for parcela in (leitura.get("vta_sombra") or {}).get("parcelas_computadas") or []:
         if parcela.get("fonte_parcela") not in {"Financeiro", "Historico financeiro"}:
             continue
@@ -744,8 +771,12 @@ def _montar_memoria_por_ciclo(
             continue
         ciclo_pc = str(pc.get("ciclo_calculado") or "").upper()
         efeito_pc = str(pc.get("efeito_financeiro_pc") or "").strip()
+        # 12.14: "Nao" = sem reajuste próprio; conserva o fator dos reajustes
+        # já adquiridos na data do PC (início do efeito <= data), como
+        # itens_PC!H na Coleta 12.14.
         fator_pc = (
-            1.0 if efeito_pc == "Nao"
+            fator_pc_adquirido(pc.get("data"), ciclo_pc)
+            if efeito_pc == "Nao"
             else fator_pc_na_apuracao(ciclo_pc) if efeito_pc == "Sim"
             else None
         )
@@ -969,6 +1000,12 @@ def _montar_memoria_por_ciclo(
                 "origem": "posicao_contratual",
             })
 
+    auditoria_c4 = leitura.get("auditoria_c4_referencia") or {}
+    prova_c4 = auditoria_c4.get("temporal") or {}
+    if prova_c4.get("status") == "ATUAL" and not auditoria_c4.get("bloqueado") and vigente in ciclos:
+        ciclos[vigente]["residuais"].update(quantidade=prova_c4["quantidade"],
+            valor_original=prova_c4["saldo_base"], valor_atualizado=prova_c4["saldo"],
+            itens=len(prova_c4["itens"]), fotografias=copy.deepcopy(prova_c4["itens"]))
     potencial_info = leitura.get("potencial_futuro") or {}
     potencial_raw = potencial_info.get("valor_atualizado_vigente")
     potencial_disponivel = bool(potencial_info.get("disponivel") and potencial_raw is not None)
@@ -1034,6 +1071,17 @@ def _montar_memoria_por_ciclo(
                 original_consumidos,
                 round(original_consumidos * fator_vigente_consumidos, 2),
             )
+    # 12.14: posição de CICLO_EM_EXECUCAO comprovada e coincidente item a item
+    # com o consumo declarado passa a ser o saldo oficial do método (espelho de
+    # MEMORIA_RESULTADOS!D35/BB2). Excel × Python divergentes fecham o VTA.
+    prova_itens = leitura.get("prova_posicao_itens_1214") or {}
+    if prova_itens.get("divergente"):
+        remanescente_consumidos = "FALHA"
+    elif prova_itens.get("oficial") and remanescente_consumidos != "FALHA":
+        remanescente_consumidos = (
+            round(float(prova_itens["saldo_base"]), 2),
+            round(float(prova_itens["saldo"]), 2),
+        )
     pendencia_consumidos = ajustes_resumo.get("pagamento_pendente") or {}
     # Nao adotar politica de potencial negativo por analogia com PC.
     # Enquanto nao homologada, manter apuracao informativa e fechar o VTA.
@@ -1172,6 +1220,38 @@ def _montar_memoria_por_ciclo(
                 "+ retroativo potencial dos mesmos PCs (criterio prudencial)"
             ),
         }
+    fin_pendente=leitura.get("financeiro_pendente") or {}
+    if fin_pendente.get("ativo"):
+        metodo_escolhido="financeiro"
+        selecao_automatica_unica=True
+        if _metodo_configurado=="financeiro" and fin_pendente.get("disponivel") and not falha_financeiro_efeito:
+            vta={"metodo":"financeiro","disponivel":True,
+                 "executado_atualizado":round(fin_pendente["vta"]-fin_pendente["saldo_remanescente"]-fin_pendente.get("movimentos_liquidos",0),2),
+                 "movimentos_liquidos":fin_pendente.get("movimentos_liquidos",0),
+                 "potencial_restante_atualizado":fin_pendente["saldo_remanescente"],
+                 "valor_total_atualizado":fin_pendente["vta"],
+                 "retroativo_potencial_apurado":fin_pendente["retroativo_potencial_apurado"],
+                 "retroativo_potencial_vta":fin_pendente["retroativo_potencial_vta"]}
+        else:
+            vta=None
+    temporal=leitura.get("saldo_temporal_comum") or {}
+    if _metodo_configurado=="pc" and temporal.get("ativo") and not composicao.get("disponivel"):
+        vta=None
+        metodo_escolhido="pc"
+        vta_pc_fail_closed=True
+    previa=leitura.get("previa_vta_formalizado") or {}
+    if previa.get("modo_integrado"):
+        from _integracao_vta_incremental import aplicar_incremental_ao_vta
+        vta=aplicar_incremental_ao_vta(vta,previa,_metodo_configurado,
+            pendente=bool(fin_pendente.get("ativo") or pendencia_consumidos))
+        metodo_escolhido=_metodo_configurado
+    if auditoria_c4.get("bloqueado"):
+        vta = None
+        metodo_escolhido = _metodo_configurado
+        for conf in conferencias:
+            if conf.get("metodo") == _metodo_configurado:
+                conf["disponivel"] = False
+                conf["valor_total_atualizado"] = None
     return {
         "ciclos": [ciclos[c] for c in ("C0", "C1", "C2", "C3", "C4")],
         "vu_itens": vu_itens,
@@ -1194,6 +1274,8 @@ def _montar_memoria_por_ciclo(
             "valor_total_atualizado": None, "metodo": metodo_escolhido,
             "natureza": "INDETERMINADO",
             "motivo": (
+                " | ".join(auditoria_c4.get("motivos") or [])
+                if auditoria_c4.get("bloqueado") else
                 "VTA pelo metodo PC requer a composicao canonica (PCs "
                 "validos anteriores a linha de corte + remanescente do "
                 "mesmo corte); sem essa base o VTA nao e fabricado a "

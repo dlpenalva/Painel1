@@ -130,17 +130,31 @@ def test_migracao_nao_age_sem_base_economica_canonica_em_aditivos():
 
 
 def test_gate_do_vta_na_origem_canonica(wb_template, wb_coleta_117):
+    from _coleta_oficial import _nucleo_homologado_vta
+    from tests._extensoes_coleta_1214 import formula_esperada_1233 as formula_esperada
+
     for wb in (wb_template, wb_coleta_117):
         mem = wb["MEMORIA_RESULTADOS"]
         assert _gate_vta_canonico(mem)
         assert mem["T48"].value == '=COUNTIF(aditivos!$O$2:$O$200,"ALERTA:*")'
+        # Coleta 12.14: a geracao envolve B26/T40 em ramos condicionais
+        # exatos; o nucleo homologado (com o gate) permanece integral.
+        nucleo = {c: _nucleo_homologado_vta(c, mem[c].value) for c in ("B26", "T40")}
         # B26: gate logo apos a governanca B24/B25 (inicio homologado mantido).
-        assert mem["B26"].value.startswith('=IF(AND(B24<>"",B25<>""),"",IF($T$48>0,"",')
-        assert "IF(ISNUMBER(B25),B25," in mem["B26"].value
-        assert mem["T40"].value.startswith('=IF($T$48>0,"",')
+        assert nucleo["B26"].startswith('=IF(AND(B24<>"",B25<>""),"",IF($T$48>0,"",')
+        assert "IF(ISNUMBER(B25),B25," in nucleo["B26"]
+        assert nucleo["T40"].startswith('=IF($T$48>0,"",')
         for celula in ("B26", "T40"):
             formula = mem[celula].value
-            assert formula.isascii() and formula.count("(") == formula.count(")")
+            assert formula.count("(") == formula.count(")")
+            assert nucleo[celula].isascii()
+            if wb is wb_template:
+                assert formula.isascii() and nucleo[celula] == formula
+            else:
+                assert formula == formula_esperada(
+                    "MEMORIA_RESULTADOS", celula,
+                    wb_template["MEMORIA_RESULTADOS"][celula].value,
+                )
     # Os nomes publicados continuam apontando para a origem com gate.
     nomes = wb_template.defined_names
     assert nomes["VTA_FINAL"].attr_text == "MEMORIA_RESULTADOS!$B$26"

@@ -63,6 +63,22 @@ def test_c0_financeiro_permanece_fonte_prevalente():
     assert not resultado['bloqueia_formalizacao']
 
 
+def _verificar_ramos_vta_candidata(mem, formula_legada):
+    # A extensão é explícita. Não afrouxar a igualdade do ramo histórico,
+    # nem permitir que uma conferência informativa mude o VTA.
+    from _previa_vta_formalizado import MODO
+    historico='=IF($AL$2>0,IF($AL$9="OK",$AL$8,""),'+formula_legada[1:]+')'
+    assert mem["AT3"].value==historico
+    incremental=f'=IF(CONTROLE!$G$17="{MODO}",IF(AT4="OK",AT2,""),{historico[1:]})'
+    referencia=f'=IF(OR($BD$2="BLOQUEADO",$BD$3="BLOQUEADO"),"",{incremental[1:]})'
+    # 12.33: trava econômica E1/E3/E4 como envoltório externo exato.
+    assert mem["B26"].value==f'=IF($BF$5="BLOQUEADO","",{referencia[1:]})'
+    assert '$T$48=0' in mem["AL9"].value
+    assert '$T$48=0' in mem["AT2"].value
+    assert '$T$58<>1' in mem["AT2"].value
+    assert mem.column_dimensions["AT"].hidden and mem["AT2"].protection.locked
+
+
 def test_conferencia_informativa_preserva_bloqueios_economicos_oficiais():
     before = load_workbook(TEMPLATE_COLETA_OFICIAL, data_only=False)
     after = load_workbook(BytesIO(obter_coleta_oficial_bytes()), data_only=False)
@@ -71,11 +87,11 @@ def test_conferencia_informativa_preserva_bloqueios_economicos_oficiais():
 
     assert '$T$48>0,""' in formula_vta
     assert 'COUNTIF(aditivos!$O$2:$O$200,"ALERTA:*")' in formula_alertas
-    assert after['MEMORIA_RESULTADOS']['B26'].value == formula_vta
+    _verificar_ramos_vta_candidata(after['MEMORIA_RESULTADOS'], formula_vta)
     assert after['MEMORIA_RESULTADOS']['T48'].value == formula_alertas
 
     aplicar_conferencias(after)
-    assert after['MEMORIA_RESULTADOS']['B26'].value == formula_vta
+    _verificar_ramos_vta_candidata(after['MEMORIA_RESULTADOS'], formula_vta)
     assert after['MEMORIA_RESULTADOS']['T48'].value == formula_alertas
 
 
@@ -99,7 +115,7 @@ def test_template_runtime_e_layout():
         assert f'SUMIF(itens_Remanesc!$A$2:$A$201,"<>",itens_Remanesc!${col}$2:${col}$201)' in f
     assert 'VTA_FINAL<MEMORIA_RESULTADOS!B20' in after['RESULTADOS']['D27'].value
     assert 'MEMORIA_RESULTADOS!$W$52' in after['RESULTADOS_DETALHE']['B3'].value
-    assert after['MEMORIA_RESULTADOS']['B26'].value == before['MEMORIA_RESULTADOS']['B26'].value
+    _verificar_ramos_vta_candidata(after['MEMORIA_RESULTADOS'], before['MEMORIA_RESULTADOS']['B26'].value)
     for s in after:
         for row in s:
             for c in row:

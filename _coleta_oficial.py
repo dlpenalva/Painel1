@@ -163,6 +163,9 @@ ABAS_COLETA_OFICIAL = [
     "RESULTADOS",
 ]
 
+# A guia é criada apenas na geração; os modelos antigos continuam válidos.
+ABAS_COLETA_GERADA = [*ABAS_COLETA_OFICIAL, "GRAFICOS"]
+
 ABA_POSICAO_CONTRATUAL = "posicao_contratual"
 
 # Colunas oficiais de itens_PC (linha 1, A:L) — NUMERO_PC obrigatorio na
@@ -1060,12 +1063,45 @@ def _formula_com_gate_vta(celula: str, formula: str) -> str:
     return f"{ancora}{_GATE_VTA}{formula[len(ancora):]})"
 
 
+def _envoltorios_vta_1214() -> dict[str, tuple[tuple[str, str], ...]]:
+    """Ramos condicionais da Coleta 12.14 em volta da formula homologada.
+
+    Do mais externo ao mais interno. Cada ramo novo tem gate proprio
+    ($T$48=0 em AT2/AL9; AY202 no PC temporal) e o ramo padrao mantem a
+    formula homologada integral, inclusive o gate de aditivos.
+    """
+    from _previa_vta_formalizado import MODO
+
+    return {
+        "B26": (
+            # 12.33 — travas econômicas E1/E3/E4 (_travas_economicas_1233).
+            ('=IF($BF$5="BLOQUEADO","",', ")"),
+            ('=IF(OR($BD$2="BLOQUEADO",$BD$3="BLOQUEADO"),"",', ")"),
+            (f'=IF(CONTROLE!$G$17="{MODO}",IF(AT4="OK",AT2,""),', ")"),
+            ('=IF($AL$2>0,IF($AL$9="OK",$AL$8,""),', ")"),
+        ),
+        "T40": (
+            ('=IF(AND(AND($B$4="PCs",CONTROLE!$G$29="Sim"),$AY$202<>"OK"),"",', ")"),
+        ),
+    }
+
+
+def _nucleo_homologado_vta(celula: str, formula: str) -> str:
+    """Remove somente os envoltorios exatos da 12.14; nada mais e aceito."""
+    for prefixo, sufixo in _envoltorios_vta_1214().get(celula, ()):
+        if formula.startswith(prefixo) and formula.endswith(sufixo):
+            formula = "=" + formula[len(prefixo):-len(sufixo)]
+    return formula
+
+
 def _gate_vta_canonico(ws) -> bool:
     return (
         ws["S48"].value == _ROTULO_GATE_VTA
         and ws[_CELULA_GATE_VTA].value == _FORMULA_GATE_VTA
         and all(
-            str(ws[celula].value or "").startswith(ancora + _GATE_VTA)
+            _nucleo_homologado_vta(celula, str(ws[celula].value or "")).startswith(
+                ancora + _GATE_VTA
+            )
             for celula, ancora in _ANCORAS_GATE_VTA.items()
         )
     )
@@ -1170,9 +1206,11 @@ def _garantir_retro_zero_e_referencias_temporais(wb) -> None:
     if "MEMORIA_RESULTADOS" not in wb.sheetnames:
         return
     mem = wb["MEMORIA_RESULTADOS"]
+    from _fator_anterior_preservado import forma_retro_ciclo_1214
     for celula, nova in _FORMULAS_RETRO_FINANCEIRO_126.items():
         atual = str(mem[celula].value or "")
-        if atual == nova:
+        # Coleta 12.14 já aplicada (fator anterior preservado): nada a migrar.
+        if atual in (nova, forma_retro_ciclo_1214(celula, nova)):
             continue
         v1 = _FORMULAS_RETRO_FINANCEIRO_126_V1[celula]
         antiga = v1.replace(
@@ -2123,7 +2161,7 @@ def _garantir_historico_valor_contratual(wb) -> None:
         cel.alignment = Alignment(vertical="center", wrap_text=True, indent=1)
         ws.cell(linha, 8).fill = PatternFill("solid", fgColor="FFF4D6")
         ws.merge_cells(start_row=linha, start_column=7, end_row=linha, end_column=8)
-    ws["G8"].number_format = '#,##0.00'
+    ws["G8"].number_format = '"R$" #,##0.00;[Red]-"R$" #,##0.00'
     ws["G9"].number_format = "@"
     ws.merge_cells("D10:H12")
     ws["D10"] = "Não: utiliza a base original, se disponível. Sim: informe o último valor global formalizado. Em branco: segue sem comparação."
@@ -2180,6 +2218,9 @@ def obter_coleta_oficial_bytes() -> bytes:
     _garantir_historico_vu_base_economica(wb)
     _garantir_gate_vta_alertas_aditivos(wb)
     _garantir_retro_zero_e_referencias_temporais(wb)
+    # 12.14: precluso/antes do início do efeito preserva o fator anterior.
+    from _fator_anterior_preservado import instalar_fator_anterior
+    instalar_fator_anterior(wb)
     _garantir_destaque_novos_itens(wb)
     from _apresentacao_pc_xls import garantir_apresentacao_pc
     garantir_apresentacao_pc(wb)
@@ -2194,6 +2235,37 @@ def obter_coleta_oficial_bytes() -> bytes:
     _garantir_historico_valor_contratual(wb)
     from _coleta_pagamento_pendente import aplicar_pagamento_pendente
     aplicar_pagamento_pendente(wb)
+    from _guia_visual_vta import aplicar_guia_e_orientacao_vta
+    aplicar_guia_e_orientacao_vta(wb)
+    from _previa_vta_formalizado import aplicar_previa_base_formalizada
+    aplicar_previa_base_formalizada(wb)
+    from _conferencia_vta_financeiro import aplicar_conferencia_financeira
+    aplicar_conferencia_financeira(wb)
+    from _pc_posicao_1214 import aplicar_prioridade_pc
+    aplicar_prioridade_pc(wb)
+    from _financeiro_pendente_1214 import aplicar_financeiro_pendente
+    aplicar_financeiro_pendente(wb)
+    from _pc_temporal_1214 import instalar_pc_temporal
+    instalar_pc_temporal(wb)
+    from _itens_posicao_1214 import aplicar_prioridade_itens
+    aplicar_prioridade_itens(wb)
+    from _classificacao_economica import aplicar_comprometido_comum
+    aplicar_comprometido_comum(wb)
+    from _integracao_vta_incremental import instalar_vta_incremental
+    instalar_vta_incremental(wb)
+    from _impacto_reajuste_ciclo import instalar_impactos
+    instalar_impactos(wb)
+    from _vta_referencia_financeiro_segura import instalar_referencia_segura
+    instalar_referencia_segura(wb)
+    # 12.33: travas econômicas (E1 saldo sem fonte, E3/E4 efeito parcial; A2/A4).
+    from _travas_economicas_1233 import instalar_travas_economicas
+    instalar_travas_economicas(wb)
+    from _guia_visual_vta import finalizar_painel_visual
+    finalizar_painel_visual(wb)
+    from _terminologia_apresentacao import padronizar_textos_coleta
+    padronizar_textos_coleta(wb)
+    if wb.sheetnames != ABAS_COLETA_GERADA:
+        raise ValueError("Ordem das abas da Coleta gerada inesperada.")
 
     wb.calculation.calcMode = "auto"
     wb.calculation.fullCalcOnLoad = True

@@ -1,0 +1,215 @@
+"""Extensões deliberadas da Coleta 12.14 sobre fórmulas homologadas.
+
+Testes anteriores à 12.14 comparam células da Coleta gerada com o template
+homologado. A candidata envolve algumas dessas fórmulas em ramos que só
+ativam com entradas novas (Financeiro pendente AL2>0, fonte "Último VTA
+formalizado" em CONTROLE!G17, PC temporal com CONTROLE!G29="Sim", prova da
+posição PC na Coleta 12.14). O ramo padrão mantém a fórmula homologada
+integral.
+
+Este módulo descreve, por literal, a única diferença aceita em cada célula.
+Qualquer outra alteração (no núcleo homologado ou no ramo novo) faz o teste
+falhar. As formas foram conferidas no diferencial célula a célula entre a
+Coleta gerada pela produção (bf9e637) e pela candidata.
+"""
+from __future__ import annotations
+
+MODO_ULTIMO_VTA = "Último VTA formalizado"
+PC_TEMPORAL_ATIVO = 'AND($B$4="PCs",CONTROLE!$G$29="Sim")'
+PC_TEMPORAL_INVALIDO = f'AND({PC_TEMPORAL_ATIVO},$AY$202<>"OK")'
+PC_TEMPORAL_SELECIONADO = f'AND({PC_TEMPORAL_ATIVO},$T$49=1)'
+PC_ABERTURA_COMPLETA = 'AND($B$4="PCs",ISNUMBER($T$26),$T$26=0)'
+PEND_ITENS = (
+    'OR(COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + pendência")>0,'
+    'COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + outros + pendência")>0,'
+    'COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + glosa + pendência")>0)'
+)
+CELULAS_RESULTADOS_1214 = (
+    "C9", "D9", "D10", "E10", "C13", "D17", "D18", "D20", "C21", "D21", "C22", "D22",
+)
+
+
+def _corpo(formula: str) -> str:
+    assert isinstance(formula, str) and formula.startswith("="), formula
+    return formula[1:]
+
+
+def _financeiro_pendente(destino: str, legado: str) -> str:
+    return f'=IF($AL$2>0,IF($AL$9="OK",{destino},""),{_corpo(legado)})'
+
+
+def formula_esperada(aba: str, celula: str, legado: str) -> str:
+    """Fórmula exata esperada na Coleta 12.14 gerada a partir do template."""
+    if aba == "MEMORIA_RESULTADOS":
+        if celula == "B26":
+            historico = _financeiro_pendente("$AL$8", legado)
+            incremental = (
+                f'=IF(CONTROLE!$G$17="{MODO_ULTIMO_VTA}",IF(AT4="OK",AT2,""),'
+                f"{_corpo(historico)})"
+            )
+            return f'=IF(OR($BD$2="BLOQUEADO",$BD$3="BLOQUEADO"),"",{_corpo(incremental)})'
+        destinos = {"B35": "$AL$13", "C35": "$AL$12", "D35": "$AL$11"}
+        if celula == "D35":
+            # Itens Consumidos 12.14: saldo medido no corte quando a prova BB2 passa.
+            itens = 'IF($B$4="Itens",D33,"")'
+            assert legado.count(itens) == 1
+            legado = legado.replace(itens, 'IF($B$4="Itens",IF($BB$2=1,$AL$11,D33),"")')
+        if celula in destinos:
+            return _financeiro_pendente(destinos[celula], legado)
+        if celula == "T25":
+            return f'=IF({PC_TEMPORAL_INVALIDO},"CALCULO MANUAL REQUERIDO",{_corpo(legado)})'
+        if celula == "T40":
+            return f'=IF({PC_TEMPORAL_INVALIDO},"",{_corpo(legado)})'
+        if celula == "T49":
+            from _pc_posicao_1214 import formula_prova_pc
+
+            posicao = f"=IF({PC_ABERTURA_COMPLETA},IF({formula_prova_pc()},1,0),{_corpo(legado)})"
+            pc = f'=IF({PC_TEMPORAL_ATIVO},IF($AY$202="OK",1,0),{_corpo(posicao)})'
+            return f'=IF($BD$2="ATUAL",1,{_corpo(pc)})'
+        if celula == "T50":
+            posicao = (
+                f"=IF(AND({PC_ABERTURA_COMPLETA},$T$49=1),"
+                f"ROUND(SUM(CICLO_EM_EXECUCAO!$F$13:$F$211),2),{_corpo(legado)})"
+            )
+            return f"=IF({PC_TEMPORAL_SELECIONADO},$AY$201,{_corpo(posicao)})"
+        destinos = {"T51": "$AL$11", "T52": "$AL$13", "T53": "$AL$12"}
+        if celula in destinos:
+            return f"=IF({PC_TEMPORAL_SELECIONADO},{destinos[celula]},{_corpo(legado)})"
+        if celula == "W50":
+            trecho = 'IFERROR(SUM(INDIRECT("CICLO_EM_EXECUCAO!G13:G211")),0)'
+            assert legado.count(trecho) == 1
+            return legado.replace(trecho, f"IF({PC_TEMPORAL_SELECIONADO},$T$51,{trecho})")
+        if celula == "W52":
+            antigo = 'IF($T$49=1,"POSICAO ATUAL SEM FOTOGRAFIA'
+            assert legado.count(antigo) == 1
+            anterior = legado.replace(
+                antigo, 'IF(AND($T$49=1,$T$26>0),"POSICAO ATUAL SEM FOTOGRAFIA'
+            ).replace(
+                "REVISE — DECOMPOSICOES DO VTA NAO RECONCILIADAS",
+                "REVISE — DECOMPOSICOES DO VTA DIVERGENTES",
+            )
+            return f'=IF($BD$2="ATUAL","POSICAO ATUAL - REFERENCIA FINANCEIRA COMPROVADA",{_corpo(anterior)})'
+        if celula == "E26":
+            antigo = "OR($T$49=1,AND(ISNUMBER($W$51)"
+            assert legado.count(antigo) == 1
+            anterior = legado.replace(antigo, "OR(AND($T$49=1,$T$26>0),AND(ISNUMBER($W$51)")
+            return f'=IF(OR($BD$2="BLOQUEADO",$BD$3="BLOQUEADO"),"REVISE - REFERENCIA/CADEIA HISTORICA",{_corpo(anterior)})'
+    if aba == "RESULTADOS":
+        fin = "MEMORIA_RESULTADOS!$AL$2>0"
+        novo_pot = f'OR({fin},AND(METODO_RETROATIVO="Itens",{PEND_ITENS}))'
+        if celula == "D9":
+            return (
+                f'=IF({fin},IF(MEMORIA_RESULTADOS!$AL$9="OK",MEMORIA_RESULTADOS!$AL$5,""),'
+                f'IF(AND(METODO_RETROATIVO="Itens",{PEND_ITENS}),MEMORIA_RESULTADOS!$AL$21,'
+                f"{_corpo(legado)}))"
+            )
+        if celula == "C13":
+            from _guia_visual_vta import formula_alerta_vta
+
+            return formula_alerta_vta(legado)
+        if celula == "D20":
+            from _guia_visual_vta import formula_observacao_vta
+
+            return formula_observacao_vta()
+        ramos = {
+            "C9": (fin, "MEMORIA_RESULTADOS!$AL$20"),
+            "D10": (novo_pot, '"Parcela potencial; não é valor reconhecido a pagar."'),
+            "E10": (novo_pot, '"Reconhecido + potencial; não autoriza pagamento."'),
+            "C21": (novo_pot, "MEMORIA_RESULTADOS!$AL$22"),
+            "D21": (novo_pot, '"VTA excluindo a parcela potencial, somente para referência."'),
+            "C22": (novo_pot, 'IF(MEMORIA_RESULTADOS!$AL$2>0,SUMIF(financeiro!$Q$2:$Q$73,"<0"),'
+                              'SUMIF(itens_Consumidos!$AO$2:$AO$6,"<0"))'),
+            "D22": (novo_pot, '"Potencial negativo exige avaliação específica; VTA bloqueado quando negativo."'),
+            "D17": (fin, '"Principal pago e executado não pago, sem retroativos."'),
+            "D18": (fin, '"Reconhecido sobre o pago + potencial sobre o principal pendente."'),
+        }
+        if celula in ramos:
+            gatilho, novo = ramos[celula]
+            return f"=IF({gatilho},{novo},{_corpo(legado)})"
+    if aba == "RESULTADOS_DETALHE" and celula == "A39":
+        posicao = (
+            '=IF(AND(MEMORIA_RESULTADOS!$B$4="PCs",MEMORIA_RESULTADOS!$T$49=1,'
+            'MEMORIA_RESULTADOS!$T$26=0),"Posição atual validada: consumo físico e '
+            'saldo na mesma referência da abertura; potencial PC separado.",'
+            f"{_corpo(legado)})"
+        )
+        pc = (
+            '=IF(AND(MEMORIA_RESULTADOS!$B$4="PCs",CONTROLE!$G$29="Sim",'
+            'MEMORIA_RESULTADOS!$AY$202="OK"),"Posição física reconstruída no corte; '
+            'execução anterior por PC e potencial separados.",'
+            f"{_corpo(posicao)})"
+        )
+        return (
+            '=IF(AND(MEMORIA_RESULTADOS!$B$4="Itens",MEMORIA_RESULTADOS!$BB$2=1),'
+            '"Itens Consumidos: saldo remanescente oficial medido no corte (CICLO_EM_EXECUCAO), '
+            'coincidente item a item com o consumo declarado.",'
+            f"{_corpo(pc)})"
+        )
+    return legado
+
+
+# 12.33 — travas econômicas (auditoria independente E1/E3/E4, A2, A4).
+# Envoltório mais externo, instalado depois das camadas 12.14. Literais
+# escritos aqui de forma independente do módulo de produção.
+_T = 'MEMORIA_RESULTADOS!$BF$5="BLOQUEADO"'
+_A2 = 'MEMORIA_RESULTADOS!$BF$7="DECOMPOSICAO"'
+_A4 = 'MEMORIA_RESULTADOS!$BF$8="INCREMENTAL"'
+TRAVAS_1233 = {
+    ("MEMORIA_RESULTADOS", "B26"): ('$BF$5="BLOQUEADO"', '""'),
+    ("MEMORIA_RESULTADOS", "E26"): ('$BF$5="BLOQUEADO"', '"REVISE - VTA BLOQUEADO (VER MEMORIA_RESULTADOS!BF6)"'),
+    ("RESULTADOS_DETALHE", "B3"): (_T, '"REVISE"'),
+    ("RESULTADOS", "D20"): (_T, "MEMORIA_RESULTADOS!$BF$6"),
+    ("RESULTADOS", "C9"): (_A2, "MEMORIA_RESULTADOS!$AG$2"),
+    ("RESULTADOS", "E9"): (_A2, "MEMORIA_RESULTADOS!$AG$2"),
+    ("RESULTADOS", "C10"): (_A2, '"Itens consumidos: a decomposição do reajuste por ciclo não é retroativo '
+                                 'reconhecido (não há evidência de pagamento); ver RESULTADOS_DETALHE."'),
+    ("RESULTADOS", "E10"): (_A2, '"Sem retroativo reconhecido neste método sem evidência de pagamento."'),
+    ("RESULTADOS_DETALHE", "A83"): (_A4, '"Último VTA formalizado"'),
+    ("RESULTADOS_DETALHE", "B83"): (_A4, "ROUND(CONTROLE!$G$8,2)"),
+    ("RESULTADOS_DETALHE", "C83"): (_A4, '"Base formalizada informada em CONTROLE (G8)."'),
+    ("RESULTADOS_DETALHE", "A84"): (_A4, '"(+) Impacto elegível do reajuste"'),
+    ("RESULTADOS_DETALHE", "B84"): (_A4, "ROUND(SUM(itens_Remanesc!$BL$2:$BL$200),2)"),
+    ("RESULTADOS_DETALHE", "C84"): (_A4, '"Quantidade elegível na data do efeito x (VU novo - VU anterior); '
+                                         'já contém o retroativo."'),
+    ("RESULTADOS_DETALHE", "A85"): (_A4, '"(+) Movimentos líquidos não incorporados"'),
+    ("RESULTADOS_DETALHE", "B85"): (_A4, "ROUND(N(CONTROLE!$G$19),2)"),
+    ("RESULTADOS_DETALHE", "C85"): (_A4, '"Alterações contratuais ainda não refletidas no último VTA (CONTROLE G19)."'),
+    ("RESULTADOS", "D17"): (_A4, '"Base formalizada informada em CONTROLE (G8)."'),
+    ("RESULTADOS", "D18"): (_A4, '"Impacto elegível do reajuste; já contém o retroativo."'),
+    ("RESULTADOS", "D19"): (_A4, '"Movimentos líquidos ainda não incorporados ao último VTA."'),
+}
+
+
+# Envoltório interno (instalado antes do externo): E6 suprime o retroativo
+# reconhecido quando há novo item com VU já reajustado.
+_E6 = 'MEMORIA_RESULTADOS!$BF$9="BLOQUEADO"'
+TRAVAS_1233_INTERNAS = {
+    ("RESULTADOS", "C9"): (_E6, '"—"'),
+    ("RESULTADOS", "E9"): (_E6, '"—"'),
+}
+
+
+def envolver_1233(aba: str, celula: str, base: str) -> str:
+    """Aplica, na ordem de instalação, os envoltórios 12.33 da célula."""
+    for tabela in (TRAVAS_1233_INTERNAS, TRAVAS_1233):
+        if (aba, celula) in tabela:
+            cond, novo = tabela[(aba, celula)]
+            base = f"=IF({cond},{novo},{_corpo(base)})"
+    return base
+
+
+def formula_esperada_1233(aba: str, celula: str, legado: str) -> str:
+    """Forma exata na Coleta 12.33: extensão 12.14 + travas econômicas."""
+    return envolver_1233(aba, celula, formula_esperada(aba, celula, legado))
+
+
+def assert_identica_ou_extensao_1214(aba: str, celula: str, legado, obtido) -> None:
+    """Igualdade com o template, ou a extensão 12.14/12.33 exata desta célula."""
+    esperado = (
+        formula_esperada_1233(aba, celula, legado)
+        if isinstance(legado, str) and legado.startswith("=")
+        else legado
+    )
+    assert obtido == esperado, (
+        f"{aba}!{celula} difere do template fora da extensão 12.14 aceita"
+    )

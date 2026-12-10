@@ -20,7 +20,9 @@ jobs:
   ci-rapido:
     name: CI rapido
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Duração observada 20-29 min; 30 cancelava a etapa sentinela sem falha
+    # (CI 494, duas vezes a 98%). Margem de ambiente, mesma cobertura.
+    timeout-minutes: 45
 
     steps:
       - name: Obter repositorio
@@ -74,7 +76,8 @@ jobs:
             tests/test_adequacao_pc_janela_potencial.py \
             tests/test_adequacao_saldo_projecao.py \
             tests/test_adequacao_texto_siga.py \
-            tests/test_adequacao_pagina.py
+            tests/test_adequacao_pagina.py \
+            tests/test_adequacao_reconhecido_canonico.py
 
       - name: Testes dirigidos Comunicação à Contratada
         run: python -m pytest -q tests/test_email_contratada.py
@@ -84,6 +87,9 @@ jobs:
         run: |
           python -m pytest -q tests/test_coleta_pagamento_pendente.py tests/test_consumo_glosa_dv_1.py tests/test_apresentacao_pagamento_pendente.py tests/test_validacao_documental_pagamento_pendente.py tests/test_minutas_pagamento_pendente.py
           python -m pytest -q tests/test_coleta_121_orientacao_abas_metodo.py::test_geometria_cabe_no_gate_de_upload tests/test_painel_executivo_vta_canonico_195.py::test_vta_indisponivel_fica_indisponivel_e_bloqueio_preservado
+
+      - name: Identidades econômicas do VTA
+        run: python -m pytest -q tests/test_classificacao_economica.py tests/test_vta_referencia_economica.py tests/test_guia_visual_vta.py tests/test_vta_ciclo_isolado.py tests/test_previa_vta_formalizado.py tests/test_vta_referencia_temporal.py tests/test_conferencia_vta_financeiro.py tests/test_upload_guia_visual_vta.py tests/test_compatibilidade_coleta_retroativa.py tests/test_preclusao_fator_anterior_1214.py
 
       - name: Executar testes sentinela
         run: |
@@ -134,7 +140,7 @@ jobs:
 
   evidencia-documental-solucao-2:
     name: Evidência documental Solução 2
-    if: github.event_name == 'pull_request' && (github.event.pull_request.number == 212 || github.head_ref == 'ajuste/cl8us-1230-documentos-leiaute')
+    if: github.event_name == 'pull_request' && (github.event.pull_request.number == 217 || github.event.pull_request.number == 212 || github.head_ref == 'ajuste/cl8us-1230-documentos-leiaute')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -166,4 +172,143 @@ jobs:
           name: homologacao-documental-solucao2
           path: evidencias_documentais/
           if-no-files-found: error
+          retention-days: 14
+
+  # Regressão integral do PR 217 em 4 fatias determinísticas: cada arquivo
+  # tests/test_*.py cai na fatia crc32(nome) % 4, a mesma partição na
+  # candidata e na base. A união das fatias é a suíte inteira; nenhuma
+  # verificação é omitida. PYTHONHASHSEED fixo torna a impressão de sets
+  # comparável entre as árvores.
+  regressao-integral-candidata:
+    name: Regressão integral PR 217 (sem Excel nativo) — fatia ${{ matrix.fatia }}/4
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 217
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        fatia: [0, 1, 2, 3]
+    env:
+      RUN_EXCEL_INTEGRATION: "0"
+      PYTHONHASHSEED: "0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Instalar dependências
+        run: python -m pip install --disable-pip-version-check -r requirements.txt pytest==8.4.1
+      - name: Selecionar arquivos da fatia
+        run: |
+          python - "${{ matrix.fatia }}" 4 > fatia.txt <<'PY'
+          import pathlib, sys, zlib
+          i, n = int(sys.argv[1]), int(sys.argv[2])
+          for p in sorted(pathlib.Path("tests").glob("test_*.py")):
+              if zlib.crc32(p.name.encode()) % n == i:
+                  print(p.as_posix())
+          PY
+          wc -l fatia.txt
+      - name: Regressão integral (fatia)
+        run: python -m pytest -vv --tb=short -rA $(cat fatia.txt) --junitxml=regressao-pr217-${{ matrix.fatia }}.xml
+      - name: Evidência de regressão
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: regressao-integral-pr217-${{ matrix.fatia }}
+          path: |
+            regressao-pr217-${{ matrix.fatia }}.xml
+            fatia.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  diagnostico-baseline-pr217:
+    name: Regressão integral da base de produção (PR 217) — fatia ${{ matrix.fatia }}/4
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 217
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        fatia: [0, 1, 2, 3]
+    env:
+      RUN_EXCEL_INTEGRATION: "0"
+      PYTHONHASHSEED: "0"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: bf9e6379bae86312ca256ed3a2e2f5b72f52fe1b
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Instalar dependências da base
+        run: python -m pip install --disable-pip-version-check -r requirements.txt pytest==8.4.1
+      - name: Selecionar arquivos da fatia (mesma partição da candidata)
+        run: |
+          python - "${{ matrix.fatia }}" 4 > fatia.txt <<'PY'
+          import pathlib, sys, zlib
+          i, n = int(sys.argv[1]), int(sys.argv[2])
+          for p in sorted(pathlib.Path("tests").glob("test_*.py")):
+              if zlib.crc32(p.name.encode()) % n == i:
+                  print(p.as_posix())
+          PY
+          wc -l fatia.txt
+      - name: Regressão integral da base (fatia)
+        run: python -m pytest -vv --tb=short -rA $(cat fatia.txt) --junitxml=baseline-pr217-${{ matrix.fatia }}.xml
+      - name: Evidência da base
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: baseline-pr217-${{ matrix.fatia }}
+          path: |
+            baseline-pr217-${{ matrix.fatia }}.xml
+            fatia.txt
+          if-no-files-found: error
+          retention-days: 14
+
+  # Não é gate de aceitação da suíte: as regressões acima continuam
+  # vermelhas enquanto houver falha. Este job reprova apenas o que a
+  # candidata acrescenta em relação à produção (docs/regressao_pr217_classificacao.json).
+  gate-diferencial-pr217:
+    name: Gate diferencial PR 217 (candidata × produção)
+    if: always() && github.event_name == 'pull_request' && github.event.pull_request.number == 217
+    needs: [regressao-integral-candidata, diagnostico-baseline-pr217]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BASE_PRODUCAO: bf9e6379bae86312ca256ed3a2e2f5b72f52fe1b
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Testes do próprio gate (inclui negativos)
+        run: |
+          python -m pip install --disable-pip-version-check -r requirements.txt pytest==8.4.1
+          python -m pytest -q tests/test_gate_diferencial_regressao.py
+      - name: Obter relatórios
+        uses: actions/download-artifact@v7
+        with:
+          path: relatorios
+      - name: Comparar candidata e produção
+        run: |
+          set -euo pipefail
+          mkdir -p junit/candidata junit/base
+          cp relatorios/regressao-integral-pr217-*/regressao-pr217-*.xml junit/candidata/
+          cp relatorios/baseline-pr217-*/baseline-pr217-*.xml junit/base/
+          git fetch --no-tags --depth=1 origin "$BASE_PRODUCAO"
+          git show "$BASE_PRODUCAO:_versao.py" > versao_base.py
+          python tools/gate_diferencial_regressao.py \
+            --candidata junit/candidata --base junit/base \
+            --versao-candidata _versao.py --versao-base versao_base.py \
+            --classificadas docs/regressao_pr217_classificacao.json \
+            --fatias 4 --resumo "$GITHUB_STEP_SUMMARY" | tee gate-diferencial-pr217.md
+      - name: Evidência do gate
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: gate-diferencial-pr217
+          path: gate-diferencial-pr217.md
+          if-no-files-found: warn
           retention-days: 14

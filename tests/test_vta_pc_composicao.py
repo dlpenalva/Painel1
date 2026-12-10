@@ -136,3 +136,77 @@ def test_outros_metodos_nao_disparam_pc():
     # Caminho legado por reconciliacao (sem reconciliacao no fixture => vazio),
     # nunca marca metodo == 'pc'.
     assert comp.get("metodo") != "pc"
+
+
+def _wb_prova_pc():
+    from datetime import date
+    from openpyxl import Workbook
+    w=Workbook()
+    w.active.title="CONTROLE"
+    for nome in ("MEMORIA_RESULTADOS","CICLO_EM_EXECUCAO","parametros","aditivos"):
+        w.create_sheet(nome)
+    c=w["CONTROLE"]
+    c["B16"],c["B2"],c["B3"]="12.14","C4",date(2026,12,31)
+    m=w["MEMORIA_RESULTADOS"]
+    m["B4"],m["T26"],m["W49"]="PCs",0,1
+    w["parametros"]["I6"]=date(2026,8,1)
+    a=w["CICLO_EM_EXECUCAO"]
+    a["C3"],a["D5"]="C4",date(2026,12,31)
+    for cel,v in (("A13","1"),("F13",100),("G13",0),("P13","C4"),("Q13",date(2026,8,1))):
+        a[cel]=v
+    return w
+
+
+def test_prova_pc_rejeita_referencia_incompativel_e_aceita_saldo_zero():
+    from datetime import date
+    from _pc_posicao_1214 import ler_prova_posicao_pc
+    w=_wb_prova_pc()
+    assert ler_prova_posicao_pc(w)["atual"]
+    w["CICLO_EM_EXECUCAO"]["Q13"]=date(2026,7,1)
+    assert not ler_prova_posicao_pc(w)["atual"]
+    w["CICLO_EM_EXECUCAO"]["Q13"]=date(2026,8,1)
+    w["CICLO_EM_EXECUCAO"]["F13"]=None
+    assert not ler_prova_posicao_pc(w)["atual"]
+    w["CONTROLE"]["B16"]="12.13"
+    assert ler_prova_posicao_pc(w) is None
+
+
+def test_motor_pc_posicao_atual_prioritaria_e_zero_explicito():
+    leitura=_leitura()
+    leitura["prova_posicao_pc_1214"]={"abertura_completa":True,"atual":True}
+    leitura["ciclo_em_execucao"]={"disponivel":True,"valido":True,"completo":True,
+                                 "total_valor_consumido":GOLDEN["C4_REM"],
+                                 "total_valor_remanescente":0}
+    comp=C.montar_composicao_vta(leitura)
+    assert comp["vta_composicao"]==GOLDEN["VTA"]
+    assert comp["saldo_remanescente"]["valor_atualizado"]==0
+    assert comp["saldo_remanescente"]["fonte"]=="posicao_fisica"
+    leitura["prova_posicao_pc_1214"]["atual"]=False
+    comp=C.montar_composicao_vta(leitura)
+    assert comp["vta_composicao"]==GOLDEN["VTA"]
+    assert comp["saldo_remanescente"]["fonte"]=="remanescente"
+
+
+def test_coleta_1214_instala_prioridade_pc_sem_alterar_template():
+    from io import BytesIO
+    from openpyxl import load_workbook
+    from _coleta_oficial import obter_coleta_oficial_bytes,TEMPLATE_COLETA_OFICIAL
+    wb=load_workbook(BytesIO(obter_coleta_oficial_bytes()))
+    m=wb["MEMORIA_RESULTADOS"]
+    assert "CICLO_EM_EXECUCAO!$Q$13:$Q$211" in m["T49"].value
+    assert "SUM(CICLO_EM_EXECUCAO!$F$13:$F$211)" in m["T50"].value
+    legado=load_workbook(TEMPLATE_COLETA_OFICIAL)
+    assert "CICLO_EM_EXECUCAO!$Q$13:$Q$211" not in legado["MEMORIA_RESULTADOS"]["T49"].value
+    wb.close()
+    legado.close()
+
+
+def test_pc_temporal_mantem_historico_sem_duplicar_execucao():
+    leitura=_leitura(pcs=_PC_POR_CICLO | {"C4":999999.0})
+    leitura["saldo_temporal_comum"]={"ativo":True,"metodo":"pc","disponivel":True,"pc_aplicavel":True,
+        "execucao_fisica_atualizada":1000,"saldo":GOLDEN["C4_REM"]-1000,"data_saldo":"2026-12-07"}
+    comp=C.montar_composicao_vta(leitura)
+    assert comp["disponivel"] and comp["vta_composicao"]==GOLDEN["VTA"]
+    assert comp["saldo_remanescente"]["valor_atualizado"]==GOLDEN["C4_REM"]-1000
+    leitura["saldo_temporal_comum"]["pc_aplicavel"]=False
+    assert not C.montar_composicao_vta(leitura)["disponivel"]

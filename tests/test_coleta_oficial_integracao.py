@@ -11,7 +11,7 @@ import pytest
 from openpyxl import load_workbook
 
 from _coleta_oficial import (
-    ABAS_COLETA_OFICIAL,
+    ABAS_COLETA_GERADA,
     NOME_ARQUIVO_COLETA_OFICIAL,
     TEMPLATE_COLETA_OFICIAL,
     gerar_coleta_oficial_preenchida,
@@ -240,7 +240,7 @@ def test_geracao_pos_calculadora_preserva_e_preenche_modelo_oficial() -> None:
     payload = gerar_coleta_oficial_preenchida(_dados_calculadora())
     wb = load_workbook(io.BytesIO(payload), data_only=False)
     assert NOME_ARQUIVO_COLETA_OFICIAL == "COLETA_REAJUSTE_OFICIAL.xlsx"
-    assert wb.sheetnames == ABAS_COLETA_OFICIAL
+    assert wb.sheetnames == ABAS_COLETA_GERADA
     # Coleta 11.4: B2 (ciclo em execucao) e formula da data de corte; sem
     # cache, o espelho Python localiza B3 nas janelas de parametros.
     assert str(wb["CONTROLE"]["B2"].value).startswith("=")

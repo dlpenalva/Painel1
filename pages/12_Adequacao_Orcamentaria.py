@@ -224,7 +224,9 @@ modo_consumo_itens_ciclo = modo_apuracao == "Consumo por Itens/Ciclo"
 consolidado_ad = (resultado.get("resultado_consolidado") or {}) if isinstance(resultado, dict) else {}
 medidas_pc = bool(consolidado_ad.get("medidas_pc_aplicaveis"))
 data_corte_canonica = _as_date((consolidado_ad.get("fora_do_corte") or {}).get("data_corte"))
-retroativo_potencial = consolidado_ad.get("retroativo_potencial") if medidas_pc else None
+medidas_potencial = bool(medidas_pc or consolidado_ad.get("medidas_potencial_aplicaveis"))
+classe_economica=consolidado_ad.get("classificacao_economica") or {}
+retroativo_potencial = consolidado_ad.get("retroativo_potencial") if medidas_potencial else None
 valor_em_analise_pc = consolidado_ad.get("valor_atualizado_em_analise") if medidas_pc else None
 # Saldo contratual elegivel (Cl8us 12.20): limita a projecao futura, na mesma
 # base economica dela (sem o reajuste). Nunca derivado do VTA; ausencia != zero.
@@ -283,18 +285,24 @@ with tab_base:
                               else ("Retroativo reconhecido" if medidas_pc
                                     else "Retroativo apurado")))
     linhas_base = [
-        (label_retroativo, moeda(ctx["valor_represado"]) if tem_apuracao else "Não localizado"),
+        (label_retroativo, "Não determinado" if ctx.get("retroativo_incompleto") and not ctx["valor_represado"] else moeda(ctx["valor_represado"]) if tem_apuracao else "Não localizado"),
     ]
     # Metodo PC: reconhecido e potencial sao grandezas DIFERENTES e aparecem
     # separadas. Ausencia nao vira zero — potencial nao apurado sai como
     # "Não localizado"; potencial zero e exibido como zero, sem alarde.
-    if medidas_pc:
+    if medidas_potencial:
         linhas_base.append((
             "Retroativo potencial",
             moeda(retroativo_potencial) if retroativo_potencial is not None else "Não localizado",
         ))
         if valor_em_analise_pc is not None:
             linhas_base.append(("Valor atualizado em análise", moeda(valor_em_analise_pc)))
+    if classe_economica.get("disponivel"):
+        for k,label in (("principal_pendente","Principal executado não pago (informativo)"),("saldo_comprometido","Saldo comprometido (parte do saldo)")):
+            if classe_economica.get(k) is not None:
+                linhas_base.append((label,moeda(classe_economica[k])))
+    if ctx.get("retroativo_incompleto"):
+        st.warning("Retroativo reconhecido não integralmente demonstrado. A adequação é parcial.")
     linhas_base.append(
         ("Percentual do reajuste", pct(ctx["variacao"]) if tem_apuracao else "Não localizado"))
     # Corte e vigencia sao conceitos distintos e aparecem lado a lado: o corte
@@ -313,7 +321,7 @@ with tab_base:
                "(base sem reajuste); o retroativo reconhecido não é limitado pelo saldo."
                + (f" Saldo remanescente atualizado (conciliação): {moeda(saldo_info['atualizado'])}."
                   if saldo_info.get("atualizado") is not None else ""))
-    if medidas_pc:
+    if medidas_potencial:
         # VTA-POT-1: a adequação NÃO parte do VTA — ela soma retroativo
         # reconhecido + diferença futura projetada. Por isso o potencial, que
         # agora integra o VTA por critério prudencial, continua entrando aqui
@@ -321,8 +329,7 @@ with tab_base:
         st.caption("O retroativo potencial ainda não é reconhecido: entra apenas como "
                    "cenário de planejamento e não integra a complementação confirmada. "
                    "O valor atualizado em análise é exposição — não é somado à adequação. "
-                   "Essa mesma parcela já integra o Valor Total Atualizado por critério "
-                   "prudencial; a adequação parte do retroativo reconhecido e da projeção, "
+                   "A adequação parte do retroativo reconhecido e da projeção, "
                    "nunca do VTA, de modo que ela não é contada duas vezes.")
 
     st.markdown("**Data final da vigência contratual**")
@@ -948,7 +955,8 @@ with tab_proj:
     resultado_adequacao = consolidar_resultado_adequacao(
         retroativo=retroativo, df_projecao=df_projecao, meses_restantes=qtd_meses,
         saldo_info=saldo_info,
-        retroativo_potencial=(retroativo_potencial if medidas_pc else None),
+        retroativo_potencial=(retroativo_potencial if medidas_potencial else None),
+        retroativo_incompleto=ctx.get("retroativo_incompleto",False),classificacao=classe_economica,
         motivo_indeterminado=motivo_futuro, baixa_confiabilidade=media_irregular,
         limitado_por_saldo=(media_irregular and saldo_elegivel is not None
                             and float(media_ref or 0) * len(periodos) > saldo_elegivel + 0.005))
@@ -1038,6 +1046,7 @@ with tab_result:
     st.markdown("**PASSADO**")
     render_card_valor("Retroativo reconhecido considerado" if medidas_pc
                       else "Retroativo já apurado", resultado_adequacao["retroativo"],
+                      formato="texto" if ctx.get("retroativo_incompleto") and not resultado_adequacao["retroativo"] else "moeda",
                       destaque=True, nota="Apurado na apuração original; não é limitado pelo saldo futuro.")
 
     # FUTURO — meses restantes, diferenca media mensal e diferenca total.
@@ -1079,7 +1088,7 @@ with tab_result:
     # POTENCIAL — cenario de planejamento. O potencial NAO integra o
     # reconhecido, nem a complementacao, nem a programacao por exercicio.
     cenario_potencial = resultado_adequacao["cenario_potencial"]
-    if medidas_pc and retroativo_potencial is not None:
+    if medidas_potencial and retroativo_potencial is not None:
         st.markdown("**POTENCIAL — cenário de planejamento com retroativo potencial**")
         col_p1, col_p2 = st.columns(2)
         with col_p1:
@@ -1089,11 +1098,11 @@ with tab_result:
         st.caption(f"Cenário com potencial = {ROTULO_COMPLEMENTACAO.lower()} + retroativo "
                    "potencial. Valor de planejamento: o potencial não é reconhecido e "
                    "não entra na programação por exercício abaixo.")
-    elif medidas_pc:
+    elif medidas_potencial:
         st.caption("Retroativo potencial não localizado nesta apuração.")
 
     st.markdown("**Programação por exercício**")
-    if medidas_pc:
+    if medidas_potencial:
         st.caption(f"A programação representa a {ROTULO_COMPLEMENTACAO.upper()}. O retroativo "
                    "potencial não é distribuído aqui.")
     if isinstance(cronograma, pd.DataFrame) and not cronograma.empty:
@@ -1146,7 +1155,7 @@ with tab_result:
         resumo_xlsx.append(("Uso da referência mensal reajustada",
                             "Apenas histórico; não aplicada à projeção automática"))
     # Mesmos valores do Resultado na WEB (fonte unica: resultado_adequacao).
-    resumo_xlsx += linhas_resumo_resultado(resultado_adequacao, mostrar_potencial=medidas_pc)
+    resumo_xlsx += linhas_resumo_resultado(resultado_adequacao, mostrar_potencial=medidas_potencial)
     if origem_pc and janela_meses_pc is not None:
         _base_pc_exp = media_pedidos_compra(
             pedidos_de_itens_pc(carregar_itens_pc_da_sessao(resultado, diagnostico),
@@ -1162,7 +1171,8 @@ with tab_result:
             ("Total histórico dos PCs", _base_pc_exp["total_historico"]),
         ]
     xlsx_bytes = gerar_xlsx_projecao(ultimos_6, df_projecao, resumo_xlsx,
-                                     nota_resumo=(NOTA_RESUMO_PARCIAL if not futuro_determinado
+                                     nota_resumo=("Complementação parcial: retroativo reconhecido não integralmente comprovado; projeção futura e potencial são identificados à parte." if ctx.get("retroativo_incompleto")
+                                                  else NOTA_RESUMO_PARCIAL if not futuro_determinado
                                                   else NOTA_RESUMO_ESTIMADA if media_irregular
                                                   else NOTA_RESUMO_SALDO),
                                      programacao=cronograma,
@@ -1201,7 +1211,7 @@ with tab_siga:
     # Mesma condicao da aba 4 (linha do cenario de planejamento): o cenario
     # com potencial so existe quando ha medida de PC e retroativo potencial
     # localizado. cenario_potencial e a variavel ja calculada la em cima.
-    tem_potencial = medidas_pc and retroativo_potencial is not None
+    tem_potencial = medidas_potencial and retroativo_potencial is not None
     retroativo_txt = moeda(retroativo)
     diferenca_txt = (moeda(resultado_adequacao["diferenca_futura"]) if futuro_determinado
                      else "não determinada")

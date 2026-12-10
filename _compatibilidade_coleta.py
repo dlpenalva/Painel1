@@ -129,8 +129,21 @@ def exige_resultados_detalhe(wb) -> bool:
     return marcador is not None and marcador not in COLETA_VERSOES_SEM_RESULTADOS_DETALHE
 
 
-def _estrutura_l1(wb) -> tuple[bool, list[str]]:
+def _abas_para_assinatura(wb) -> set[str]:
+    """Apenas as exceções autorizadas pela fronteira de segurança são neutras."""
+    from _seguranca_xlsx import guia_visual_delimitado, planilha_padrao_vazia
+
     abas = set(wb.sheetnames)
+    if planilha_padrao_vazia(wb):
+        abas.discard("Planilha1")
+    if guia_visual_delimitado(wb) and _marcador_publico(wb) == "12.14":
+        abas.discard("GUIA_VISUAL")
+        abas.discard("GRAFICOS")
+    return abas
+
+
+def _estrutura_l1(wb) -> tuple[bool, list[str]]:
+    abas = _abas_para_assinatura(wb)
     parametros = _cabecalhos(wb, "parametros")
     pcs = _cabecalhos(wb, "itens_PC")
     posicao = _cabecalhos(wb, "posicao_contratual")
@@ -152,7 +165,7 @@ def _estrutura_l1(wb) -> tuple[bool, list[str]]:
 
 
 def _estrutura_l2(wb) -> tuple[bool, list[str]]:
-    abas = set(wb.sheetnames)
+    abas = _abas_para_assinatura(wb)
     parametros = _cabecalhos(wb, "parametros")
     pcs = _cabecalhos(wb, "itens_PC")
     posicao = _cabecalhos(wb, "posicao_contratual")

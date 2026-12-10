@@ -138,6 +138,18 @@ def mensagens_bloqueio_documental_duro(leitura: dict[str, Any]) -> list[str]:
         mensagens.append(MENSAGEM_COLETA_PRECISAO_ANTERIOR)
     if _metodo_da_apuracao(leitura) == "financeiro" and leitura.get("financeiro_efeito_pendente"):
         mensagens.append(MENSAGEM_EFEITO_FINANCEIRO_PENDENTE)
+    if (leitura.get("financeiro_pendente") or {}).get("ativo"):
+        mensagens.append("Execução pendente no Financeiro: modalidade candidata em homologação; emissão formal bloqueada.")
+    if (leitura.get("previa_vta_formalizado") or {}).get("modo_integrado"):
+        mensagens.append("Último VTA formalizado: fonte incremental em homologação; emissão formal bloqueada.")
+    if (leitura.get("saldo_temporal_comum") or {}).get("ativo"):
+        mensagens.append("Reconstrução temporal PC/Itens em homologação; emissão formal bloqueada.")
+    classe=((leitura.get("objeto_processo") or {}).get("memoria_por_ciclo") or {}).get("classificacao_economica") or {}
+    if (leitura.get("comprometido_comum") or {}).get("ativo") and not classe.get("comprometido_disponivel"):
+        mensagens.append("Saldo comprometido não demonstrado na mesma data de corte.")
+    auditoria_c4 = leitura.get("auditoria_c4_referencia") or {}
+    if auditoria_c4.get("bloqueado"):
+        mensagens.extend(auditoria_c4.get("motivos") or ["VTA sem referência temporal ou preços comprovados."])
     return mensagens
 
 

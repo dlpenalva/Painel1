@@ -302,7 +302,7 @@ def test_coluna_nascimento_por_data_existe_e_usa_abertura():
     assert str(pc["AL2"].value).count("N($A") == 5
 
 
-def test_aplicador_canonico_sincronizado_com_o_template_homologado():
+def test_aplicador_canonico_sincronizado_com_o_template_homologado(monkeypatch):
     """ETAPA 48.3 — o aplicador nao pode regredir a fronteira fisica.
 
     `tools/aplicar_temporalidade_aditivos.py` e o dono canonico de
@@ -310,6 +310,23 @@ def test_aplicador_canonico_sincronizado_com_o_template_homologado():
     parametros!C (pre-Etapa 48) ou perder a guarda de I vazio (Etapa 48.3),
     uma reexecucao futura destruiria o template homologado.
     """
+    import sys
+    import types
+
+    # O aplicador importa COM no topo; a funcao exercitada e pura. Sem
+    # pywin32 (CI Linux), stubs locais (desfeitos ao final) so tornam o
+    # modulo importavel, sem depender da ordem de outros arquivos de teste.
+    try:
+        import pythoncom  # noqa: F401
+    except ModuleNotFoundError:
+        monkeypatch.setitem(sys.modules, "pythoncom", types.ModuleType("pythoncom"))
+    try:
+        import win32com.client  # noqa: F401
+    except ModuleNotFoundError:
+        win32com = types.ModuleType("win32com")
+        win32com.client = types.ModuleType("win32com.client")
+        monkeypatch.setitem(sys.modules, "win32com", win32com)
+        monkeypatch.setitem(sys.modules, "win32com.client", win32com.client)
     from tools.aplicar_temporalidade_aditivos import (
         COLS_DELTA_POSTERIOR, PC_FIM, PC_INI, _formula_delta_posterior,
     )
@@ -368,18 +385,26 @@ def test_ciclo_em_execucao_soma_delta_da_abertura_uma_vez():
     from _ciclo_em_execucao import _formula_abertura
 
     formula = _formula_abertura(13, 2)
-    assert 'aditivos!$B$2:$B$200,"<"&(INT($F$3)+1)' in formula
+    # Fotografia física declarada prevalece; F3 é fallback apenas legado.
+    foto = (
+        'IFERROR(IF(AND(ISNUMBER(INDEX(parametros!$I$2:$I$6,MATCH($C$3,{"C0","C1","C2","C3","C4"},0))),'
+        'INDEX(parametros!$I$2:$I$6,MATCH($C$3,{"C0","C1","C2","C3","C4"},0))>0),'
+        'INDEX(parametros!$I$2:$I$6,MATCH($C$3,{"C0","C1","C2","C3","C4"},0)),'
+        'IF(parametros!$I$1="DATA_ABERTURA_FISICA_EXATA","",$F$3)),"")'
+    )
+    assert f'aditivos!$B$2:$B$200,"<"&(INT({foto})+1)' in formula
+    assert f'IF(NOT(ISNUMBER({foto})),"",' in formula
     assert "aditivos!$C$2:$C$200,$C$3" in formula
     # A coluna I (alteracoes do periodo) comeca no dia SEGUINTE a abertura, de
     # modo que o delta da abertura nunca e contado duas vezes.
     assert '">"&$F$3' not in formula
-    # Coleta 11.6: a janela parte da data da referencia do item (Q), que no
-    # ciclo em execucao e o proprio $F$3 — mesma fronteira por dia.
+    # A janela parte da mesma fotografia física do item (Q), inclusive
+    # quando a data declarada difere do início mensal do calendário.
     from _ciclo_em_execucao import _formula_data_referencia
 
     fonte = (ROOT / "_ciclo_em_execucao.py").read_text(encoding="utf-8")
     assert 'aditivos!$B$2:$B$200,">="&(INT(Q{linha})+1),' in fonte
-    assert "IF(P13=$C$3,$F$3," in _formula_data_referencia(13)
+    assert f"IF(P13=$C$3,{foto}," in _formula_data_referencia(13)
 
 
 def test_motor_puro_nao_reaplica_delta_da_abertura():

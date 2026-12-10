@@ -378,7 +378,11 @@ def adaptar_coleta_reajuste_para_documentos(
     # "a pagar". Nao propagar para valor_represado_a_pagar/delta_total (que
     # alimentam resultado_consolidado.retroativo_reconhecido). O valor
     # continua auditavel em memoria_por_ciclo.ciclos[].retroativo.consumidos.
-    if metodo_python == "consumidos" or pendencia_efeito_financeiro:
+    # 12.33 (E6): novo item com VU já reajustado — o método reajusta de novo o
+    # que já estava no VU; retroativo reconhecido não é confiável.
+    trava_e6 = bool((((leitura or {}).get("travas_economicas_1233") or {}).get("travas") or {}).get("E6")
+                    or ((((leitura or {}).get("travas_economicas_1233") or {}).get("cache") or {}).get("BF9") == "BLOQUEADO"))
+    if metodo_python == "consumidos" or pendencia_efeito_financeiro or trava_e6:
         retroativo = None
     else:
         # P0-ROBUSTEZ-VALORES-1: sem retroativo canonico e sem valor apurado nas
@@ -410,7 +414,37 @@ def adaptar_coleta_reajuste_para_documentos(
     # MEMORIA_RESULTADOS!B26 como se fosse um calculo Python independente —
     # isso mascarava divergencias reais (Python=XLS so porque Python copiou
     # o XLS). Os demais metodos preservam o fallback existente.
-    if (metodo_python == "consumidos" and vta_python is None) or pendencia_efeito_financeiro:
+    # 12.33 (A5): PCs com posição atual adotada no Excel (T49 = 1). O resíduo
+    # da memória por ciclo vem da ABERTURA e, somado ao VTA, deslocava a
+    # execução para o saldo (S1: saldo 7.675,84 x 6.704,80). Adota-se a posição
+    # somente quando a leitura Python da CICLO_EM_EXECUCAO e o cache coincidem.
+    if metodo_python == "pc" and resultados.title == "MEMORIA_RESULTADOS":
+        pos = (leitura or {}).get("ciclo_em_execucao") or {}
+        saldo_pos = _numero_opcional(pos.get("total_valor_remanescente"))
+        if (pos.get("valido") and pos.get("completo") and saldo_pos is not None
+                and str(pos.get("ciclo") or "").upper() == ciclo_vigente
+                and _numero_opcional(resultados["T49"].value) == 1
+                and _numero_opcional(resultados["D35"].value) is not None
+                and abs(_numero(resultados["D35"].value) - saldo_pos) <= 0.005
+                and _numero_opcional(resultados["C35"].value) is not None):
+            rem_original = _numero(resultados["C35"].value)
+            rem_atualizado = saldo_pos
+    fin_pendente=(leitura or {}).get("financeiro_pendente") or {}
+    if fin_pendente.get("ativo") and fin_pendente.get("disponivel"):
+        rem_original=fin_pendente["saldo_base"]
+        rem_atualizado=fin_pendente["saldo_remanescente"]
+    prova_itens=(leitura or {}).get("prova_posicao_itens_1214") or {}
+    if metodo_python == "consumidos" and prova_itens.get("oficial"):
+        rem_original=prova_itens["saldo_base"]
+        rem_atualizado=prova_itens["saldo"]
+    temporal=(leitura or {}).get("saldo_temporal_comum") or {}
+    pc_temporal=temporal.get("ativo") and temporal.get("metodo")=="pc"
+    if pc_temporal and temporal.get("pc_aplicavel"):
+        rem_original=temporal["saldo_base"]
+        rem_atualizado=temporal["saldo"]
+    previa=(leitura or {}).get("previa_vta_formalizado") or {}
+    incremental=bool(previa.get("modo_integrado"))
+    if ((leitura or {}).get("auditoria_c4_referencia") or {}).get("bloqueado") or (metodo_python == "consumidos" and vta_python is None) or pendencia_efeito_financeiro or (fin_pendente.get("ativo") and not fin_pendente.get("disponivel")) or ((incremental or pc_temporal) and vta_python is None):
         valor_total = None
     else:
         # P0-ROBUSTEZ-VALORES-1: idem para o VTA — ausencia de calculo canonico
@@ -432,7 +466,11 @@ def adaptar_coleta_reajuste_para_documentos(
         valor_total - rem_atualizado
         if valor_total is not None and rem_atualizado is not None else None
     )
+    if fin_pendente.get("ativo") and fin_pendente.get("disponivel") and execucao_atualizada is not None:
+        execucao_atualizada=round(execucao_atualizada-fin_pendente.get("movimentos_liquidos",0),2)
 
+    if incremental and not (memoria.get("vta") or {}).get("decomposicao_historica_comprovada"):
+        execucao_atualizada=None
     df_rem = pd.DataFrame(
         [{
             "Ciclo": controle["B2"].value or "",
@@ -453,9 +491,21 @@ def adaptar_coleta_reajuste_para_documentos(
         [
             {"Componente": "Execução atualizada e retroativo", "Valor": execucao_atualizada},
             {"Componente": "Saldo remanescente atualizado", "Valor": rem_atualizado},
+            *([{"Componente":"Ajustes monetários adicionais comprovados","Valor":fin_pendente["movimentos_liquidos"]}]
+              if fin_pendente.get("ativo") and fin_pendente.get("disponivel") and fin_pendente.get("movimentos_liquidos") else []),
             {"Componente": "Valor Total Atualizado do Contrato", "Valor": valor_total},
         ]
     )
+    if fin_pendente.get("ativo") and fin_pendente.get("disponivel") and valor_total is not None and not incremental:
+        linhas_comp=(leitura.get("composicao_vta") or {}).get("linhas") or []
+        df_composicao=pd.DataFrame([{"Componente":r["descricao"],"Valor":r["valor_atualizado"]} for r in linhas_comp]+
+            [{"Componente":"Valor Total Atualizado do Contrato","Valor":valor_total}])
+    if incremental and valor_total is not None:
+        df_composicao=pd.DataFrame([
+            {"Componente":"Último VTA formalizado","Valor":previa["base"]},
+            {"Componente":"Impacto elegível do reajuste","Valor":previa["impacto"]},
+            {"Componente":"Movimentos líquidos adicionais","Valor":previa["movimentos"]},
+            {"Componente":"Valor Total Atualizado do Contrato","Valor":valor_total}])
     df_comparativo = pd.DataFrame(
         [
             {"Indicador": "Valor original do contrato", "Valor": valor_original},
@@ -487,10 +537,9 @@ def adaptar_coleta_reajuste_para_documentos(
         "quantidade_ciclos": len(ciclos_rows),
         "valor_original_contrato": valor_original,
         "contexto_contratual_anterior": {},
-        "valor_formalizado_anterior": valor_original,
-        "impacto_analise_atual": (
-            valor_total - valor_original
-            if valor_total is not None and valor_original is not None else None
+        "valor_formalizado_anterior": previa.get("base") if incremental else valor_original,
+        "impacto_analise_atual": (previa.get("impacto") if incremental and valor_total is not None else
+            valor_total - valor_original if not incremental and valor_total is not None and valor_original is not None else None
         ),
         "valor_pago_efetivo": pago_total,
         "total_pago_faturado": pago_total,
@@ -580,6 +629,11 @@ def adaptar_coleta_reajuste_para_documentos(
             # apresentação pode selecionar a última posição disponível sem
             # recalcular o VTA nem alterar sua composição.
             "referencias_vta": leitura.get("referencias_vta") or {},
+            "previa_vta_formalizado": leitura.get("previa_vta_formalizado") or {},
+            "conferencia_vta_financeiro": leitura.get("conferencia_vta_financeiro") or {},
+            "financeiro_pendente": leitura.get("financeiro_pendente") or {},
+            "saldo_temporal_comum": leitura.get("saldo_temporal_comum") or {},
+            "classificacao_economica": memoria.get("classificacao_economica") or {},
             # Payload canonico unico dos PCs: as sete medidas separadas por
             # significado (informado, ate o corte, enquadrado nos ciclos, com
             # efeito, sem efeito no ciclo, intervalo precluso, retroativo). Os
@@ -703,8 +757,12 @@ def _processar_com_contexto(
     # Etapa 5b: campos oficiais nao-confiaveis (divergentes + dependentes) que os
     # 3 documentos liberados devem deixar em branco, sem adotar XLS nem Python.
     campos_nao_confiaveis = sorted(campos_nao_confiaveis_para_documentos(reconciliacao))
+    if (leitura.get("auditoria_c4_referencia") or {}).get("bloqueado"):
+        campos_nao_confiaveis = sorted(set(campos_nao_confiaveis) | {"VTA_FINAL"})
 
     diagnostico["reconciliacao_xls_python"] = reconciliacao
+    diagnostico["auditoria_c4_referencia"] = leitura.get("auditoria_c4_referencia") or {}
+    resultado["auditoria_c4_referencia"] = diagnostico["auditoria_c4_referencia"]
     diagnostico["politica_entrega_segura"] = politica
     # Etapa 3/03: decisao canonica de compatibilidade formalizavel (motor), com
     # a auditoria da adaptacao. A UI apenas consome estes campos.

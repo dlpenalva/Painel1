@@ -195,7 +195,14 @@ def test_geracao_nao_conserta_os_pontos_da_11_8():
     pontos += list(co._TRECHOS_POSICAO_ATUAL_VTA)
     pontos += [("itens_PC", "K2"), ("itens_PC", "L2"), ("itens_PC", "K5001"),
                ("cobertura_temporal", "B8")]
-    assert [p for p in pontos if tpl[p[0]][p[1]].value != gerada[p[0]][p[1]].value] == []
+    from tests._extensoes_coleta_1214 import formula_esperada_1233 as formula_esperada
+
+    # Coleta 12.14: a geracao nao reescreve os pontos da 11.8; so admite os
+    # ramos condicionais exatos da candidata em volta da formula homologada.
+    assert [
+        p for p in pontos
+        if gerada[p[0]][p[1]].value != formula_esperada(p[0], p[1], tpl[p[0]][p[1]].value)
+    ] == []
 
 
 def test_dropdown_pc_pago_segue_so_sim_nao_e_leitura_normaliza_o_acento():

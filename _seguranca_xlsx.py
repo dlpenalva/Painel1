@@ -72,6 +72,7 @@ ABAS_PERMITIDAS = frozenset(
         "cobertura_temporal",
         "MEMORIA_RESULTADOS",
         "CICLO_EM_EXECUCAO",
+        "GRAFICOS",
     }
 )
 
@@ -206,6 +207,38 @@ def garantir_xlsx_validado(conteudo: bytes) -> bytes:
     return validar_xlsx_antes_do_parser(conteudo)
 
 
+def planilha_padrao_vazia(wb) -> bool:
+    """Exceção única, sem dados, objetos ou áreas mescladas."""
+    if "Planilha1" not in wb.sheetnames:
+        return False
+    ws = wb["Planilha1"]
+    return (
+        ws.sheet_state == "visible"
+        and ws.max_row == 1 and ws.max_column == 1
+        and getattr(ws, "_cells", None) == {}
+        and not ws.merged_cells.ranges
+        and not ws._charts and not ws._images and not ws.tables
+    )
+
+
+# Coleta 12.14: gráfico 04 (VU por ciclo) nas linhas 69-80 da aba GRAFICOS.
+# Continua sem objetos de desenho e limitado a A:J.
+LIMITE_LINHAS_GRAFICOS = 80
+
+
+def guia_visual_delimitado(wb) -> bool:
+    """Mesmo contrato da aba de apoio na segurança e na linhagem."""
+    nomes=[n for n in ("GRAFICOS","GUIA_VISUAL") if n in wb.sheetnames]
+    if len(nomes)!=1:
+        return False
+    ws = wb[nomes[0]]
+    return (
+        ws.sheet_state == "visible"
+        and ws.max_row <= LIMITE_LINHAS_GRAFICOS and ws.max_column <= 10
+        and not ws._charts and not ws._images and not ws.tables
+    )
+
+
 def validar_geometria_workbook(wb) -> None:
     """Aprova o orçamento de varredura do workbook logo após o ``load_workbook``.
 
@@ -222,21 +255,13 @@ def validar_geometria_workbook(wb) -> None:
     # Uma aba padrão acidental do Excel pode acompanhar a Coleta.
     # A exceção é limitada a uma única aba visível, sem células materializadas
     # nem objetos; todos os limites de geometria continuam sendo aplicados.
-    nao_permitidas = [aba for aba in abas if aba not in ABAS_PERMITIDAS]
-    extra_vazia = False
-    if nao_permitidas == ["Planilha1"]:
-        ws_extra = wb["Planilha1"]
-        extra_vazia = (
-            ws_extra.sheet_state == "visible"
-            and ws_extra.max_row == 1
-            and ws_extra.max_column == 1
-            and getattr(ws_extra, "_cells", None) == {}
-            and not ws_extra.merged_cells.ranges
-            and not ws_extra._charts
-            and not ws_extra._images
-            and not ws_extra.tables
-        )
-    if len(abas) > MAX_ABAS_WORKBOOK + int(extra_vazia):
+    nao_permitidas = [aba for aba in abas if aba not in ABAS_PERMITIDAS and aba!="GUIA_VISUAL"]
+    extra_vazia = nao_permitidas == ["Planilha1"] and planilha_padrao_vazia(wb)
+    # Uma aba de orientação delimitada, sem elevar o orçamento geral.
+    extra_guia = "GUIA_VISUAL" in abas or "GRAFICOS" in abas
+    if extra_guia and not guia_visual_delimitado(wb):
+        raise XlsxLimiteError(MENSAGEM_LIMITE_XLSX)
+    if len(abas) > MAX_ABAS_WORKBOOK + int(extra_vazia) + int(extra_guia):
         raise XlsxLimiteError(MENSAGEM_LIMITE_XLSX)
     if nao_permitidas and not extra_vazia:
         raise XlsxEstruturaError(MENSAGEM_ESTRUTURA_XLSX)

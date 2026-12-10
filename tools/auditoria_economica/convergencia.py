@@ -1,0 +1,98 @@
+"""Convergência Excel × Python × RESULTADOS × documentos (auditoria 12.33).
+
+Uso: AUD_TMP=<dir> python3 convergencia.py <gate_*.xlsx ...>
+Os arquivos precisam estar recalculados (LibreOffice/Excel). Para cada um:
+  - Excel: MEMORIA_RESULTADOS!B26 (VTA), D35 (saldo), BF5 (trava 12.33),
+    RESULTADOS!C9/F9;
+  - Python: valor_atualizado_contrato, remanescente_reajustado, bloqueios;
+  - Documentos: Termo, Despacho e Sumário gerados como a página gera.
+Regra: VTA emitido só quando Excel e Python coincidem; bloqueado => nenhum
+documento formalizador habilitado e nenhum valor de VTA nos documentos.
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO))
+sys.path.insert(0, str(REPO / "tests"))
+
+from openpyxl import load_workbook  # noqa: E402
+
+DOCS = ("minuta_apostilamento", "sumario_executivo", "despacho_saneador", "termo_apostila")
+
+
+def _moeda(v: float) -> str:
+    s = f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return s
+
+
+def _texto_docx(conteudo: bytes) -> str:
+    import io
+    from docx import Document
+    d = Document(io.BytesIO(conteudo))
+    partes = [p.text for p in d.paragraphs]
+    for t in d.tables:
+        for row in t.rows:
+            partes.extend(c.text for c in row.cells)
+    return "\n".join(partes)
+
+
+def avaliar(caminho: Path) -> dict:
+    from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
+    from _templates_documentos import gerar_despacho_saneador, gerar_termo_apostila
+    from _sumario_executivo import montar_dados_sumario_executivo
+
+    wb = load_workbook(caminho, data_only=True)
+    m, r = wb["MEMORIA_RESULTADOS"], wb["RESULTADOS"]
+    xl = {"B26": m["B26"].value, "D35": m["D35"].value, "BF5": m["BF5"].value,
+          "BF6": m["BF6"].value, "C9": r["C9"].value, "F9": r["F9"].value}
+    resultado, _ = processar_coleta_oficial_runtime(caminho.read_bytes())
+    py = {"vta": resultado.get("valor_atualizado_contrato"),
+          "saldo": resultado.get("remanescente_reajustado"),
+          "bloqueios": len(resultado.get("bloqueios_formalizacao") or []),
+          "formal_bloqueada": bool(resultado.get("formalizacao_bloqueada")),
+          "bloqueado_c4": bool((resultado.get("auditoria_c4_referencia") or {}).get("bloqueado"))}
+    docs = (resultado.get("capacidades") or {}).get("documentos") or {}
+    habil = {d: bool((docs.get(d) or {}).get("habilitado")) for d in DOCS}
+    textos = {}
+    for nome, f in (("termo", gerar_termo_apostila), ("despacho", gerar_despacho_saneador)):
+        try:
+            textos[nome] = _texto_docx(f(resultado))
+        except Exception as e:  # registrado, nunca engolido
+            textos[nome] = f"ERRO {type(e).__name__}: {e}"
+    try:
+        sumario = montar_dados_sumario_executivo(resultado)
+        textos["sumario"] = json.dumps(sumario, default=str, ensure_ascii=False)
+    except Exception as e:
+        textos["sumario"] = f"ERRO {type(e).__name__}: {e}"
+    achados = []
+    b26 = xl["B26"]
+    if b26 in (None, ""):
+        if py["vta"] is not None:
+            achados.append(f"Excel fechado mas Python emite VTA {py['vta']}")
+        if habil.get("minuta_apostilamento") or not py["formal_bloqueada"]:
+            achados.append(f"formalização liberada com VTA fechado: {habil}")
+    else:
+        if py["vta"] is None or abs(float(py["vta"]) - float(b26)) > 0.005:
+            achados.append(f"VTA Excel {b26} != Python {py['vta']}")
+        else:
+            alvo = _moeda(float(b26))
+            for nome in ("termo", "despacho"):
+                if alvo not in textos[nome]:
+                    achados.append(f"{nome}: VTA {alvo} ausente do texto")
+        if isinstance(xl["D35"], (int, float)) and py["saldo"] is not None \
+                and abs(float(py["saldo"]) - float(xl["D35"])) > 0.005:
+            achados.append(f"saldo Python {py['saldo']} != D35 {xl['D35']} (A5)")
+    return {"arquivo": caminho.name, "excel": xl, "python": py, "habilitados": habil,
+            "erros_docs": [k for k, v in textos.items() if v.startswith("ERRO")],
+            "achados": achados}
+
+
+if __name__ == "__main__":
+    saida = [avaliar(Path(a)) for a in sys.argv[1:]]
+    for s in saida:
+        print(json.dumps(s, default=str, ensure_ascii=False))
+    print("TOTAL", len(saida), "COM_ACHADOS", sum(1 for s in saida if s["achados"]))

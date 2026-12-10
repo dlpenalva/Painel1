@@ -56,6 +56,7 @@ from test_templates_documentos import (
     _leitura_financeiro,
     _leitura_pc_com_potencial,
     _leitura_pc_sem_potencial,
+    _leitura_com_vta_oficial,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -555,7 +556,8 @@ def test_secao_pendencias_do_modelo_mantem_a_posicao_do_processado(modelo_despac
 def test_despacho_processado_sem_pendencias_continua_podendo_afirmar_ausencia():
     """A frase e legitima quando o estado real a justifica."""
     processado = gerar_despacho_saneador(
-        _leitura_pc_sem_potencial(), campos_manuais=dict(CAMPOS_SANEADOR)
+        _leitura_com_vta_oficial(_leitura_pc_sem_potencial()),
+        campos_manuais=dict(CAMPOS_SANEADOR)
     )
     assert _secao6_despacho_texto(processado) == [FRASE_SEM_PENDENCIAS]
 

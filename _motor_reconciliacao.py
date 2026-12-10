@@ -216,13 +216,13 @@ def reconciliar_execucoes(
 
         if status == "RECONCILIADO_COM_ALERTA":
             alertas.append(
-                f"Reconciliacao {ciclo}: diferenca de R$ {maior_diferenca:,.2f} "
+                f"Conferência de valores {ciclo}: diferença de R$ {maior_diferenca:,.2f} "
                 f"entre fontes (acima da tolerancia de R$ {tolerancia:,.2f}, "
                 "dentro do limiar); prevalencia aplicada."
             )
         elif status == "DIVERGENTE":
             alertas.append(
-                f"Reconciliacao {ciclo}: DIVERGENTE — diferenca de "
+                f"Conferência de valores {ciclo}: DIVERGENTE — diferença de "
                 f"R$ {maior_diferenca:,.2f} acima de {LIMIAR_SOFT_BLOCK:.0%}; "
                 "valor prevalente computado e diferenca em analise "
                 "(conferencia fiscal; sem bloqueio automatico)."

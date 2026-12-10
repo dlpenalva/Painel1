@@ -135,7 +135,10 @@ def montar_dados_sumario_executivo(
         sintese["metodo_vta"] = "Itens Consumidos"
         sintese["retroativo_total"] = None
 
+    from _parcelas_documentais_1214 import projetar_parcelas_documentais
+    parcelas_candidatas=projetar_parcelas_documentais(objeto,leitura,campos_nc)
     return {
+        **({"parcelas_candidatas":parcelas_candidatas} if parcelas_candidatas else {}),
         **({"pagamento_pendente_experimental": pendencia_experimental}
            if pendencia_experimental else {}),
         **({"pagamento_pendente_documental": pendencia_documental} if pendencia_documental else {}),
@@ -1131,6 +1134,21 @@ def gerar_sumario_executivo_pdf(dados: dict[str, Any]) -> bytes:
         ))
         rodape = _rodape_factory(dados)
         doc.build(historia, onFirstPage=rodape, onLaterPages=rodape)
+        return buffer.getvalue()
+
+    if dados.get("parcelas_candidatas"):
+        _bloco_identificacao(historia,dados,estilos)
+        p=dados["parcelas_candidatas"]
+        historia.append(_paragrafo("Quadro econômico — homologação, sem efeito formal",estilos["secao"]))
+        historia.append(_paragrafo(p["motivo"],estilos["normal"]))
+        historia.append(_paragrafo(p["nota"],estilos["normal"]))
+        if p.get("escopo_pago"):
+            historia.append(_paragrafo(p["escopo_pago"],estilos["normal"]))
+        linhas=[["Indicador","Valor"]]+[[r["descricao"],formatar_moeda(r["valor"])] for r in p["linhas"]]
+        largura=_largura_util()
+        historia.append(_tabela(linhas,[largura*.7,largura*.3],estilos))
+        rodape=_rodape_factory(dados)
+        doc.build(historia,onFirstPage=rodape,onLaterPages=rodape)
         return buffer.getvalue()
 
     if dados.get("pagamento_pendente_experimental"):

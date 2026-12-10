@@ -2098,6 +2098,10 @@ def _ler_parcelas_sombra_financeiro(wb) -> list[dict[str, Any]]:
 
     parcelas: list[dict[str, Any]] = []
     novo_mensal = isinstance(ws.cell(2, col_comp).value, (date, datetime))
+    # 12.14: competência sem reajuste próprio ("Nao") conserva o fator
+    # acumulado anterior (espelho de financeiro!E na Coleta 12.14).
+    from _fator_anterior_preservado import fatores_da_apuracao, fator_anterior, valor_com_fator_anterior
+    base_fatores = fatores_da_apuracao(wb)
     if novo_mensal:
         linhas: Any = range(2, min(ws.max_row, 200) + 1)
     else:
@@ -2151,6 +2155,11 @@ def _ler_parcelas_sombra_financeiro(wb) -> list[dict[str, Any]]:
                     round(base + delta, 2)
                     if (efeito == "Sim" and delta) else base
                 )
+                if efeito_norm in ("nao", "não"):
+                    anterior = valor_com_fator_anterior(
+                        base, fator_anterior(base_fatores, ws.cell(r, col_comp).value, ciclo))
+                    if anterior is not None:
+                        atualizado = float(anterior)
             parcelas.append({
                 "linha": r,
                 "identificador": f"financeiro:{ciclo}:base:{r}",
@@ -2531,6 +2540,10 @@ def _ler_itens_pc_v10(
     somente a classificacao do retroativo: Sim -> reconhecido; Nao ou
     vazio -> potencial (vazio = pagamento nao confirmado).
     """
+    from _fator_anterior_preservado import (
+        fatores_da_apuracao, fator_anterior, valor_com_fator_anterior,
+    )
+    base_fatores_pc = fatores_da_apuracao(wb)
     resultado: dict[str, Any] = {
         "itens": [], "totais": {}, "alertas": [],
         "ok": False, "pc_unitarios": [], "pc_globais": [],
@@ -3247,9 +3260,23 @@ def _ler_itens_pc_v10(
         # Retroativo/delta continuam GOVERNADOS PELO EFEITO (espelha itens_PC!H/J):
         # efeito "Nao" -> retroativo/delta 0; indeterminado -> None. O valor
         # historico (vatual) NAO participa desse gate.
+        # 12.14: sem reajuste proprio (efeito "Nao") o PC mantem o fator
+        # acumulado anterior (ciclos computados ja encerrados na DATA_PC);
+        # fator anterior nao comprovado -> None (nunca zero silencioso).
+        fator_ant_pc = (
+            1.0 if enquadramento.e_precluso
+            else fator_anterior(base_fatores_pc, data_pc, ciclo_norm)
+        )
+        if efeito_pc == "Nao" and valor_num is not None and fator_ant_pc is not None:
+            incremento_nao = (
+                0.0 if fator_ant_pc == 1
+                else round(float(valor_com_fator_anterior(valor_num, fator_ant_pc)) - valor_num, 2)
+            )
+        else:
+            incremento_nao = None
         incremento_retroativo = (
             incremento if efeito_pc == "Sim"
-            else 0.0 if efeito_pc == "Nao" else None
+            else incremento_nao if efeito_pc == "Nao" else None
         )
         # Etapa 27B: G="Sim" -> reconhecido; G="Nao" OU vazio -> potencial
         # (vazio = pagamento nao confirmado; nunca zera silenciosamente).
@@ -3265,7 +3292,8 @@ def _ler_itens_pc_v10(
         # substitui VALOR_ATUALIZADO (que segue sendo o valor-base x fator
         # historico integral, desacoplado do efeito): e o valor que a apuracao
         # de fato reconhece — base paga mais o retroativo reconhecido a pagar.
-        # PC sem efeito financeiro e PC do intervalo precluso ficam no valor
+        # PC sem efeito financeiro proprio mantem o fator acumulado anterior
+        # (12.14; itens_PC!H); PC do intervalo precluso fica no valor
         # original; PC nao pago/em analise nao antecipa retroativo potencial.
         retro_reconhecido = _tofl(retro_lido, default=0.0)
         valor_hist_considerado = (
@@ -3291,7 +3319,7 @@ def _ler_itens_pc_v10(
             "valor_pc":         _tofl(valor),
             "fator_acumulado":  _tofl(fator, default=None),
             "fator_efetivo_considerado": (
-                1.0 if enquadramento.e_precluso or efeito_pc == "Nao"
+                fator_ant_pc if efeito_pc == "Nao" or enquadramento.e_precluso
                 else _tofl(fator, default=None)
             ),
             "valor_atualizado": _tofl(vatual, default=None),
@@ -3726,6 +3754,11 @@ def _ler_resultados_xls(wb) -> dict[str, Any]:
     resultado["cache_ausente"] = bool(presentes_calc) and all(
         resultado["valores"].get(n) is None for n in presentes_calc
     )
+    # Decisao explicita do Excel recalculado (status do VTA em T25): VTA vazio
+    # por calculo manual exigido nao e ausencia de cache.
+    memoria = wb["MEMORIA_RESULTADOS"] if "MEMORIA_RESULTADOS" in wb.sheetnames else None
+    resultado["calculo_manual_requerido"] = bool(memoria is not None and str(
+        memoria["T25"].value or "").strip().upper() == "CALCULO MANUAL REQUERIDO")
     return resultado
 
 
@@ -4265,6 +4298,10 @@ def ler_masterfile_v10(
     # Tres referencias do VTA (auditoria/apresentacao): posicao atual, ultima
     # abertura e integral reajustado. Nunca substitui o VTA oficial (B26).
     res["referencias_vta"] = _ler_referencias_vta(wb)
+    from _previa_vta_formalizado import ler_previa_base_formalizada
+    res["previa_vta_formalizado"] = ler_previa_base_formalizada(wb)
+    from _conferencia_vta_financeiro import ler_conferencia_financeira
+    res["conferencia_vta_financeiro"] = ler_conferencia_financeira(wb)
 
     # Cadastro visivel de itens do contrato (fallback de VU/QTD_CONTRATADA
     # quando as abas ocultas nao vierem populadas pela Calculadora).
@@ -4367,6 +4404,16 @@ def ler_masterfile_v10(
         wb,
         itens_consumidos=res["itens_consumidos_v10"],
     )
+    from _pc_posicao_1214 import ler_prova_posicao_pc
+    res["prova_posicao_pc_1214"] = ler_prova_posicao_pc(wb)
+    from _financeiro_pendente_1214 import ler_financeiro_pendente
+    res["financeiro_pendente"] = ler_financeiro_pendente(wb,res)
+    from _saldo_temporal_comum import ler_saldo_temporal_comum
+    res["saldo_temporal_comum"]=ler_saldo_temporal_comum(wb,res)
+    from _itens_posicao_1214 import ler_prova_posicao_itens
+    res["prova_posicao_itens_1214"] = ler_prova_posicao_itens(wb, res)
+    from _classificacao_economica import ler_comprometido_comum
+    res["comprometido_comum"] = ler_comprometido_comum(wb)
     if res["ciclo_em_execucao"].get("utilizado"):
         for alerta in res["ciclo_em_execucao"].get("alertas", []):
             res["avisos"].append(alerta)
@@ -4428,6 +4475,19 @@ def ler_masterfile_v10(
 
     # Potencial futuro: saldo remanescente x fator concedido (aditivo).
     res["potencial_futuro"] = _montar_potencial_futuro(res)
+    from _vta_referencia_financeiro_segura import auditar_referencia
+    res["auditoria_c4_referencia"] = auditar_referencia(wb, res.get("conferencia_vta_financeiro"))
+    from _travas_economicas_1233 import auditar_travas, mesclar_em_auditoria
+    res["travas_economicas_1233"] = auditar_travas(wb)
+    mesclar_em_auditoria(res["auditoria_c4_referencia"], res["travas_economicas_1233"])
+    auditoria_c4 = res["auditoria_c4_referencia"]
+    prova_c4 = auditoria_c4["temporal"]
+    if prova_c4["status"] == "ATUAL" and not auditoria_c4["bloqueado"]:
+        res["potencial_futuro"].update(disponivel=True,
+            saldo_remanescente_base=prova_c4["saldo_base"],
+            valor_atualizado_vigente=prova_c4["saldo"], origem="CICLO_EM_EXECUCAO")
+    for motivo in auditoria_c4["motivos"]:
+        res["avisos"].append(motivo)
 
     # Fase 4.2 — Event Log + Estado Contratual sombra (aditivo, paralelo ao
     # retorno oficial; nao altera VTA, historico!B51, formulas nem parsing).
@@ -4453,7 +4513,7 @@ def ler_masterfile_v10(
         res, carregar_decisoes(_hash_arquivo)
     )
     for alerta in res["reconciliacao"].get("alertas", []):
-        res["avisos"].append(f"reconciliacao: {alerta}")
+        res["avisos"].append(f"Conferência de valores: {alerta}")
 
     # RFC v10.5.4 — Reconciliacao de Evidencias (grao evidencia/execucao,
     # slice PC + Remanescentes). Sombra aditiva: nao altera VTA, vta_sombra,
@@ -4463,20 +4523,24 @@ def ler_masterfile_v10(
             res, decisoes=carregar_decisoes(_hash_arquivo)
         )
         for alerta in res["reconciliacao_evidencias_sombra"].get("alertas", []):
-            res["avisos"].append(f"reconciliacao_evidencias: {alerta}")
+            res["avisos"].append(f"Conferência de evidências: {alerta}")
     except Exception as exc:  # sombra nunca bloqueia o upload homologado
         res["reconciliacao_evidencias_sombra"] = {
             "ok": False,
-            "alertas": [f"Falha tecnica controlada na reconciliacao: {exc}"],
+            "alertas": [f"Falha técnica controlada na conferência de evidências: {exc}"],
         }
         res["avisos"].append(
-            f"reconciliacao_evidencias: falha tecnica controlada: {exc}"
+            f"Conferência de evidências: falha técnica controlada: {exc}"
         )
 
     # Motor de Composicao do VTA: quadro auditavel que espelha a memoria
     # fiscal das apostilas (executado x fator por ciclo + saldo do corte
     # atualizado + aditivos pelo fator do ciclo-marco).
     res["composicao_vta"] = montar_composicao_vta(res)
+    if auditoria_c4["bloqueado"]:
+        res["composicao_vta"] = {"disponivel": False, "metodo": {"principal":"financeiro", "pc":"pc", "d":"consumidos"}.get(modo),
+            "motivo": " | ".join(auditoria_c4["motivos"]), "alertas": auditoria_c4["motivos"],
+            "bloqueia_formalizacao": True, "vta_composicao": None}
     for alerta in res["composicao_vta"].get("alertas", []):
         res["avisos"].append(f"composicao_vta: {alerta}")
 
@@ -4508,6 +4572,15 @@ def ler_masterfile_v10(
 
     res["ok"] = True
     res["objeto_processo"] = montar_objeto_processo_reajuste(res)
+    previa=res.get("previa_vta_formalizado") or {}
+    if previa.get("modo_integrado"):
+        from _integracao_vta_incremental import montar_composicao_incremental
+        from _objeto_processo_reajuste import _montar_vta_composicao
+        vta=((res["objeto_processo"].get("memoria_por_ciclo") or {}).get("vta") or {})
+        res["composicao_vta_historica"]=res["composicao_vta"]
+        res["composicao_vta"]=montar_composicao_incremental(res["composicao_vta"],previa,vta)
+        res["objeto_processo"]["dados_operacionais"]["composicao_vta"]=res["composicao_vta"]
+        res["objeto_processo"]["resultados"]["vta_composicao"]=_montar_vta_composicao(res)
 
     # Etapa 6 — reconciliacao XLS (RESULTADOS) x motor Python: auditoria,
     # nunca fonte de calculo; divergencia relevante bloqueia na politica.
@@ -4541,7 +4614,7 @@ def ler_masterfile_v10(
         # A composição genérica anterior não conhece o principal pendente.
         # Substituição local apenas na modalidade explícita, pela memória
         # comprovada; não altera reconciliação de evidências nem outros métodos.
-        if (res.get("controle") or {}).get("modo") == "d":
+        if (res.get("controle") or {}).get("modo") == "d" and not previa.get("modo_integrado"):
             comp = composicao_vta_pendente_para_runtime(prova_pendente)
             res["composicao_vta"] = comp
             res["objeto_processo"]["dados_operacionais"]["composicao_vta"] = comp

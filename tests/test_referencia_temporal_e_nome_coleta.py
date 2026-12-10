@@ -31,7 +31,7 @@ if str(ROOT) not in sys.path:
 
 import _ui_utils  # noqa: E402
 from _coleta_oficial import (  # noqa: E402
-    ABAS_COLETA_OFICIAL,
+    ABAS_COLETA_GERADA,
     NOME_DOWNLOAD_COLETA,
     gerar_coleta_oficial_preenchida,
     nome_download_coleta,
@@ -397,7 +397,8 @@ class TestXlsxIntacto(unittest.TestCase):
 
     def test_abas_preservadas_na_ordem_oficial(self):
         wb = load_workbook(io.BytesIO(gerar_coleta_oficial_preenchida(XLSX_C2_C3)))
-        self.assertEqual(wb.sheetnames, ABAS_COLETA_OFICIAL)
+        # Coleta 12.14: a geração acrescenta somente GRAFICOS, após RESULTADOS.
+        self.assertEqual(wb.sheetnames, ABAS_COLETA_GERADA)
 
 
 class TestFiacaoNasPaginas(unittest.TestCase):

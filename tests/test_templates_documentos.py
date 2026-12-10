@@ -654,9 +654,43 @@ def test_saneador_conclusao_neutra_quando_falta_documento():
     assert "instrução encontra-se apta" not in texto
 
 
+def _leitura_com_vta_oficial(leitura: dict, valor=10000.0) -> dict:
+    """Snapshot sintético da cadeia oficial para testar somente o renderizador."""
+    objeto = deepcopy(_objeto_do_documento(leitura))
+    objeto.setdefault("memoria_por_ciclo", {}).setdefault("vta", {})["valor_total_atualizado"] = valor
+    objeto["status_resultados"] = {"vta": "CALCULADO"}
+    assert _extrair_dados(objeto, None)["vta"] == valor
+    return objeto
+
+
+@pytest.mark.parametrize("previa", [None, 10000.0])
+def test_saneador_vta_ausente_ou_previa_nao_declara_saneamento(previa):
+    leitura = _leitura_pc_sem_potencial()
+    if previa is not None:
+        leitura["resultados_xls"] = {"valores": {"VTA_FINAL": previa}}
+        leitura["status_resultados"] = {"vta": "REVISE"}
+    dados = _extrair_dados(leitura, None)
+    assert dados["vta"] is None
+    if previa is not None:
+        assert dados["vta_previa"] == previa
+    texto = _texto_docx(gerar_despacho_saneador(leitura, campos_manuais=CAMPOS_SANEADOR))
+    assert "Não existem pendências nesta data." not in texto
+    assert "SANEADO PARA FORMALIZAÇÃO" not in texto
+    assert "O Valor Total Atualizado do Contrato ainda precisa ser apurado e validado." in texto
+    assert "deverá ser avaliado o prosseguimento da instrução" in texto
+
+
+@pytest.mark.parametrize("valor", [0.0, 10000.0])
+def test_saneador_vta_oficial_preserva_zero_e_conclusao_positiva(valor):
+    leitura = _leitura_com_vta_oficial(leitura_multiciclo_pc(), valor)
+    texto = _texto_docx(gerar_despacho_saneador(leitura, campos_manuais=CAMPOS_SANEADOR))
+    assert "SANEADO PARA FORMALIZAÇÃO" in texto
+    assert "Não existem pendências nesta data." in texto
+
+
 def test_saneador_conclusao_saneada_em_estado_compativel():
     texto = _texto_docx(gerar_despacho_saneador(
-        leitura_multiciclo_pc(), campos_manuais=CAMPOS_SANEADOR
+        _leitura_com_vta_oficial(leitura_multiciclo_pc()), campos_manuais=CAMPOS_SANEADOR
     ))
     assert (
         "SANEADO PARA FORMALIZAÇÃO: encontram-se presentes e formalmente "
@@ -760,7 +794,7 @@ def test_saneador_paragrafo_de_complementacao_so_com_pendencia_documental():
         "formalização."
     )
     completo = _texto_docx(gerar_despacho_saneador(
-        leitura_multiciclo_pc(), campos_manuais=CAMPOS_SANEADOR
+        _leitura_com_vta_oficial(leitura_multiciclo_pc()), campos_manuais=CAMPOS_SANEADOR
     ))
     assert frase not in completo
 
@@ -769,7 +803,7 @@ def test_saneador_paragrafo_de_complementacao_so_com_pendencia_documental():
         if k != "adequacao_orcamentaria_ref"
     }
     pendente = _texto_docx(gerar_despacho_saneador(
-        leitura_multiciclo_pc(), campos_manuais=campos_pendentes
+        _leitura_com_vta_oficial(leitura_multiciclo_pc()), campos_manuais=campos_pendentes
     ))
     assert frase in pendente
 
@@ -880,7 +914,7 @@ def test_saneador_nao_exige_valor_manual_da_adequacao():
 
 def test_saneador_sem_pendencias_usa_frase_padrao():
     texto = _texto_docx(gerar_despacho_saneador(
-        leitura_multiciclo_pc(), campos_manuais=CAMPOS_SANEADOR
+        _leitura_com_vta_oficial(leitura_multiciclo_pc()), campos_manuais=CAMPOS_SANEADOR
     ))
     assert "Não existem pendências nesta data." in texto
     assert "Não foram identificadas pendências técnicas na apuração" not in texto
@@ -905,7 +939,7 @@ def _secao6(docx_bytes: bytes) -> str:
 # A) processado sem pendencia e sem providencia
 def test_saneador_sem_pendencia_e_sem_providencia_usa_a_frase_padrao():
     secao = _secao6(gerar_despacho_saneador(
-        leitura_multiciclo_pc(), campos_manuais=CAMPOS_SANEADOR
+        _leitura_com_vta_oficial(leitura_multiciclo_pc()), campos_manuais=CAMPOS_SANEADOR
     ))
     assert "Não existem pendências nesta data." in secao
     assert "PROVIDÊNCIA DA ÁREA GESTORA" not in secao
@@ -970,7 +1004,7 @@ def _leitura_pc_so_potencial() -> dict:
 
 # Providencia da area gestora NAO e pendencia impeditiva.
 def test_saneador_providencia_gestora_nao_bloqueia_o_saneamento():
-    leitura = _leitura_pc_so_potencial()
+    leitura = _leitura_com_vta_oficial(_leitura_pc_so_potencial())
     dados = _extrair_dados(leitura, None)
     # A providencia existe e nao entra em pendencia tecnica nem impeditiva.
     assert _ds_ha_providencia_gestora(dados) is True

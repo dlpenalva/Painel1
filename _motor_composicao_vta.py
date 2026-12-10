@@ -218,9 +218,11 @@ def _valor_considerado(item: dict[str, Any]) -> float:
     """Valor historico EFETIVAMENTE considerado de um PC.
 
     Base paga somada ao retroativo reconhecido a pagar. PC sem efeito financeiro
-    e PC do intervalo precluso ficam no valor original — o fator matematico
-    integral existe como dado tecnico em VALOR_ATUALIZADO, mas nunca alimenta o
-    valor efetivo, o retroativo nem o VTA. Arquivos anteriores a essa medida
+    proprio conserva apenas o fator acumulado ANTERIOR (12.14: preclusao nao
+    apaga reajustes ja adquiridos; itens_PC!H); PC do intervalo precluso fica
+    no valor original — o fator matematico integral existe como dado tecnico
+    em VALOR_ATUALIZADO, mas nunca alimenta o valor efetivo, o retroativo nem
+    o VTA. Arquivos anteriores a essa medida
     caem no comportamento anterior (VALOR_ATUALIZADO).
     """
     considerado = item.get("valor_historico_considerado")
@@ -346,7 +348,7 @@ def _composicao_vta_pc(
         considerado = _valor_considerado(it)
         # Nao ha categoria de execucao "entre ciclos": ciclos consecutivos sao
         # contiguos e as competencias anteriores ao inicio do efeito financeiro
-        # pertencem ao proprio ciclo (efeito Nao, fator efetivo 1).
+        # pertencem ao proprio ciclo (efeito Nao: fator acumulado anterior).
         n = _ciclo_num(it.get("ciclo"))
         if n is None:
             continue
@@ -433,6 +435,20 @@ def _composicao_vta_pc(
     fisico_ok = bool(
         fisico.get("disponivel") and fisico.get("completo") and fisico.get("valido")
     )
+    prova=leitura.get("prova_posicao_pc_1214") or {}
+    temporal=leitura.get("saldo_temporal_comum") or {}
+    if temporal.get("ativo") and temporal.get("metodo")=="pc":
+        if not temporal.get("disponivel") or not temporal.get("pc_aplicavel"):
+            return {"disponivel":False,"motivo":temporal.get("motivo_pc") or temporal.get("motivo") or "PC temporal sem prova da abertura e corte."}
+        from datetime import date
+        fisico=dict(fisico,total_valor_consumido=temporal["execucao_fisica_atualizada"],
+                    total_valor_remanescente=temporal["saldo"],data_posicao=date.fromisoformat(temporal["data_saldo"]))
+        prova={"abertura_completa":True,"atual":True}
+        fisico_ok=True
+    if prova.get("abertura_completa"):
+        fisico_ok = fisico_ok and prova.get("atual") is True
+        if not fisico_ok:
+            alertas.append("Composicao VTA-PC: posição atual sem prova da mesma referência; preservada a abertura válida.")
 
     rem = 0.0
     rem_base = 0.0
@@ -469,7 +485,7 @@ def _composicao_vta_pc(
                 "ciclo": vigente,
                 "fonte": "posicao_fisica",
             }
-        if remanescente:
+        if remanescente or prova.get("abertura_completa"):
             saldo = {
                 "descricao": f"{vigente} quantitativo restante atual (por item)",
                 "valor_base": remanescente,
@@ -483,7 +499,7 @@ def _composicao_vta_pc(
             "completa e valida; ela PREVALECE sobre a estimativa por PCs "
             "(nenhuma projecao por dias, media de consumo ou subtracao de PCs)."
         )
-    elif rem:
+    elif rem or prova.get("abertura_completa"):
         if posterior_valor:
             # Alteracoes com efeito posterior a abertura entram por componente
             # proprio, uma unica vez (trava anti-dupla-contagem).
@@ -613,8 +629,9 @@ def _remanescente_atualizado_vigente(
     """
     potencial = leitura.get("potencial_futuro") or {}
     if potencial.get("disponivel"):
-        atualizado = _tofl(potencial.get("valor_atualizado_vigente"), default=0.0)
-        if atualizado:
+        bruto = potencial.get("valor_atualizado_vigente")
+        atualizado = _tofl(bruto, default=0.0)
+        if bruto not in (None,"") and isinstance(bruto,(int,float)) and not isinstance(bruto,bool):
             return (
                 round(_tofl(potencial.get("saldo_remanescente_base")), 2),
                 round(atualizado, 2),
@@ -904,6 +921,9 @@ def montar_composicao_vta(leitura: dict[str, Any]) -> dict[str, Any]:
     # como camada de auditoria, sem gerar um segundo total concorrente.
     # PC e Consumido nao passam por aqui.
     if modo == "principal":
+        if (leitura.get("financeiro_pendente") or {}).get("ativo"):
+            from _financeiro_pendente_1214 import composicao_financeiro_pendente
+            return composicao_financeiro_pendente(leitura["financeiro_pendente"])
         fin = _composicao_vta_financeiro(leitura, por_ciclo, alertas)
         base_financeiro: dict[str, Any] = {
             "disponivel": False,
@@ -1006,7 +1026,7 @@ def montar_composicao_vta(leitura: dict[str, Any]) -> dict[str, Any]:
 
     if saida["bloqueia_formalizacao"]:
         alertas.append(
-            "Composicao VTA: ha ciclo DIVERGENTE na reconciliacao; o VTA "
+            "Composição VTA: há ciclo DIVERGENTE na conferência de valores; o VTA "
             "composto usa o valor prevalente e a formalizacao segue bloqueada "
             "ate decisao da GCC."
         )

@@ -54,12 +54,13 @@ def _valor(valor) -> str:
     return repr(valor)
 
 
-def assinatura(ws) -> str:
+def assinatura(ws, valores_anteriores=None) -> str:
     """Hash da estrutura da aba, independente de cor, fonte, borda e largura."""
     partes: list[str] = []
     for (linha, coluna), celula in sorted(ws._cells.items()):
         if celula.value is not None:
-            partes.append(f"V{linha},{coluna}={_valor(celula.value)}")
+            valor = (valores_anteriores or {}).get((linha, coluna), celula.value)
+            partes.append(f"V{linha},{coluna}={_valor(valor)}")
         if celula.protection.locked is False:
             partes.append(f"U{linha},{coluna}")
     partes += [f"M{m}" for m in sorted(map(str, ws.merged_cells.ranges))]
@@ -155,9 +156,55 @@ def test_controle_sem_a_orientacao_do_fluxo_antigo_em_a4_b4():
 
 
 def test_ciclo_em_execucao_gerada_tem_a_mesma_estrutura_da_121():
-    # Mesmas formulas, valores, coordenadas, mesclas, validacoes, celulas
-    # editaveis (D5 e C13:C211), colunas tecnicas ocultas e protecao.
-    assert assinatura(_gerado()[ABA_CICLO]) == ASSINATURA_CICLO_121
+    # bf98d03: exclusivamente B/D/I/K/P/Q, linhas 13:211. Prova diferencial:
+    # desfazer SOMENTE as alterações documentadas e exigir a assinatura antiga.
+    ws = _gerado()[ABA_CICLO]
+    foto = (
+        'IFERROR(IF(AND(ISNUMBER(INDEX(parametros!$I$2:$I$6,MATCH($C$3,{"C0","C1","C2","C3","C4"},0))),'
+        'INDEX(parametros!$I$2:$I$6,MATCH($C$3,{"C0","C1","C2","C3","C4"},0))>0),'
+        'INDEX(parametros!$I$2:$I$6,MATCH($C$3,{"C0","C1","C2","C3","C4"},0)),'
+        'IF(parametros!$I$1="DATA_ABERTURA_FISICA_EXATA","",$F$3)),"")'
+    )
+
+    def substituir(formula, novo, antigo):
+        assert formula.count(novo) == 1, novo
+        return formula.replace(novo, antigo, 1)
+
+    def retirar_if(formula, prefixo):
+        # O fechamento correspondente é localizado por balanço de parênteses,
+        # sem contar caracteres de literais Excel entre aspas.
+        assert formula.count(prefixo) == 1
+        inicio = formula.index(prefixo)
+        corpo = inicio + len(prefixo)
+        nivel, aspas = 1, False
+        for i in range(corpo, len(formula)):
+            c = formula[i]
+            if c == '"':
+                aspas = not aspas
+            elif not aspas:
+                if c == '(':
+                    nivel += 1
+                elif c == ')':
+                    nivel -= 1
+                    if nivel == 0:
+                        return formula[:inicio] + formula[corpo:i] + formula[i+1:]
+        raise AssertionError("IF sem fechamento")
+
+    anteriores = {}
+    for l in range(13, 212):
+        for col in (2, 16):
+            f = ws.cell(l, col).value
+            f = retirar_if(f, f'IF(NOT(ISNUMBER({foto})),"",')
+            assert f'INT({foto})' in f
+            anteriores[l, col] = f.replace(f'INT({foto})', 'INT($F$3)')
+        anteriores[l, 17] = substituir(ws.cell(l, 17).value, f'IF(P{l}=$C$3,{foto},', f'IF(P{l}=$C$3,$F$3,')
+        anteriores[l, 4] = substituir(ws.cell(l, 4).value, f'OR(NOT(ISNUMBER(B{l})),NOT(ISNUMBER(I{l})))', f'NOT(ISNUMBER(B{l}))')
+        anteriores[l, 9] = substituir(ws.cell(l, 9).value, f',Q{l}>$D$5)', ')')
+        anteriores[l, 11] = retirar_if(ws.cell(l, 11).value,
+            f'IF(AND(ISNUMBER(Q{l}),Q{l}>$D$5),"ERRO: REFERENCIA FISICA POSTERIOR A POSICAO",')
+    assert len(anteriores) == 199 * 6
+    assert assinatura(ws) == "51670e3e0732d442c84b1d28e6f5be00893dc5652b078543fb2d035e76cd1ab7"
+    assert assinatura(ws, anteriores) == ASSINATURA_CICLO_121
 
 
 # =========================================================================== #

@@ -69,7 +69,16 @@ def test_coleta_gerada_nao_reembrulha_b85():
     b85 = wb["RESULTADOS_DETALHE"]["B85"].value
     assert b85.count('ROUND(SUM(INDIRECT("CICLO_EM_EXECUCAO!G13:G211")),2)') == 1
     assert "$W$49=1,SUM(INDIRECT(" not in b85
-    assert b85.count('=IF($B$5="PCs",') == 1
+    # A4: o modo incremental acrescenta apenas um ramo externo. O ramo
+    # histórico continua exatamente igual e sem arredondamento duplicado.
+    prefixo = '=IF(MEMORIA_RESULTADOS!$BF$8="INCREMENTAL",ROUND(N(CONTROLE!$G$19),2),'
+    assert b85.startswith(prefixo) and b85.endswith(")")
+    historico = "=" + b85[len(prefixo):-1]
+    assert historico == (
+        '=IF($B$5="PCs",IF(MEMORIA_RESULTADOS!$T$25="CALCULO MANUAL REQUERIDO","",'
+        'IF(MEMORIA_RESULTADOS!$W$49=1,ROUND(SUM(INDIRECT("CICLO_EM_EXECUCAO!G13:G211")),2),'
+        'MEMORIA_RESULTADOS!$T$23)),IF(MEMORIA_RESULTADOS!$D$35="","",MEMORIA_RESULTADOS!$D$35))'
+    )
 
 
 @pytest.mark.parametrize("modulo, funcao", [

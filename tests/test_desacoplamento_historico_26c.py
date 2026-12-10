@@ -2,7 +2,10 @@
 """ETAPA 26C — desacoplamento VALOR HISTORICO x EFEITO FINANCEIRO (itens_PC).
 
 Regra petrea testada aqui:
-  - EFEITO_FINANCEIRO_PC="Nao" zera RETROATIVO, nunca a atualizacao historica;
+  - EFEITO_FINANCEIRO_PC="Nao" zera o RETROATIVO DO REAJUSTE PROPRIO do ciclo,
+    nunca a atualizacao historica; Coleta 12.14: os reajustes ja adquiridos
+    (computados nesta apuracao, com inicio do efeito <= data do PC) continuam
+    devidos — o PC anterior ao efeito de C3 conserva o reajuste de C2;
   - E (FATOR_ACUMULADO) = fator historico da memoria parametros!A11:E15,
     independente de L;
   - ciclo fora da apuracao/C0 continuam com fator 1 pela propria memoria.
@@ -64,7 +67,9 @@ PCS = [
     # (numero, data, valor, ciclo, efeito, fator, vatual, retroativo)
     ("PC-C1", dt.date(2024, 3, 11), 1000.0, "C1", "Nao", 1.0, 1000.00, 0.0),
     ("PC-C2", dt.date(2024, 5, 3), 1000.0, "C2", "Sim", FATOR_C2, 1020.00, 20.0),
-    ("PC-C3-PRE", dt.date(2025, 4, 10), 1000.0, "C3", "Nao", FATOR_C3, 1076.10, 0.0),
+    # 12.14: antes do efeito de C3, conserva C2 (2%, computado, em vigor
+    # desde 04/04/2024): retroativo 1000 x 1,02 - 1000 = 20,00.
+    ("PC-C3-PRE", dt.date(2025, 4, 10), 1000.0, "C3", "Nao", FATOR_C3, 1076.10, 20.0),
     ("PC-C3-POS", dt.date(2025, 4, 11), 1000.0, "C3", "Sim", FATOR_C3, 1076.10, 76.10),
     ("PC-C4", dt.date(2026, 5, 1), 1000.0, "C4", "Sim", FATOR_C4, 1119.14, 119.14),
 ]
@@ -131,7 +136,7 @@ def test_cadeia_python_c3_pre_e_pos_efeito_e_demais_ciclos():
     pre, pos = por["PC-C3-PRE"], por["PC-C3-POS"]
     assert pre["valor_atualizado"] == pos["valor_atualizado"]
     assert pre["fator_acumulado"] == pos["fator_acumulado"]
-    assert pre["retroativo_reconhecido_a_pagar"] == 0.0
+    assert pre["retroativo_reconhecido_a_pagar"] == pytest.approx(20.0, abs=0.01)
     assert pos["retroativo_reconhecido_a_pagar"] == pytest.approx(76.10, abs=0.01)
 
 
@@ -159,13 +164,13 @@ def test_vta_inclui_historico_do_c3_pre_efeito():
     por_ciclo = {l["ciclo"]: l for l in comp["execucao_por_ciclo"]}
     # A execucao do VTA usa o VALOR HISTORICO CONSIDERADO, nao o
     # VALOR_ATUALIZADO: o PC anterior ao inicio do efeito financeiro pertence a
-    # C3 e permanece no valor original (fator efetivo 1, retroativo zero).
-    # C3 = PRE 1000,00 + POS 1076,10 = 2076,10.
-    assert por_ciclo["C3"]["valor_atualizado"] == pytest.approx(2076.10, abs=0.01)
+    # C3 sem o reajuste proprio, mas com o de C2 ja adquirido (Coleta 12.14).
+    # C3 = PRE 1020,00 + POS 1076,10 = 2096,10.
+    assert por_ciclo["C3"]["valor_atualizado"] == pytest.approx(2096.10, abs=0.01)
     # C1 fora da apuracao permanece nominal (fator 1 pela memoria).
     assert por_ciclo["C1"]["valor_atualizado"] == pytest.approx(1000.00, abs=0.01)
-    # VTA = C0 fisico 400 + PCs C1..C3 (1000+1020+2076,10) + rem 440.
-    assert comp["vta_composicao"] == pytest.approx(4936.10, abs=0.01)
+    # VTA = C0 fisico 400 + PCs C1..C3 (1000+1020+2096,10) + rem 440.
+    assert comp["vta_composicao"] == pytest.approx(4956.10, abs=0.01)
 
 
 def test_compatibilidade_xls_antigo_recomputa_e_avisa():
@@ -342,20 +347,24 @@ def test_com_cadeia_completa_c3_pre_e_pos_efeito():
                 fator, abs=1e-9), numero
             assert float(ipc.Cells(i, 6).Value) == pytest.approx(
                 vatual, abs=0.01), numero
+            # O template bruto nao recebe a instalacao 12.14 (feita so na
+            # Coleta gerada): nele o PC anterior ao efeito segue com retro 0.
+            # A Coleta gerada e coberta por test_preclusao_fator_anterior_1214.
+            retro_template = 0.0 if numero == "PC-C3-PRE" else retro
             assert float(ipc.Cells(i, 8).Value) == pytest.approx(
-                retro, abs=0.01), numero
+                retro_template, abs=0.01), numero
         # Cor: pre-efeito (efeito Nao) vermelho; pos-efeito nao.
         cor_pre = int(ipc.Range("A4").DisplayFormat.Interior.Color)
         cor_pos = int(ipc.Range("A5").DisplayFormat.Interior.Color)
         assert cor_pre == COR_VERMELHO_BGR
         assert cor_pos != COR_VERMELHO_BGR
         # Sumario por ciclo (P) e VTA preservado na memoria tecnica.
-        assert float(ipc.Range("P5").Value) == pytest.approx(2152.20, abs=0.01)
+        assert float(ipc.Range("P6").Value) == pytest.approx(2152.20, abs=0.01)
         res = wb.Worksheets("MEMORIA_RESULTADOS")
-        assert float(res.Range("T22").Value) == pytest.approx(4172.20, abs=0.01)
-        assert float(res.Range("T25").Value) == pytest.approx(5012.20, abs=0.01)
-        assert float(res.Range("B26").Value) == pytest.approx(5012.20, abs=0.01)
-        assert float(res.Range("B28").Value) == pytest.approx(5012.20, abs=0.01)
+        assert float(res.Range("T22").Value) == pytest.approx(4096.10, abs=0.01)
+        assert float(res.Range("T25").Value) == pytest.approx(4936.10, abs=0.01)
+        assert float(res.Range("B26").Value) == pytest.approx(4936.10, abs=0.01)
+        assert float(res.Range("B28").Value) == pytest.approx(4936.10, abs=0.01)
         # N/A em G12 com semantica propria no Eixo 5 (C1 fora da apuracao).
         assert str(res.Range("B259").Value) == "NAO SE APLICA - ANTERIOR E C0"
         assert res.Range("I259").Value in (None, "")  # N/A nao vira fator base

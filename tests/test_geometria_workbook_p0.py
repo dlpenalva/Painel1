@@ -156,8 +156,8 @@ def test_opcionais_podem_estar_ausentes():
 
 
 def test_allowlist_codificada_tem_exatamente_as_dezessete_abas():
-    assert set(ABAS_PERMITIDAS) == set(OBRIGATORIAS) | set(OPCIONAIS)
-    assert len(ABAS_PERMITIDAS) == 17
+    assert set(ABAS_PERMITIDAS) == set(OBRIGATORIAS) | set(OPCIONAIS) | {"GRAFICOS"}
+    assert len(ABAS_PERMITIDAS) == 18
     assert "RESULTADOS_DETALHE" in ABAS_PERMITIDAS
     assert "MEMORIA_RESULTADOS" in ABAS_PERMITIDAS
     assert "comparativo_VTA" in ABAS_PERMITIDAS
