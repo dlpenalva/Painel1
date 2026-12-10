@@ -10,6 +10,7 @@ import pytest
 from openpyxl import Workbook, load_workbook
 
 from _ciclo_em_execucao import (
+    formula_qtd_sem_consumo,
     ABA_CICLO_EM_EXECUCAO,
     CELULA_DATA_POSICAO,
     CELULA_TOTAL,
@@ -278,14 +279,20 @@ def test_entradas_reais_protecao_formatos_e_validacoes(coleta_runtime):
     assert ws[CELULA_DATA_POSICAO].protection.locked is False
     assert ws[CELULA_DATA_POSICAO].number_format == "dd/mm/yyyy"
     for linha in (PRIMEIRA_LINHA_ITEM, ULTIMA_LINHA_ITEM):
-        assert ws.cell(linha, 3).value is None  # vazio real, nao formula ""
+        # Coleta 12.15: C so deixa de ser vazio real para trazer a formula da
+        # declaracao explicita "Nao houve consumo" (D6). Sem essa declaracao a
+        # formula devolve "" e o item continua INCOMPLETO: nada e presumido.
+        assert ws.cell(linha, 3).value == formula_qtd_sem_consumo(linha)
+        assert 'OR($D$6="Não",$D$6="Nao")' in ws.cell(linha, 3).value
         assert ws.cell(linha, 3).protection.locked is False
         assert ws.cell(linha, 2).protection.locked is True
         assert ws.cell(linha, 4).protection.locked is True
         assert ws.cell(linha, 3).number_format == "#,##0.00"
     validacoes = ws.data_validations.dataValidation
-    assert len(validacoes) == 2
+    # Coleta 12.15: + a lista Sim/Nao da declaracao de consumo em D6.
+    assert len(validacoes) == 3
     assert any(str(v.sqref) == "D5" and v.type == "custom" for v in validacoes)
+    assert any(str(v.sqref) == "D6" and v.type == "list" for v in validacoes)
     assert any(
         str(v.sqref) == f"C{PRIMEIRA_LINHA_ITEM}:C{ULTIMA_LINHA_ITEM}"
         and "C13<=ROUND(B13+I13,2)" in v.formula1

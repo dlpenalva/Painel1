@@ -155,6 +155,42 @@ def test_controle_sem_a_orientacao_do_fluxo_antigo_em_a4_b4():
         assert "ciclos fora da analise" not in textos and "Preencher FINANCEIRO" not in textos
 
 
+def _bytes_gerado() -> bytes:
+    from _coleta_oficial import obter_coleta_oficial_bytes
+
+    return obter_coleta_oficial_bytes()
+
+
+def _desfazer_camada_1215(ws, retirar_if):
+    """Desfaz SOMENTE a declaracao "Houve consumo?" (Coleta 12.15).
+
+    A6:C6/D6:G6 (pergunta), a validacao Sim/Nao de D6, a formula opcional de
+    C13:C211 (antes celula vazia de entrada) e o IF do erro "DECLARADO SEM
+    CONSUMO" no status K.
+    """
+    from _ciclo_em_execucao import CELULA_SEM_CONSUMO, formula_qtd_sem_consumo
+    from openpyxl.styles import Protection
+
+    for faixa in ("A6:C6", "D6:G6"):
+        ws.unmerge_cells(faixa)
+    ws["A6"] = None
+    ws[CELULA_SEM_CONSUMO] = None
+    ws[CELULA_SEM_CONSUMO].protection = Protection(locked=True)
+    ws.data_validations.dataValidation = [
+        dv for dv in ws.data_validations.dataValidation
+        if str(dv.sqref) != CELULA_SEM_CONSUMO
+    ]
+    for l in range(13, 212):
+        assert ws.cell(l, 3).value == formula_qtd_sem_consumo(l)
+        ws.cell(l, 3).value = None
+        ws.cell(l, 11).value = retirar_if(
+            ws.cell(l, 11).value,
+            f'IF(AND(OR($D$6="Não",$D$6="Nao"),ABS(D{l})>0.005),'
+            '"ERRO: DECLARADO SEM CONSUMO, MAS A QTD DIFERE DA REFERENCIA",',
+        )
+    return ws
+
+
 def test_ciclo_em_execucao_gerada_tem_a_mesma_estrutura_da_121():
     # bf98d03: exclusivamente B/D/I/K/P/Q, linhas 13:211. Prova diferencial:
     # desfazer SOMENTE as alterações documentadas e exigir a assinatura antiga.
@@ -189,6 +225,11 @@ def test_ciclo_em_execucao_gerada_tem_a_mesma_estrutura_da_121():
                     if nivel == 0:
                         return formula[:inicio] + formula[corpo:i] + formula[i+1:]
         raise AssertionError("IF sem fechamento")
+
+    # 12.34 / Coleta 12.15: assinatura vigente (com a declaracao D6). Depois a
+    # camada 12.15 e desfeita numa copia e o teste segue identico ao anterior.
+    assert assinatura(ws) == "eaa1ed6d30d76b9552456b6b795fe8f500e414983726bf8e61ac318ffa5efcab"
+    ws = _desfazer_camada_1215(load_workbook(io.BytesIO(_bytes_gerado()))[ABA_CICLO], retirar_if)
 
     anteriores = {}
     for l in range(13, 212):

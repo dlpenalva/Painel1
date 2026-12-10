@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Any
+from _versao import COLETA_VERSOES_MOTOR_1214
 
 COLUNA_DIFERENCA = "BA"
 CELULA_PROVA = "BB2"
@@ -105,7 +106,7 @@ def ler_prova_posicao_itens(wb, leitura: dict) -> dict:
         return {}
     c = wb["CONTROLE"]
     m = wb["MEMORIA_RESULTADOS"]
-    if c["B16"].value != "12.14" or m["B4"].value != "Itens" or m["BB1"].value != "ITENS_POSICAO_OFICIAL":
+    if c["B16"].value not in COLETA_VERSOES_MOTOR_1214 or m["B4"].value != "Itens" or m["BB1"].value != "ITENS_POSICAO_OFICIAL":
         return {}
     excel = m[CELULA_PROVA].value
     saida: dict[str, Any] = {"ativo": True, "oficial": False, "excel": excel}

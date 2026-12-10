@@ -7,6 +7,7 @@ Não altera o potencial nem o retroativo por PC.
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from math import isfinite
+from _versao import COLETA_VERSOES_MOTOR_1214
 
 
 def _data(x):
@@ -62,7 +63,7 @@ def aplicar_prioridade_pc(wb):
 
 def ler_prova_posicao_pc(wb):
     """Usa os dados da fotografia, não o valor final nem a seleção T49."""
-    if "CONTROLE" not in wb.sheetnames or wb["CONTROLE"]["B16"].value!="12.14":
+    if "CONTROLE" not in wb.sheetnames or wb["CONTROLE"]["B16"].value not in COLETA_VERSOES_MOTOR_1214:
         return None
     m=wb["MEMORIA_RESULTADOS"]
     if m["B4"].value!="PCs":

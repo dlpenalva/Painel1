@@ -275,10 +275,15 @@ def test_caso_f_quantidade_atual_continua_manual(wb_runtime):
     Um acrescimo de 945 unidades NAO vira remanescente atual de 945 — pode ter
     havido consumo. A celula continua sem formula: vazio = nao informado.
     """
+    # Coleta 12.15: a unica formula admitida em C e a da declaracao explicita
+    # "Nao houve consumo" (D6, sem valor padrao). Sem ela, C devolve "" e o
+    # item segue INCOMPLETO; o acrescimo nunca vira remanescente sozinho.
+    from _ciclo_em_execucao import CELULA_SEM_CONSUMO, formula_qtd_sem_consumo
     ws = wb_runtime["CICLO_EM_EXECUCAO"]
     assert "PREENCHER" in str(ws["C12"].value)
+    assert ws[CELULA_SEM_CONSUMO].value is None
     for linha in (13, 100, 211):
-        assert ws[f"C{linha}"].value is None, (
+        assert ws[f"C{linha}"].value == formula_qtd_sem_consumo(linha), (
             f"C{linha} deixou de ser entrada manual do fiscal"
         )
 

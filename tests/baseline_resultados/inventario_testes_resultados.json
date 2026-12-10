@@ -1,13 +1,13 @@
 {
  "resumo": {
-  "arquivos": 100,
-  "ocorrencias": 741,
+  "arquivos": 101,
+  "ocorrencias": 744,
   "por_classificacao": {
    "A": 81,
    "B": 72,
    "C": 19,
-   "D": 84,
-   "E": 485
+   "D": 85,
+   "E": 487
   },
   "arquivos_que_tocam_a_aba_executiva": [
    "tests/_extensoes_coleta_1214.py",
@@ -89,6 +89,7 @@
    "tests/test_26h_novos_itens.py",
    "tests/test_441_base_fisica_c0_temporal.py",
    "tests/test_ciclo_futuro_sem_fotografia_etapa48_3.py",
+   "tests/test_ciclo_sem_consumo_1215.py",
    "tests/test_coleta_117_historico_vu_base_economica.py",
    "tests/test_coleta_118_ajustes_em_uso.py",
    "tests/test_coleta_118_excel_real.py",
@@ -892,7 +893,7 @@
   },
   {
    "arquivo": "tests/test_44_novos_itens_aditivo_vta.py",
-   "linha": 288,
+   "linha": 293,
    "teste": "test_caso_f_guarda_temporal_da_posicao_preservada",
    "referencia": "runtime = str(wb_runtime[\"MEMORIA_RESULTADOS\"][\"W49\"].value)",
    "coordenadas": [
@@ -906,7 +907,7 @@
   },
   {
    "arquivo": "tests/test_44_novos_itens_aditivo_vta.py",
-   "linha": 289,
+   "linha": 294,
    "teste": "test_caso_f_guarda_temporal_da_posicao_preservada",
    "referencia": "assert runtime == str(wb_template[\"MEMORIA_RESULTADOS\"][\"W49\"].value)",
    "coordenadas": [
@@ -920,7 +921,7 @@
   },
   {
    "arquivo": "tests/test_44_novos_itens_aditivo_vta.py",
-   "linha": 318,
+   "linha": 323,
    "teste": "test_orientacao_nao_desloca_layout",
    "referencia": "# da Coleta 12.14, sempre após RESULTADOS. Nenhuma outra aba nova.",
    "coordenadas": [],
@@ -1436,7 +1437,7 @@
   },
   {
    "arquivo": "tests/test_ciclo_em_execucao_itemizado_29c1.py",
-   "linha": 240,
+   "linha": 241,
    "teste": "test_aba_runtime_tem_sete_colunas_visiveis_e_marcador_oculto",
    "referencia": "# Coleta 12.14: a geração acrescenta somente GRAFICOS, após RESULTADOS.",
    "coordenadas": [],
@@ -1448,7 +1449,7 @@
   },
   {
    "arquivo": "tests/test_ciclo_em_execucao_itemizado_29c1.py",
-   "linha": 322,
+   "linha": 329,
    "teste": "test_formulas_aplicam_janela_exata_e_nao_referenciam_vta",
    "referencia": "assert not any(\"VTA\" in f.upper() or \"RESULTADOS!\" in f.upper() for f in formulas)",
    "coordenadas": [],
@@ -1460,7 +1461,7 @@
   },
   {
    "arquivo": "tests/test_ciclo_em_execucao_itemizado_29c1.py",
-   "linha": 341,
+   "linha": 348,
    "teste": "<modulo>",
    "referencia": "# Ela alimenta A9 e, por ela, MEMORIA_RESULTADOS!W49/W50: a",
    "coordenadas": [
@@ -1572,7 +1573,23 @@
   },
   {
    "arquivo": "tests/test_ciclo_em_execucao_opcionalidade_29c2.py",
-   "linha": 285,
+   "linha": 256,
+   "teste": "test_nenhuma_formula_legada_depende_da_aba_opcional",
+   "referencia": "# depender da aba (MEMORIA_RESULTADOS T49/T50, AH:BF, RESULTADOS!D20,",
+   "coordenadas": [
+    "D20",
+    "T49",
+    "T50"
+   ],
+   "aba": "ambas",
+   "classificacao": "D",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": true,
+   "justificativa": "endereca celula do leiaute atual que nao e contrato vivo nem verificacao de apresentacao"
+  },
+  {
+   "arquivo": "tests/test_ciclo_em_execucao_opcionalidade_29c2.py",
+   "linha": 301,
    "teste": "test_nenhuma_formula_legada_depende_da_aba_opcional",
    "referencia": "or \"RESULTADOS!\" in formula.upper()",
    "coordenadas": [],
@@ -1584,7 +1601,7 @@
   },
   {
    "arquivo": "tests/test_ciclo_em_execucao_opcionalidade_29c2.py",
-   "linha": 286,
+   "linha": 302,
    "teste": "test_nenhuma_formula_legada_depende_da_aba_opcional",
    "referencia": "or \"MEMORIA_RESULTADOS!\" in formula.upper()",
    "coordenadas": [],
@@ -1605,6 +1622,34 @@
    "sobrevive_ao_pr1": false,
    "atualizar_no_pr2": true,
    "justificativa": "verifica apresentacao (formato, cor, geometria ou visibilidade)"
+  },
+  {
+   "arquivo": "tests/test_ciclo_sem_consumo_1215.py",
+   "linha": 136,
+   "teste": "test_lo_declarar_nao_equivale_a_digitar_a_referencia",
+   "referencia": "assert a[\"MEMORIA_RESULTADOS!B26\"] not in (None, \"\")",
+   "coordenadas": [
+    "B26"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_ciclo_sem_consumo_1215.py",
+   "linha": 137,
+   "teste": "test_lo_declarar_nao_equivale_a_digitar_a_referencia",
+   "referencia": "assert a[\"py.vta\"] == pytest.approx(a[\"MEMORIA_RESULTADOS!B26\"], abs=0.005)",
+   "coordenadas": [
+    "B26"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
   },
   {
    "arquivo": "tests/test_ciclos_12_competencias.py",
@@ -2790,7 +2835,7 @@
   },
   {
    "arquivo": "tests/test_coleta_122_acabamento_visual.py",
-   "linha": 456,
+   "linha": 497,
    "teste": "test_orientador_le_somente_o_metodo_fora_da_controle",
    "referencia": "assert externas == {\"MEMORIA_RESULTADOS\"}",
    "coordenadas": [],
@@ -8955,7 +9000,7 @@
   },
   {
    "arquivo": "tests/test_ux_posicao_datas_arredondamento.py",
-   "linha": 110,
+   "linha": 113,
    "teste": "test_posicao_posterior_ao_corte_nao_alimenta_o_vta",
    "referencia": "w49 = str(wb[\"MEMORIA_RESULTADOS\"][\"W49\"].value)",
    "coordenadas": [
@@ -8969,7 +9014,7 @@
   },
   {
    "arquivo": "tests/test_ux_posicao_datas_arredondamento.py",
-   "linha": 230,
+   "linha": 233,
    "teste": "test_cores_das_abas_de_preenchimento",
    "referencia": "# RESULTADOS preserva a cor propria",
    "coordenadas": [],
@@ -8981,7 +9026,7 @@
   },
   {
    "arquivo": "tests/test_ux_posicao_datas_arredondamento.py",
-   "linha": 319,
+   "linha": 322,
    "teste": "test_referencia_por_ciclo_usa_o_vu_canonico",
    "referencia": "CICLO_EM_EXECUCAO, itens_Remanesc e MEMORIA_RESULTADOS, que alimenta o VTA).",
    "coordenadas": [],

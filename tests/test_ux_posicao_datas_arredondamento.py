@@ -66,7 +66,10 @@ def wb_gerado():
 def test_posicao_fisica_pedida_uma_unica_vez(wb_gerado):
     """A quantidade e digitada so em CICLO_EM_EXECUCAO!C13:C211."""
     cee = wb_gerado[ABA_CICLO_EM_EXECUCAO]
-    assert cee.cell(13, 3).value is None                # celula de entrada, vazia
+    # Coleta 12.15: a celula de entrada so traz a formula da declaracao
+    # explicita "Nao houve consumo" (D6); sem ela devolve "" (nada presumido).
+    from _ciclo_em_execucao import formula_qtd_sem_consumo
+    assert cee.cell(13, 3).value == formula_qtd_sem_consumo(13)
     assert not cee.cell(13, 3).protection.locked        # e editavel
 
     pr = wb_gerado["posicao_referencia"]
