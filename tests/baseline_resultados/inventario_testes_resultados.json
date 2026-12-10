@@ -1,12 +1,12 @@
 {
  "resumo": {
   "arquivos": 100,
-  "ocorrencias": 741,
+  "ocorrencias": 742,
   "por_classificacao": {
    "A": 81,
    "B": 72,
    "C": 19,
-   "D": 84,
+   "D": 85,
    "E": 485
   },
   "arquivos_que_tocam_a_aba_executiva": [
@@ -1572,7 +1572,23 @@
   },
   {
    "arquivo": "tests/test_ciclo_em_execucao_opcionalidade_29c2.py",
-   "linha": 285,
+   "linha": 256,
+   "teste": "test_nenhuma_formula_legada_depende_da_aba_opcional",
+   "referencia": "# depender da aba (MEMORIA_RESULTADOS T49/T50, AH:BF, RESULTADOS!D20,",
+   "coordenadas": [
+    "D20",
+    "T49",
+    "T50"
+   ],
+   "aba": "ambas",
+   "classificacao": "D",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": true,
+   "justificativa": "endereca celula do leiaute atual que nao e contrato vivo nem verificacao de apresentacao"
+  },
+  {
+   "arquivo": "tests/test_ciclo_em_execucao_opcionalidade_29c2.py",
+   "linha": 301,
    "teste": "test_nenhuma_formula_legada_depende_da_aba_opcional",
    "referencia": "or \"RESULTADOS!\" in formula.upper()",
    "coordenadas": [],
@@ -1584,7 +1600,7 @@
   },
   {
    "arquivo": "tests/test_ciclo_em_execucao_opcionalidade_29c2.py",
-   "linha": 286,
+   "linha": 302,
    "teste": "test_nenhuma_formula_legada_depende_da_aba_opcional",
    "referencia": "or \"MEMORIA_RESULTADOS!\" in formula.upper()",
    "coordenadas": [],
