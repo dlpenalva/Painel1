@@ -23,3 +23,4 @@ __pycache__/
 08.clausula_BACKUPS/.streamlit\secrets.toml
 !tests/fixtures/coletas_compat/*.xlsx
 !tests/fixtures_reais/*.xlsx
+!tests/fixtures_reais/goldens/*.xlsx

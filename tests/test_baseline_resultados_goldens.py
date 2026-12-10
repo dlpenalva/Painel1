@@ -43,11 +43,15 @@ from _templates_documentos import formatar_moeda
 DIRETORIO_SNAPSHOTS = Path(__file__).resolve().parent / "baseline_resultados" / "goldens"
 REGRAVAR = os.environ.get("RESULTADOS_BASELINE_REGRAVAR") == "1"
 
+# Os goldens reais ficam versionados (anonimizados) em tests/fixtures_reais/goldens.
+# Antes o padrao era uma pasta Downloads da maquina do usuario, o que deixava
+# test_valor_recomendado... vermelho em qualquer outro ambiente (CI #517).
+# As variaveis de ambiente continuam permitindo apontar para outra pasta.
 DIR_GOLDENS = Path(
-    os.environ.get("CL8US_GOLDENS_DIR", r"C:\Users\danie\Downloads\anthropic-skills")
+    os.environ.get("CL8US_GOLDENS_DIR", Path(__file__).resolve().parent / "fixtures_reais" / "goldens")
 )
 DIR_GOLDENS_PC = Path(
-    os.environ.get("CL8US_GOLDENS_PC_DIR", r"C:\Users\danie\Downloads")
+    os.environ.get("CL8US_GOLDENS_PC_DIR", Path(__file__).resolve().parent / "fixtures_reais" / "goldens")
 )
 
 # Cada golden cobre um dos cenarios obrigatorios COM valores economicos reais.
