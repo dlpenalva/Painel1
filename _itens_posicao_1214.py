@@ -68,14 +68,14 @@ def formula_conflito_itens() -> str:
     col = COLUNA_DIFERENCA
     pos = "CICLO_EM_EXECUCAO!"
     return (
-        '=IFERROR(IF(AND($B$4="Itens",CONTROLE!$G$17<>"Último VTA formalizado",'
-        '$T$48=0,$AL$18=1,$AL$19=1,'
+        '=IF(AND($B$4="Itens",CONTROLE!$G$17<>"Último VTA formalizado"),'
+        'IFERROR(IF(AND($T$48=0,$AL$18=1,$AL$19=1,'
         f'{pos}$C$3=CONTROLE!$B$2,ISNUMBER({pos}$A$9),ISNUMBER({pos}$D$5),'
         f'ISNUMBER({pos}$F$3),ISNUMBER({pos}$H$3),{pos}$D$5>={pos}$F$3,'
         f'{pos}$D$5<=CONTROLE!$B$3,CONTROLE!$B$3<={pos}$H$3,'
         f'COUNTIF(${col}$2:${col}$200,">"&{TOLERANCIA_QTD})'
         f'+COUNTIF(${col}$2:${col}$200,"<"&-{TOLERANCIA_QTD})>0),'
-        '"BLOQUEADO","OK"),"BLOQUEADO")'
+        '"BLOQUEADO","OK"),"BLOQUEADO"),"OK")'
     )
 
 
@@ -157,14 +157,22 @@ def ler_prova_posicao_itens(wb, leitura: dict) -> dict:
         from _movimentos_financeiro_pendente import ler_eventos_quantitativos
         from _saldo_financeiro_temporal import recompor_saldo_ao_corte
         from _saldo_temporal_comum import comparar_itens_corte
+        declarados = (leitura.get("itens_consumidos_v10") or {}).get("itens") or []
+        # No próprio corte, a contradição quantitativa já é demonstrável
+        # pelas entradas; não depende de AQ/BB2 recalculadas no Excel.
+        if foto == corte:
+            diretos = comparar_itens_corte(
+                [dict(item=x["item"], quantidade_corte=x["remanescente_atual"])
+                 for x in pos["itens"]], declarados)
+            if any(x["status"] == "CONFERIR" for x in diretos):
+                saida.update(conflito_dados=True, conferencia_itens=diretos)
         ler_eventos_quantitativos(wb, pos, corte)
         res = recompor_saldo_ao_corte(wb, pos, corte, confirmacao_comum=True, detalhar=True)
-        declarados = (leitura.get("itens_consumidos_v10") or {}).get("itens") or []
         conf = comparar_itens_corte(res["itens"], declarados)
     except (ValueError, TypeError, ArithmeticError, KeyError) as erro:
-        return falha(str(erro))
+        return falha(MOTIVO_A3N if saida.get("conflito_dados") else str(erro))
     saida["conferencia_itens"] = conf
-    saida["conflito_dados"] = any(x["status"] == "CONFERIR" for x in conf)
+    saida["conflito_dados"] = bool(saida.get("conflito_dados")) or any(x["status"] == "CONFERIR" for x in conf)
     if saida["conflito_dados"]:
         # Valores separados, somente diagnósticos; não escolher a declaração
         # nem a fotografia em lugar do fiscal.

@@ -246,9 +246,16 @@ def test_e6_retroativo_reconhecido_nao_publicado(resultados, cid):
     assert r.get("py.retro") is None
 
 
-@pytest.mark.parametrize("cid", ["A3N_posicao_itens_divergente",
-    "A3N_posicao_itens_divergente_mais", "A3N_compensacao_entre_itens"])
-def test_a3n_divergencia_real_nao_libera_formalizacao(resultados, cid):
+def test_a3n_divergencia_real_nao_libera_formalizacao(resultados):
+    _assert_a3n(resultados, "A3N_posicao_itens_divergente")
+
+
+@pytest.mark.parametrize("cid", ["A3N_posicao_itens_divergente_mais", "A3N_compensacao_entre_itens"])
+def test_a3n_outras_contradicoes_nao_liberam_formalizacao(resultados, cid):
+    _assert_a3n(resultados, cid)
+
+
+def _assert_a3n(resultados, cid):
     r, _ = resultados[cid]
     assert "py.erro" not in r, r.get("py.erro")
     assert r["MEMORIA_RESULTADOS!BB2"] == 0

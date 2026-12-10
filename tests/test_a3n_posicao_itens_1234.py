@@ -24,7 +24,7 @@ def _caso(monkeypatch, medidos, declarados, *, excel=0, versao="12.15",
     itens=[dict(item=f"I{i}",quantidade_corte=q) for i,q in enumerate(medidos)]
     leitura=dict(ciclo_em_execucao=dict(ciclo="C4",data_inicio=date(2027,1,1),
         data_fim=date(2027,12,31),data_posicao=date(2027,12,31) if posicao else None,
-        completo=posicao,itens=itens,erros=[]),itens_consumidos_v10=dict(itens=regs))
+        completo=posicao,itens=[dict(item=x["item"],remanescente_atual=x["quantidade_corte"]) for x in itens],erros=[]),itens_consumidos_v10=dict(itens=regs))
     monkeypatch.setattr(mf,"ler_eventos_quantitativos",lambda *a: [])
     monkeypatch.setattr(sf,"recompor_saldo_ao_corte",lambda *a,**k:
         dict(itens=itens,saldo=sum(medidos)*11,saldo_base=sum(medidos)*10,
@@ -105,3 +105,14 @@ def test_a3_composicao_canonica_sem_somar_aditivo_duas_vezes():
     assert c["aditivos"]==[] and c["bloqueia_formalizacao"]
     mem["vta"]["valor_total_atualizado"]=1200
     assert composicao_itens_canonica(mem,{},"C4") is None
+
+
+def test_a3n_contradicao_no_corte_nao_depende_cache_reconstruido(monkeypatch):
+    import _saldo_financeiro_temporal as sf
+    w,l=_caso(monkeypatch,[55],[60],versao="12.14",excel=0)
+    def cache_invalido(*a,**k):
+        raise ValueError("Memória de saldo divergente: AQ2")
+    monkeypatch.setattr(sf,"recompor_saldo_ao_corte",cache_invalido)
+    prova=ler_prova_posicao_itens(w,l)
+    assert prova["conflito_dados"] and not prova["oficial"]
+    assert auditar_travas(w,prova)["bloqueado"]

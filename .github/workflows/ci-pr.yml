@@ -140,7 +140,7 @@ jobs:
 
   evidencia-documental-solucao-2:
     name: Evidência documental Solução 2
-    if: github.event_name == 'pull_request' && (github.event.pull_request.number == 217 || github.event.pull_request.number == 212 || github.head_ref == 'ajuste/cl8us-1230-documentos-leiaute')
+    if: github.event_name == 'pull_request' && (github.event.pull_request.number == 217 || github.event.pull_request.number == 219 || github.event.pull_request.number == 212 || github.head_ref == 'ajuste/cl8us-1230-documentos-leiaute')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -180,8 +180,8 @@ jobs:
   # verificação é omitida. PYTHONHASHSEED fixo torna a impressão de sets
   # comparável entre as árvores.
   regressao-integral-candidata:
-    name: Regressão integral PR 217 (sem Excel nativo) — fatia ${{ matrix.fatia }}/4
-    if: github.event_name == 'pull_request' && github.event.pull_request.number == 217
+    name: Regressão integral candidata (sem Excel nativo) — fatia ${{ matrix.fatia }}/4
+    if: github.event_name == 'pull_request' && (github.event.pull_request.number == 217 || github.event.pull_request.number == 219)
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -224,8 +224,8 @@ jobs:
           retention-days: 14
 
   diagnostico-baseline-pr217:
-    name: Regressão integral da base de produção (PR 217) — fatia ${{ matrix.fatia }}/4
-    if: github.event_name == 'pull_request' && github.event.pull_request.number == 217
+    name: Regressão integral da base de produção — fatia ${{ matrix.fatia }}/4
+    if: github.event_name == 'pull_request' && (github.event.pull_request.number == 217 || github.event.pull_request.number == 219)
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -238,7 +238,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: bf9e6379bae86312ca256ed3a2e2f5b72f52fe1b
+          ref: ${{ github.event.pull_request.number == 217 && 'bf9e6379bae86312ca256ed3a2e2f5b72f52fe1b' || github.event.pull_request.base.sha }}
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
@@ -271,13 +271,14 @@ jobs:
   # vermelhas enquanto houver falha. Este job reprova apenas o que a
   # candidata acrescenta em relação à produção (docs/regressao_pr217_classificacao.json).
   gate-diferencial-pr217:
-    name: Gate diferencial PR 217 (candidata × produção)
-    if: always() && github.event_name == 'pull_request' && github.event.pull_request.number == 217
+    name: Gate diferencial (candidata × produção)
+    if: always() && github.event_name == 'pull_request' && (github.event.pull_request.number == 217 || github.event.pull_request.number == 219)
     needs: [regressao-integral-candidata, diagnostico-baseline-pr217]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      BASE_PRODUCAO: bf9e6379bae86312ca256ed3a2e2f5b72f52fe1b
+      BASE_PRODUCAO: ${{ github.event.pull_request.number == 217 && 'bf9e6379bae86312ca256ed3a2e2f5b72f52fe1b' || github.event.pull_request.base.sha }}
+      CLASSIFICACOES: ${{ github.event.pull_request.number == 217 && 'docs/regressao_pr217_classificacao.json' || 'docs/regressao_a3n_classificacao.json' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -302,7 +303,7 @@ jobs:
           python tools/gate_diferencial_regressao.py \
             --candidata junit/candidata --base junit/base \
             --versao-candidata _versao.py --versao-base versao_base.py \
-            --classificadas docs/regressao_pr217_classificacao.json \
+            --classificadas "$CLASSIFICACOES" \
             --fatias 4 --resumo "$GITHUB_STEP_SUMMARY" | tee gate-diferencial-pr217.md
       - name: Evidência do gate
         if: always()
