@@ -26,3 +26,10 @@ Motor não foi alterado. Opções para o responsável:
 - A) manter a trava e regravar a fotografia para provar o bloqueio (66 diferenças a justificar);
 - B) refinar a trava para aceitar este caso homologado (mexe no motor; exige diagnóstico próprio).
 Em qualquer opção: suprimir o "valor recomendado" quando o VTA estiver bloqueado.
+
+## Decisão aplicada (11/12/2026): manter a trava e registrar
+- Testes do golden passam a provar o bloqueio; valores de agosto ficam como referência.
+- Novo teste: `test_trava_de_referencia_financeira_bloqueia_o_golden_de_agosto`.
+- `_motor_metodologias`: com `auditoria_c4_referencia.bloqueado`, `valor_recomendado` = None,
+  `bloqueado_por_trava` = True; dossiê e assistente escrevem "nenhum, porque o VTA está bloqueado".
+- Fotografia regravada; 66 diferenças justificadas em `docs/goldens_1234_justificativa_diferencas.md`.
