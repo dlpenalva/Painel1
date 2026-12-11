@@ -235,10 +235,18 @@ def test_situacao_g2_g6_segue_o_padrao_da_tabela(em_branco):
 
 def test_faixa_a17_g20_fica_visualmente_limpa(em_branco):
     par = em_branco["parametros"]
+    # UX pos-17.4 (tools/aplicar_ajustes_xls_ux_pos174.py, coberto por
+    # tests/test_ux_pos174_parametros.py) gravou em A17 a nota curta da
+    # MEMORIA DO FATOR, sem borda. A faixa continua visualmente limpa: nenhuma
+    # borda em A17:G20 e nenhum outro conteudo alem dessa nota.
+    from tools.aplicar_ajustes_xls_ux_pos174 import CELULA_NOTA_FATOR, NOTA_FATOR
     for linha in range(17, 21):
         for coluna in range(1, 8):
             celula = par.cell(linha, coluna)
-            assert celula.value is None
+            if celula.coordinate == CELULA_NOTA_FATOR:
+                assert celula.value == NOTA_FATOR
+            else:
+                assert celula.value is None, celula.coordinate
             assert not any(
                 _estilo(celula.border, lado)
                 for lado in ("left", "right", "top", "bottom")
@@ -371,5 +379,8 @@ def test_tabela_da_linha_53_tem_bordas(em_branco):
             celula = res.cell(linha, coluna)
             for lado in ("left", "right", "top", "bottom"):
                 assert _estilo(celula.border, lado) == "thin", celula.coordinate
-            assert celula.border.left.color.rgb == "FFB0C4D8"
+            # XLS-PC-VTA-ALIGN-1 (tools/aplicar_xls_pc_vta_align_1.py,
+            # _bordas(ws.Range("A54:C67"))) repintou a grade com o cinza
+            # padrao CINZA_BORDA = BFBFBF, o mesmo do PC-UX-1.
+            assert celula.border.left.color.rgb == "FFBFBFBF"
     assert res.sheet_view.showGridLines is False

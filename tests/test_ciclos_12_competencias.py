@@ -549,19 +549,25 @@ def test_35c_resultados_publica_as_doze_medidas():
         str(res.cell(linha, 1).value or "")
         for linha in range(55, 67)
     ]
+    # Rótulos reescritos por XLS-PC-VTA-ALIGN-1 (tools/aplicar_xls_pc_vta_align_1.py,
+    # homologado na 12.33): a medida 7 passou a ser o retroativo POTENCIAL e a 8 o
+    # retroativo considerado no VTA; a reconciliação virou "Diferença entre as
+    # formas de cálculo" e o status saiu para a linha 67 (medida 13, fora deste
+    # bloco). A finalidade do teste (doze medidas numeradas 1..12 nas linhas
+    # 55..66, incluindo o VTA oficial) permanece integral.
     esperados = [
-        "Total cadastrado de PCs",
-        "Total considerado ate a data de corte",
-        "Total enquadrado nos ciclos",
+        "Total cadastrado de Pedidos de Compra",
+        "Total até a data de corte",
+        "Total distribuído nos ciclos",
         "Total com efeito financeiro",
         "Total sem efeito financeiro",
         "Retroativo reconhecido",
-        "Execucao fisica do ciclo atual",
-        "Remanescente fisico atual",
+        "Retroativo potencial — POTENCIAL",
+        "Retroativo considerado no VTA",
+        "Execução do ciclo atual",
+        "Saldo remanescente atual",
         "VTA oficial",
-        "Referencias auditaveis",
-        "Reconciliacao",
-        "Status",
+        "Diferença entre as formas de cálculo",
     ]
     for i, esperado in enumerate(esperados):
         assert rotulos[i] == f"{i + 1}. {esperado}", rotulos[i]

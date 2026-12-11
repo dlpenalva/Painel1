@@ -2218,7 +2218,10 @@ def _ta_secao2_financeiro(doc: Document, dados: dict, cm: dict) -> None:
     if retro is not None:
         _adicionar_run(p, formatar_moeda(retro), negrito=True)
     else:
-        _run_campo_manual(p, "Valor retroativo a pagar")
+        if dados.get("_modo_branco"):
+            _run_campo_manual(p, "Valor retroativo a pagar")
+        else:
+            _adicionar_run(p, "Não apurado", negrito=True)
     _adicionar_run(p, ", conforme Quadro 2.")
 
     _titulo_quadro(
@@ -2244,14 +2247,14 @@ def _ta_secao2_financeiro(doc: Document, dados: dict, cm: dict) -> None:
             tot_delta = (tot_delta or 0.0) + vdl
     if not linhas:
         linhas = [["—", "", "", ""]]
-    total_delta = (
-        tot_delta if tot_delta is not None else _ta_retroativo_do_metodo(dados)
-    )
+    # A coluna Total não pode transformar retroativo oficial
+    # indisponível em zero a partir de componentes informativos.
+    total_delta = _ta_retroativo_do_metodo(dados)
     linhas.append([
         "Total",
         formatar_moeda(tot_pago) if tot_pago is not None else "",
         formatar_moeda(tot_teorico) if tot_teorico is not None else "",
-        formatar_moeda(total_delta) if total_delta is not None else "",
+        formatar_moeda(total_delta) if total_delta is not None else "Não apurado",
     ])
     _adicionar_tabela(doc, CABECALHO_QUADRO2_FINANCEIRO_TERMO, linhas)
     doc.add_paragraph()

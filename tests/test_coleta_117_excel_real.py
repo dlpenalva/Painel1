@@ -22,7 +22,7 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
-
+from tests._excel_com import com_abrir, com_metodo
 from _coleta_oficial import gerar_coleta_oficial_preenchida
 
 
@@ -139,7 +139,7 @@ def _preencher(
             aditivos.Range(f"G{linha}").Value = base  # 12.1: base em G
     ciclo = livro.Worksheets("CICLO_EM_EXECUCAO")
     ciclo.Range("D5").Value2 = livro.Worksheets("CONTROLE").Range("B3").Value2
-    livro.Application.CalculateFullRebuild()
+    com_metodo(livro.Application, "CalculateFullRebuild")
     ciclo.Range("C13").Value = 900 if acrescimo_existente else 800
     ciclo.Range("C14").Value = 100
 
@@ -183,33 +183,33 @@ def _rodar(tmp_path: Path, nome: str, base_vu, *, corrigir=None, **kwargs) -> di
     excel.DisplayAlerts = False
     livro = None
     try:
-        abrir = lambda: excel.Workbooks.Open(  # noqa: E731
-            str(caminho.resolve()), UpdateLinks=0, ReadOnly=False, CorruptLoad=0
-        )
+        abrir = lambda: com_abrir(excel,  # noqa: E731
+            caminho.resolve()
+)
         livro = _tentar(pythoncom, abrir)
         time.sleep(1.0)
         _tentar(pythoncom, lambda: _preencher(livro, base_vu, **kwargs))
-        _tentar(pythoncom, excel.CalculateFullRebuild)
+        _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
         resultado = _tentar(pythoncom, lambda: _ler(livro))
         if corrigir is not None:
             _tentar(pythoncom, lambda: corrigir(livro))
-            _tentar(pythoncom, excel.CalculateFullRebuild)
+            _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
             resultado["corrigido"] = _tentar(pythoncom, lambda: _ler(livro))
-        _tentar(pythoncom, livro.Save)
-        _tentar(pythoncom, lambda: livro.Close(SaveChanges=False))
+        _tentar(pythoncom, lambda: com_metodo(livro, "Save"))
+        _tentar(pythoncom, lambda: com_metodo(livro, "Close", False))
         livro = _tentar(pythoncom, abrir)
-        _tentar(pythoncom, excel.CalculateFullRebuild)
+        _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
         resultado["reaberto"] = _tentar(pythoncom, lambda: _ler(livro))
-        _tentar(pythoncom, lambda: livro.Close(SaveChanges=False))
+        _tentar(pythoncom, lambda: com_metodo(livro, "Close", False))
         livro = None
     finally:
         if livro is not None:
             try:
-                livro.Close(SaveChanges=False)
+                com_metodo(livro, "Close", False)
             except Exception:
                 pass
         try:
-            excel.Quit()
+            com_metodo(excel, "Quit")
         except Exception:
             pass
         excel = None
@@ -251,7 +251,23 @@ def test_cenario_b_base_c1_mantem_vu_10(tmp_path: Path):
     assert r["aditivo_VU"] == pytest.approx(10.0)
     assert r["hist_N001"] == ["", "", "", pytest.approx(10.0), ""]
     assert r["cee_E"][1] == pytest.approx(10.0)
-    assert r["vta"] == pytest.approx(VTA_11_6)
+    # E6: base economica posterior a C0 impede VTA/retro oficial.
+    assert r["vta"]["VTA_FINAL"] in (None, "")
+    from openpyxl import load_workbook
+    arq = tmp_path / "Coleta_11_7_B.xlsx"
+    wb = load_workbook(arq, data_only=True)
+    try:
+        assert wb["MEMORIA_RESULTADOS"]["BF5"].value == "BLOQUEADO"
+        assert wb["MEMORIA_RESULTADOS"]["BF9"].value == "BLOQUEADO"
+        assert wb["MEMORIA_RESULTADOS"]["B26"].value in (None, "")
+        assert wb["RESULTADOS"]["C9"].value == "—"
+    finally:
+        wb.close()
+    from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
+    py, _ = processar_coleta_oficial_runtime(arq.read_bytes())
+    assert py.get("valor_atualizado_contrato") is None
+    assert py.get("valor_represado_a_pagar") is None
+    assert py.get("formalizacao_bloqueada")
 
 
 def test_item_existente_com_acrescimo_herda_o_historico(tmp_path: Path):

@@ -88,6 +88,16 @@ def _posicao_itens_divergente(wb):
     wb["CICLO_EM_EXECUCAO"]["C13"] = wb["CICLO_EM_EXECUCAO"]["C13"].value - 5
 
 
+def _posicao_itens_divergente_mais(wb):
+    wb["CICLO_EM_EXECUCAO"]["C13"].value += 5
+
+
+def _posicoes_compensadas(wb):
+    ws = wb["CICLO_EM_EXECUCAO"]
+    ws["C13"].value -= 5
+    ws["C14"].value += 5
+
+
 # id: (cenário, método, ajuste, expectativa) — expectativa: "oraculo", "fechado", "oraculo_ou_fechado"
 CASOS = {
     "S1_fin": ("S1_c4_vu_quebrado_negativo", FIN, None, "oraculo"),
@@ -127,9 +137,14 @@ CASOS = {
     # A1/A3: os VTAs válidos emitem (acima); divergência real continua fechando.
     "A1N_pago_a_maior": ("S2_c4_precluso_intercalado_efeito_parcial", FIN, _pago_a_maior_no_ciclo, "fechado"),
     "A1N_pago_a_menor": ("S2_c4_precluso_intercalado_efeito_parcial", FIN, _pago_a_menor_no_ciclo, "fechado"),
-    # Posição que não fecha com o consumo declarado não é adotada: volta ao saldo
-    # derivado de itens_Consumidos (política de arredondamento própria, A6).
-    "A3N_posicao_itens_divergente": ("S1_c4_vu_quebrado_negativo", ITENS, _posicao_itens_divergente, "saldo_derivado"),
+    # A3N: conflito real não pode produzir VTA ou saldo oficial. Ausência,
+    # em contraste, mantém o método independente de consumo declarado.
+    "A3N_posicao_itens_divergente": ("S1_c4_vu_quebrado_negativo", ITENS, _posicao_itens_divergente, "fechado"),
+    "A3N_posicao_itens_divergente_mais": ("S1_c4_vu_quebrado_negativo", ITENS, _posicao_itens_divergente_mais, "fechado"),
+    "A3N_compensacao_entre_itens": ("S1_c4_vu_quebrado_negativo", ITENS, _posicoes_compensadas, "fechado"),
+    "A3_sem_posicao": ("S1_c4_vu_quebrado_negativo", ITENS, _sem_posicao, "saldo_derivado"),
+    "A3_duplo": ("S1_c4_vu_quebrado_negativo", ITENS, None, "oraculo"),
+    "A3_zero": ("S5_c4_saldo_zero_explicito", ITENS, None, "oraculo"),
 }
 
 
@@ -142,6 +157,12 @@ def resultados():
     arquivos = {}
     for cid, (nome, idx, ajuste, _) in CASOS.items():
         w = mundo(nome)
+        if cid in ("A3N_compensacao_entre_itens", "A3_duplo"):
+            w.vu0["I2"] = w.vu0["I1"]
+            w.q0["I2"] = w.q0["I1"]
+            for (item, mes), quantidade in list(w.consumo.items()):
+                if item == "I1":
+                    w.consumo[("I2", mes)] = quantidade
         wb = coleta_base(dados_calculadora(w))
         preencher(wb, w, rot[idx], rot)
         if ajuste:
@@ -183,7 +204,7 @@ def test_vta_oraculo_ou_falha_fechada(resultados, cid):
         from oraculo import vta_itens_saldo_derivado
         esp = vta_itens_saldo_derivado(w)
         derivado = _igual(r["MEMORIA_RESULTADOS!B26"], esp) and _igual(r.get("py.vta"), esp)
-        assert derivado or _fechado(r), (cid, esp, r["MEMORIA_RESULTADOS!B26"], r.get("py.vta"))
+        assert derivado, (cid, esp, r["MEMORIA_RESULTADOS!B26"], r.get("py.vta"))
     else:
         assert emitido or _fechado(r), (cid, esp, r["MEMORIA_RESULTADOS!B26"], r.get("py.vta"))
     # Saldo informado como zero nunca é tratado como ausência.
@@ -205,9 +226,12 @@ def test_itens_nao_rotula_decomposicao_como_reconhecido(resultados, cid):
     assert r["RESULTADOS!C9"] == "—" and r.get("py.retro") is None
 
 
-@pytest.mark.parametrize("cid", [c for c, v in CASOS.items() if v[3] != "fechado"])
+@pytest.mark.parametrize("cid", [c for c, v in CASOS.items() if v[3] != "fechado" or c.startswith("A3N_")])
 def test_composicao_resultados_fecha_com_vta(resultados, cid):
     r, _ = resultados[cid]
+    if cid.startswith("A3N_"):
+        assert _fechado(r) and r.get("py.composicao") is None
+        return
     if r["MEMORIA_RESULTADOS!B26"] in (None, ""):
         pytest.skip("VTA não emitido")
     assert r["RESULTADOS!C23"] in (0, 0.0), (cid, r["RESULTADOS!C23"])
@@ -223,9 +247,47 @@ def test_e6_retroativo_reconhecido_nao_publicado(resultados, cid):
 
 
 def test_a3n_divergencia_real_nao_libera_formalizacao(resultados):
-    r, _ = resultados["A3N_posicao_itens_divergente"]
-    assert r["MEMORIA_RESULTADOS!BB2"] != 1
-    assert r.get("py.bloq") is True
+    _assert_a3n(resultados, "A3N_posicao_itens_divergente")
+
+
+@pytest.mark.parametrize("cid", ["A3N_posicao_itens_divergente_mais", "A3N_compensacao_entre_itens"])
+def test_a3n_outras_contradicoes_nao_liberam_formalizacao(resultados, cid):
+    _assert_a3n(resultados, cid)
+
+
+def _assert_a3n(resultados, cid):
+    r, _ = resultados[cid]
+    assert "py.erro" not in r, r.get("py.erro")
+    assert r["MEMORIA_RESULTADOS!BB2"] == 0
+    assert r["MEMORIA_RESULTADOS!BF11"] == "BLOQUEADO"
+    assert r["MEMORIA_RESULTADOS!BF5"] == "BLOQUEADO"
+    assert _fechado(r)
+    assert all(r["MEMORIA_RESULTADOS!"+a] in (None,"") for a in ("B35","C35","D35"))
+    assert r.get("py.a3n") is True and r.get("py.bloq") is True
+    assert r.get("py.saldo") is None and r.get("py.composicao") is None
+    assert isinstance(r["MEMORIA_RESULTADOS!D33"], (int,float))
+    assert isinstance(r["MEMORIA_RESULTADOS!AL11"], (int,float))
+    if cid == "A3N_compensacao_entre_itens":
+        assert r["MEMORIA_RESULTADOS!BA2"] == -5
+        assert r["MEMORIA_RESULTADOS!BA3"] == 5
+
+
+@pytest.mark.parametrize("cid", ["S1_itens","A3_sem_posicao","A3_duplo","A3_zero"])
+def test_a3_fontes_validas_convergem_sem_bloqueio_a3n(resultados, cid):
+    from oraculo import q2
+    r,w = resultados[cid]
+    derivado = cid == "A3_sem_posicao"
+    k = w.ciclo_adquirido_na_data(w.corte, limite=w.ciclo_da_data(w.corte))
+    esperado = sum((q2(w.saldo_qtd_corte(i) *
+        (D(str(w.vu0[i]))*w.fator_item(i,k) if derivado else q2(D(str(w.vu0[i]))*w.fator_item(i,k))))
+        for i in w.vu0),D(0))
+    assert r["MEMORIA_RESULTADOS!BB2"] == (0 if derivado else 1)
+    assert r["MEMORIA_RESULTADOS!BF11"] == "OK" and not r.get("py.a3n")
+    assert _igual(r["MEMORIA_RESULTADOS!D35"],esperado)
+    assert _igual(r.get("py.saldo"),esperado)
+    assert r.get("py.fonte_saldo") == ("consumo_declarado" if derivado else "posicao_medida")
+    assert _igual(r.get("py.composicao"),D(str(r.get("py.vta"))))
+
 
 
 @pytest.mark.parametrize("pago,esperado", [(1092,"ATUAL"),(100,"BLOQUEADO"),(1000,"BLOQUEADO")])

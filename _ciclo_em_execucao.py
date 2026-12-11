@@ -37,6 +37,21 @@ CELULA_CICLO = "C3"
 CELULA_INICIO_CICLO = "F3"
 CELULA_FIM_CICLO_TECNICA = "H3"
 CELULA_DATA_POSICAO = "D5"
+# Coleta 12.15: declaracao explicita "Houve consumo no ciclo em execucao?".
+# "Nao" preenche C13:C211 com B+I (inicio do ciclo + alteracoes liquidas),
+# somente para itens cuja referencia fisica e a abertura do ciclo atual (R).
+# Vazio = comportamento anterior (digitar C). Nunca ha valor padrao.
+CELULA_SEM_CONSUMO = "D6"
+OPCOES_SEM_CONSUMO = ("Sim", "Não")
+_SEM_CONSUMO = 'OR($D$6="Não",$D$6="Nao")'
+
+
+def formula_qtd_sem_consumo(linha: int) -> str:
+    """C{linha}: copia B+I so com "Nao" declarado e referencia do ciclo atual."""
+    return (
+        f'=IF(AND({_SEM_CONSUMO},A{linha}<>"",R{linha}=TRUE,'
+        f'ISNUMBER(B{linha}),ISNUMBER(I{linha})),ROUND(B{linha}+I{linha},2),"")'
+    )
 CELULA_TOTAL = "A9"
 CELULA_VALIDACAO_TEMPORAL = "A11"
 CELULA_VERSAO = "H2"
@@ -799,6 +814,21 @@ def _criar_aba_itemizada(wb):
     ws["D5"].protection = Protection(locked=False)
     ws.row_dimensions[5].height = 34
 
+    # Coleta 12.15: pergunta explicita sobre consumo no ciclo em execucao.
+    ws.merge_cells("A6:C6")
+    ws["A6"] = "HOUVE CONSUMO NO CICLO EM EXECUÇÃO ATÉ A DATA DA POSIÇÃO? (ESCOLHA NA LISTA ▼)"
+    ws.merge_cells("D6:G6")
+    ws["A6"].fill = PatternFill("solid", fgColor=azul_claro)
+    ws["A6"].font = Font(name=fonte, size=11, bold=True, color=texto)
+    ws["D6"].fill = PatternFill("solid", fgColor=amarelo_claro)
+    ws["D6"].font = Font(name=fonte, size=12, bold=True, color=texto_entrada)
+    for coord in ("A6", "D6"):
+        ws[coord].alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    _contornar("A6:C6", fina)
+    _contornar("D6:G6", fina_entrada)
+    ws["D6"].protection = Protection(locked=False)
+    ws.row_dimensions[6].height = 30
+
     ws.merge_cells("A7:G7")
     ws["A7"] = "VALOR TOTAL ATUALIZADO REMANESCENTE NA DATA DA POSIÇÃO (AUTO)"
     ws.merge_cells("A8:G8")
@@ -925,9 +955,11 @@ def _criar_aba_itemizada(wb):
             f'IF(NOT(ISNUMBER(I{linha})),'
             f'"INCOMPLETO: ADITIVOS",IF(C{linha}>B{linha}+I{linha},'
             f'"ERRO: REMANESCENTE SUPERA DISPONIVEL",IF(D{linha}<0,'
-            f'"ERRO: CONSUMO NEGATIVO",IF(NOT(ISNUMBER(E{linha})),'
+            f'"ERRO: CONSUMO NEGATIVO",IF(AND({_SEM_CONSUMO},R{linha}=TRUE,ABS(D{linha})>0.005),'
+            f'"ERRO: DECLARADO SEM CONSUMO, MAS A QTD DIFERE DA REFERENCIA",'
+            f'IF(NOT(ISNUMBER(E{linha})),'
             f'"INCOMPLETO: VU",IF(ABS(J{linha})>0.005,'
-            f'"ERRO: CHECK FISICO","OK"))))))))))))'
+            f'"ERRO: CHECK FISICO","OK")))))))))))))'
         )
         ws.cell(linha, 12).value = _formula_conferencia(linha, contar=False)
         ws.cell(linha, 13).value = (
@@ -938,6 +970,7 @@ def _criar_aba_itemizada(wb):
         ws.cell(linha, 16).value = _formula_ciclo_referencia(linha, origem, adt)
         ws.cell(linha, 17).value = _formula_data_referencia(linha)
         ws.cell(linha, 17).number_format = FORMATO_DATA
+        ws.cell(linha, 3).value = formula_qtd_sem_consumo(linha)
         ws.cell(linha, 18).value = (
             f'=IF(A{linha}="","",AND(P{linha}<>"",P{linha}=$C$3))'
         )
@@ -985,6 +1018,23 @@ def _criar_aba_itemizada(wb):
     dv_data.showInputMessage = True
     ws.add_data_validation(dv_data)
     dv_data.add(ws[CELULA_DATA_POSICAO])
+
+    dv_consumo = DataValidation(
+        type="list", formula1=f'"{",".join(OPCOES_SEM_CONSUMO)}"', allow_blank=True,
+    )
+    dv_consumo.errorTitle = "Resposta inválida"
+    dv_consumo.error = "Escolha Sim ou Não."
+    dv_consumo.promptTitle = "Consumo no ciclo em execução"
+    dv_consumo.prompt = (
+        "Não: as quantidades da coluna C são preenchidas com o remanescente do "
+        "início do ciclo mais as alterações de aditivos. Sim: digite a quantidade "
+        "de cada item na coluna C. Itens com referência de ciclo anterior "
+        "continuam exigindo digitação."
+    )
+    dv_consumo.showErrorMessage = True
+    dv_consumo.showInputMessage = True
+    ws.add_data_validation(dv_consumo)
+    dv_consumo.add(ws[CELULA_SEM_CONSUMO])
 
     dv_qtd = DataValidation(
         type="custom",
@@ -1104,8 +1154,15 @@ def garantir_aba_ciclo_em_execucao(wb, *, limpar_entradas: bool = False) -> dict
     if limpar_entradas:
         ws[CELULA_DATA_POSICAO] = None
         ws[CELULA_DATA_POSICAO].protection = Protection(locked=False)
+        sem_consumo_disponivel = ws[CELULA_SEM_CONSUMO].protection.locked is False
+        if sem_consumo_disponivel:
+            ws[CELULA_SEM_CONSUMO] = None
         for linha in range(PRIMEIRA_LINHA_ITEM, ULTIMA_LINHA_ITEM + 1):
-            ws.cell(linha, 3).value = None
+            # Coleta 12.15: limpar devolve a formula da declaracao "Nao" (vazia
+            # enquanto D6 estiver vazio); abas anteriores voltam a ficar vazias.
+            ws.cell(linha, 3).value = (
+                formula_qtd_sem_consumo(linha) if sem_consumo_disponivel else None
+            )
             ws.cell(linha, 3).protection = Protection(locked=False)
     return {
         "criada": criada,
@@ -1167,6 +1224,7 @@ def validar_posicao_ciclo_lida(
     data_posicao: Any,
     itens: list[dict[str, Any]],
     tolerancia: float = TOLERANCIA,
+    sem_consumo: bool = False,
 ) -> dict[str, Any]:
     """Validação Python independente dos resultados materializados pelo Excel."""
     inicio, fim, posicao = _data(data_inicio), _data(data_fim), _data(data_posicao)
@@ -1238,6 +1296,8 @@ def validar_posicao_ciclo_lida(
         if referencia_conhecida and delta is not None and atual is not None:
             disponivel = round(abertura + delta, 2)
             esperado = round(disponivel - atual, 2)
+            if sem_consumo and ciclo_referencia == ciclo and abs(esperado) > tolerancia:
+                erros_item.append("DECLARADO_SEM_CONSUMO_MAS_QTD_DIVERGE")
             if atual - disponivel > tolerancia:
                 erros_item.append("REMANESCENTE_ATUAL_SUPERA_DISPONIVEL")
             if consumida is None or abs(consumida - esperado) > tolerancia:
@@ -1364,6 +1424,10 @@ def ler_ciclo_em_execucao(
         # formula ainda sem cache nao e um identificador de item.
         ident = "" if isinstance(item_bruto, str) and item_bruto.startswith("=") else _item(item_bruto)
         atual_bruto = ws.cell(linha, 3).value
+        # Coleta 12.15: C pode trazer a formula da declaracao "Nao". Sem cache
+        # (inspecao data_only=False) ela nao e quantidade informada.
+        if isinstance(atual_bruto, str) and atual_bruto.startswith("="):
+            atual_bruto = None
         if atual_bruto not in (None, ""):
             entrada_quantitativa_presente = True
         if not ident and atual_bruto not in (None, "") and "itens_Remanesc" in wb.sheetnames:
@@ -1442,6 +1506,7 @@ def ler_ciclo_em_execucao(
         data_fim=fim,
         data_posicao=data_posicao,
         itens=itens_lidos,
+        sem_consumo=ws[CELULA_SEM_CONSUMO].value in ("Não", "Nao"),
     )
     resultado.update({
         "completo": validacao["completo"],

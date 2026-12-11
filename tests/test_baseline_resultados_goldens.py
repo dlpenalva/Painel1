@@ -43,11 +43,15 @@ from _templates_documentos import formatar_moeda
 DIRETORIO_SNAPSHOTS = Path(__file__).resolve().parent / "baseline_resultados" / "goldens"
 REGRAVAR = os.environ.get("RESULTADOS_BASELINE_REGRAVAR") == "1"
 
+# Os goldens reais ficam versionados (anonimizados) em tests/fixtures_reais/goldens.
+# Antes o padrao era uma pasta Downloads da maquina do usuario, o que deixava
+# test_valor_recomendado... vermelho em qualquer outro ambiente (CI #517).
+# As variaveis de ambiente continuam permitindo apontar para outra pasta.
 DIR_GOLDENS = Path(
-    os.environ.get("CL8US_GOLDENS_DIR", r"C:\Users\danie\Downloads\anthropic-skills")
+    os.environ.get("CL8US_GOLDENS_DIR", Path(__file__).resolve().parent / "fixtures_reais" / "goldens")
 )
 DIR_GOLDENS_PC = Path(
-    os.environ.get("CL8US_GOLDENS_PC_DIR", r"C:\Users\danie\Downloads")
+    os.environ.get("CL8US_GOLDENS_PC_DIR", Path(__file__).resolve().parent / "fixtures_reais" / "goldens")
 )
 
 # Cada golden cobre um dos cenarios obrigatorios COM valores economicos reais.
@@ -88,6 +92,22 @@ CAMPOS_DIVERGENTES_POR_PRECISAO = {
     "RETRO_FIN", "RETRO_OFICIAL", "REM_ATUALIZADO_OFICIAL", "VTA_FINAL",
 }
 
+# 12.34 — DECISAO DO USUARIO (11/12/2026): "manter a trava e registrar".
+# Desde o commit 4e34c4f do PR #217 (12.33, em producao), a trava
+# `_vta_referencia_financeiro_segura.auditar_referencia` BLOQUEIA o VTA deste
+# golden: ha pagamento em competencia alcancada pela fotografia de abertura
+# (foto 13/02/2026, corte 12/08/2026, financeiro linha 45), e execucao e saldo
+# na mesma referencia nao estao comprovados. O lado seguro e manter o bloqueio.
+# Os valores homologados em agosto (acima) ficam como REFERENCIA historica e
+# continuam provados onde ainda existem (XLS e auditoria); o Cl8us apenas nao
+# os publica mais como VTA. Diagnostico: docs/diagnostico_goldens_1234.md.
+MOTIVO_TRAVA_REFERENCIA_FINANCEIRA = (
+    "VTA Financeiro: pagamento em competência alcançada pela fotografia de abertura"
+)
+CAMPOS_DIVERGENTES_COM_VTA_BLOQUEADO = (
+    CAMPOS_DIVERGENTES_POR_PRECISAO - {"VTA_FINAL"}
+)
+
 
 def _caminho(nome: str) -> Path:
     return DIRETORIO_SNAPSHOTS / f"{nome}.json"
@@ -121,22 +141,37 @@ def test_golden_mantem_a_fotografia_registrada(nome):
 
 
 def test_vta_e_retroativo_seguem_a_regra_vigente_com_o_xls_antigo_visivel():
-    """O Python publica a regra vigente; o XLS antigo segue visivel e divergente.
+    """12.34: a trava bloqueia o VTA; o retroativo segue a regra vigente.
 
-    A diferenca para os valores gravados no XLS (R$ 1,43 no VTA) decorre SO da
-    precisao do percentual de C3 (2,8899...% x 2,89%). Etapa 3: a causa esta
-    provada, entao a formalizacao e liberada pelo valor canonico; o valor do XLS
-    permanece visivel na auditoria e nunca e adotado.
+    Antes (ate 9864e97) o Python publicava o VTA pela regra vigente
+    (VTA_FINANCEIRO_REGRA_VIGENTE). Com a trava de referencia financeira do
+    PR #217 o VTA deixa de ser publicado e a apuracao fica bloqueada para
+    formalizacao. O retroativo continua calculado pela regra vigente e o
+    efeito da precisao de C3 continua minusculo e explicado.
     """
     web = _fotografar("financeiro_multiciclo_validado")["web"]
-    assert web["vta_oficial"] == VTA_FINANCEIRO_REGRA_VIGENTE
+    assert web["vta_oficial"] is None
+    assert web["vta_origem"] == "indisponivel"
+    assert web["status_apuracao"]["status_politica"] == "BLOQUEADO_PARA_FORMALIZACAO"
+    assert web["status_apuracao"]["conclusivo"] is False
     assert web["retroativo_total"] == RETROATIVO_FINANCEIRO_REGRA_VIGENTE
-    assert web["vta_origem"] == "vta_canonico"
-    assert web["status_apuracao"]["codigo"] == "VALIDADO"
-    assert web["status_apuracao"]["status_politica"] == "PRONTO_PARA_VALIDACAO_FISCAL"
-    # o efeito da precisao e minusculo e esta explicado: < 2 reais sobre 8,7 mi
-    assert 0 < web["vta_oficial"] - VTA_FINANCEIRO_HOMOLOGADO < 2.0
     assert 0 < web["retroativo_total"] - RETROATIVO_FINANCEIRO_HOMOLOGADO < 2.0
+    # o VTA homologado continua visivel so como numero do XLS, na auditoria
+    campos = {c["campo"]: c for c in web["convergencia_xls_python"]["campos"]}
+    assert campos["VTA_FINAL"]["xls"] == VTA_FINANCEIRO_HOMOLOGADO
+    assert campos["VTA_FINAL"]["python"] is None
+
+
+def test_trava_de_referencia_financeira_bloqueia_o_golden_de_agosto():
+    """O bloqueio vem da trava 4e34c4f, com o motivo exato, e nao de outra causa."""
+    arquivo = GOLDENS["financeiro_multiciclo_validado"]
+    if not arquivo.exists():
+        pytest.skip(f"golden externo ausente: {arquivo}")
+    leitura = ler_masterfile_v10(arquivo.read_bytes(), exigir_modelo_oficial=True)
+    auditoria = leitura["auditoria_c4_referencia"]
+    assert auditoria["bloqueado"] is True
+    assert len(auditoria["motivos"]) == 1
+    assert auditoria["motivos"][0].startswith(MOTIVO_TRAVA_REFERENCIA_FINANCEIRA)
 
 
 def test_as_duas_publicacoes_da_mesma_apuracao_convergem():
@@ -151,30 +186,25 @@ def test_as_duas_publicacoes_da_mesma_apuracao_convergem():
 def test_xls_e_python_divergem_so_pela_precisao_do_percentual():
     """Cada cadeia calculou o seu numero; a diferenca e so a precisao de C3.
 
-    Nao se compara a web contra uma celula da RESULTADOS: compara-se, para cada
-    grandeza, o que o XLS calculou (regra anterior) e o que o motor Python
-    calculou por conta propria (regra vigente, apos a adaptacao em memoria).
-    As grandezas que nao dependem do fator continuam CONCILIADAS ao centavo; as
-    quatro que dependem dele divergem por menos de R$ 2 — exatamente o
-    deslocamento de 2,8899...% para 2,89% — e sao expostas, nunca escondidas.
-    Etapa 3: a causa e provada pelo replay legado (DIVERGENCIA_COMPATIBILIZADA).
+    12.34: com o VTA bloqueado pela trava, a divergencia de precisao nao e mais
+    compatibilizada (nao ha VTA canonico a liberar) e fica DIVERGENCIA_RELEVANTE,
+    o que mantem a formalizacao fechada. A causa continua a mesma e provada:
+    as tres grandezas divergem por menos de R$ 2 e as independentes do fator
+    seguem CONCILIADAS ao centavo. O VTA_FINAL do XLS fica visivel, sem numero
+    Python ao lado.
     """
     convergencia = _fotografar("financeiro_multiciclo_validado")["web"][
         "convergencia_xls_python"
     ]
     assert convergencia["disponivel"] is True
     assert convergencia["sem_cache"] is False
-    assert convergencia["status_geral"] == "DIVERGENCIA_COMPATIBILIZADA"
-    assert convergencia["divergencias_relevantes"] == []
-    divergentes = {c["campo"] for c in convergencia["campos"]
-                   if c.get("status") == "DIVERGENCIA_COMPATIBILIZADA"}
-    assert divergentes == CAMPOS_DIVERGENTES_POR_PRECISAO
+    assert convergencia["status_geral"] == "DIVERGENCIA_RELEVANTE"
+    relevantes = {c["campo"] for c in convergencia["divergencias_relevantes"]}
+    assert relevantes == CAMPOS_DIVERGENTES_COM_VTA_BLOQUEADO
     for campo in convergencia["campos"]:
-        if campo["campo"] in CAMPOS_DIVERGENTES_POR_PRECISAO:
+        if campo["campo"] in CAMPOS_DIVERGENTES_COM_VTA_BLOQUEADO:
+            assert campo["status"] == "DIVERGENCIA_RELEVANTE"
             assert 0 < campo["python"] - campo["xls"] < 2.0, campo
-            # a auditoria guarda o valor do XLS e o legado reproduzido pelo motor
-            assert campo["causa"] == "precisao_percentual_anterior"
-            assert abs(campo["python_legado_reproduzido"] - campo["xls"]) <= 0.01
     conciliados = {c["campo"] for c in convergencia["campos"]
                    if c.get("status") == "CONCILIADO"}
     assert conciliados >= {"QTD_REM_OFICIAL", "REM_BASE_OFICIAL"}, (
@@ -186,17 +216,28 @@ def test_xls_e_python_divergem_so_pela_precisao_do_percentual():
 
 
 def test_composicao_do_vta_fecha_com_o_vta_oficial():
-    """Executado + ajustes devidos + remanescente = VTA, ao centavo."""
+    """Sem VTA oficial, nenhuma composicao e exibida (nao ha o que fechar).
+
+    12.34: a trava bloqueia o VTA, entao a composicao nao pode aparecer com
+    parcelas que somem um valor que o Cl8us nao publica.
+    """
     web = _fotografar("financeiro_multiciclo_validado")["web"]
+    assert web["vta_oficial"] is None
     composicao = web["composicao_vta"]
-    assert composicao["disponivel"] and composicao["conciliada"]
-    soma = sum(linha["valor_atualizado"] for linha in composicao["linhas"])
-    assert round(soma, 2) == web["vta_oficial"], (
-        f"as parcelas somam {soma:.2f} e o VTA oficial e {web['vta_oficial']:.2f}"
-    )
+    assert composicao["disponivel"] is False
+    assert composicao["exibivel"] is False
+    assert not composicao.get("linhas")
 
 
 def test_valor_recomendado_financeiro_mais_remanescente_no_golden():
+    """12.34: com o VTA bloqueado pela trava, nao ha valor recomendado.
+
+    Antes o resumo recomendava "Financeiro + Remanescentes" por
+    VALOR_RECOMENDADO_REGRA_VIGENTE. Com a trava, o motor de metodologias
+    chegava a recomendar so a execucao (R$ 7.325.569,74), que seria lida como
+    valor do contrato. Decisao do usuario: com o VTA bloqueado, o valor
+    recomendado fica vazio e o texto diz por que.
+    """
     leitura = ler_masterfile_v10(
         GOLDENS["financeiro_multiciclo_validado"].read_bytes(),
         exigir_modelo_oficial=True,
@@ -217,20 +258,22 @@ def test_valor_recomendado_financeiro_mais_remanescente_no_golden():
         "C0", "C1", "C2", "C3", "C4",
     }
     assert not any(evento.get("linha") == 74 for evento in eventos_financeiros)
+    # as evidencias continuam auditaveis
     assert evidencias["financeiro"]["pago"] == EXECUCAO_FINANCEIRA_HOMOLOGADA
     assert evidencias["financeiro"]["reconhecido"] == RETROATIVO_FINANCEIRO_REGRA_VIGENTE
-    assert evidencias["remanescentes"]["valor"] == REMANESCENTE_FINANCEIRO_REGRA_VIGENTE
-    assert evidencias["remanescentes"]["fonte"] == (
-        "composicao_vta.saldo_remanescente.valor_atualizado"
-    )
-    assert resultado["metodologia"] == "Financeiro + Remanescentes"
-    assert resultado["valor_recomendado"] == VALOR_RECOMENDADO_REGRA_VIGENTE
-    assert resultado["valor_recomendado"] != VALOR_RECOMENDADO_ANTERIOR
-    assert resultado["vta"] != resultado["valor_recomendado"]
+    # o remanescente canonico nao existe sem VTA: nao entra como evidencia
+    assert evidencias["remanescentes"]["presente"] is False
+    # nenhum valor recomendado com o VTA bloqueado
+    assert resultado["bloqueado_por_trava"] is True
+    assert resultado["valor_recomendado"] is None
+    assert any(m.startswith(MOTIVO_TRAVA_REFERENCIA_FINANCEIRA)
+               for m in resultado["motivos_bloqueio"])
 
     resumo = dossie["resumo_executivo"]
-    assert "Valor recomendado pela metodologia: R$ 8.689.142,22" in resumo
-    assert "14.626.459,46" not in resumo
+    assert ("Valor recomendado pela metodologia: nenhum, porque o VTA esta "
+            "bloqueado pela trava de seguranca.") in resumo
+    for valor in ("7.325.569,74", "8.689.142,22", "8.689.141,34", "14.626.459,46"):
+        assert valor not in resumo, valor
 
 
 def test_valor_incorreto_desaparece_do_sumario_executivo():
@@ -238,8 +281,9 @@ def test_valor_incorreto_desaparece_do_sumario_executivo():
     resumo = fotografia["documentos"]["sumario_executivo"]["sintese"][
         "resumo_executivo"
     ]
-    assert "Valor recomendado pela metodologia: R$ 8.689.142,22" in resumo
-    assert "14.626.459,46" not in resumo
+    assert "nenhum, porque o VTA esta bloqueado pela trava de seguranca" in resumo
+    for valor in ("7.325.569,74", "8.689.142,22", "14.626.459,46"):
+        assert valor not in resumo, valor
 
 
 def test_referencias_auditaveis_nao_sao_o_vta_oficial():
@@ -253,23 +297,30 @@ def test_referencias_auditaveis_nao_sao_o_vta_oficial():
 
 
 def test_documentos_usam_o_valor_canonico_e_nunca_o_xls_antigo():
-    """Com XLS x Python divergentes, nenhum documento publica o valor do XLS.
+    """Com o VTA bloqueado, nenhum documento publica VTA ou retroativo como oficial.
 
-    Etapa 3: com a causa provada, o Sumario deixa de reter VTA e retroativo e
-    publica os valores CANONICOS (regra vigente); o Termo de Apostila tambem. O
-    valor gravado no XLS antigo (8.713.820,26 / 24.678,92) nao aparece em nenhum.
+    12.34: o Sumario nao traz VTA, retroativo nem saldo; o Termo deixa o
+    retroativo a preencher e nunca usa o retroativo do XLS antigo. O VTA do XLS
+    nao pode aparecer nem como PREVIA sob trava impeditiva — no app,
+    todos os documentos formalizadores ficam desabilitados (ver
+    test_percentual_oficial_duas_casas).
     """
     fotografia = _fotografar("financeiro_multiciclo_validado")
-    web, documentos = fotografia["web"], fotografia["documentos"]
+    documentos = fotografia["documentos"]
     sintese = documentos["sumario_executivo"]["sintese"]
-    assert sintese["vta"] == VTA_FINANCEIRO_REGRA_VIGENTE
-    assert sintese["retroativo_total"] == RETROATIVO_FINANCEIRO_REGRA_VIGENTE
-    assert sintese["vta"] != VTA_FINANCEIRO_HOMOLOGADO
-    assert sintese["vta_saldo_remanescente_atualizado"] == web["remanescente_atualizado"]
+    assert sintese["vta"] is None
+    assert sintese["retroativo_total"] is None
+    assert sintese["vta_saldo_remanescente_atualizado"] is None
 
     corpo = " ".join(documentos["termo_apostila"]["linhas_negociais"])
     assert "24.678,92" not in corpo, "o valor do XLS antigo vazou para o Termo de Apostila"
-    assert "24.679,47" in corpo, "o retroativo canonico sumiu do Termo de Apostila"
+    # o retroativo a pagar nao e declarado (fica a preencher); o Quadro 2 so
+    # mostra a diferenca devido - pago por competencia, que e execucao apurada
+    assert "resultando em valor retroativo a pagar de Não apurado" in corpo
+    vta_xls = formatar_moeda(VTA_FINANCEIRO_HOMOLOGADO)
+    assert sintese.get("vta_previa") is None
+    assert vta_xls not in corpo, "VTA bloqueado reapareceu no Termo"
+    assert formatar_moeda(VTA_FINANCEIRO_REGRA_VIGENTE) not in corpo
 
 
 def test_metodo_pc_apura_retroativo_no_arquivo_real():

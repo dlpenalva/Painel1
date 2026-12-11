@@ -146,7 +146,11 @@ def test_geometria_do_quadro_sem_deslocar_linhas(wb_formulas):
     assert {"E16:H16", "E21:H21", "E22:F22", "G22:H22", "E23:H23"} <= mesclas
     assert "E16:H21" not in mesclas
     # Nenhuma linha inserida: os pinos tecnicos seguem nos mesmos enderecos.
-    assert res["A22"].value == "TOTAL" and res["D22"].value == '=IFERROR(RETRO_OFICIAL,"")'
+    # Coleta 12.0: D22 ganhou a trava de coerencia metodo x fonte (T58=1).
+    from tests._formas_homologadas_1233 import coerencia_120
+
+    assert res["A22"].value == "TOTAL"
+    assert res["D22"].value == coerencia_120('=IFERROR(RETRO_OFICIAL,"")')
     assert res["A24"].value.startswith('=IF($B$5="PCs","3. REMANESCENTE')
     assert res["A25"].value == "Ciclo"
     # Linhas do quadro alinhadas a C1..C4 da tabela 2.
@@ -237,13 +241,18 @@ def test_coleta_gerada_pelo_app_carrega_o_quadro_e_o_marcador_11_1():
     # Coleta 11.2 / Cl8us 11.5 (RESULTADOS-EXECUTIVO-V3): o quadro do PR #172
     # segue identico, agora na camada tecnica RESULTADOS_DETALHE.
     # Cl8us 11.7 / Coleta 11.3 (versionamento obrigatorio pos-#175).
-    assert (CL8US_VERSION, COLETA_VERSION) == ("12.6", "11.9")
+    # Versao literal nao e mais congelada; o marcador publico da Coleta
+    # (CONTROLE!A16:B17 desde a Coleta 12.2) tem de carregar a versao vigente.
+    from _compatibilidade_coleta import _marcador_publico
     esperadas = ap.formulas_resultados()
     for conteudo in (obter_coleta_oficial_bytes(),
                      gerar_coleta_oficial_preenchida(_dados_calculadora())):
         wb = load_workbook(io.BytesIO(conteudo), data_only=False)
-        assert wb["CONTROLE"]["B24"].value == "11.9"
-        assert wb["CONTROLE"]["B25"].value == "12.6"
+        assert _marcador_publico(wb) == COLETA_VERSION
+        assert wb["CONTROLE"]["A16"].value == "Modelo de Coleta"
+        assert wb["CONTROLE"]["B16"].value == COLETA_VERSION
+        assert wb["CONTROLE"]["A17"].value == "Gerado pelo Cl8us"
+        assert wb["CONTROLE"]["B17"].value == CL8US_VERSION
         res = wb[ap.ABA_RESULTADOS]
         for endereco, formula in esperadas.items():
             assert _normalizar(res[endereco].value) == _normalizar(formula), endereco

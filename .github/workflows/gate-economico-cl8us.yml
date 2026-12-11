@@ -27,19 +27,21 @@ jobs:
           python -m pytest -q
           tests/test_vta_referencia_financeiro_segura.py
           tests/test_travas_economicas_1233.py
+          tests/test_a3n_posicao_itens_1234.py
+          tests/test_ciclo_sem_consumo_1215.py
           tests/test_oraculo_economico_independente.py
           tests/test_ciclo_em_execucao_itemizado_29c1.py::test_formulas_aplicam_janela_exata_e_nao_referenciam_vta
           tests/test_ciclo_em_execucao_itemizado_29c1.py::test_ciclo_em_execucao_prevalece_com_a_regra_da_coleta_115
           tests/test_ciclo_em_execucao_itemizado_29c1.py::test_novo_item_usa_data_de_nascimento_e_suprimido_fica_visivel
           tests/test_ciclo_em_execucao_itemizado_29c1.py::test_leitor_rejeita_fotografia_declarada_diferente_do_cache
           tests/test_ciclo_em_execucao_itemizado_29c1.py::test_leitor_bloqueia_posicao_anterior_a_fotografia
-          -k 'not nativo' --junitxml=gate-economico.xml
+          -k 'not nativo and not test_lo_declarar' --junitxml=gate-economico.xml
       - name: Exigir cobertura sem skips
         run: |
           python - <<'PY'
           import xml.etree.ElementTree as ET
           cases = list(ET.parse('gate-economico.xml').getroot().iter('testcase'))
-          assert len(cases) >= 77, f'Cobertura insuficiente: {len(cases)}'
+          assert len(cases) >= 99, f'Cobertura insuficiente: {len(cases)}'
           assert all(not any(c.find(k) is not None for k in ('failure','error','skipped')) for c in cases)
           PY
       - uses: actions/upload-artifact@v4
@@ -65,8 +67,15 @@ jobs:
       - name: Preparar LibreOffice e UNO
         run: |
           echo "AUD_TMP=$RUNNER_TEMP/cl8us-auditoria" >> "$GITHUB_ENV"
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq libreoffice-calc python3-uno
+          set -euo pipefail
+          # Não mascarar indisponibilidade temporária dos índices apt.
+          for tentativa in 1 2 3; do
+            if sudo apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=3 && sudo apt-get install -y -o Acquire::Retries=3 libreoffice-calc python3-uno; then
+              break
+            fi
+            if [ "$tentativa" = 3 ]; then exit 1; fi
+            sleep 5
+          done
           /usr/bin/python3 -c 'import uno'
       - run: python -m pip install -r requirements.txt pytest==8.4.1
       - name: Oráculo econômico independente
@@ -76,13 +85,15 @@ jobs:
           python - <<'PY'
           import xml.etree.ElementTree as ET
           cases = list(ET.parse('gate-oraculo.xml').getroot().iter('testcase'))
-          assert len(cases) == 95, f'Cobertura inesperada: {len(cases)}'
+          assert len(cases) == 116, f'Cobertura inesperada: {len(cases)}'
           assert all(c.find('failure') is None and c.find('error') is None for c in cases)
           permitidos = {f'test_composicao_resultados_fecha_com_vta[{id}]' for id in ('AD_acr_fin','AD_sup_fin')}
           pulados = {c.get('name') for c in cases if c.find('skipped') is not None}
           assert pulados <= permitidos, f'Skips não autorizados: {pulados - permitidos}'
           print('Restrição Financeiro com aditivos ainda registrada:', sorted(pulados))
           PY
+      - name: Declaracao sem consumo (quatro pares de planilhas)
+        run: python -m pytest -q tests/test_ciclo_sem_consumo_1215.py -k test_lo_declarar --junitxml=gate-sem-consumo.xml
       - name: Convergência documental (falha se houver achado)
         run: |
           python - <<'PY'
@@ -91,21 +102,17 @@ jobs:
           sys.path.insert(0, 'tools/auditoria_economica')
           from convergencia import avaliar
           caminhos = sorted((Path(os.environ['AUD_TMP']) / 'runs').glob('gate_*.xlsx'))
-          assert len(caminhos) == 35, len(caminhos)
+          assert len(caminhos) == 40, len(caminhos)
           saida = [avaliar(p) for p in caminhos]
           Path('convergencia-economica.json').write_text(json.dumps(saida, default=str, ensure_ascii=False, indent=2), encoding='utf-8')
-          # A3N é um caso negativo: preservar a divergência de saldo para
-          # auditoria, somente se a formalização estiver de fato bloqueada.
-          inesperados = []
-          for s in saida:
-              for achado in s['achados']:
-                  permitido = (s['arquivo'] == 'gate_A3N_posicao_itens_divergente.xlsx'
-                               and s['python']['formal_bloqueada']
-                               and not s['habilitados'].get('minuta_apostilamento')
-                               and achado.startswith('saldo Python '))
-                  if not permitido:
-                      inesperados.append((s['arquivo'], achado))
+          # A3N não tem mais exceção: exige convergência ou fechamento integral.
+          inesperados = [(s['arquivo'], a) for s in saida for a in s['achados']]
+          erros_docs = [(s['arquivo'], e) for s in saida for e in s['erros_docs']]
           assert not inesperados, inesperados
+          assert not erros_docs, erros_docs
+          a3n = [s for s in saida if s['arquivo'].startswith('gate_A3N_')]
+          assert len(a3n) == 3 and all(s['python']['a3n'] for s in a3n)
+          # E7 pode coexistir com A3N: não impedir o bloqueio mais forte.
           PY
       - uses: actions/upload-artifact@v4
         if: always()
@@ -113,4 +120,5 @@ jobs:
           name: gate-economico-oraculo
           path: |
             gate-oraculo.xml
+            gate-sem-consumo.xml
             convergencia-economica.json

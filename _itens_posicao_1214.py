@@ -10,18 +10,24 @@ pelo VU atualizado de cada item), em lugar do saldo derivado
 Ausência de dupla contagem: a execução continua sendo o consumo declarado em
 itens_Consumidos até o corte (``F20``); o saldo medido só é adotado quando,
 item a item, coincide com contratado − consumido declarado (|dif| ≤ 0,005).
-Havendo divergência o método mantém o saldo derivado e a comparação
-permanece informativa. Financeiro, PCs e Itens não são forçados a coincidir:
+Sem posição comparável, preserva-se o saldo derivado do consumo declarado.
+Havendo contradição quantitativa comprovada, nenhuma das duas fontes é
+promovida: A3N bloqueia saldo e VTA oficiais, mantendo ambas para auditoria. Financeiro, PCs e Itens não são forçados a coincidir:
 cada método mantém sua base econômica.
 """
 from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Any
+from _versao import COLETA_VERSOES_MOTOR_1214
 
 COLUNA_DIFERENCA = "BA"
 CELULA_PROVA = "BB2"
 TOLERANCIA_QTD = 0.005
+MOTIVO_A3N = ("VTA Itens Consumidos não emitido: posição física e saldo declarado "
+              "divergem no corte, ou as provas Excel e Python divergem. "
+              "Confira as quantidades por item e recalcule. Nenhum saldo é oficial.")
+CAMPOS_A3N = frozenset({"QTD_REM_OFICIAL", "REM_BASE_OFICIAL", "REM_ATUALIZADO_OFICIAL", "VTA_FINAL"})
 
 
 def _formula_diferenca(r: int) -> str:
@@ -50,6 +56,27 @@ def formula_prova_itens() -> str:
         # com o separador decimal do Excel (pt-BR: texto) e contaria as "".
         f'COUNTIF(${col}$2:${col}$200,">"&{TOLERANCIA_QTD})'
         f'+COUNTIF(${col}$2:${col}$200,"<"&-{TOLERANCIA_QTD})=0),1,0),0)'
+    )
+
+
+def formula_conflito_itens() -> str:
+    """A3N: diferença real, nunca ausência ou falta de base comparável.
+
+    Repete somente as precondições temporais e econômicas da prova BB2.
+    BA contém a diferença por item (não a soma). Diferenças de sinais
+    opostos não se anulam. Não se aplica à fonte incremental independente.
+    """
+    col = COLUNA_DIFERENCA
+    pos = "CICLO_EM_EXECUCAO!"
+    return (
+        '=IF(AND($B$4="Itens",CONTROLE!$G$17<>"Último VTA formalizado"),'
+        'IFERROR(IF(AND($T$48=0,$AL$18=1,$AL$19=1,'
+        f'{pos}$C$3=CONTROLE!$B$2,ISNUMBER({pos}$A$9),ISNUMBER({pos}$D$5),'
+        f'ISNUMBER({pos}$F$3),ISNUMBER({pos}$H$3),{pos}$D$5>={pos}$F$3,'
+        f'{pos}$D$5<=CONTROLE!$B$3,CONTROLE!$B$3<={pos}$H$3,'
+        f'COUNTIF(${col}$2:${col}$200,">"&{TOLERANCIA_QTD})'
+        f'+COUNTIF(${col}$2:${col}$200,"<"&-{TOLERANCIA_QTD})>0),'
+        '"BLOQUEADO","OK"),"BLOQUEADO"),"OK")'
     )
 
 
@@ -105,7 +132,7 @@ def ler_prova_posicao_itens(wb, leitura: dict) -> dict:
         return {}
     c = wb["CONTROLE"]
     m = wb["MEMORIA_RESULTADOS"]
-    if c["B16"].value != "12.14" or m["B4"].value != "Itens" or m["BB1"].value != "ITENS_POSICAO_OFICIAL":
+    if c["B16"].value not in COLETA_VERSOES_MOTOR_1214 or m["B4"].value != "Itens" or m["BB1"].value != "ITENS_POSICAO_OFICIAL":
         return {}
     excel = m[CELULA_PROVA].value
     saida: dict[str, Any] = {"ativo": True, "oficial": False, "excel": excel}
@@ -131,15 +158,29 @@ def ler_prova_posicao_itens(wb, leitura: dict) -> dict:
         from _movimentos_financeiro_pendente import ler_eventos_quantitativos
         from _saldo_financeiro_temporal import recompor_saldo_ao_corte
         from _saldo_temporal_comum import comparar_itens_corte
+        declarados = (leitura.get("itens_consumidos_v10") or {}).get("itens") or []
+        # No próprio corte, a contradição quantitativa já é demonstrável
+        # pelas entradas; não depende de AQ/BB2 recalculadas no Excel.
+        if foto == corte:
+            diretos = comparar_itens_corte(
+                [dict(item=x["item"], quantidade_corte=x["remanescente_atual"])
+                 for x in pos["itens"]], declarados)
+            if any(x["status"] == "CONFERIR" for x in diretos):
+                saida.update(conflito_dados=True, conferencia_itens=diretos)
         ler_eventos_quantitativos(wb, pos, corte)
         res = recompor_saldo_ao_corte(wb, pos, corte, confirmacao_comum=True, detalhar=True)
-        declarados = (leitura.get("itens_consumidos_v10") or {}).get("itens") or []
         conf = comparar_itens_corte(res["itens"], declarados)
     except (ValueError, TypeError, ArithmeticError, KeyError) as erro:
-        return falha(str(erro))
+        return falha(MOTIVO_A3N if saida.get("conflito_dados") else str(erro))
     saida["conferencia_itens"] = conf
+    saida["conflito_dados"] = bool(saida.get("conflito_dados")) or any(x["status"] == "CONFERIR" for x in conf)
+    if saida["conflito_dados"]:
+        # Valores separados, somente diagnósticos; não escolher a declaração
+        # nem a fotografia em lugar do fiscal.
+        saida["saldo_medido_diagnostico"] = res["saldo"]
+        return falha(MOTIVO_A3N)
     if not conf or any(x["status"] != "OK" for x in conf):
-        return falha("Saldo medido diverge do consumo declarado em ao menos um item; mantido o saldo derivado.")
+        return falha("Posição sem base comparável completa; não foi adotada como saldo oficial.")
     if excel != 1:
         saida.update(motivo="Prova da posição divergente entre Excel e Python.", divergente=True)
         return saida
@@ -147,3 +188,47 @@ def ler_prova_posicao_itens(wb, leitura: dict) -> dict:
                  quantidade=res["quantidade"], data_saldo=res["data_saldo"],
                  fonte_saldo=res["fonte_saldo"])
     return saida
+
+
+def composicao_itens_canonica(memoria: dict, anterior: dict, ciclo: str) -> dict | None:
+    """Espelha parcelas já calculadas; não cria segundo motor de VTA.
+
+    Aditivos já refletidos na quantidade contratada não entram de novo.
+    Preserva qualquer bloqueio independente da composição anterior.
+    """
+    saldo = memoria.get("saldo_consumidos_oficial") or {}
+    vta = memoria.get("vta") or {}
+    if not saldo or vta.get("metodo") != "consumidos" or vta.get("valor_total_atualizado") is None:
+        return None
+    linhas = []
+    for reg in memoria.get("ciclos") or []:
+        parcela = (reg.get("retroativo") or {}).get("consumidos") or {}
+        if not parcela.get("evidencias"):
+            continue
+        linhas.append(dict(tipo="execucao", ciclo=reg["ciclo"],
+            descricao=reg["ciclo"]+" executado atualizado",
+            valor_base=parcela["base_original"],
+            valor_atualizado=parcela["valor_atualizado"],
+            fator_acumulado=reg.get("fator_acumulado"), fonte="itens_Consumidos"))
+    execucao = round(sum(x["valor_atualizado"] for x in linhas), 2)
+    base = round(sum(x["valor_base"] for x in linhas), 2)
+    total = vta["valor_total_atualizado"]
+    if (abs(execucao-vta["executado_atualizado"]) > .005
+            or abs(round(execucao+saldo["valor_atualizado"], 2)-total) > .005):
+        return None
+    linha_saldo = dict(tipo="saldo_remanescente", ciclo=ciclo,
+        descricao="Saldo remanescente atualizado no corte",
+        valor_base=saldo["valor_original"], valor_atualizado=saldo["valor_atualizado"],
+        fator_acumulado=(saldo["valor_atualizado"]/saldo["valor_original"]
+                         if saldo["valor_original"] else None),
+        fonte=saldo["fonte"])
+    execucao_por_ciclo = list(linhas)
+    linhas.append(linha_saldo)
+    for i, linha in enumerate(linhas):
+        linha["ref"] = chr(ord("A")+i)
+    return dict(anterior, disponivel=True, metodo="consumidos",
+        motivo="", execucao_por_ciclo=execucao_por_ciclo,
+        saldo_remanescente=linha_saldo, linhas=linhas, aditivos=[],
+        total_aditivos_atualizados=0.0, total_execucao_base=base,
+        total_execucao_atualizada=execucao, retroativo_implicito=round(execucao-base,2),
+        vta_composicao=total)

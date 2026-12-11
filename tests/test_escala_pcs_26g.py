@@ -58,10 +58,14 @@ def test_data_validation_e_condicional_em_toda_grade(wb_template):
         (dv.type, str(dv.sqref)) for dv in ws.data_validations.dataValidation
     ]
     assert validacoes == [("list", f"G2:G{CAP}")]
-    faixas = [str(rng.sqref) for rng in ws.conditional_formatting._cf_rules]
-    assert faixas == [f"A2:L{CAP}"]
-    regras = list(ws.conditional_formatting._cf_rules.values())[0]
-    assert len(regras) == 2
+    # 26G: a regra de linha cobre toda a grade (A2:L{CAP}) com 2 regras.
+    # As demais faixas vieram depois e tem origem documentada em
+    # tests/_itens_pc_formatacao_1233.py (inventario exato).
+    from tests._itens_pc_formatacao_1233 import REGRAS_ITENS_PC, regras_itens_pc
+
+    regras = regras_itens_pc(ws)
+    assert regras == REGRAS_ITENS_PC
+    assert len(regras[f"A2:L{CAP}"]) == 2
 
 
 def test_formatos_visuais_apos_linha_100(wb_template):
@@ -82,11 +86,13 @@ def test_formatos_visuais_apos_linha_100(wb_template):
 def test_resumo_lateral_cobre_toda_faixa(wb_template):
     ws = wb_template["itens_PC"]
     assert ws["N3"].value == f"=COUNTIF($C$2:$C${CAP},M3)"
-    assert ws["O3"].value == f"=SUMIF($C$2:$C${CAP},M3,$D$2:$D${CAP})"
-    assert ws["P3"].value == f"=SUMIF($C$2:$C${CAP},M3,$F$2:$F${CAP})"
-    assert ws["Q7"].value == f"=SUMIF($C$2:$C${CAP},M7,$H$2:$H${CAP})"
-    assert ws["R7"].value == f"=SUMIF($C$2:$C${CAP},M7,$I$2:$I${CAP})"
-    assert ws["S7"].value == f"=SUMIF($C$2:$C${CAP},M7,$J$2:$J${CAP})"
+    # Coleta 12.4: os quadros monetarios fecham em 2 casas (ROUND(...,2)); a
+    # faixa da 26G (ate {CAP}) e o criterio por ciclo seguem os mesmos.
+    assert ws["O3"].value == f"=ROUND(SUMIF($C$2:$C${CAP},M3,$D$2:$D${CAP}),2)"
+    assert ws["P3"].value == f"=ROUND(SUMIF($C$2:$C${CAP},M3,$F$2:$F${CAP}),2)"
+    assert ws["Q7"].value == f"=ROUND(SUMIF($C$2:$C${CAP},M7,$H$2:$H${CAP}),2)"
+    assert ws["R7"].value == f"=ROUND(SUMIF($C$2:$C${CAP},M7,$I$2:$I${CAP}),2)"
+    assert ws["S7"].value == f"=ROUND(SUMIF($C$2:$C${CAP},M7,$J$2:$J${CAP}),2)"
     assert ws["N8"].value == '=COUNTIF($A$2:$A$5001,"<>")-SUM(N3:N7)'
     assert ws["N9"].value == "=SUM(N3:N8)"
 

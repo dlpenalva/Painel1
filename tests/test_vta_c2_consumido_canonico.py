@@ -430,13 +430,24 @@ def test_f20_fail_closed_qtd_sem_valor_correspondente(wb):
         ) in f20
 
 
-def test_coluna_v_fail_closed_incompleto_ou_sobreconsumo():
-    from tools.aplicar_vta_consumido_canonico import _linha_v_consumidos
-    formula = _linha_v_consumidos(2)
-    assert "NOT(ISNUMBER(B2))" in formula
-    assert "NOT(ISNUMBER(O2))" in formula
-    assert "NOT(ISNUMBER(C2))" in formula
-    assert 'Q2<>"OK"' in formula
+def test_coluna_v_fail_closed_incompleto_ou_sobreconsumo(wb):
+    # Antes este teste importava tools/aplicar_vta_consumido_canonico, que
+    # carrega pythoncom/win32com no topo do modulo: fora do Windows o teste
+    # falhava no import sem nunca olhar a formula. Agora a regra e conferida
+    # no ARTEFATO ENTREGUE (template), em todas as linhas 2..200, sem Excel.
+    ws = wb["itens_Consumidos"]
+    for linha in range(2, 201):
+        formula = str(ws[f"V{linha}"].value)
+        assert formula == (
+            f'=IF(A{linha}="","",'
+            f'IF(OR(NOT(ISNUMBER(B{linha})),NOT(ISNUMBER(O{linha})),'
+            f'NOT(ISNUMBER(C{linha})),Q{linha}<>"OK"),"",'
+            f'ROUND(MAX(B{linha}-O{linha},0)*C{linha},2)))'
+        ), f"V{linha}"
+        assert f"NOT(ISNUMBER(B{linha}))" in formula
+        assert f"NOT(ISNUMBER(O{linha}))" in formula
+        assert f"NOT(ISNUMBER(C{linha}))" in formula
+        assert f'Q{linha}<>"OK"' in formula
 
 
 def test_c33_fail_closed_qualquer_item_com_v_vazio(wb):

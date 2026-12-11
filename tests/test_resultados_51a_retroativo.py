@@ -68,12 +68,18 @@ def test_cadeia_do_retroativo_intacta(resultados):
     assert ws["D5"].value == "=$D$22"
     assert ws["E5"].value is None  # parte da mescla D5:E5
     assert "D5:E5" in {str(m) for m in ws.merged_cells.ranges}
-    assert ws["D22"].value == '=IFERROR(RETRO_OFICIAL,"")'
+    # Núcleo homologado na 51A; a Coleta 12.0 envolveu a célula na trava de
+    # coerência método x fonte (T58=1 -> vazio). Ver tests/_formas_homologadas_1233.
+    from tests._formas_homologadas_1233 import coerencia_120
+
+    assert ws["D22"].value == coerencia_120('=IFERROR(RETRO_OFICIAL,"")')
     assert wb.defined_names["RETRO_OFICIAL"].value == "MEMORIA_RESULTADOS!$B$16"
     memoria = wb["MEMORIA_RESULTADOS"]
     assert memoria["B16"].value == '=IF(ISNUMBER($B$5),$B$5,E15)'
     # O rotulo do card fica em D4; o VALOR ocupa toda a base (D5:E5).
-    assert ws["D4"].value == "RETROATIVO TOTAL A PAGAR"
+    # XLS-PC-VTA-ALIGN-1 tornou o rotulo preciso: o card publica o retroativo
+    # RECONHECIDO (nunca reconhecido + potencial).
+    assert ws["D4"].value == "RETROATIVO RECONHECIDO A PAGAR"
 
 
 def test_j8_e_a_ancora_do_ciclo_atual(resultados):
@@ -145,8 +151,11 @@ def test_valores_dos_cards_com_shrink_to_fit(resultados):
 def test_contraste_do_quadro_1(resultados):
     """1. COMPOSICAO DO VTA legivel: cabecalho branco, linhas escurecidas."""
     ws, _ = resultados
+    # O cabecalho do Quadro 1 passou a ser uma faixa unica mesclada A9:H9
+    # ("1. COMO O VTA FOI CALCULADO"); B9..H9 nao tem mais estilo proprio.
+    assert "A9:H9" in {str(m) for m in ws.merged_cells.ranges}
     for endereco in ("B9", "C9", "F9", "H9"):
-        assert ws[endereco].font.color.rgb == "FFFFFFFF", endereco
+        assert ws[endereco].value is None, endereco
     for linha in (11, 12, 13):
         assert ws[f"A{linha}"].font.color.rgb == "FF1F4E78", f"A{linha}"
         assert ws[f"B{linha}"].font.color.rgb == "FF404040", f"B{linha}"

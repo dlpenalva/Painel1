@@ -555,7 +555,10 @@ def render_assistente_fiscal(leitura: dict[str, Any],
         resultado = ass.get("resultado_recomendado") or {}
         if resultado:
             st.write("**Resultado recomendado:** "
-                     f"{_brl(resultado.get('valor_recomendado'))}.")
+                     + ("nenhum, porque o VTA está bloqueado pela trava de segurança"
+                        if resultado.get("bloqueado_por_trava")
+                        else _brl(resultado.get("valor_recomendado")))
+                     + ".")
             st.caption(
                 "A recomendacao pode ser confirmada; as demais metodologias ficam "
                 "apenas para conferencia."

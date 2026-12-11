@@ -444,6 +444,13 @@ def adaptar_coleta_reajuste_para_documentos(
         rem_atualizado=temporal["saldo"]
     previa=(leitura or {}).get("previa_vta_formalizado") or {}
     incremental=bool(previa.get("modo_integrado"))
+    saldo_itens = memoria.get("saldo_consumidos_oficial") or {}
+    if metodo_python == "consumidos" and saldo_itens and not incremental:
+        rem_original = saldo_itens["valor_original"]
+        rem_atualizado = saldo_itens["valor_atualizado"]
+    a3n_bloqueado = bool(memoria.get("a3n_bloqueado"))
+    if a3n_bloqueado:
+        rem_original = rem_atualizado = None
     if ((leitura or {}).get("auditoria_c4_referencia") or {}).get("bloqueado") or (metodo_python == "consumidos" and vta_python is None) or pendencia_efeito_financeiro or (fin_pendente.get("ativo") and not fin_pendente.get("disponivel")) or ((incremental or pc_temporal) and vta_python is None):
         valor_total = None
     else:
@@ -483,7 +490,8 @@ def adaptar_coleta_reajuste_para_documentos(
     df_execucao = pd.DataFrame(
         [{
             "Ciclo": controle["B2"].value or "",
-            "Valor executado original": max(valor_original - rem_original, 0.0),
+            "Valor executado original": max(valor_original - rem_original, 0.0)
+                if rem_original is not None else None,
             "Valor executado atualizado": execucao_atualizada,
         }]
     )
@@ -633,6 +641,8 @@ def adaptar_coleta_reajuste_para_documentos(
             "conferencia_vta_financeiro": leitura.get("conferencia_vta_financeiro") or {},
             "financeiro_pendente": leitura.get("financeiro_pendente") or {},
             "saldo_temporal_comum": leitura.get("saldo_temporal_comum") or {},
+            **({"prova_posicao_itens_1214": leitura.get("prova_posicao_itens_1214") or {}}
+               if a3n_bloqueado else {}),
             "classificacao_economica": memoria.get("classificacao_economica") or {},
             # Payload canonico unico dos PCs: as sete medidas separadas por
             # significado (informado, ate o corte, enquadrado nos ciclos, com
@@ -760,6 +770,10 @@ def _processar_com_contexto(
     if (leitura.get("auditoria_c4_referencia") or {}).get("bloqueado"):
         campos_nao_confiaveis = sorted(set(campos_nao_confiaveis) | {"VTA_FINAL"})
 
+    travas_a3n = leitura.get("travas_economicas_1233") or {}
+    if (travas_a3n.get("travas") or {}).get("A3N") or (travas_a3n.get("cache") or {}).get("BF11") == "BLOQUEADO":
+        from _itens_posicao_1214 import CAMPOS_A3N
+        campos_nao_confiaveis = sorted(set(campos_nao_confiaveis) | CAMPOS_A3N)
     diagnostico["reconciliacao_xls_python"] = reconciliacao
     diagnostico["auditoria_c4_referencia"] = leitura.get("auditoria_c4_referencia") or {}
     resultado["auditoria_c4_referencia"] = diagnostico["auditoria_c4_referencia"]

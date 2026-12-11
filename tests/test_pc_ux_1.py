@@ -342,8 +342,14 @@ def test_k_l_q_r_apostila_e_saneador_usam_os_mesmos_valores_e_abrem():
         assert "R$ 120.016,52" in texto
         assert "31/08/2026" in texto
     texto_termo = _texto_docx(termo)
-    # O Termo consolida a situacao no Quadro 3 (modelo aprovado em 09/09/2026).
-    assert texto_termo.count("Quadro 3 — Situação dos valores retroativos") == 1
+    # O Termo consolida a situacao num quadro proprio, exatamente uma vez.
+    # Modelo de 09/09/2026: era o "Quadro 3". No modelo vigente (paridade
+    # termo x modelo branco, tests/test_paridade_modelos_documentos.py e
+    # tests/test_templates_documentos.py) a numeracao 1..N ficou reservada aos
+    # quadros principais, o Quadro 3 passou a ser a Composicao do VTA e a
+    # situacao virou o "Quadro complementar". Mesma finalidade, novo titulo.
+    assert texto_termo.count("Quadro complementar — Situação dos valores retroativos") == 1
+    assert "Quadro 3 — Composição do Valor Total Atualizado do Contrato" in texto_termo
     assert "SITUAÇÃO DOS VALORES RETROATIVOS" not in texto_termo
     assert "Quadro 2 — Execução reconhecida e retroativo por ciclo" in texto_termo
     assert "Pedidos de Compra reconhecidos / valor original" in texto_termo

@@ -128,6 +128,12 @@ def montar_objeto_processo_reajuste(
     memoria_por_ciclo = _montar_memoria_por_ciclo(
         leitura, resultados, pcs, assistente_base
     )
+    from _itens_posicao_1214 import composicao_itens_canonica
+    comp_itens = composicao_itens_canonica(memoria_por_ciclo,
+        leitura.get("composicao_vta") or {}, (leitura.get("controle") or {}).get("ciclo_vigente") or "")
+    if comp_itens is not None:
+        leitura = dict(leitura, composicao_vta=comp_itens)
+        resultados["vta_composicao"] = _montar_vta_composicao(leitura)
     from _classificacao_economica import classificar_metodo
     memoria_por_ciclo["classificacao_economica"] = classificar_metodo(
         memoria_por_ciclo, leitura.get("composicao_vta") or {}, leitura.get("financeiro_pendente"),
@@ -1245,6 +1251,9 @@ def _montar_memoria_por_ciclo(
         vta=aplicar_incremental_ao_vta(vta,previa,_metodo_configurado,
             pendente=bool(fin_pendente.get("ativo") or pendencia_consumidos))
         metodo_escolhido=_metodo_configurado
+    travas_a3n = leitura.get("travas_economicas_1233") or {}
+    a3n_bloqueado = bool((travas_a3n.get("travas") or {}).get("A3N") or
+                         (travas_a3n.get("cache") or {}).get("BF11") == "BLOQUEADO")
     if auditoria_c4.get("bloqueado"):
         vta = None
         metodo_escolhido = _metodo_configurado
@@ -1295,6 +1304,23 @@ def _montar_memoria_por_ciclo(
         }),
         "ajustes_execucao_por_ciclo": ajustes_execucao,
         "ajustes_execucao_resumo": ajustes_resumo,
+        **({"bloqueio_economico_vta": list(auditoria_c4.get("motivos") or [])
+           or ["VTA bloqueado pela trava de segurança."]}
+           if auditoria_c4.get("bloqueado") else {}),
+        **({"a3n_bloqueado": True} if a3n_bloqueado else {}),
+        # A3N: exportar a MESMA base de saldo que integra o VTA canônico
+        # de Itens. Fotografia de abertura continua apenas histórica.
+        **({"saldo_consumidos_oficial": {
+            "quantidade": prova_itens["quantidade"] if prova_itens.get("oficial")
+                          else round(quantidade_consumidos, 4),
+            "valor_original": remanescente_consumidos[0],
+            "valor_atualizado": remanescente_consumidos[1],
+            "itens": itens_saldo_consumidos,
+            "fonte": "posicao_medida" if prova_itens.get("oficial") else "consumo_declarado",
+        }} if prova_itens.get("ativo") and vta and metodo_escolhido == "consumidos"
+              and isinstance(remanescente_consumidos, tuple)
+              and not falha_consumidos_geral and not pendencia_consumidos
+              and not previa.get("modo_integrado") and not auditoria_c4.get("bloqueado") else {}),
         # Expor o saldo que já integra o VTA, sem substituir as fotografias
         # de abertura nem utilizar caches oficiais como entrada do motor.
         **({"saldo_consumidos_pendente": {

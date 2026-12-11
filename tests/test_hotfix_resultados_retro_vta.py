@@ -83,12 +83,18 @@ def test_ramo_nao_financeiro_preserva_regra_pc(wb_template):
     """PC/Itens: exatamente as expressoes homologadas (T21+T22; O+Q ate W46)."""
     mem = wb_template["MEMORIA_RESULTADOS"]
     w66, w67 = str(mem["W66"].value), str(mem["W67"].value)
+    from tests._formas_homologadas_1233 import precisao_124, resumo_pc_124
+
     assert '$T$21+$T$22' in w66
-    assert (
+    regra_pc = (
         '$T$21+SUMPRODUCT((ROW(itens_PC!$O$2:$O$6)-2>=1)'
         '*(ROW(itens_PC!$O$2:$O$6)-2<$W$46)'
         '*(itens_PC!$O$2:$O$6+itens_PC!$Q$2:$Q$6))'
-    ) in w67
+    )
+    # Coleta 12.4: resumo por ciclo de itens_PC comeca na linha 3 (linha 2 =
+    # cabecalho) e a agregacao monetaria fecha em 2 casas. Mesma regra.
+    assert precisao_124(resumo_pc_124(regra_pc)) in w67
+    assert "itens_PC!$O$2:$O$6" not in w67  # cabecalho nunca entra na soma
     # VALOR CONSIDERADO (O+Q), nunca VALOR_ATUALIZADO (P).
     assert "itens_PC!$P$" not in w67
     # O vigente NUNCA entra no historico (indice estritamente menor).
@@ -97,9 +103,15 @@ def test_ramo_nao_financeiro_preserva_regra_pc(wb_template):
 
 def test_travas_fora_da_cadeia_intactas(wb_template):
     mem = wb_template["MEMORIA_RESULTADOS"]
-    assert mem["T21"].value == (
+    from tests._formas_homologadas_1233 import resumo_pc_124
+
+    legado_t21 = (
         '=IF(itens_PC!$O$2>0,ROUND(itens_PC!$O$2+itens_PC!$Q$2,2),'
         'SUM($X$2:$X$201))'
+    )
+    # Coleta 12.4: C0 de itens_PC na linha 3; soma da posicao em 2 casas.
+    assert mem["T21"].value == resumo_pc_124(legado_t21).replace(
+        ",SUM($X$2:$X$201))", ",ROUND(SUM($X$2:$X$201),2))"
     )
     assert mem["B26"].value.startswith("=IF(AND(B24")
     assert "$T$25" in mem["B26"].value

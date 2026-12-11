@@ -48,13 +48,15 @@ def avaliar(caminho: Path) -> dict:
     wb = load_workbook(caminho, data_only=True)
     m, r = wb["MEMORIA_RESULTADOS"], wb["RESULTADOS"]
     xl = {"B26": m["B26"].value, "D35": m["D35"].value, "BF5": m["BF5"].value,
-          "BF6": m["BF6"].value, "C9": r["C9"].value, "F9": r["F9"].value}
+          "BF6": m["BF6"].value, "BF11": m["BF11"].value, "C9": r["C9"].value, "F9": r["F9"].value}
     resultado, _ = processar_coleta_oficial_runtime(caminho.read_bytes())
     py = {"vta": resultado.get("valor_atualizado_contrato"),
           "saldo": resultado.get("remanescente_reajustado"),
           "bloqueios": len(resultado.get("bloqueios_formalizacao") or []),
           "formal_bloqueada": bool(resultado.get("formalizacao_bloqueada")),
           "bloqueado_c4": bool((resultado.get("auditoria_c4_referencia") or {}).get("bloqueado"))}
+    mem = (resultado.get("objeto_processo") or {}).get("memoria_por_ciclo") or {}
+    py["a3n"] = bool(mem.get("a3n_bloqueado"))
     docs = (resultado.get("capacidades") or {}).get("documentos") or {}
     habil = {d: bool((docs.get(d) or {}).get("habilitado")) for d in DOCS}
     textos = {}
@@ -63,6 +65,7 @@ def avaliar(caminho: Path) -> dict:
             textos[nome] = _texto_docx(f(resultado))
         except Exception as e:  # registrado, nunca engolido
             textos[nome] = f"ERRO {type(e).__name__}: {e}"
+    sumario = {}
     try:
         sumario = montar_dados_sumario_executivo(resultado)
         textos["sumario"] = json.dumps(sumario, default=str, ensure_ascii=False)
@@ -86,6 +89,21 @@ def avaliar(caminho: Path) -> dict:
         if isinstance(xl["D35"], (int, float)) and py["saldo"] is not None \
                 and abs(float(py["saldo"]) - float(xl["D35"])) > 0.005:
             achados.append(f"saldo Python {py['saldo']} != D35 {xl['D35']} (A5)")
+    if py["bloqueado_c4"]:
+        sintese = sumario.get("sintese") or {}
+        if sintese.get("vta") is not None or sintese.get("vta_previa") is not None:
+            achados.append("Trava impeditiva: VTA ou prévia publicada no Sumário")
+    if xl["BF11"] == "BLOQUEADO" or py["a3n"]:
+        if not (xl["BF11"] == "BLOQUEADO" and py["a3n"]):
+            achados.append("A3N: prova Excel × Python não coincide")
+        if b26 not in (None,"") or xl["D35"] not in (None,"") or py["vta"] is not None or py["saldo"] is not None:
+            achados.append("A3N: saldo/VTA oficial indevidamente emitido")
+        if not py["formal_bloqueada"] or any(habil.values()):
+            achados.append("A3N: documento liberado apesar do conflito")
+        sintese = sumario.get("sintese") or {}
+        if not sumario.get("disponivel") or any(sintese.get(k) is not None for k in
+                ("vta","vta_previa","vta_saldo_remanescente_atualizado")):
+            achados.append("A3N: Sumário não suprime VTA/saldo e prévia")
     return {"arquivo": caminho.name, "excel": xl, "python": py, "habilitados": habil,
             "erros_docs": [k for k, v in textos.items() if v.startswith("ERRO")],
             "achados": achados}

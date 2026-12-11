@@ -31,6 +31,7 @@ from pathlib import Path
 import openpyxl
 import pandas as pd
 import pytest
+from tests._formas_homologadas_1233 import coerencia_120, posicao_118
 
 RAIZ = Path(__file__).resolve().parents[1]
 if str(RAIZ) not in sys.path:
@@ -106,7 +107,8 @@ def test_a3_valor_e_formula_do_retroativo_preservados(resultados_ws):
     """Frente 1 e apresentacao: a cadeia do retroativo nao pode ter mudado."""
     ws = resultados_ws
     assert ws["D5"].value == "=$D$22"
-    assert ws["D22"].value == '=IFERROR(RETRO_OFICIAL,"")'
+    # Coleta 12.0: trava de coerencia metodo x fonte envolve o nucleo homologado.
+    assert ws["D22"].value == coerencia_120('=IFERROR(RETRO_OFICIAL,"")')
 
 
 @com_excel
@@ -205,7 +207,11 @@ def test_b2_saldo_do_ciclo_em_execucao_saiu_do_card(resultados_ws):
 def test_b3_valor_e_formula_do_remanescente_preservados(resultados_ws):
     ws = resultados_ws
     assert ws["G5"].value == "=$B$38"
-    assert ws["B38"].value == '=IF(OR(B36="",B37=""),"",ROUND(B37-B36,2))'
+    # Coleta 11.8: com posicao atual valida (T49=1) o remanescente oficial e o
+    # medido no corte (T51); sem ela, o nucleo homologado segue intacto.
+    assert ws["B38"].value == posicao_118(
+        '=IF(OR(B36="",B37=""),"",ROUND(B37-B36,2))', local=False
+    )
 
 
 @com_excel
@@ -866,7 +872,8 @@ def test_l3_a_frente_nao_altera_formula_financeira_do_template():
     ws = (lambda _w: _w[_aba_tecnica_resultados(_w)])(openpyxl.load_workbook(TEMPLATE, data_only=False))
     # cadeias financeiras preservadas
     assert ws["C5"].value == '=IF(VTA_FINAL="","",VTA_FINAL)'
-    assert ws["D22"].value == '=IFERROR(RETRO_OFICIAL,"")'
+    # Coleta 12.0: trava de coerencia metodo x fonte envolve o nucleo homologado.
+    assert ws["D22"].value == coerencia_120('=IFERROR(RETRO_OFICIAL,"")')
     assert ws["B86"].value == '=IF(VTA_FINAL="","",VTA_FINAL)'
     assert "$B$86-($B$83+N($B$84)+$B$85)" in ws["B87"].value.replace(" ", "")
     # as auxiliares novas vivem na coluna oculta de apoio

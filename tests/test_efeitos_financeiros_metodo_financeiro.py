@@ -230,7 +230,8 @@ def test_limites_operacionais_convergem_na_linha_73():
     assert all(str(ws[f"{col}{row}"].value).startswith("=") for row in range(2, 74) for col in "BDEF")
     # Linha 74 = TOTAL: B=label, C/E/F=SUM, A/D/G=vazios
     assert ws["B74"].value == "TOTAL"
-    assert all(str(ws[f"{col}74"].value).upper().startswith("=SUM") for col in "CEF")
+    # Coleta 12.4: a linha TOTAL fecha em 2 casas, sobre a MESMA faixa 2..73.
+    assert all(ws[f"{col}74"].value == f"=ROUND(SUM({col}2:{col}73),2)" for col in "CEF")
     assert all(ws[f"{col}74"].value is None for col in "ADG")
     assert all(
         str(intervalo.sqref) in ("A2:G73", "A1:K1")   # A1:K1: orientacao do metodo (12.1)
@@ -246,7 +247,12 @@ def test_limites_operacionais_convergem_na_linha_73():
         and isinstance(cell.value, str)
         and "financeiro!" in cell.value
     ]
-    assert len(formulas_resultados) == 12
+    # 12 formulas na versao original; 45 hoje: W61:W65 (hotfix retro/VTA,
+    # historico Financeiro), T50/W50 (Coleta 11.8/12.6), T54 (Coleta 12.0,
+    # coerencia metodo x fonte), T85:W93 (quadro SEM-EFEITO-150), X280:X284
+    # (conferencias 12.7/12.8). A contagem segue exata para que uma formula
+    # nova apareca no diff; o invariante abaixo vale para todas.
+    assert len(formulas_resultados) == 45
     assert all("$73" in formula and "$74" not in formula for formula in formulas_resultados)
 
 

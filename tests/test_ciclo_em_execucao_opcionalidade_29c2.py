@@ -250,15 +250,23 @@ def test_f_status_de_erro_do_excel_bloqueia_apenas_o_resultado_local():
 
 
 def test_nenhuma_formula_legada_depende_da_aba_opcional():
-    # A aba opcional pode ser CONSUMIDA por formulas de apresentacao, desde que
-    # SEMPRE via INDIRECT (a referencia vive dentro de um literal entre aspas e
-    # resolve para "" quando a aba nao existe — sem #REF!, sem reparo). O que
-    # continua PROIBIDO e a referencia DURA (fora de aspas), que criaria
-    # dependencia real da aba opcional. Removemos os literais e exigimos que o
-    # nome nao sobre no codigo da formula.
+    # Contrato original (29c2): a aba era opcional e so podia ser lida via
+    # INDIRECT. O PR #217 (commit ec60ec1, "bloqueio de CICLO_EM_EXECUCAO",
+    # Cl8us 12.33) decidiu o contrario para a Coleta gerada: o motor passou a
+    # depender da aba (MEMORIA_RESULTADOS T49/T50, AH:BF, RESULTADOS!D20,
+    # GRAFICOS) e a exclusao da aba bloqueia a apuracao com
+    # MENSAGEM_CICLO_EM_EXECUCAO_EXCLUIDA. Arquivos antigos SEM a aba continuam
+    # aceitos (teste A). A finalidade deste teste continua a mesma: nenhuma
+    # dependencia da aba pode ser silenciosa. Por isso ele prova que (1) a
+    # Coleta gerada sempre traz a aba, (2) toda referencia dura a ela fica fora
+    # da propria aba e (3) apaga-la fecha o resultado, sem valor emitido.
     import re
 
+    from _coleta_reajuste import MENSAGEM_CICLO_EM_EXECUCAO_EXCLUIDA
+    from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
+
     wb = load_workbook(io.BytesIO(obter_coleta_oficial_bytes()), data_only=False)
+    assert ABA_CICLO_EM_EXECUCAO in wb.sheetnames
     referencias = []
     for ws in wb.worksheets:
         if ws.title == ABA_CICLO_EM_EXECUCAO:
@@ -270,8 +278,16 @@ def test_nenhuma_formula_legada_depende_da_aba_opcional():
                     continue
                 sem_literais = re.sub(r'"[^"]*"', "", valor)
                 if ABA_CICLO_EM_EXECUCAO in sem_literais.upper():
-                    referencias.append(f"{ws.title}!{cell.coordinate}:{valor}")
-    assert referencias == []
+                    referencias.append(f"{ws.title}!{cell.coordinate}")
+    assert referencias, "o motor 12.33 depende da aba; se deixou de depender, revisar o contrato"
+
+    sem_aba = load_workbook(io.BytesIO(obter_coleta_oficial_bytes()))
+    del sem_aba[ABA_CICLO_EM_EXECUCAO]
+    destino = io.BytesIO()
+    sem_aba.save(destino)
+    with pytest.raises(ValueError) as erro:
+        processar_coleta_oficial_runtime(destino.getvalue())
+    assert str(erro.value).startswith(MENSAGEM_CICLO_EM_EXECUCAO_EXCLUIDA)
 
     formulas_novas = [
         cell.value

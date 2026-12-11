@@ -31,11 +31,17 @@ FORMULAS_POR_ABA = {
     # Etapa 26F: calculos antigos preservados em MEMORIA_RESULTADOS e nova
     # RESULTADOS executiva com formulas de apresentacao.
     "comparativo_VTA": 1407,
-    "CONTROLE": 7,  # 11.4: B2 (ciclo em execucao) derivado de B3
+    # 11.4: B2 (ciclo em execucao) derivado de B3.
+    # Coleta 12.0: +1 (C1 = aviso curto de coerencia metodo x fonte, T62).
+    # Coleta 12.2 (orientador do CONTROLE e resumo do reajuste): +46 em
+    # D20/D26/E17:E22.../J/K/L (conferido celula a celula com openpyxl contra
+    # 3ef4042). Total recontado em 42eaf29 (estabilizacao 12.34).
+    "CONTROLE": 54,
     # AJUSTES-XLS-UX pos-174: +1 (A8, aviso apresentacional de percentuais
     # historicos ausentes; nenhuma formula de E/F/memoria do fator alterada).
     "parametros": 33,
-    "financeiro": 291,
+    # Coleta 12.1: +2 (H1/L1, orientacao do metodo no cabecalho).
+    "financeiro": 293,
     # 26H.1/26H.2: +199 formulas pre-semeadas de base zero visual em
     # B2:B200. FRONTEIRA FUNCIONAL: linha 200 = ultima linha de cadastro
     # contratual (A2:A200 em toda a cadeia); linha 201 = linha extra do
@@ -60,7 +66,8 @@ FORMULAS_POR_ABA = {
     # retroativo, AG status). X (rotulo do ciclo) e a legenda X8:X12 sao
     # literais, nao formulas. Z (tipo) e AA (valor informado) sao os dois
     # unicos campos manuais e ficam vazios no template.
-    "itens_Consumidos": 2040,
+    # Coleta 12.1: +2 (AH1/AL1, orientacao do metodo no cabecalho).
+    "itens_Consumidos": 2042,
     # Etapa 26G: grade escalada para a capacidade canonica (5.000 PCs
     # x 8 colunas de formula) + resumo lateral N2:T6.
     # 45042 = 40042 anteriores + 5000 da coluna U (VALOR_CONSIDERADO, U2:U5001).
@@ -71,11 +78,16 @@ FORMULAS_POR_ABA = {
     # linha 19, que ja existia VAZIA logo antes de "COMO OS PCs SAO
     # TRATADOS": M19 (rotulo com a decomposicao) e S19 (o total
     # considerado no VTA). Nenhuma linha foi inserida e A:L ficou intacta.
-    "itens_PC": 45100,
+    # Coleta 12.0: +5000 (AD2:AD5001, PC_PAGO_NORMALIZADO) e +2 (M31/M32,
+    # avisos de grafia/invalido). Coleta 12.1: +2 (AE1/AI1, orientacao).
+    "itens_PC": 50104,
     # Coleta 11.6: +199 (1393 -> 1592) — coluna tecnica oculta O2:O200
     # (INDICE_BASE_ECONOMICA_VU); I/J/M trocaram a formula sem mudar a
     # contagem e N2:N200 e entrada do fiscal (sem formula).
-    "aditivos": 1592,
+    # Coleta 12.1 (aditivos reorganizados): +199 liquido — K/N/P
+    # (valor original, DELTA_QTD_CONTRATUAL e INDICE_BASE_ECONOMICA_VU, 597)
+    # entram e as colunas antigas deslocadas saem (398).
+    "aditivos": 1791,
     # Fonte unica da posicao fisica: +199 de QTD_REM_ATUAL (B2:B200), que deixou
     # de ser digitada e passou a buscar CICLO_EM_EXECUCAO por ITEM, e +3 do
     # painel (I9 data da posicao fisica, I10 status, I11 validacao temporal).
@@ -138,7 +150,11 @@ FORMULAS_POR_ABA = {
     # efeito financeiro" em S78:W120 (18 linhas x 4 ciclos + 4 flags).
     # COLETA 11.7: +1 (T48, gate do VTA: ALERTA: em aditivos!M). B26 e T40
     # sao REESCRITAS (envolvidas pelo gate), nao acrescentadas.
-    "MEMORIA_RESULTADOS": 4508,  # Coleta 11.8: +T49:T53 (VTA com a posicao atual)
+    # Coleta 11.8: +T49:T53 (VTA com a posicao atual).
+    # Coleta 12.0: +14 (T54:T67, coerencia metodo x fonte e grafia PC_PAGO).
+    # Coleta 12.7/12.8: +27 (T280:X284 e auxiliares das conferencias por
+    # periodo). Conferido celula a celula com openpyxl (e73b469 -> 42eaf29).
+    "MEMORIA_RESULTADOS": 4549,
     # 57 do prototipo + 4 selos por tabela + 1 premissa da estimativa - 1
     # helper J4 removido (status global agora agrega os selos H8/H14/H24/H33).
     # 26G: +5 (linha executiva A23:E23 dos PCs sem efeito financeiro).
@@ -220,7 +236,10 @@ FORMULAS_POR_ABA = {
     # APURACAO); os cards seguem 12 formulas
     # (tools/aplicar_resultados_retro_reconhecido_potencial.formulas_executivo).
     "RESULTADOS_DETALHE": 191,
-    "RESULTADOS": 157,
+    # Coleta 12.4/12.5: tabela SALDO REMANESCENTE — EVOLUCAO e troca de
+    # posicao com o bloco PCs (+35 -15 = +20, inclui D27/D32 das
+    # conferencias 12.7). Inventario exato em test_resultados_executivo_v3.
+    "RESULTADOS": 177,
 }
 
 

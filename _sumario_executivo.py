@@ -103,6 +103,10 @@ def montar_dados_sumario_executivo(
     campos_nc = campos_nao_confiaveis_para_documentos(
         leitura.get("reconciliacao_xls_python")
     )
+    a3n_bloqueado = bool(memoria_ciclo.get("a3n_bloqueado"))
+    if a3n_bloqueado:
+        from _itens_posicao_1214 import CAMPOS_A3N
+        campos_nc = set(campos_nc) | CAMPOS_A3N
     financeiro_sec = _montar_secao_financeira(resultados, memoria_ciclo)
     _mascarar_financeiro_por_divergencia(financeiro_sec, campos_nc)
     metodo_xls = _metodo_retroativo_xls(leitura)
@@ -117,16 +121,24 @@ def montar_dados_sumario_executivo(
     # Etapa 26H (politica documental da PREVIA): existindo numero XLS oficial
     # sem resultado definitivo, o VTA e exibido como "R$ x — PREVIA". Nunca
     # declara VALIDADO e nao resolve a divergencia XLS x Python (residual 26C).
-    _aplicar_previa_vta(
-        sintese,
-        leitura.get("resultados_xls"),
-        leitura.get("status_resultados"),
-    )
+    bloqueio_economico = memoria_ciclo.get("bloqueio_economico_vta") or []
+    if a3n_bloqueado or bloqueio_economico:
+        # A 26H continua aplicável à mera falta de selo/cache, nunca a
+        # uma trava impeditiva. Nem um cache antigo autoriza uma prévia.
+        motivo = " | ".join(bloqueio_economico) or sintese.get("vta_motivo")
+        sintese.update(vta=None, vta_previa=None, vta_execucao_atualizada=None,
+                       vta_saldo_remanescente_atualizado=None, vta_motivo=motivo)
+    else:
+        _aplicar_previa_vta(
+            sintese,
+            leitura.get("resultados_xls"),
+            leitura.get("status_resultados"),
+        )
 
     ciclos_sec = _montar_secao_ciclos(parametros, resultados, identificacao)
     pendencia_experimental = _dados_pagamento_pendente_experimental(memoria_ciclo, campos_nc)
     from _validacao_pagamento_pendente import obter_composicao_documental_pendente
-    pendencia_documental = obter_composicao_documental_pendente(objeto, campos_nc)
+    pendencia_documental = None if (a3n_bloqueado or bloqueio_economico) else obter_composicao_documental_pendente(objeto, campos_nc)
     if pendencia_documental:
         pendencia_experimental = None
         # Não propagar totais Financeiro/PC de abas residuais para este método.
@@ -683,8 +695,9 @@ def _montar_secao_financeira(
         "financeiro_por_ciclo": linhas_financeiro,
         "pc_por_ciclo": linhas_pc,
         "delta_total_financeiro": (
-            round(sum(_f(linha["delta"]) for linha in linhas_financeiro), 2)
-            if linhas_financeiro else None
+            round(sum(float(linha["delta"]) for linha in linhas_financeiro), 2)
+            if linhas_financeiro and all(_num_ou_none(linha["delta"]) is not None
+                                        for linha in linhas_financeiro) else None
         ),
         "delta_total_pc": (
             round(sum(_f(linha["delta"]) for linha in linhas_pc), 2)

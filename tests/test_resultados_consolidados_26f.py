@@ -52,7 +52,9 @@ def test_quatro_tabelas_e_um_status_global(wb):
     # coordenada e mesmo nome definido. O redesign nao a moveu nem a redefiniu —
     # apenas parou de repetir seu texto na tela (o selo G1 a espelha).
     formula_status = str(ws["B3"].value)
-    assert formula_status.startswith("=IF(OR($H$8=")
+    # Coleta 12.0: a trava de coerencia metodo x fonte (T58=1) entrou como
+    # primeira condicao do OR que leva a REVISE; o restante segue igual.
+    assert formula_status.startswith("=IF(OR(MEMORIA_RESULTADOS!$T$58=1,$H$8=")
     for estado in ("VALIDADO", "ESTIMADO", "REVISE"):
         assert estado in formula_status
     assert "COUNTIF($H$43:$H$50" in formula_status
@@ -62,8 +64,18 @@ def test_quatro_tabelas_e_um_status_global(wb):
     # das proprias tabelas (linhas 9 e 15); a secao 4 e formula para exibir o
     # ciclo real em execucao.
     assert ws["A9"].value == "1. COMO O VTA FOI CALCULADO"
-    assert ws["A15"].value == "2. EXECUÇÃO E RETROATIVO POR CICLO"
-    assert ws["A24"].value == "3. REMANESCENTE TOTAL POR CICLO"
+    # PC-UX-1 (_apresentacao_pc_xls): no metodo PCs o titulo da secao 2 diz
+    # "execucao reconhecida em PCs"; nos demais metodos o titulo homologado
+    # permanece literal.
+    assert ws["A15"].value == (
+        '=IF($B$5="PCs","2. EXECUÇÃO RECONHECIDA EM PCs POR CICLO",'
+        '"2. EXECUÇÃO E RETROATIVO POR CICLO")'
+    )
+    # PC-UX-1: no metodo PCs a secao 3 mostra referencias, nao saldo.
+    assert ws["A24"].value == (
+        '=IF($B$5="PCs","3. REMANESCENTE — REFERÊNCIAS POR CICLO",'
+        '"3. REMANESCENTE TOTAL POR CICLO")'
+    )
     assert str(ws["A33"].value).startswith("=IF(UPPER(CONTROLE!$B$2)=")
     assert "4. CICLO ATUAL EM EXECUÇÃO" in str(ws["A33"].value)
     assert ws["A41"].value == "5. AJUSTES MANUAIS"
@@ -89,6 +101,15 @@ def test_linhas_separadoras_permanecem_visualmente_brancas(wb):
                 assert getattr(cel.border, lado).style is None, (
                     f"{coluna}{linha} tem borda {lado}"
                 )
+            if linha == 8 and coluna in "ACDE":
+                # XLS-PC-VTA-ALIGN-1: a faixa 8 recebe o card do POTENCIAL e o
+                # "RETROATIVO CONSIDERADO NO VTA" SOMENTE no metodo PCs. Fora
+                # dele a formula devolve "" e a linha continua branca.
+                assert str(cel.value).startswith((
+                    '=IF(MEMORIA_RESULTADOS!$B$4<>"PCs","",',
+                    '=IF(OR(MEMORIA_RESULTADOS!$B$4<>"PCs",',
+                )), f"{coluna}8 sem a guarda do metodo PCs: {cel.value!r}"
+                continue
             if cel.value not in (None, ""):
                 assert cel.number_format == ";;;", (
                     f"{coluna}{linha} tem conteudo renderizavel: {cel.value!r}"
@@ -98,9 +119,18 @@ def test_linhas_separadoras_permanecem_visualmente_brancas(wb):
     # As formulas canonicas das linhas separadoras continuam existindo.
     assert str(ws["H8"].value).startswith("=IF(OR(VTA_FINAL")
     assert str(ws["A23"].value).startswith("=IF(OR(MEMORIA_RESULTADOS!$B$4")
-    assert str(ws["A39"].value).startswith("=IF(MEMORIA_RESULTADOS!$W$49")
+    # Coleta 11.8: o ramo da posicao atual (T49=1) vem antes do nucleo W49.
+    a39 = str(ws["A39"].value)
+    assert a39.startswith("=IF(MEMORIA_RESULTADOS!$T$49=1,")
+    assert ',IF(MEMORIA_RESULTADOS!$W$49=1,' in a39
     # E os espelhos de apresentacao vivem DENTRO dos blocos.
-    assert str(ws["E16"].value).startswith('=IF($A$23="","",')
+    # RESULTADOS-SEM-EFEITO-150 substituiu o texto pequeno de E15:H21 (espelho
+    # de A23) pelo quadro explicativo por ciclo, que quebra o MESMO predicado
+    # de T28:T30 (tools/aplicar_resultados_sem_efeito_150.py). A23 segue
+    # intacta acima; E16 passou a ser a nota do quadro.
+    assert ws["E16"].value == (
+        '=IF(MEMORIA_RESULTADOS!$T$99=1,MEMORIA_RESULTADOS!$T$110,"")'
+    )
     assert ws["E35"].value == '=IF($A$39="","",$A$39)'
 
 
@@ -236,8 +266,11 @@ def test_26f1_h14_completude_por_ciclo_obrigatorio(wb):
     MANUAL VALIDADO encerra o retroativo no total oficial (MEMORIA!A6).
     """
     formula = str(wb[_aba_tecnica_resultados(wb)]["H14"].value)
+    # Coleta 12.0: fonte do metodo vazia (T58=1) leva a completude a REVISE
+    # antes de qualquer outra regra; o nucleo 26F segue intacto em seguida.
     assert formula.startswith(
-        '=IF(ISNUMBER(SEARCH("MANUAL VALIDADO",MEMORIA_RESULTADOS!$F$16)),'
+        '=IF(MEMORIA_RESULTADOS!$T$58=1,"REVISE",'
+        'IF(ISNUMBER(SEARCH("MANUAL VALIDADO",MEMORIA_RESULTADOS!$F$16)),'
         '"VALIDADO",'
     )
     for lin_par, lin_res in zip(range(2, 7), range(16, 21)):

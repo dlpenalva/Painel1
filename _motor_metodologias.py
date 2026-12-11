@@ -473,6 +473,16 @@ def montar_motor_metodologias(leitura: dict[str, Any], painel: dict[str, Any]) -
             "pendencias": pend,
             "confirmacao_requerida": True,
         }
+        # 12.34 (decisao do usuario, 11/12/2026): com o VTA bloqueado por trava
+        # de seguranca (auditoria_c4_referencia, que agrega E1-E7), nenhum
+        # "valor recomendado" pode ser publicado — ele seria lido como valor do
+        # contrato. O numero da alternativa continua so em "alternativas", para
+        # auditoria.
+        auditoria_c4 = leitura.get("auditoria_c4_referencia") or {}
+        if auditoria_c4.get("bloqueado"):
+            resultado["valor_recomendado"] = None
+            resultado["bloqueado_por_trava"] = True
+            resultado["motivos_bloqueio"] = list(auditoria_c4.get("motivos") or [])
 
     return {
         "disponivel": True,

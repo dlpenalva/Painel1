@@ -393,7 +393,10 @@
     "• Ciclo 3: 0,00% – tempestivo, efeitos financeiros pendentes de definição;",
     "• Ciclo 4: 0,00% – fora da apuracao, efeitos financeiros pendentes de definição.",
     "Variação Acumulada Final: 2,89%.",
-    "Eventuais ciclos preclusos permanecem registrados para fins de histórico e memória contratual, sem geração de efeitos financeiros retroativos."
+    "Ciclo 1",
+    "Ciclo 2",
+    "Ciclo 3",
+    "Ciclo 4"
    ]
   },
   "despacho_saneador": {
@@ -408,13 +411,12 @@
     "C3 | 01/02/2026 | 13/02/2026 | TEMPESTIVO | A partir de 02/2026 | 2,89%",
     "Valor pago no período analisado | R$ 7.300.890,27",
     "Valor devido após a atualização contratual | R$ 7.325.569,74",
-    "Retroativo a pagar | R$ 24.679,47",
-    "Valor Total Atualizado do Contrato | R$ 8.713.821,69"
+    "Retroativo a pagar | [PREENCHER: Valor retroativo a pagar]"
    ]
   },
   "dou": {
    "reajuste_contratual": "C1: 0,00%; C2: 0,00%; C3: 2,89%. Percentual acumulado: 2,89%",
-   "valor_total_atualizado": 8713821.69
+   "valor_total_atualizado": 0.0
   },
   "sumario_executivo": {
    "ciclos": [
@@ -515,31 +517,10 @@
     }
    ],
    "composicao_vta": {
-    "componentes": [
-     {
-      "descricao": "Executado apurado",
-      "potencial": false,
-      "valor": 7300890.27
-     },
-     {
-      "descricao": "Ajustes ainda devidos",
-      "potencial": false,
-      "valor": 24679.47
-     },
-     {
-      "descricao": "Remanescente atualizado",
-      "potencial": false,
-      "valor": 1388251.95
-     }
-    ],
-    "exibivel": true,
+    "componentes": [],
+    "exibivel": false,
     "metodo": "financeiro",
-    "retroativo_potencial": null,
-    "retroativo_potencial_apurado": null,
-    "sem_potencial": null,
-    "tem_parcela_potencial": false,
-    "tem_potencial_apurado": false,
-    "total": 8713821.69
+    "total": null
    },
    "observacoes": {
     "advertencias": [],
@@ -548,6 +529,7 @@
     "limitacoes_evidencias": [
      "Evidencia de pcs nao localizada no MasterFile lido.",
      "Evidencia de consumidos nao localizada no MasterFile lido.",
+     "Evidencia de remanescentes nao localizada no MasterFile lido.",
      "parametros: parametros: ciclo fora do catalogo C0-C4 ignorado em linha 10: 'COMPUTA?'.",
      "parametros: parametros: ciclo fora do catalogo C0-C4 ignorado em linha 11: 'NAO'.",
      "parametros: parametros: ciclo fora do catalogo C0-C4 ignorado em linha 12: 'SIM'.",
@@ -564,6 +546,8 @@
      "historico_VU: historico_VU: item '7' sem VU original.",
      "historico_VU: historico_VU: item '8' sem VU original.",
      "execucao_saldo: Aba 'itens_Execucao_Saldo' nao presente — entrada XLS consolidada nao preenchida (opcional em v10.1; ciclos e indices devem ser fornecidos pela GCC).",
+     "VTA Financeiro: pagamento em competência alcançada pela fotografia de abertura; execução e saldo na mesma referência não comprovados. Não somar datas distintas. Confira a cobertura, a posição física e as parcelas pagas/pendentes ou a base formalizada.",
+     "composicao_vta: VTA Financeiro: pagamento em competência alcançada pela fotografia de abertura; execução e saldo na mesma referência não comprovados. Não somar datas distintas. Confira a cobertura, a posição física e as parcelas pagas/pendentes ou a base formalizada.",
      "Coleta anterior ao modelo 11.0 reconhecida por assinatura estrutural (PRE_11_L1); entradas do entrada_xls preservadas. Derivados recompostos pela regra vigente (percentual oficial de duas casas) nos blocos: parametros, financeiro, historico_VU, itens_Remanesc, itens_RC, itens_Consumidos, itens_PC, CICLO_EM_EXECUCAO."
     ],
     "reajuste_negativo": [],
@@ -571,20 +555,21 @@
    },
    "sintese": {
     "ciclo_referencia_acumulado": "C3",
-    "justificativa_metodologia": "Usa financeiro para o que ja ocorreu e remanescente para a parcela futura.",
+    "justificativa_metodologia": "Usa a execucao financeira como evidencia mais forte de valor realizado.",
     "metodo_vta": "Financeiro",
-    "resumo_executivo": "Conclusao recomendada: Preparar apostilamento. Ha retroativo reconhecido e evidencias suficientes para preparar a formalizacao. Metodologia: Financeiro + Remanescentes. Valor recomendado pela metodologia: R$ 8.689.142,22.",
-    "retroativo_estado": "reconhecido",
-    "retroativo_total": 24679.47,
+    "resumo_executivo": "Conclusao recomendada: Submeter a analise e ao reconhecimento administrativo competente antes de formalizar. Ha retroativo reconhecido no calculo (execucao paga); o calculo nao comprova aprovacao administrativa. A formalizacao depende de analise e de reconhecimento pela autoridade competente. Metodologia: Financeiro. Valor recomendado pela metodologia: nenhum, porque o VTA esta bloqueado pela trava de seguranca.",
+    "retroativo_estado": "Valor não exibido: divergência relevante XLS × Python pendente de equalização antes da formalização.",
+    "retroativo_total": null,
     "situacao_processo": "apto_para_confirmacao",
     "variacao_acumulada": 0.0289,
-    "vta": 8713821.69,
-    "vta_execucao_atualizada": 7325569.74,
-    "vta_motivo": null,
-    "vta_natureza": "VALOR_TOTAL_ATUALIZADO_COM_RESSALVA",
+    "vta": null,
+    "vta_execucao_atualizada": null,
+    "vta_motivo": "VTA Financeiro: pagamento em competência alcançada pela fotografia de abertura; execução e saldo na mesma referência não comprovados. Não somar datas distintas. Confira a cobertura, a posição física e as parcelas pagas/pendentes ou a base formalizada.",
+    "vta_natureza": "INDETERMINADO",
+    "vta_previa": null,
     "vta_retroativo_potencial": null,
     "vta_retroativo_potencial_apurado": null,
-    "vta_saldo_remanescente_atualizado": 1388251.95,
+    "vta_saldo_remanescente_atualizado": null,
     "vta_sem_potencial": null,
     "vta_tem_parcela_potencial": false,
     "vta_tem_potencial_apurado": false
@@ -597,10 +582,8 @@
     "5. A memória de cálculo constante em [PREENCHER: Referencia da memoria de calculo], que apurou os ciclos de reajuste, os percentuais aplicáveis, os efeitos financeiros, o retroativo reconhecido e a composição do Valor Total Atualizado do Contrato;",
     "6. O índice contratual utilizado na análise, qual seja ICTI (Ipeadata), e o percentual acumulado apurado de 2,89%;",
     "2. Da apuração financeira dos valores retroativos",
-    "2.1. A apuração financeira consolidada indicou, na execução realizada por competência, valor pago efetivo de R$ 7.300.890,27 e valor devido após o reajuste de R$ 7.325.569,74, resultando em valor retroativo a pagar de R$ 24.679,47, conforme Quadro 2.",
-    "3.2. O retroativo reconhecido de R$ 24.679,47 já está incorporado ao valor da execução atualizada considerado na composição do Quadro 3. Por essa razão, ele não é somado novamente como parcela separada, pois isso resultaria em dupla contagem do mesmo valor.",
+    "2.1. A apuração financeira consolidada indicou, na execução realizada por competência, valor pago efetivo de R$ 7.300.890,27 e valor devido após o reajuste de R$ 7.325.569,74, resultando em valor retroativo a pagar de Não apurado, conforme Quadro 2.",
     "5.2. Os aditivos e supressões computáveis integram o Valor Total Atualizado quando não estiverem refletidos na execução atualizada, no saldo remanescente ou no valor formalizado anterior, vedada a dupla contagem.",
-    "7.1. A CONTRATADA deverá atualizar a garantia contratual, prevista na cláusula própria do Contrato, no prazo contratualmente estabelecido, observado o Valor Total Atualizado do Contrato de R$ 8.713.821,69.",
     "ANEXO 1 - HISTÓRICO DOS VALORES UNITÁRIOS POR CICLO",
     "Ref. | Ciclo | Percentual aplicado | Efeitos financeiros | Situação",
     "A | C1 | 0,00% | Sem efeitos financeiros | PRECLUSO",
@@ -612,10 +595,11 @@
     "C1 | R$ 853.961,00 | R$ 853.961,00 | R$ 0,00",
     "C2 | R$ 853.961,00 | R$ 853.961,00 | R$ 0,00",
     "C3 | R$ 853.961,00 | R$ 878.640,47 | R$ 24.679,47",
-    "Total | R$ 7.300.890,27 | R$ 7.325.569,74 | R$ 24.679,47",
-    "A | Execução atualizada anterior ao corte | R$ 7.325.569,74",
-    "B | Saldo remanescente atualizado no corte | R$ 1.388.251,95",
-    "Total (A + B) | Valor Total Atualizado do Contrato | R$ 8.713.821,69",
+    "Total | R$ 7.300.890,27 | R$ 7.325.569,74 | Não apurado",
+    "A | C0 - execução atualizada | R$ 4.739.007,27",
+    "B | C1 - execução atualizada | R$ 853.961,00",
+    "C | C2 - execução atualizada | R$ 853.961,00",
+    "D | C3 - execução atualizada | R$ 903.319,94",
     "Item | VU_C0 | VU_C1 | VU_C2 | VU_C3",
     "1 | R$ 229.784,40 | R$ 229.784,40 | R$ 229.784,40 | R$ 236.425,17",
     "2 | R$ 1.817.722,00 | R$ 1.817.722,00 | R$ 1.817.722,00 | R$ 1.870.254,17",
@@ -688,10 +672,24 @@
    "historico_VU: historico_VU: item '7' sem VU original.",
    "historico_VU: historico_VU: item '8' sem VU original.",
    "execucao_saldo: Aba 'itens_Execucao_Saldo' nao presente — entrada XLS consolidada nao preenchida (opcional em v10.1; ciclos e indices devem ser fornecidos pela GCC).",
+   "VTA Financeiro: pagamento em competência alcançada pela fotografia de abertura; execução e saldo na mesma referência não comprovados. Não somar datas distintas. Confira a cobertura, a posição física e as parcelas pagas/pendentes ou a base formalizada.",
+   "composicao_vta: VTA Financeiro: pagamento em competência alcançada pela fotografia de abertura; execução e saldo na mesma referência não comprovados. Não somar datas distintas. Confira a cobertura, a posição física e as parcelas pagas/pendentes ou a base formalizada.",
    "Coleta anterior ao modelo 11.0 reconhecida por assinatura estrutural (PRE_11_L1); entradas do fiscal preservadas. Derivados recompostos pela regra vigente (percentual oficial de duas casas) nos blocos: parametros, financeiro, historico_VU, itens_Remanesc, itens_RC, itens_Consumidos, itens_PC, CICLO_EM_EXECUCAO."
   ],
-  "bloqueios": [],
-  "campos_nao_confiaveis": [],
+  "bloqueios": [
+   "A composição do valor contratual possui diferença material pendente.",
+   "Esta Coleta foi gerada com precisão de reajuste anterior à regra vigente. Os valores financeiros gravados no arquivo podem divergir dos valores calculados com o percentual oficial de duas casas. Regere a Coleta e faça novo upload antes da formalização.",
+   "VTA Financeiro: pagamento em competência alcançada pela fotografia de abertura; execução e saldo na mesma referência não comprovados. Não somar datas distintas. Confira a cobertura, a posição física e as parcelas pagas/pendentes ou a base formalizada.",
+   "Divergência relevante XLS × Python em RETRO_FIN (Retroativo financeiro): XLS=24678.92 vs Python=24679.47. Nenhum dos resultados é adotado automaticamente; equalizar antes de formalizar.",
+   "Divergência relevante XLS × Python em RETRO_OFICIAL (Retroativo oficial): XLS=24678.92 vs Python=24679.47. Nenhum dos resultados é adotado automaticamente; equalizar antes de formalizar.",
+   "Divergência relevante XLS × Python em REM_ATUALIZADO_OFICIAL (Valor remanescente atualizado): XLS=1388251.07 vs Python=1388251.95. Nenhum dos resultados é adotado automaticamente; equalizar antes de formalizar."
+  ],
+  "campos_nao_confiaveis": [
+   "REM_ATUALIZADO_OFICIAL",
+   "RETRO_FIN",
+   "RETRO_OFICIAL",
+   "VTA_FINAL"
+  ],
   "ciclo_vigente": "C3",
   "ciclos": [
    {
@@ -776,57 +774,21 @@
    "C3"
   ],
   "composicao_vta": {
-   "conciliada": true,
-   "disponivel": true,
-   "exibivel": true,
+   "conciliada": null,
+   "disponivel": false,
+   "exibivel": false,
    "ha_aditivos_nao_computados": false,
-   "linhas": [
-    {
-     "ciclo": null,
-     "descricao": "Executado apurado",
-     "explicacao": "Valores efetivamente pagos, conforme informados na aba Financeiro.",
-     "fator_acumulado": null,
-     "fonte": "financeiro",
-     "ref": "A",
-     "tipo": "execucao",
-     "valor_atualizado": 7300890.27,
-     "valor_base": 7300890.27
-    },
-    {
-     "ciclo": null,
-     "descricao": "Ajustes ainda devidos",
-     "explicacao": "Reajuste ja reconhecido e ainda nao contido no valor pago.",
-     "fator_acumulado": null,
-     "fonte": "retroativo",
-     "ref": "B",
-     "tipo": "ajustes_devidos",
-     "valor_atualizado": 24679.47,
-     "valor_base": 24679.47
-    },
-    {
-     "ciclo": "C3",
-     "descricao": "Remanescente atualizado",
-     "explicacao": "Saldo que ainda falta executar, ja atualizado.",
-     "fator_acumulado": 1.0289,
-     "fonte": "posicao_contratual",
-     "ref": "C",
-     "tipo": "saldo_remanescente",
-     "valor_atualizado": 1388251.95,
-     "valor_base": 1349258.38
-    }
-   ],
-   "mensagem": null
+   "linhas": [],
+   "mensagem": "A composição detalhada do VTA não está disponível."
   },
   "convergencia_xls_python": {
    "campos": [
     {
      "campo": "RETRO_FIN",
-     "causa": "precisao_percentual_anterior",
-     "nota": "O XLS legado calculou este valor com a precisão de reajuste anterior; o mesmo motor reproduz o valor do XLS com os derivados legados e o recompõe pela regra vigente.",
+     "nota": null,
      "python": 24679.47,
-     "python_legado_reproduzido": 24678.92,
      "rotulo": "Retroativo financeiro",
-     "status": "DIVERGENCIA_COMPATIBILIZADA",
+     "status": "DIVERGENCIA_RELEVANTE",
      "xls": 24678.92
     },
     {
@@ -847,12 +809,10 @@
     },
     {
      "campo": "RETRO_OFICIAL",
-     "causa": "precisao_percentual_anterior",
-     "nota": "O XLS legado calculou este valor com a precisão de reajuste anterior; o mesmo motor reproduz o valor do XLS com os derivados legados e o recompõe pela regra vigente.",
+     "nota": null,
      "python": 24679.47,
-     "python_legado_reproduzido": 24678.92,
      "rotulo": "Retroativo oficial",
-     "status": "DIVERGENCIA_COMPATIBILIZADA",
+     "status": "DIVERGENCIA_RELEVANTE",
      "xls": 24678.92
     },
     {
@@ -873,33 +833,54 @@
     },
     {
      "campo": "REM_ATUALIZADO_OFICIAL",
-     "causa": "precisao_percentual_anterior",
-     "nota": "O XLS legado calculou este valor com a precisão de reajuste anterior; o mesmo motor reproduz o valor do XLS com os derivados legados e o recompõe pela regra vigente.",
+     "nota": null,
      "python": 1388251.95,
-     "python_legado_reproduzido": 1388251.07,
      "rotulo": "Valor remanescente atualizado",
-     "status": "DIVERGENCIA_COMPATIBILIZADA",
+     "status": "DIVERGENCIA_RELEVANTE",
      "xls": 1388251.07
     },
     {
      "campo": "VTA_FINAL",
-     "causa": "precisao_percentual_anterior",
-     "nota": "O XLS legado calculou este valor com a precisão de reajuste anterior; o mesmo motor reproduz o valor do XLS com os derivados legados e o recompõe pela regra vigente.",
-     "python": 8713821.69,
-     "python_legado_reproduzido": 8713820.26,
+     "nota": "Sem contraparte Python disponivel — comparacao nao aplicavel.",
+     "python": null,
      "rotulo": "VTA final",
-     "status": "DIVERGENCIA_COMPATIBILIZADA",
+     "status": null,
      "xls": 8713820.26
     }
    ],
    "disponivel": true,
-   "divergencias_relevantes": [],
+   "divergencias_relevantes": [
+    {
+     "campo": "RETRO_FIN",
+     "nota": null,
+     "python": 24679.47,
+     "rotulo": "Retroativo financeiro",
+     "status": "DIVERGENCIA_RELEVANTE",
+     "xls": 24678.92
+    },
+    {
+     "campo": "RETRO_OFICIAL",
+     "nota": null,
+     "python": 24679.47,
+     "rotulo": "Retroativo oficial",
+     "status": "DIVERGENCIA_RELEVANTE",
+     "xls": 24678.92
+    },
+    {
+     "campo": "REM_ATUALIZADO_OFICIAL",
+     "nota": null,
+     "python": 1388251.95,
+     "rotulo": "Valor remanescente atualizado",
+     "status": "DIVERGENCIA_RELEVANTE",
+     "xls": 1388251.07
+    }
+   ],
    "sem_cache": false,
-   "status_geral": "DIVERGENCIA_COMPATIBILIZADA",
+   "status_geral": "DIVERGENCIA_RELEVANTE",
    "tolerancia": 0.005
   },
   "data_corte": "2026-08-12",
-  "execucao_atualizada_do_ciclo": 7325569.739999999,
+  "execucao_atualizada_do_ciclo": null,
   "fator_acumulado_global": 1.0289,
   "fora_do_corte": {
    "aplicavel": false,
@@ -908,16 +889,14 @@
    "valor_informado": null
   },
   "formalizacao": {
-   "bloqueada": false,
-   "mensagem": "Sem bloqueio explícito à formalização.",
-   "status": "SEM BLOQUEIO"
+   "bloqueada": true,
+   "mensagem": "A composição do valor contratual possui diferença material pendente.",
+   "status": "BLOQUEADA"
   },
   "indice": "ICTI (Ipeadata)",
-  "informacoes": [
-   "Coleta de versão anterior compatibilizada com o modelo atual. Os resultados foram recalculados pelas regras vigentes."
-  ],
+  "informacoes": [],
   "medidas_pc_aplicaveis": false,
-  "mensagem_status": "Conclusão reproduzida da aba RESULTADOS do XLS.",
+  "mensagem_status": "O VTA ou o método da apuração não estão disponíveis nesta leitura.",
   "metodo": {
    "codigo": "financeiro",
    "rotulo": "Financeiro"
@@ -961,7 +940,9 @@
   },
   "remanescente_atualizado": 1388251.95,
   "remanescente_original": 1349258.38,
-  "ressalvas": [],
+  "ressalvas": [
+   "Há campos materiais que dependem de confirmação."
+  ],
   "retroativo_por_ciclo": [
    {
     "ciclo": "C0",
@@ -1129,14 +1110,14 @@
   "status_apuracao": {
    "bruto": "VALIDADO",
    "codigo": "VALIDADO",
-   "conclusivo": true,
+   "conclusivo": false,
    "disponivel": true,
-   "mensagem": "Conclusão reproduzida da aba RESULTADOS do XLS.",
+   "mensagem": "O VTA ou o método da apuração não estão disponíveis nesta leitura.",
    "origem": "resultados_xls",
-   "rotulo": "VALIDADO",
-   "status_politica": "PRONTO_PARA_VALIDACAO_FISCAL"
+   "rotulo": "PENDENTE DE CONFIRMAÇÃO",
+   "status_politica": "BLOQUEADO_PARA_FORMALIZACAO"
   },
-  "status_confiabilidade": "VALIDADO",
+  "status_confiabilidade": "PENDENTE DE CONFIRMAÇÃO",
   "status_resultados_xls": {
    "geral": "VALIDADO",
    "metodo_retroativo": "Financeiro",
@@ -1166,11 +1147,11 @@
    "vta": "CALCULADO — CONFERIR"
   },
   "totais_canonicos_pc": {},
-  "valor_atualizado_contrato": 8713821.69,
+  "valor_atualizado_contrato": null,
   "valor_atualizado_em_analise": null,
   "variacao_acumulada_global": 0.028899999999999926,
-  "vta_oficial": 8713821.69,
-  "vta_origem": "vta_canonico",
+  "vta_oficial": null,
+  "vta_origem": "indisponivel",
   "vta_usa_ultima_posicao": false
  }
 }

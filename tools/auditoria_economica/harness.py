@@ -42,8 +42,8 @@ def recalcular(caminhos):
     subprocess.run([py, str(AUD / "lo_recalc.py"), *map(str, caminhos)], check=True, timeout=1800)
 
 CELULAS = {
-    "MEMORIA_RESULTADOS": ["BF2", "BF3", "BF4", "BF5", "BF9", "BF10", "B26", "B23", "B20", "B21", "B22", "C35", "D35", "T25", "T49", "AT2", "AT3", "AT4", "AT5",
-                           "B15", "B16", "C15", "D15", "D20", "F20", "D33", "BB2", "AL2", "AL9"],
+    "MEMORIA_RESULTADOS": ["BF2", "BF3", "BF4", "BF5", "BF9", "BF10", "BF11", "B26", "B23", "B20", "B21", "B22", "B35", "C35", "D35", "T25", "T49", "AT2", "AT3", "AT4", "AT5",
+                           "B15", "B16", "C15", "D15", "D20", "F20", "D33", "BB2", "AL2", "AL9", "AL11", "BA2", "BA3"],
     "RESULTADOS": ["B9", "C9", "D9", "E9", "F9", "C17", "C18", "C19", "C20", "C23", "C27", "C12"],
     "CICLO_EM_EXECUCAO": ["A9", "A11"],
 }
@@ -59,6 +59,10 @@ def ler(caminho):
         out["py.retro"] = r.get("valor_represado_a_pagar")
         out["py.saldo"] = r.get("remanescente_reajustado")
         out["py.bloq"] = r.get("formalizacao_bloqueada")
+        mem = (r.get("objeto_processo") or {}).get("memoria_por_ciclo") or {}
+        out["py.a3n"] = bool(mem.get("a3n_bloqueado"))
+        out["py.fonte_saldo"] = (mem.get("saldo_consumidos_oficial") or {}).get("fonte")
+        out["py.composicao"] = (r.get("composicao_vta") or {}).get("vta_composicao")
         out["py.status"] = (r.get("reconciliacao_xls_python") or {}).get("status_geral")
     except Exception as e:  # bloqueio do upload é resultado válido (fail-closed)
         out["py.erro"] = f"{type(e).__name__}: {str(e)[:200]}"
