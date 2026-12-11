@@ -23,3 +23,9 @@ referência histórica. Nenhum é publicado como VTA.
 Ponto para revisão: com o VTA bloqueado, a regra 26H ainda mostra o VTA do XLS como
 "R$ 8.713.820,26 — PRÉVIA" no Despacho/Termo da fotografia. No app esses documentos estão
 desabilitados; o teste garante que esse valor nunca aparece sem o rótulo PRÉVIA.
+
+## Efeito colateral esperado: cenário sintético 11 (`11_pcs_sem_efeito_financeiro`)
+1 diferença: o resumo executivo deixa de dizer "Valor recomendado pela metodologia: R$ 421.750,00"
+e passa a dizer "nenhum, porque o VTA esta bloqueado pela trava de seguranca". Nesse cenário o
+VTA já não era emitido (trava "VTA PCs não emitido: há consumo entre a fotografia do ciclo vigente
+e o início do efeito financeiro") e a formalização já estava bloqueada. É a mesma regra da decisão.
