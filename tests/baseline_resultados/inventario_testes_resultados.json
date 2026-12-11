@@ -952,7 +952,7 @@
   },
   {
    "arquivo": "tests/test_a3n_posicao_itens_1234.py",
-   "linha": 16,
+   "linha": 21,
    "teste": "_caso",
    "referencia": "for nome in (\"parametros\",\"MEMORIA_RESULTADOS\",\"itens_Remanesc\",\"itens_Consumidos\"):",
    "coordenadas": [
@@ -966,7 +966,7 @@
   },
   {
    "arquivo": "tests/test_a3n_posicao_itens_1234.py",
-   "linha": 20,
+   "linha": 25,
    "teste": "_caso",
    "referencia": "m=w[\"MEMORIA_RESULTADOS\"];m[\"B4\"]=metodo;m[\"BB1\"]=\"ITENS_POSICAO_OFICIAL\"",
    "coordenadas": [
@@ -992,7 +992,7 @@
   },
   {
    "arquivo": "tests/test_a3n_posicao_itens_1234.py",
-   "linha": 63,
+   "linha": 68,
    "teste": "test_a3n_cache_bloqueado_independente_de_prova",
    "referencia": "w[\"MEMORIA_RESULTADOS\"][\"BF11\"]=\"BLOQUEADO\"",
    "coordenadas": [
@@ -1006,7 +1006,7 @@
   },
   {
    "arquivo": "tests/test_a3n_posicao_itens_1234.py",
-   "linha": 87,
+   "linha": 92,
    "teste": "test_a3n_formula_gerada_preserva_travas_e_fontes",
    "referencia": "m=w[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [
