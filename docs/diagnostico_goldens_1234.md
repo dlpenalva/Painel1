@@ -6,7 +6,8 @@ por padrão; `CL8US_GOLDENS_DIR` / `CL8US_GOLDENS_PC_DIR` continuam valendo.
 
 ## Resultado
 - 1 passa, 5 pulam (faltam `Coleta_Reajuste_C3_ICTI_25agosto2026.xlsx` e `Coleta_SMOKE_PR78_79.xlsx`), 7 falham.
-- As mesmas 7 falham na produção 42eaf29. Em 9864e97 (01/10) as 8 passam: o arquivo é o golden correto.
+- Mais 2 testes de `test_percentual_oficial_duas_casas.py` importam o mesmo golden e falham pelo mesmo motivo (9 no total).
+- As mesmas 9 falham na produção 42eaf29. Em 9864e97 (01/10) as 8 passam: o arquivo é o golden correto.
 - Bisect dentro do PR #217 (bf9e637..4a86096): primeiro commit ruim = **4e34c4f**
   "fix(vta): protege referencia financeira e cadeia C4; gate economico".
 
