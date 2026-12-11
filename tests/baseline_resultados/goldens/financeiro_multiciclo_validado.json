@@ -411,8 +411,7 @@
     "C3 | 01/02/2026 | 13/02/2026 | TEMPESTIVO | A partir de 02/2026 | 2,89%",
     "Valor pago no período analisado | R$ 7.300.890,27",
     "Valor devido após a atualização contratual | R$ 7.325.569,74",
-    "Retroativo a pagar | [PREENCHER: Valor retroativo a pagar]",
-    "Valor Total Atualizado do Contrato | R$ 8.713.820,26 — PRÉVIA"
+    "Retroativo a pagar | [PREENCHER: Valor retroativo a pagar]"
    ]
   },
   "dou": {
@@ -565,9 +564,9 @@
     "variacao_acumulada": 0.0289,
     "vta": null,
     "vta_execucao_atualizada": null,
-    "vta_motivo": "Valor não exibido: divergência relevante XLS × Python pendente de equalização antes da formalização.",
+    "vta_motivo": "VTA Financeiro: pagamento em competência alcançada pela fotografia de abertura; execução e saldo na mesma referência não comprovados. Não somar datas distintas. Confira a cobertura, a posição física e as parcelas pagas/pendentes ou a base formalizada.",
     "vta_natureza": "INDETERMINADO",
-    "vta_previa": 8713820.26,
+    "vta_previa": null,
     "vta_retroativo_potencial": null,
     "vta_retroativo_potencial_apurado": null,
     "vta_saldo_remanescente_atualizado": null,
@@ -585,7 +584,6 @@
     "2. Da apuração financeira dos valores retroativos",
     "2.1. A apuração financeira consolidada indicou, na execução realizada por competência, valor pago efetivo de R$ 7.300.890,27 e valor devido após o reajuste de R$ 7.325.569,74, resultando em valor retroativo a pagar de [PREENCHER: Valor retroativo a pagar], conforme Quadro 2.",
     "5.2. Os aditivos e supressões computáveis integram o Valor Total Atualizado quando não estiverem refletidos na execução atualizada, no saldo remanescente ou no valor formalizado anterior, vedada a dupla contagem.",
-    "7.1. A CONTRATADA deverá atualizar a garantia contratual, prevista na cláusula própria do Contrato, no prazo contratualmente estabelecido, observado o Valor Total Atualizado do Contrato de R$ 8.713.820,26 — PRÉVIA.",
     "ANEXO 1 - HISTÓRICO DOS VALORES UNITÁRIOS POR CICLO",
     "Ref. | Ciclo | Percentual aplicado | Efeitos financeiros | Situação",
     "A | C1 | 0,00% | Sem efeitos financeiros | PRECLUSO",
@@ -602,7 +600,6 @@
     "B | C1 - execução atualizada | R$ 853.961,00",
     "C | C2 - execução atualizada | R$ 853.961,00",
     "D | C3 - execução atualizada | R$ 903.319,94",
-    "Total (A + B + C + D) | Valor Total Atualizado do Contrato | R$ 8.713.820,26 — PRÉVIA",
     "Item | VU_C0 | VU_C1 | VU_C2 | VU_C3",
     "1 | R$ 229.784,40 | R$ 229.784,40 | R$ 229.784,40 | R$ 236.425,17",
     "2 | R$ 1.817.722,00 | R$ 1.817.722,00 | R$ 1.817.722,00 | R$ 1.870.254,17",
