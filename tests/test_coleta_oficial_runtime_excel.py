@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from openpyxl import load_workbook
-
+from tests._excel_com import com_abrir, com_metodo
 from _coleta_oficial import ABAS_COLETA_GERADA, gerar_coleta_oficial_preenchida
 from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
 
@@ -111,21 +111,21 @@ def _excel_editar_e_inspecionar(caminho: Path, editar, inspecionar):
     excel.DisplayAlerts = False
     pasta = None
     try:
-        pasta = tentar(lambda: excel.Workbooks.Open(
-            str(caminho.resolve()), UpdateLinks=0, ReadOnly=False, CorruptLoad=0
-        ))
+        pasta = tentar(lambda: com_abrir(excel,
+            caminho.resolve()
+))
         time.sleep(0.5)
         tentar(lambda: editar(pasta))
-        tentar(excel.CalculateFullRebuild)
+        tentar(lambda: com_metodo(excel, "CalculateFullRebuild"))
         resultado = tentar(lambda: inspecionar(pasta))
-        tentar(pasta.Save)
-        tentar(lambda: pasta.Close(SaveChanges=False))
+        tentar(lambda: com_metodo(pasta, "Save"))
+        tentar(lambda: com_metodo(pasta, "Close", False))
         pasta = None
         return resultado
     finally:
         if pasta is not None:
-            pasta.Close(SaveChanges=False)
-        excel.Quit()
+            com_metodo(pasta, "Close", False)
+        com_metodo(excel, "Quit")
         excel = None
         gc.collect()
         pythoncom.CoUninitialize()

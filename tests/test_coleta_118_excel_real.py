@@ -23,7 +23,7 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
-
+from tests._excel_com import com_abrir, com_metodo
 from _coleta_oficial import gerar_coleta_oficial_preenchida
 
 
@@ -143,7 +143,7 @@ def _preencher(livro, metodo: str, *, fotografia_c2, alerta_aditivo: bool,
         aditivos.Range("G2").Value = "C0"
     ciclo = livro.Worksheets("CICLO_EM_EXECUCAO")
     ciclo.Range("D5").Value2 = livro.Worksheets("CONTROLE").Range("B3").Value2
-    livro.Application.CalculateFullRebuild()
+    com_metodo(livro.Application, "CalculateFullRebuild")
     ciclo.Range("C13").Value = 800
 
 
@@ -185,28 +185,28 @@ def _rodar(tmp_path: Path, nome: str, metodo: str, *, fotografia_c2=None,
     excel.DisplayAlerts = False
     livro = None
     try:
-        abrir = lambda: excel.Workbooks.Open(  # noqa: E731
-            str(caminho.resolve()), UpdateLinks=0, ReadOnly=False, CorruptLoad=0
-        )
+        abrir = lambda: com_abrir(excel,  # noqa: E731
+            caminho.resolve()
+)
         livro = _tentar(pythoncom, abrir)
         time.sleep(1.0)
         _tentar(pythoncom, lambda: _preencher(
             livro, metodo, fotografia_c2=fotografia_c2, alerta_aditivo=alerta_aditivo,
             posicao_incompleta=posicao_incompleta,
         ))
-        _tentar(pythoncom, excel.CalculateFullRebuild)
+        _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
         resultado = _tentar(pythoncom, lambda: _ler(livro))
-        _tentar(pythoncom, livro.Save)
-        _tentar(pythoncom, lambda: livro.Close(SaveChanges=False))
+        _tentar(pythoncom, lambda: com_metodo(livro, "Save"))
+        _tentar(pythoncom, lambda: com_metodo(livro, "Close", False))
         livro = None
     finally:
         if livro is not None:
             try:
-                livro.Close(SaveChanges=False)
+                com_metodo(livro, "Close", False)
             except Exception:
                 pass
         try:
-            excel.Quit()
+            com_metodo(excel, "Quit")
         except Exception:
             pass
         excel = None

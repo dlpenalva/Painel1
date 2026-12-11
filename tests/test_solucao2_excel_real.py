@@ -13,7 +13,7 @@ import os
 
 import pytest
 from openpyxl import load_workbook
-
+from tests._excel_com import com_abrir, com_metodo, com_range
 from _coleta_oficial import gerar_coleta_oficial_preenchida
 from _leitor_masterfile_v10 import ler_masterfile_v10
 from _metodo_apuracao import ROTULO_CONSUMIDOS
@@ -82,8 +82,8 @@ def _excel(caminho: Path, tipo, entrada, outros):
         excel.Visible = False
         excel.DisplayAlerts = False
         excel.AutomationSecurity = 3
-        livro = excel.Workbooks.Open(str(caminho.resolve()), UpdateLinks=0,
-                                    ReadOnly=False, CorruptLoad=0)
+        livro = com_abrir(excel,
+                                        caminho.resolve())
         livro.Worksheets("CONTROLE").Range("B1").Value2 = ROTULO_CONSUMIDOS
         ws = livro.Worksheets("itens_Consumidos")
         for cel, valor in {"A2": "I1", "B2": 1500, "C2": 100,
@@ -102,35 +102,35 @@ def _excel(caminho: Path, tipo, entrada, outros):
         # Mesmo item I1: 1500 contratados - 1000 consumidos = 500 restantes.
         ciclo = livro.Worksheets("CICLO_EM_EXECUCAO")
         ciclo.Range("D5").Value2 = livro.Worksheets("CONTROLE").Range("B3").Value2
-        excel.CalculateFullRebuild()
+        com_metodo(excel, "CalculateFullRebuild")
         assert ciclo.Range("A13").Value2 == "I1"
         ciclo.Range("C13").Value2 = 500
-        excel.CalculateFullRebuild()
+        com_metodo(excel, "CalculateFullRebuild")
         if tipo == "Pago + pendência" and entrada == 90000 and outros is None:
             # Contraexemplos na mesma sessão: uma fotografia válida de outra
             # data ou quantidade inconsistente não pode liberar o saldo.
             rd = livro.Worksheets("RESULTADOS_DETALHE")
             corte = ciclo.Range("D5").Value2
             ciclo.Range("C13").Value2 = 501
-            excel.CalculateFullRebuild()
-            assert rd.Range("H24").Value2 == "REVISE"
+            com_metodo(excel, "CalculateFullRebuild")
+            assert com_range(rd, "H24").Value2 == "REVISE"
             ciclo.Range("C13").Value2 = 500
             ciclo.Range("D5").Value2 = corte - 1
-            excel.CalculateFullRebuild()
-            assert rd.Range("H24").Value2 == "REVISE"
+            com_metodo(excel, "CalculateFullRebuild")
+            assert com_range(rd, "H24").Value2 == "REVISE"
             ciclo.Range("D5").Value2 = corte
-            excel.CalculateFullRebuild()
+            com_metodo(excel, "CalculateFullRebuild")
         assert str(ws.Range("AN3").Formula).startswith("=")
         assert str(ws.Range("AO3").Formula).startswith("=")
         assert str(ws.Range("AP3").Formula).startswith("=")
-        livro.Save()
-        _tentar(pythoncom, lambda: livro.Close(False))
+        com_metodo(livro, "Save")
+        _tentar(pythoncom, lambda: com_metodo(livro, "Close", False))
         livro = None
     finally:
         if livro is not None:
-            _tentar(pythoncom, lambda: livro.Close(False))
+            _tentar(pythoncom, lambda: com_metodo(livro, "Close", False))
         if excel is not None:
-            _tentar(pythoncom, excel.Quit)
+            _tentar(pythoncom, lambda: com_metodo(excel, "Quit"))
         livro = excel = None
         gc.collect()
         pythoncom.CoUninitialize()

@@ -25,6 +25,40 @@ def _invoke_method(obj, name, *args, result=False):
     return raw.Invoke(dispid, 0, pythoncom.DISPATCH_METHOD, result, *args)
 
 
+
+def _com_retry(acao):
+    """Repete somente rejeicao temporaria do servidor COM."""
+    import pythoncom
+    for tentativa in range(30):
+        try:
+            return acao()
+        except Exception as exc:
+            if _codigo(exc) not in _REJEITADAS or tentativa == 29:
+                raise
+            pythoncom.PumpWaitingMessages()
+            time.sleep(.25)
+
+
+def com_metodo(obj, nome, *args):
+    return _com_retry(lambda: _invoke_method(obj, nome, *args))
+
+
+def com_abrir(excel, caminho):
+    import win32com.client
+    return _com_retry(lambda: win32com.client.Dispatch(
+        _invoke_method(excel.Workbooks, "Open", str(caminho), 0, False, result=True)))
+
+
+def com_range(aba, endereco):
+    import pythoncom
+    import win32com.client
+    def obter():
+        raw = aba._oleobj_
+        return win32com.client.Dispatch(raw.Invoke(
+            raw.GetIDsOfNames(0, "Range"), 0, pythoncom.DISPATCH_PROPERTYGET, True, endereco))
+    return _com_retry(obter)
+
+
 def recalcular(caminho: Path):
     import pythoncom
     import win32api

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from openpyxl import load_workbook
-
+from tests._excel_com import com_abrir, com_metodo
 from _coleta_oficial import gerar_coleta_oficial_preenchida
 
 
@@ -184,13 +184,13 @@ def test_coleta_116_no_excel_real(tmp_path: Path):
     try:
         livro = _tentar(
             pythoncom,
-            lambda: excel.Workbooks.Open(
-                str(caminho.resolve()), UpdateLinks=0, ReadOnly=False, CorruptLoad=0
-            ),
+            lambda: com_abrir(excel,
+                caminho.resolve()
+),
         )
         time.sleep(1.0)
         _tentar(pythoncom, lambda: _preencher_cenario(livro))
-        _tentar(pythoncom, excel.CalculateFullRebuild)
+        _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
 
         ciclo = livro.Worksheets("CICLO_EM_EXECUCAO")
         aditivos = livro.Worksheets("aditivos")
@@ -209,7 +209,7 @@ def test_coleta_116_no_excel_real(tmp_path: Path):
 
         for linha, valor in enumerate((800, 700, 650, 0, 60, 100, 600, 10), start=13):
             ciclo.Range(f"C{linha}").Value = valor
-        _tentar(pythoncom, excel.CalculateFullRebuild)
+        _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
         economico_depois = {nome: _valor_nome(livro, nome) for nome in nomes_ab}
 
         assert ciclo.Range("C3").Value == "C3"
@@ -259,30 +259,30 @@ def test_coleta_116_no_excel_real(tmp_path: Path):
         assert not _inspecionar_hashes(livro, pythoncom)
         formulas_excel_antes = _contagem_formulas_excel(livro)
 
-        _tentar(pythoncom, livro.Save)
-        _tentar(pythoncom, lambda: livro.Close(SaveChanges=False))
+        _tentar(pythoncom, lambda: com_metodo(livro, "Save"))
+        _tentar(pythoncom, lambda: com_metodo(livro, "Close", False))
         livro = None
         livro = _tentar(
             pythoncom,
-            lambda: excel.Workbooks.Open(
-                str(caminho.resolve()), UpdateLinks=0, ReadOnly=False, CorruptLoad=0
-            ),
+            lambda: com_abrir(excel,
+                caminho.resolve()
+),
         )
-        _tentar(pythoncom, excel.CalculateFullRebuild)
+        _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
         assert livro.Worksheets("CICLO_EM_EXECUCAO").Range("D15").Value == 550
         assert not _inspecionar_hashes(livro, pythoncom)
         assert _contagem_formulas_excel(livro) == formulas_excel_antes
-        _tentar(pythoncom, livro.Save)
-        _tentar(pythoncom, lambda: livro.Close(SaveChanges=False))
+        _tentar(pythoncom, lambda: com_metodo(livro, "Save"))
+        _tentar(pythoncom, lambda: com_metodo(livro, "Close", False))
         livro = None
     finally:
         if livro is not None:
             try:
-                livro.Close(SaveChanges=False)
+                com_metodo(livro, "Close", False)
             except Exception:
                 pass
         try:
-            excel.Quit()
+            com_metodo(excel, "Quit")
         except Exception:
             pass
         excel = None
@@ -333,9 +333,9 @@ def test_coleta_116_ciclo_em_execucao_prevalece_sem_data_exata(tmp_path: Path):
     try:
         livro = _tentar(
             pythoncom,
-            lambda: excel.Workbooks.Open(
-                str(caminho.resolve()), UpdateLinks=0, ReadOnly=False, CorruptLoad=0
-            ),
+            lambda: com_abrir(excel,
+                caminho.resolve()
+),
         )
         time.sleep(1.0)
 
@@ -370,11 +370,11 @@ def test_coleta_116_ciclo_em_execucao_prevalece_sem_data_exata(tmp_path: Path):
             )
 
         _tentar(pythoncom, preencher)
-        _tentar(pythoncom, excel.CalculateFullRebuild)
+        _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
         ciclo = livro.Worksheets("CICLO_EM_EXECUCAO")
         ciclo.Range("C13").Value = 900
         ciclo.Range("C14").Value = 60
-        _tentar(pythoncom, excel.CalculateFullRebuild)
+        _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
 
         parametros = livro.Worksheets("parametros")
         assert parametros.Range("I5").Value in (None, "")
@@ -383,7 +383,7 @@ def test_coleta_116_ciclo_em_execucao_prevalece_sem_data_exata(tmp_path: Path):
         assert ciclo.Range("P13").Value == "C1"  # Sem data exata, referencia anterior.
         assert not bool(ciclo.Range("R13").Value)
         parametros.Range("I5").Value2 = (datetime(2026,1,1)-datetime(1899,12,30)).days
-        _tentar(pythoncom, excel.CalculateFullRebuild)
+        _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
         assert ciclo.Range("P13").Value == "C3"
         assert ciclo.Range("B13").Value == 950  # 850 + aditivo do dia da abertura
         assert ciclo.Range("I13").Value == 0
@@ -396,16 +396,16 @@ def test_coleta_116_ciclo_em_execucao_prevalece_sem_data_exata(tmp_path: Path):
         assert ciclo.Range("D14").Value == 40
         assert isinstance(ciclo.Range("A9").Value, float)
         assert livro.Worksheets("MEMORIA_RESULTADOS").Range("W49").Value == 1
-        _tentar(pythoncom, lambda: livro.Close(SaveChanges=False))
+        _tentar(pythoncom, lambda: com_metodo(livro, "Close", False))
         livro = None
     finally:
         if livro is not None:
             try:
-                livro.Close(SaveChanges=False)
+                com_metodo(livro, "Close", False)
             except Exception:
                 pass
         try:
-            excel.Quit()
+            com_metodo(excel, "Quit")
         except Exception:
             pass
         excel = None
