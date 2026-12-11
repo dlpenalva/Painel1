@@ -630,6 +630,7 @@
     "vta_execucao_atualizada": null,
     "vta_motivo": "VTA PCs não emitido: há consumo entre a fotografia do ciclo vigente e o início do efeito financeiro do próprio ciclo; a posição física aplicaria a esse consumo um reajuste ainda não devido. Informe a fotografia na data do início do efeito ou use a fonte Último VTA formalizado.",
     "vta_natureza": "INDETERMINADO",
+    "vta_previa": null,
     "vta_retroativo_potencial": null,
     "vta_retroativo_potencial_apurado": null,
     "vta_saldo_remanescente_atualizado": null,
