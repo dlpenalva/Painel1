@@ -251,7 +251,23 @@ def test_cenario_b_base_c1_mantem_vu_10(tmp_path: Path):
     assert r["aditivo_VU"] == pytest.approx(10.0)
     assert r["hist_N001"] == ["", "", "", pytest.approx(10.0), ""]
     assert r["cee_E"][1] == pytest.approx(10.0)
-    assert r["vta"] == pytest.approx(VTA_11_6)
+    # E6: base economica posterior a C0 impede VTA/retro oficial.
+    assert r["vta"]["VTA_FINAL"] in (None, "")
+    from openpyxl import load_workbook
+    arq = tmp_path / "Coleta_11_7_B.xlsx"
+    wb = load_workbook(arq, data_only=True)
+    try:
+        assert wb["MEMORIA_RESULTADOS"]["BF5"].value == "BLOQUEADO"
+        assert wb["MEMORIA_RESULTADOS"]["BF9"].value == "BLOQUEADO"
+        assert wb["MEMORIA_RESULTADOS"]["B26"].value in (None, "")
+        assert wb["RESULTADOS"]["C9"].value == "—"
+    finally:
+        wb.close()
+    from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
+    py, _ = processar_coleta_oficial_runtime(arq.read_bytes())
+    assert py.get("valor_atualizado_contrato") is None
+    assert py.get("valor_represado_a_pagar") is None
+    assert py.get("formalizacao_bloqueada")
 
 
 def test_item_existente_com_acrescimo_herda_o_historico(tmp_path: Path):
