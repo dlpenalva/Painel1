@@ -185,7 +185,7 @@ def _desfazer_camada_1215(ws, retirar_if):
         ws.cell(l, 3).value = None
         ws.cell(l, 11).value = retirar_if(
             ws.cell(l, 11).value,
-            f'IF(AND(OR($D$6="Não",$D$6="Nao"),ABS(D{l})>0.005),'
+            f'IF(AND(OR($D$6="Não",$D$6="Nao"),R{l}=TRUE,ABS(D{l})>0.005),'
             '"ERRO: DECLARADO SEM CONSUMO, MAS A QTD DIFERE DA REFERENCIA",',
         )
     return ws
@@ -228,7 +228,7 @@ def test_ciclo_em_execucao_gerada_tem_a_mesma_estrutura_da_121():
 
     # 12.34 / Coleta 12.15: assinatura vigente (com a declaracao D6). Depois a
     # camada 12.15 e desfeita numa copia e o teste segue identico ao anterior.
-    assert assinatura(ws) == "7bc342ffc75800944d1115161f6c4daaae4674e2ff1b626e7be95d0429af4ea2"
+    assert assinatura(ws) == "43ba2a4f0fe97691ae34310b79ae450a9ecf04b5bacb6685d4795de0c3606b0d"
     ws = _desfazer_camada_1215(load_workbook(io.BytesIO(_bytes_gerado()))[ABA_CICLO], retirar_if)
 
     anteriores = {}
