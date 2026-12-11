@@ -17,6 +17,14 @@ def _codigo(exc):
     return v if v is not None else exc.args[0] if exc.args else None
 
 
+def _invoke_method(obj, name, *args, result=False):
+    """Chamada explicita IDispatch; evita inferencia incorreta de propriedade."""
+    import pythoncom
+    raw = obj._oleobj_
+    dispid = raw.GetIDsOfNames(0, name)
+    return raw.Invoke(dispid, 0, pythoncom.DISPATCH_METHOD, result, *args)
+
+
 def recalcular(caminho: Path):
     import pythoncom
     import win32api
@@ -40,34 +48,31 @@ def recalcular(caminho: Path):
     salvo = False
     try:
         excel = tentar(lambda: win32com.client.DispatchEx("Excel.Application"))
-        excel._FlagAsMethod("CalculateFullRebuild", "Quit")
         hwnd = tentar(lambda: excel.Hwnd)
         _, pid = win32process.GetWindowThreadProcessId(hwnd)
         handle = win32api.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
         tentar(lambda: setattr(excel, "Visible", False))
         tentar(lambda: setattr(excel, "DisplayAlerts", False))
         livros = tentar(lambda: excel.Workbooks)
-        livros._FlagAsMethod("Open")
-        pasta = tentar(lambda: livros.Open(str(caminho), UpdateLinks=0, ReadOnly=False, CorruptLoad=0))
-        pasta._FlagAsMethod("Save", "Close")
-        tentar(lambda: excel.CalculateFullRebuild())
-        tentar(lambda: pasta.Save())
+        pasta = tentar(lambda: win32com.client.Dispatch(_invoke_method(livros, "Open", str(caminho), 0, False, result=True)))
+        tentar(lambda: _invoke_method(excel, "CalculateFullRebuild"))
+        tentar(lambda: _invoke_method(pasta, "Save"))
         if not tentar(lambda: pasta.Saved) or not caminho.is_file():
             raise RuntimeError("Excel não confirmou o salvamento.")
         salvo = True
-        tentar(lambda: pasta.Close(False))
+        tentar(lambda: _invoke_method(pasta, "Close", False))
         pasta = None
     finally:
         falha_original = sys.exc_info()[0] is not None
         try:
             if pasta is not None:
-                tentar(lambda: pasta.Close(False))
+                tentar(lambda: _invoke_method(pasta, "Close", False))
             pasta = livros = None
             # Desconexão após Quit é aceitável somente se o processo privado
             # realmente encerrou e o Save já foi confirmado.
             if excel is not None:
                 try:
-                    tentar(lambda: excel.Quit())
+                    tentar(lambda: _invoke_method(excel, "Quit"))
                 except Exception as exc:
                     if not (salvo and _codigo(exc) == _DESCONECTADO and handle is not None
                             and win32event.WaitForSingleObject(handle, 10000) == 0):
