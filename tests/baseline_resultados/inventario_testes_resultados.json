@@ -1,13 +1,13 @@
 {
  "resumo": {
   "arquivos": 102,
-  "ocorrencias": 759,
+  "ocorrencias": 763,
   "por_classificacao": {
    "A": 81,
    "B": 74,
    "C": 19,
-   "D": 85,
-   "E": 500
+   "D": 86,
+   "E": 503
   },
   "arquivos_que_tocam_a_aba_executiva": [
    "tests/_extensoes_coleta_1214.py",
@@ -2106,11 +2106,12 @@
   },
   {
    "arquivo": "tests/test_coleta_116_excel_real.py",
-   "linha": 316,
+   "linha": 319,
    "teste": "test_coleta_116_ciclo_em_execucao_prevalece_sem_data_exata",
-   "referencia": "cadeia oficial (MEMORIA_RESULTADOS!W49 = 1), exatamente como na 11.5.",
+   "referencia": "A9 alimenta a cadeia oficial (MEMORIA_RESULTADOS!W49 = 1).",
    "coordenadas": [
     "A9",
+    "N001",
     "W49"
    ],
    "aba": "MEMORIA_RESULTADOS",
@@ -2121,7 +2122,7 @@
   },
   {
    "arquivo": "tests/test_coleta_116_excel_real.py",
-   "linha": 391,
+   "linha": 398,
    "teste": "test_coleta_116_ciclo_em_execucao_prevalece_sem_data_exata",
    "referencia": "assert livro.Worksheets(\"MEMORIA_RESULTADOS\").Range(\"W49\").Value == 1",
    "coordenadas": [
@@ -2195,6 +2196,70 @@
    "sobrevive_ao_pr1": false,
    "atualizar_no_pr2": false,
    "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_coleta_117_excel_real.py",
+   "linha": 260,
+   "teste": "test_cenario_b_base_c1_mantem_vu_10",
+   "referencia": "assert wb[\"MEMORIA_RESULTADOS\"][\"BF5\"].value == \"BLOQUEADO\"",
+   "coordenadas": [
+    "B26",
+    "BF5",
+    "BF9"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_coleta_117_excel_real.py",
+   "linha": 261,
+   "teste": "test_cenario_b_base_c1_mantem_vu_10",
+   "referencia": "assert wb[\"MEMORIA_RESULTADOS\"][\"BF9\"].value == \"BLOQUEADO\"",
+   "coordenadas": [
+    "B26",
+    "BF5",
+    "BF9",
+    "C9"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_coleta_117_excel_real.py",
+   "linha": 262,
+   "teste": "test_cenario_b_base_c1_mantem_vu_10",
+   "referencia": "assert wb[\"MEMORIA_RESULTADOS\"][\"B26\"].value in (None, \"\")",
+   "coordenadas": [
+    "B26",
+    "BF9",
+    "C9"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_coleta_117_excel_real.py",
+   "linha": 263,
+   "teste": "test_cenario_b_base_c1_mantem_vu_10",
+   "referencia": "assert wb[\"RESULTADOS\"][\"C9\"].value == \"—\"",
+   "coordenadas": [
+    "B26",
+    "C9"
+   ],
+   "aba": "RESULTADOS",
+   "classificacao": "D",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": true,
+   "justificativa": "endereca celula do leiaute atual que nao e contrato vivo nem verificacao de apresentacao"
   },
   {
    "arquivo": "tests/test_coleta_117_historico_vu_base_economica.py",
