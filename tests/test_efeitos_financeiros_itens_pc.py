@@ -172,9 +172,15 @@ def test_template_usa_l_sem_deslocar_resumos_metadados_e_limite():
     # 26G: a grade cobre a capacidade canonica; L101 passou a ter formula.
     assert str(ws["L101"].value).startswith("=")
     assert [str(dv.sqref) for dv in ws.data_validations.dataValidation] == ["G2:G5001"]
-    regras = list(ws.conditional_formatting._cf_rules.items())
-    assert len(regras) == 1 and str(regras[0][0].sqref) == "A2:L5001"
-    assert regras[0][1][0].stopIfTrue is True
+    # A regra de linha A2:L5001 continua sendo a primeira da sua faixa e
+    # para no primeiro acerto. Outras faixas entraram depois, cada uma com
+    # origem documentada em tests/_itens_pc_formatacao_1233.py.
+    from tests._itens_pc_formatacao_1233 import REGRAS_ITENS_PC, regras_itens_pc
+
+    assert regras_itens_pc(ws) == REGRAS_ITENS_PC
+    linha = next(r for f, r in ws.conditional_formatting._cf_rules.items()
+                 if str(f.sqref) == "A2:L5001")
+    assert linha[0].stopIfTrue is True
 
 
 def test_formulas_pc_separam_nominal_reconhecido_analise_e_delta():
@@ -185,13 +191,21 @@ def test_formulas_pc_separam_nominal_reconhecido_analise_e_delta():
     assert "ROUND(D2*E2,2)" in ws["F2"].value
     assert 'L2="Sim",ROUND(F2-D2,2),0' in ws["H2"].value
     # Etapa 27B: G="Nao" OU vazio -> potencial (I/J); somente G="Sim" zera.
-    assert ws["I2"].value.startswith('=IF(G2="Sim",0,')
+    # Coleta 12.0: a decisao "Sim" passou a ser lida da coluna tecnica AD
+    # (PC_PAGO_NORMALIZADO, derivada de G sem diferenca de caixa/acento/espaco).
+    # A regra 27B e a mesma: so "Sim" zera; "Nao" ou vazio -> potencial.
+    ad2 = ws["AD2"].value
+    assert ws["AD1"].value == "PC_PAGO_NORMALIZADO"
+    assert "G2" in ad2 and '"Sim"' in ad2 and '"Nao"' in ad2
+    assert ad2.startswith('=IFERROR(IF(UPPER(TRIM(SUBSTITUTE(G2,CHAR(160)," ")))="","",')
+    assert ws["I2"].value.startswith('=IF(AD2="Sim",0,')
     assert "F2" in ws["I2"].value
-    assert ws["J2"].value.startswith('=IF(G2="Sim",0,')
+    assert ws["J2"].value.startswith('=IF(AD2="Sim",0,')
     assert 'L2="Sim",ROUND(F2-D2,2),0' in ws["J2"].value
     assert "INICIO_EFEITO ausente: PC" in ws["K2"].value
-    # Etapa 27B: G vazio nao e erro estrutural; texto invalido continua sendo.
-    assert 'AND(G2<>"Sim",G2<>"Nao",G2<>"")' in ws["K2"].value
+    # Etapa 27B: G vazio nao e erro estrutural (AD2 fica ""); texto que nao e
+    # Sim nem Nao continua sendo erro (AD2 = "INVALIDO").
+    assert 'AD2="INVALIDO"' in ws["K2"].value
     assert "B2>=" in ws["L2"].value
     # M:T: Q soma H; R soma I; S soma J. Valor integral nao vira retroativo.
     assert "$H$2:$H$5001" in ws["Q3"].value

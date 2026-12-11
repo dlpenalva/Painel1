@@ -60,8 +60,14 @@ def wb_gerado():
 # --- estrutura do XLS gerado ---------------------------------------------
 
 def test_versoes_no_xls_gerado(wb_gerado):
-    assert wb_gerado["CONTROLE"]["B24"].value == "11.9"
-    assert wb_gerado["CONTROLE"]["B25"].value == "12.6"
+    # Coleta 12.2: marcadores publicos em CONTROLE!A16:B17 (antes A24:B25).
+    # A versao vem de _versao.py em vez de numero fixo.
+    from _versao import CL8US_VERSION, COLETA_VERSION
+
+    assert wb_gerado["CONTROLE"]["A16"].value == "Modelo de Coleta"
+    assert wb_gerado["CONTROLE"]["B16"].value == COLETA_VERSION
+    assert wb_gerado["CONTROLE"]["A17"].value == "Gerado pelo Cl8us"
+    assert wb_gerado["CONTROLE"]["B17"].value == CL8US_VERSION
 
 
 def test_ciclo_em_execucao_e_formula_da_data_de_corte(wb_gerado):

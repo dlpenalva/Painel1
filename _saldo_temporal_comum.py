@@ -6,6 +6,7 @@ fonte quando explicitamente selecionado.
 from decimal import Decimal
 from _saldo_financeiro_temporal import _data, _id, _numero_exato, recompor_saldo_ao_corte
 from _movimentos_financeiro_pendente import ler_eventos_quantitativos
+from _versao import COLETA_VERSOES_MOTOR_1214
 
 def comparar_itens_corte(reconstruidos, declarados):
     """Comparação por item, nunca compensação entre itens nem ajuste do VTA."""
@@ -41,7 +42,7 @@ def ler_saldo_temporal_comum(wb,leitura):
     if "CONTROLE" not in wb.sheetnames or "MEMORIA_RESULTADOS" not in wb.sheetnames:
         return {}
     c=wb["CONTROLE"];m=wb["MEMORIA_RESULTADOS"]
-    if c["B16"].value not in ("12.14", "12.15") or m["B4"].value not in ("PCs","Itens") or c["G29"].value not in ("Sim","Nao","Não"):
+    if c["B16"].value not in COLETA_VERSOES_MOTOR_1214 or m["B4"].value not in ("PCs","Itens") or c["G29"].value not in ("Sim","Nao","Não"):
         return {}
     if c["G29"].value!="Sim":
         return {}

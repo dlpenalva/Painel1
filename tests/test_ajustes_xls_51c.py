@@ -89,13 +89,25 @@ def test_aditivos_linha1_altura_suficiente(wb):
 
 
 # ------------------------------------------------------------- cobertura_temporal
+# Coleta 11.8 (tools/aplicar_coleta_118_ajustes_em_uso.py, docstring:
+# "legenda A25:C29 excluida (sem dependentes)") apagou as linhas 25:29 da
+# legenda FISCAL/GCC/AUTOMATICO/PROJECAO. Os testes abaixo mantem a
+# padronizacao de fontes e os fills funcionais das celulas que continuam
+# existindo, e passam a travar a exclusao da legenda (nada pode reaparecer
+# abaixo da linha 23 sem nova decisao).
+LINHAS_LEGENDA_EXCLUIDA_118 = range(24, 31)
+
+
+def _linhas_vazias(ws, linhas):
+    return all(ws.cell(r, c).value is None for r in linhas for c in range(1, 4))
 
 def test_cobertura_fontes_padronizadas(wb):
     ws = wb["cobertura_temporal"]
-    for endereco in ("B4", "B13", "B15", "C8", "C14", "C17",
-                     "A26", "A27", "B26", "B27", "B28", "B29"):
+    for endereco in ("B4", "B13", "B15", "C8", "C14", "C17"):
         f = ws[endereco].font
         assert f.name == "Calibri" and f.size == 10, endereco
+    # Ex-legenda (A26:B29): removida na Coleta 11.8.
+    assert _linhas_vazias(ws, LINHAS_LEGENDA_EXCLUIDA_118)
 
 
 def test_cobertura_fills_funcionais_preservados(wb):
@@ -103,11 +115,11 @@ def test_cobertura_fills_funcionais_preservados(wb):
     esperados = {
         "B13": "FFFEF9C3", "B15": "FFFEF9C3",   # entrada GCC
         "B16": "FFFCE4D6", "B23": "FFFCE4D6",   # projecao
-        "A26": "FFFEF9C3", "A27": "FFFEF9C3",   # swatches da legenda
-        "A28": "FFEBF3FB", "A29": "FFFCE4D6",
     }
     for endereco, rgb in esperados.items():
         assert ws[endereco].fill.fgColor.rgb == rgb, endereco
+    # Os swatches da legenda (A26:A29) sairam com a legenda (Coleta 11.8).
+    assert _linhas_vazias(ws, LINHAS_LEGENDA_EXCLUIDA_118)
 
 
 def test_cobertura_formatos_residuais_saneados(wb):
@@ -119,12 +131,11 @@ def test_cobertura_formatos_residuais_saneados(wb):
 
 def test_cobertura_legenda_emoldurada_e_formulas_intactas(wb):
     ws = wb["cobertura_temporal"]
-    assert "LEGENDA" in str(ws["A25"].value)
-    assert ws["A25"].fill.fgColor.rgb == "FF1F4E79"
-    assert ws["A25"].border.bottom.style == "thin"
-    assert ws["B27"].border.right.style == "thin"
-    assert [ws[f"A{r}"].value for r in range(26, 30)] == [
-        "FISCAL", "GCC", "AUTOMATICO", "PROJECAO"]
+    # Coleta 11.8: a legenda emoldurada (A25:C29) foi excluida de proposito;
+    # as linhas 24:30 ficam vazias e nenhum texto de legenda pode sobrar.
+    assert _linhas_vazias(ws, LINHAS_LEGENDA_EXCLUIDA_118)
+    assert not any("LEGENDA" in str(c.value or "")
+                   for row in ws.iter_rows() for c in row)
     formulas = sum(1 for row in ws.iter_rows()
                    for cel in row
                    if isinstance(cel.value, str) and cel.value.startswith("="))

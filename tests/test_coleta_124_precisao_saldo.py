@@ -42,7 +42,21 @@ def test_agregacoes_monetarias_fecham_em_duas_casas():
             assert formula.startswith("=ROUND(") and formula.endswith(",2)"), (aba, celula)
     for (aba, celula), trechos in c124.ROUND_TRECHOS.items():
         formula = wb[aba][celula].value
-        for _, troca in trechos:
+        for antigo, troca in trechos:
+            if (aba, celula) == ("MEMORIA_RESULTADOS", "W67") and antigo.startswith(
+                "SUMPRODUCT((ROW($W$61:$W$65)"
+            ):
+                # Coleta 12.6: o ramo Financeiro passou a somar tambem a execucao
+                # do ciclo Cn ate a data da abertura fisica (SUMIFS). A
+                # agregacao inteira (historico + SUMIFS) continua fechada em 2
+                # casas por um unico ROUND(...,2).
+                ramo = (
+                    "ROUND(" + antigo + "+SUMIFS(financeiro!$E$2:$E$73,"
+                    'financeiro!$B$2:$B$73,"c"&$W$46,financeiro!$A$2:$A$73,'
+                    '"<="&INDEX(parametros!$I$2:$I$6,$W$46+1)),2)'
+                )
+                assert formula.count(ramo) == 1, (aba, celula)
+                continue
             assert formula.count(troca) == 1, (aba, celula)
     consumidos = wb["itens_Consumidos"]
     for linha in c124.LINHAS_CONSUMIDOS:

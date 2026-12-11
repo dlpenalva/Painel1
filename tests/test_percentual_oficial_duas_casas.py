@@ -788,13 +788,15 @@ def test_metodo_pc_mantem_a_regra_existente(coleta_c1):
 def test_golden_financeiro_real_antigo_formaliza_pelo_canonico_e_expoe_a_divergencia():
     """Coleta Financeiro REAL (C3 com 2,8899...% bruto), recalculada no Excel.
 
-    Antes da compatibilidade retroativa o Python copiava os valores do XLS e so
-    sobrava o bloqueio de precisao. Na Etapa 2 a Coleta passou a ser adaptada em
-    memoria (derivados recompostos pela regra vigente, 2,89%) e a diferenca para
-    o XLS antigo (R$ 1,43 no VTA) virou divergencia exposta. Na Etapa 3 a CAUSA
-    dessa divergencia e provada (o motor reproduz o XLS com os derivados
-    legados), entao ela passa a DIVERGENCIA_COMPATIBILIZADA e a formalizacao e
-    liberada pelo valor canonico. Nada do XLS e adotado: ele fica na auditoria.
+    Etapas 2 e 3: a Coleta e adaptada em memoria pela regra vigente (2,89%) e a
+    causa da divergencia (precisao de C3) e provada pelo replay legado.
+
+    12.34 (decisao do usuario, manter a trava): desde o PR #217 (4e34c4f) a
+    trava de referencia financeira bloqueia o VTA deste golden. Por isso a
+    compatibilizacao NAO libera a formalizacao: a composicao nao fecha, a
+    precisao anterior volta a ser bloqueio duro e o motivo da trava aparece.
+    A prova da causa (replay legado = XLS) continua registrada. Nada do XLS e
+    adotado.
     """
     import test_baseline_resultados_goldens as goldens
 
@@ -805,23 +807,28 @@ def test_golden_financeiro_real_antigo_formaliza_pelo_canonico_e_expoe_a_diverge
 
     resultado, diagnostico = processar_coleta_oficial_runtime(arquivo.read_bytes())
     assert any("precisao bruta" in a for a in diagnostico.get("avisos") or [])
-    assert resultado["bloqueios_formalizacao"] == []
-    assert resultado["bloqueios_documentais_duros"] == []
+    duros = resultado["bloqueios_documentais_duros"]
+    assert MENSAGEM_COLETA_PRECISAO_ANTERIOR in duros
+    assert any(m.startswith(goldens.MOTIVO_TRAVA_REFERENCIA_FINANCEIRA) for m in duros)
+    assert any(m.startswith(goldens.MOTIVO_TRAVA_REFERENCIA_FINANCEIRA)
+               for m in resultado["bloqueios_formalizacao"])
     decisao = resultado["compatibilidade_formalizacao"]
-    assert decisao["status"] == "FORMALIZAVEL_COMPATIBILIZADA"
-    assert {d["campo"] for d in decisao["divergencias_esperadas"]} == (
-        goldens.CAMPOS_DIVERGENTES_POR_PRECISAO
-    )
-    assert decisao["divergencias_nao_explicadas"] == []
+    assert decisao["status"] == "NAO_COMPATIBILIZADA"
+    assert decisao["ciclos_precisao_bruta"] == ["C3"]
+    esperadas = {d["campo"]: d for d in decisao["divergencias_esperadas"]}
+    assert set(esperadas) >= goldens.CAMPOS_DIVERGENTES_COM_VTA_BLOQUEADO
+    for campo in goldens.CAMPOS_DIVERGENTES_COM_VTA_BLOQUEADO:
+        # a causa continua provada: o motor com a precisao legada reproduz o XLS
+        assert esperadas[campo]["causa"] == "precisao_percentual_anterior"
+        assert abs(esperadas[campo]["python_legado_reproduzido"]
+                   - esperadas[campo]["xls"]) <= 0.01
     consolidado = resultado["resultado_consolidado"]
-    assert consolidado["formalizacao"]["bloqueada"] is False
-    assert MENSAGEM_COLETA_PRECISAO_ANTERIOR not in consolidado["formalizacao"]["mensagem"]
+    assert consolidado["formalizacao"]["bloqueada"] is True
     web = goldens._fotografar("financeiro_multiciclo_validado")["web"]
-    # Python: regra vigente. XLS: valor gravado com a regra antiga, NAO adotado.
-    assert web["vta_oficial"] == goldens.VTA_FINANCEIRO_REGRA_VIGENTE
+    assert web["vta_oficial"] is None
     campos = {c["campo"]: c for c in web["convergencia_xls_python"]["campos"]}
     assert campos["VTA_FINAL"]["xls"] == goldens.VTA_FINANCEIRO_HOMOLOGADO
-    assert campos["VTA_FINAL"]["status"] == "DIVERGENCIA_COMPATIBILIZADA"
+    assert campos["VTA_FINAL"]["python"] is None
 
 
 # ============================== revisao final: 3 bypasses P1 (docs/negativo/fator)
@@ -865,10 +872,12 @@ def test_p1_coleta_vigente_mantem_os_tres_documentos_disponiveis(coleta_c1):
 
 
 def test_p1_golden_financeiro_real_antigo_libera_documentos_pela_compatibilidade_provada():
-    """Etapa 3/03: a precisao anterior comprovada nao bloqueia mais os 3 documentos.
+    """Etapa 3/03 liberava os 3 documentos pela compatibilidade provada.
 
-    O bloqueio por precisao permanece para a Coleta antiga SEM prova (ver
-    `test_p1_coleta_antiga_nao_libera_nenhum_documento_formalizador`).
+    12.34 (decisao do usuario, manter a trava): com o VTA bloqueado pela trava
+    de referencia financeira (4e34c4f), nenhum documento formalizador pode ser
+    habilitado para este golden. O bloqueio por precisao sem prova continua
+    coberto por `test_p1_coleta_antiga_nao_libera_nenhum_documento_formalizador`.
     """
     import test_baseline_resultados_goldens as goldens
 
@@ -878,10 +887,10 @@ def test_p1_golden_financeiro_real_antigo_libera_documentos_pela_compatibilidade
     from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
 
     resultado, _diagnostico = processar_coleta_oficial_runtime(arquivo.read_bytes())
+    assert resultado["formalizacao_bloqueada"] is True
     documentos = resultado["capacidades"]["documentos"]
     for chave in DOCS_FORMALIZADORES:
-        assert documentos[chave]["habilitado"] is True, chave
-        assert documentos[chave]["motivo"] != MENSAGEM_COLETA_PRECISAO_ANTERIOR
+        assert documentos[chave]["habilitado"] is False, chave
 
 
 # ------------------------- Valor Global: variacao negativa nos 3 estados

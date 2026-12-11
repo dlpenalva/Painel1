@@ -134,8 +134,21 @@ def test_coordenadas_lidas_em_runtime_continuam_existindo():
     """
     contrato = fotografar_contrato_xls(bytes_cenario("01_financeiro_normal"))
     assert contrato["aba_presente"]
-    assert contrato["visibilidade"] == "visible"
+    # Coleta 11.2 (RESULTADOS-EXECUTIVO-V3) separou a camada tecnica
+    # (RESULTADOS_DETALHE, fotografada aqui) da pagina executiva RESULTADOS; a
+    # Coleta 12.6 mantem as abas tecnicas ocultas por padrao. O runtime le a
+    # camada tecnica com openpyxl, que nao depende de visibilidade.
+    assert contrato["visibilidade"] == "hidden"
     assert contrato["e_ultima_aba"], "a aba RESULTADOS deve ser a ultima do arquivo"
+    import io
+
+    from openpyxl import load_workbook
+
+    wb = load_workbook(io.BytesIO(bytes_cenario("01_financeiro_normal")), read_only=True)
+    try:
+        assert wb["RESULTADOS"].sheet_state == "visible", "a pagina executiva fica visivel"
+    finally:
+        wb.close()
     ausentes = [
         coordenada for coordenada in COORDENADAS_LIDAS_EM_RUNTIME
         if coordenada not in contrato["formulas"]
@@ -192,6 +205,9 @@ def test_as_entradas_de_ajuste_manual_sao_contrato_dentro_do_excel():
     # Coleta 12.1: MEMORIA_RESULTADOS!T66/T67 (RETRO. RECONHECIDO + POTENCIAL)
     # leem o retroativo reconhecido (D22) e o status da apuracao (A7/B7).
     esperadas |= {"D22", "A7", "B7"}
+    # Coleta 12.4: MEMORIA_RESULTADOS!W69 (SALDO REMANESCENTE — EVOLUCAO) le o
+    # saldo da abertura Cn em RESULTADOS_DETALHE!C26:C30 (a faixa comeca em C26).
+    esperadas.add("C26")
     assert set(referencias) == esperadas, (
         "mudou o conjunto de celulas da RESULTADOS consumidas por formulas de "
         "outras abas"

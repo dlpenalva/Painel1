@@ -91,8 +91,19 @@ def test_aba_executiva_nao_tem_motor_de_calculo():
     proibidas = ("SUM", "ROUND", "PRODUCT", "AVERAGE", "MINIFS", "MAXIFS", "INDIRECT")
     formulas = _formulas_executivas(_template())
     # Coleta 12.4: + tabela SALDO REMANESCENTE — EVOLUCAO (so espelhos).
-    import aplicar_coleta_124_precisao_saldo as c124
-    assert len(formulas) == len(atual.formulas_executivo()) + len(c124.formulas_saldo())
+    # Coleta 12.5: a tabela sobe para B65:G72 e o bloco PCs desce para
+    # B74:G83 (aplicar_coleta_125_saldo_posicao: so posicao, mesmas formulas).
+    # Coleta 12.7/12.8: mensagens D27, D32 e C13 das conferencias por periodo
+    # (_conferencias_execucao.FORMULAS_MENSAGENS_RESULTADOS).
+    # O inventario agora e EXATO (endereco e formula), nao so a contagem.
+    import aplicar_coleta_125_saldo_posicao as c125
+    from _conferencias_execucao import FORMULAS_MENSAGENS_RESULTADOS
+
+    assert formulas == {
+        **c125.formulas_executivo(),
+        **c125.formulas_saldo(),
+        **FORMULAS_MENSAGENS_RESULTADOS,
+    }
     for endereco, formula in formulas.items():
         corpo = _sem_literais(formula)[1:].upper()
         for funcao in proibidas:
@@ -165,6 +176,19 @@ def test_quadro_2_espelha_tabela_2_inclusive_total_e_ajuste():
 
 
 COLETA_11_8 = ("B36", "B37", "B38", "A39")
+# Coleta 12.0: coerencia metodo x fonte (T58) envolve status, pendencias,
+# completude e retroativo por troca literal (_TRECHOS_COERENCIA_120).
+COLETA_12_0_COERENCIA = ("B3", "J5", "B7", "H14", "D22")
+# Coleta 12.0: itens_PC!G (texto livre do fiscal) passou a ser lida pela
+# coluna normalizada AD (PC_PAGO reconhecido Sim/Nao) na Tabela 2.
+COLETA_12_0_PC_PAGO = ("B16", "B17", "B18", "B19", "B20")
+# Coleta 12.7/12.8: conferencias por periodo reutilizam C73:E77
+# (_conferencias_execucao.aplicar_conferencias).
+COLETA_12_7_CONFERENCIAS = tuple(
+    f"{col}{lin}" for lin in range(73, 78) for col in "CE"
+)
+# Coleta 12.4: agregacao monetaria do ramo PCs com posicao atual em 2 casas.
+COLETA_12_4_B85 = ("B85",)
 
 
 def test_camada_tecnica_preserva_formulas_homologadas():
@@ -179,8 +203,47 @@ def test_camada_tecnica_preserva_formulas_homologadas():
         k for k in set(esperado) | set(obtido)
         if esperado.get(k) != obtido.get(k) and k not in ("A1", "A2", "C12")
         and k not in COLETA_11_8
+        and k not in COLETA_12_0_COERENCIA
+        and k not in COLETA_12_0_PC_PAGO
+        and k not in COLETA_12_7_CONFERENCIAS
+        and k not in COLETA_12_4_B85
     )
     assert not diferentes, f"formulas da camada tecnica mudaram: {diferentes[:10]}"
+    # Cada camada posterior e conferida por troca literal sobre a forma
+    # homologada: qualquer outra diferenca na celula reprova.
+    from _coleta_oficial import _formula_coerencia_120
+
+    for k in COLETA_12_0_COERENCIA:
+        anterior = esperado[k]
+        if k == "B3":
+            anterior = anterior.replace(
+                '"VALIDADO"))',
+                'IF(OR(LEFT(MEMORIA_RESULTADOS!$W$52,6)="REVISE",'
+                'COUNTIF($E$73:$E$77,"CONFERIR")>0),"CONFERIR",'
+                'IF(OR(COUNTIF($E$73:$E$77,"BASE INSUFICIENTE")>0,'
+                'COUNTIF($E$73:$E$77,"COMPARAÇÃO NÃO APLICÁVEL")>0),'
+                '"BASE INSUFICIENTE","VALIDADO"))))',
+            )
+        assert obtido[k] == _formula_coerencia_120(ABA_RESULTADOS_DETALHE, k, anterior), k
+        assert "MEMORIA_RESULTADOS!$T$58=1" in obtido[k], k
+    for k in COLETA_12_0_PC_PAGO:
+        assert esperado[k].count("itens_PC!$G$2:$G$5001") == 2, k
+        assert obtido[k] == esperado[k].replace(
+            "itens_PC!$G$2:$G$5001", "itens_PC!$AD$2:$AD$5001"
+        ), k
+    assert obtido["B85"] == esperado["B85"].replace(
+        'SUM(INDIRECT("CICLO_EM_EXECUCAO!G13:G211"))',
+        'ROUND(SUM(INDIRECT("CICLO_EM_EXECUCAO!G13:G211")),2)',
+    )
+    # Conferencias: o template ja esta exatamente na forma do aplicador
+    # (reaplicar nao muda nenhuma celula de C73:E77).
+    from _conferencias_execucao import aplicar_conferencias
+
+    wb_conf = load_workbook(TEMPLATE)  # copia propria: nao contamina o cache
+    aplicar_conferencias(wb_conf)
+    reaplicado = wb_conf[ABA_RESULTADOS_DETALHE]
+    for k in COLETA_12_7_CONFERENCIAS:
+        assert obtido.get(k) == reaplicado[k].value, k
     # Coleta 11.8: bloco do ciclo atual com a posicao atual = forma homologada
     # com o ramo T49 acrescentado por troca literal (nada mais muda).
     from _coleta_oficial import _formula_posicao_atual_vta
@@ -267,8 +330,16 @@ def test_gerado_preserva_aba_executiva_no_roundtrip_openpyxl():
     ws = _gerado()[ABA_RESULTADOS]
     # Coleta 12.5: bloco PCs em B74:G83 (aplicar_coleta_125_saldo_posicao).
     import aplicar_coleta_125_saldo_posicao as c125
+    from _conferencias_execucao import FORMULAS_MENSAGENS_RESULTADOS
+    from tests._extensoes_coleta_1214 import formula_esperada_1233
+
+    # Coleta 12.8 reescreve C13 (status CONFERIR/BASE INSUFICIENTE); a
+    # Coleta gerada ainda recebe as extensoes 12.14 e as travas 12.33
+    # (E6/A2/A4), descritas por literal em tests/_extensoes_coleta_1214.py.
     for endereco, formula in c125.formulas_executivo().items():
-        assert ws[endereco].value == formula, endereco
+        base = FORMULAS_MENSAGENS_RESULTADOS.get(endereco, formula)
+        esperado = formula_esperada_1233(ABA_RESULTADOS, endereco, base)
+        assert ws[endereco].value == esperado, endereco
     assert len(ws.merged_cells.ranges) >= 30
     assert len(ws.conditional_formatting) >= 10
     assert ws["D34"].hyperlink is None
@@ -336,11 +407,14 @@ def test_versionamento_e_linhagem():
     from _versao import COLETA_VERSION, COLETA_VERSOES_ACEITAS
 
     # Coleta 11.3 (PR #175, UX) mantem a arquitetura executiva + detalhe da 11.2.
-    assert COLETA_VERSION == "11.9"
+    # O numero literal da versao nao e mais congelado (envelhecia a cada
+    # release); a regra e: a Coleta gerada carrega a versao vigente, que e
+    # aceita, e a familia 11.x anterior continua aceita.
+    assert COLETA_VERSION in COLETA_VERSOES_ACEITAS
     assert {"11.0", "11.1", "11.2", "11.3", "11.4", "11.5", "11.6"} <= set(COLETA_VERSOES_ACEITAS)
     deteccao = detectar_linhagem_coleta(_gerado())
     assert deteccao["codigo"] == LINHAGEM_COLETA_11
-    assert deteccao["marcador_publico"] == "11.9"
+    assert deteccao["marcador_publico"] == COLETA_VERSION
 
 
 def _como_arquivo_anterior(marcador: str | None = "11.1"):

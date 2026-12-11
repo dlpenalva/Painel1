@@ -35,6 +35,16 @@ def _f(valor: Any) -> float:
         return 0.0
 
 
+TEXTO_VALOR_RECOMENDADO_BLOQUEADO = "nenhum, porque o VTA esta bloqueado pela trava de seguranca"
+
+
+def _valor_recomendado_txt(resultado: dict) -> str:
+    """Valor recomendado em texto; nunca um numero quando o VTA esta bloqueado."""
+    if resultado.get("bloqueado_por_trava"):
+        return TEXTO_VALOR_RECOMENDADO_BLOQUEADO
+    return _brl(resultado.get("valor_recomendado"))
+
+
 def _brl(valor: Any) -> str:
     try:
         return "R$ " + f"{float(valor):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
@@ -90,7 +100,7 @@ def _evidencias(assistente: dict[str, Any]) -> list[str]:
     if resultado:
         evidencias.append(
             "Resultado recomendado: "
-            f"{_brl(resultado.get('valor_recomendado'))}; "
+            f"{_valor_recomendado_txt(resultado)}; "
             f"em analise {_brl(resultado.get('valor_em_analise'))}; "
             f"reconhecido {_brl(resultado.get('valor_reconhecido'))}; "
             f"pago {_brl(resultado.get('valor_pago'))}."
@@ -284,7 +294,7 @@ def montar_dossie_decisao(assistente: dict[str, Any], painel: dict[str, Any]) ->
         f"Conclusao recomendada: {ato}. {motivo} "
         f"Metodologia: {(assistente.get('metodologia') or {}).get('escolhida') or 'nao definida'}. "
         "Valor recomendado pela metodologia: "
-        f"{_brl(resultado.get('valor_recomendado')) if resultado else 'sem resultado recomendado'}."
+        f"{_valor_recomendado_txt(resultado) if resultado else 'sem resultado recomendado'}."
     )
 
     precisa_abrir_excel = (

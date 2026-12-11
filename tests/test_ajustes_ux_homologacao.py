@@ -43,7 +43,14 @@ def test_controle_b1_funcional():
 
 
 def test_controle_c1_vazia():
-    assert _wb()["CONTROLE"]["C1"].value in (None, "")
+    # Coleta 12.0: C1 deixou de ser vazia por construcao e passou a exibir o
+    # aviso curto de coerencia metodo x fonte (MEMORIA_RESULTADOS!T62). A
+    # celula continua VISUALMENTE vazia no caso normal: T62 devolve "" quando
+    # nao ha bloqueio (T58=1) nem aviso (T58=2).
+    wb = _wb()
+    assert wb["CONTROLE"]["C1"].value == "=MEMORIA_RESULTADOS!$T$62"
+    t62 = wb["MEMORIA_RESULTADOS"]["T62"].value
+    assert t62.startswith("=IF($T$58=1,") and t62.endswith(',""))')
 
 
 # ---- C/D/E parametros dropdown ----
@@ -90,7 +97,9 @@ def test_aditivos_check_item_ausente_explicito():
     assert "NOVO ITEM NAO CADASTRADO" in f
     assert "itens_Remanesc" in f
     assert "sera 0 automaticamente" in f                     # mensagem 26H (base zero)
-    assert "informar VU_ORIGINAL" in f                       # mensagem 26H (VU obrigatorio)
+    # Coleta 12.1: "informar VU_ORIGINAL" virou "ITEM + VU_ORIGINAL" (mesmo
+    # requisito: o VU original e obrigatorio no cadastro do novo item).
+    assert "ITEM + VU_ORIGINAL" in f                         # mensagem 26H (VU obrigatorio)
     assert "COUNTIF(itens_Remanesc!$A$2:$A$200,A2)=0" in f   # check ja existente
 
 
