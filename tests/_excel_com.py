@@ -35,6 +35,7 @@ from __future__ import annotations
 import ctypes
 import gc
 import sys
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -221,14 +222,26 @@ def _liberar(ponteiro) -> None:
 # Chamadas IDispatch explícitas (corrige DISP_E_MEMBERNOTFOUND da V6)
 # ---------------------------------------------------------------------------
 
-_SESSOES_ATIVAS = 0
+_ESTADO_THREAD = threading.local()  # sessões e filtro COM são por thread (apartamento STA)
+
+
+def _sessoes_nesta_thread() -> int:
+    return getattr(_ESTADO_THREAD, "sessoes", 0)
+
+
+def _entrar_sessao() -> None:
+    _ESTADO_THREAD.sessoes = _sessoes_nesta_thread() + 1
+
+
+def _sair_sessao() -> None:
+    _ESTADO_THREAD.sessoes = max(_sessoes_nesta_thread() - 1, 0)
 
 
 def _exigir_sessao() -> None:
-    if _SESSOES_ATIVAS <= 0:
+    if _sessoes_nesta_thread() <= 0:
         raise RuntimeError(
-            "Chamada COM fora de excel_privado(): sem o filtro de mensagens o Excel "
-            "ocupado devolveria 0x80010001.")
+            "Chamada COM fora de excel_privado() nesta thread: sem o filtro de mensagens "
+            "(que é por thread) o Excel ocupado devolveria 0x80010001.")
 
 
 def _invoke_method(obj, name, *args, result=False):
@@ -286,6 +299,14 @@ def _anotar(exc: BaseException, texto: str) -> None:
         exc.add_note(texto)
 
 
+def _limpar(pendentes: list, acao) -> None:
+    """Executa um passo de limpeza sem deixar uma falha interromper os seguintes."""
+    try:
+        acao()
+    except BaseException as exc:  # inclusive KeyboardInterrupt: relatado no fim
+        pendentes.append(exc)
+
+
 @contextmanager
 def excel_privado(*, automation_security=None, prazo_encerramento_s=PRAZO_ENCERRAMENTO_S,
                   filtro: FiltroMensagens | None = None):
@@ -293,8 +314,13 @@ def excel_privado(*, automation_security=None, prazo_encerramento_s=PRAZO_ENCERR
 
     Mantenha Workbooks/Worksheets/Range dentro de uma função chamada no bloco
     ``with`` (ou zere-os): referências vivas impedem o Excel de terminar.
+
+    Garantias: (1) todos os passos de limpeza rodam, mesmo se um falhar;
+    (2) a exceção original do teste nunca é substituída (falhas de limpeza viram
+    notas nela); (3) sem exceção original, a primeira falha de limpeza sobe com
+    as demais em notas; (4) o processo privado sempre termina: se não sair após
+    o Quit, é encerrado por TerminateProcess (só ele, pelo handle da sessão).
     """
-    global _SESSOES_ATIVAS
     import pythoncom
     import win32api
     import win32com.client
@@ -303,88 +329,124 @@ def excel_privado(*, automation_security=None, prazo_encerramento_s=PRAZO_ENCERR
 
     sessao = SessaoExcel()
     sessao.filtro = filtro or FiltroMensagens()
-    handle = None
+    estado = {"handle": None, "original": None}
+    pendentes: list[BaseException] = []
     pythoncom.CoInitialize()
     try:
         sessao.filtro.registrar()
-        _SESSOES_ATIVAS += 1
+        _entrar_sessao()
         try:
             app = win32com.client.DispatchEx("Excel.Application")
             sessao.app = app
             _, sessao.pid = win32process.GetWindowThreadProcessId(app.Hwnd)
-            handle = win32api.OpenProcess(0x00100000 | 0x0001, False, sessao.pid)  # SYNCHRONIZE|TERMINATE
+            estado["handle"] = win32api.OpenProcess(0x00100000 | 0x0001, False, sessao.pid)  # SYNCHRONIZE|TERMINATE
             app.Visible = False
             app.DisplayAlerts = False
             if automation_security is not None:
                 app.AutomationSecurity = automation_security
             app = None
             yield sessao
-        except BaseException as original:
-            try:
-                _encerrar(sessao, handle, prazo_encerramento_s, win32event, win32api,
-                          falha_original=True)
-            except BaseException as limpeza:
-                _anotar(original, f"Limpeza COM também falhou: {limpeza!r}")
-            _anotar(original, f"Sessão Excel: {sessao.resumo()}")
+        except BaseException as exc:
+            estado["original"] = exc
             raise
-        else:
-            _encerrar(sessao, handle, prazo_encerramento_s, win32event, win32api,
-                      falha_original=False)
         finally:
-            _SESSOES_ATIVAS -= 1
+            _sair_sessao()
+            _limpar(pendentes, lambda: _encerrar(
+                sessao, estado["handle"], prazo_encerramento_s, win32event, win32api,
+                falha_original=estado["original"] is not None))
+    except BaseException as exc:
+        if estado["original"] is None:
+            estado["original"] = exc
+        raise
     finally:
-        try:
-            if handle is not None:
-                win32api.CloseHandle(handle)
-            if sessao.filtro is not None:
-                sessao.filtro.revogar()
-        finally:
-            gc.collect()
-            pythoncom.CoUninitialize()
-    imprimir_resumo(sessao)
-    erros = sessao.filtro.erros_callback
-    if erros:
-        raise RuntimeError(f"Falha dentro do filtro de mensagens COM: {erros[0]!r}") from erros[0]
+        if estado["handle"] is not None:
+            _limpar(pendentes, lambda: win32api.CloseHandle(estado["handle"]))
+        _limpar(pendentes, sessao.filtro.revogar)
+        _limpar(pendentes, gc.collect)
+        _limpar(pendentes, pythoncom.CoUninitialize)
+        erros_filtro = sessao.filtro.erros_callback
+        if erros_filtro:
+            pendentes.append(RuntimeError(
+                f"Falha dentro do filtro de mensagens COM: {erros_filtro[0]!r}"))
+        original = estado["original"]
+        if original is not None:
+            for falha in pendentes:
+                _anotar(original, f"Limpeza COM também falhou: {falha!r}")
+            _anotar(original, f"Sessão Excel: {sessao.resumo()}")
+        else:
+            imprimir_resumo(sessao)
+            if pendentes:
+                principal = pendentes[0]
+                for falha in pendentes[1:]:
+                    _anotar(principal, f"Outra falha de limpeza COM: {falha!r}")
+                _anotar(principal, f"Sessão Excel: {sessao.resumo()}")
+                raise principal
 
 
 def _encerrar(sessao, handle, prazo_s, win32event, win32api, *, falha_original):
+    """Fecha livros, Quit, solta o proxy e prova (ou força) o fim do processo.
+
+    Cada etapa é isolada: uma falha não impede as seguintes, sobretudo a espera
+    e o TerminateProcess do processo privado. A primeira falha sobe no fim.
+    """
+    erros: list[BaseException] = []
     app, sessao.app = sessao.app, None
-    if app is None:
-        return
-    abertos = int(app.Workbooks.Count)
-    while int(app.Workbooks.Count):
-        _invoke_method(app.Workbooks.Item(1), "Close", False)
-    if abertos:
-        sessao.eventos.append(f"livros_fechados_sem_salvar={abertos}")
-    gc.collect()  # solta proxies já abandonados antes do Quit
-    try:
-        _invoke_method(app, "Quit")
-        sessao.eventos.append("quit_ok")
-    except Exception as exc:
-        if _codigo(exc) != RPC_E_DISCONNECTED or handle is None:
-            raise
-        # Resposta perdida porque o Excel já saiu: só vale com a saída provada abaixo.
-        sessao.eventos.append("quit_respondeu_0x80010108")
-    caixa = [app]
-    app = None
-    _soltar_proxy_apos_quit(caixa)
+    abertos = 0
+    if app is not None:
+        try:
+            abertos = int(app.Workbooks.Count)
+            while int(app.Workbooks.Count):
+                _invoke_method(app.Workbooks.Item(1), "Close", False)
+            if abertos:
+                sessao.eventos.append(f"livros_fechados_sem_salvar={abertos}")
+        except BaseException as exc:
+            erros.append(exc)
+            sessao.eventos.append("falha_ao_fechar_livros")
+        try:
+            gc.collect()  # solta proxies já abandonados antes do Quit
+            _invoke_method(app, "Quit")
+            sessao.eventos.append("quit_ok")
+        except BaseException as exc:
+            if _codigo(exc) == RPC_E_DISCONNECTED and handle is not None:
+                # Resposta perdida porque o Excel já saiu: só vale com a saída provada abaixo.
+                sessao.eventos.append("quit_respondeu_0x80010108")
+            else:
+                erros.append(exc)
+                sessao.eventos.append("falha_no_quit")
+        caixa = [app]
+        app = None
+        try:
+            _soltar_proxy_apos_quit(caixa)
+        except BaseException as exc:
+            erros.append(exc)
     if handle is None:
-        raise RuntimeError("Sem handle do processo privado do Excel.")
-    espera_s = min(prazo_s, 10) if falha_original else prazo_s
-    if win32event.WaitForSingleObject(handle, int(espera_s * 1000)) != 0:
-        if falha_original:
-            # Referências presas pelo traceback da falha original seguram o Excel;
-            # encerra só o processo privado desta sessão e registra.
+        if sessao.pid is not None or erros:
+            erros.append(RuntimeError(
+                f"Sem handle do processo privado do Excel (pid {sessao.pid}); "
+                "não é possível provar nem forçar o encerramento."))
+    else:
+        problema = falha_original or bool(erros)
+        espera_s = min(prazo_s, 10) if problema else prazo_s
+        if win32event.WaitForSingleObject(handle, int(espera_s * 1000)) == 0:
+            sessao.eventos.append("processo_encerrado")
+        else:
             win32api.TerminateProcess(handle, 1)
-            sessao.eventos.append("processo_privado_terminado_apos_falha")
-            return
-        raise RuntimeError(
-            f"Excel privado (pid {sessao.pid}) não encerrou em {prazo_s}s após Quit: "
-            "há referências COM vivas fora da função de trabalho.")
-    sessao.eventos.append("processo_encerrado")
-    if abertos and not falha_original:
-        raise RuntimeError(f"{abertos} livro(s) ficaram abertos ao fim do teste; "
-                           "foram fechados sem salvar.")
+            sessao.eventos.append("processo_privado_terminado")
+            if win32event.WaitForSingleObject(handle, 10_000) != 0:
+                erros.append(RuntimeError(
+                    f"Excel privado (pid {sessao.pid}) não terminou nem após TerminateProcess."))
+            elif not problema:
+                erros.append(RuntimeError(
+                    f"Excel privado (pid {sessao.pid}) não encerrou em {prazo_s}s após Quit "
+                    "e foi terminado: há referências COM vivas fora da função de trabalho."))
+    if abertos and not falha_original and not erros:
+        erros.append(RuntimeError(f"{abertos} livro(s) ficaram abertos ao fim do teste; "
+                                  "foram fechados sem salvar."))
+    if erros:
+        principal = erros[0]
+        for outro in erros[1:]:
+            _anotar(principal, f"Outra falha no encerramento: {outro!r}")
+        raise principal
 
 
 def _soltar_proxy_apos_quit(caixa: list) -> None:

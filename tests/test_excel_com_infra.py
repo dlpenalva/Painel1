@@ -11,6 +11,7 @@ from __future__ import annotations
 import ctypes
 import re
 import sys
+import threading
 import types
 from pathlib import Path
 
@@ -70,6 +71,7 @@ class Processo:
         self.vivo = True
         self.terminado = False
         self.prende_apos_quit = False
+        self.count_falha = False
 
 
 class LivroFalso:
@@ -92,6 +94,8 @@ class LivrosFalsos:
 
     @property
     def Count(self):
+        if self.app.processo.count_falha:
+            raise ErroCOM(-2147023174)  # RPC_S_SERVER_UNAVAILABLE
         return len(self.app.livros)
 
     def Item(self, i):
@@ -230,7 +234,7 @@ def test_sessao_normal_fecha_quit_espera_processo_e_desfaz_tudo(com_falso, tmp_p
     assert com_falso.app.quits == 1
     assert com_falso.co_init == com_falso.co_uninit == 1
     assert com_falso.ole32.atual is None
-    assert xc._SESSOES_ATIVAS == 0
+    assert xc._sessoes_nesta_thread() == 0
 
 
 def test_disconnected_no_quit_so_vale_com_processo_encerrado(com_falso):
@@ -246,7 +250,7 @@ def test_disconnected_no_quit_com_processo_vivo_falha(com_falso):
     with pytest.raises(RuntimeError, match="não encerrou"):
         with _sessao(com_falso):
             pass
-    assert not com_falso.processo.terminado  # sem falha original, não mata: acusa
+    assert com_falso.processo.terminado  # não fica Excel órfão, e ainda assim acusa
     assert com_falso.ole32.atual is None and com_falso.co_uninit == 1
 
 
@@ -276,7 +280,7 @@ def test_falha_do_teste_prevalece_e_limpeza_vira_nota(com_falso):
     assert com_falso.processo.terminado  # só o processo privado da sessão
     notas = " ".join(getattr(erro.value, "__notes__", []))
     assert "livros_fechados_sem_salvar=1" in notas
-    assert "processo_privado_terminado_apos_falha" in notas
+    assert "processo_privado_terminado" in notas
 
 
 def test_erro_de_limpeza_durante_falha_nao_substitui_a_original(com_falso):
@@ -377,3 +381,95 @@ def test_liberacao_pos_quit_nao_esconde_excecao_python(monkeypatch):
     with pytest.raises(ZeroDivisionError):
         xc._soltar_proxy_apos_quit([object()])
     assert faulthandler.is_enabled()
+
+
+# --------------------------------------------------------------------------
+# Ressalvas da revisão do PR #220: caminhos excepcionais e threads
+# --------------------------------------------------------------------------
+
+def test_falha_ao_fechar_livros_ainda_faz_quit_e_garante_fim_do_processo(com_falso):
+    com_falso.processo.count_falha = True
+    com_falso.processo.prende_apos_quit = True
+    with pytest.raises(ErroCOM) as erro:
+        with _sessao(com_falso):
+            pass
+    assert erro.value.hresult == -2147023174  # a primeira falha real sobe
+    assert com_falso.app.quits == 1           # o Quit não foi pulado
+    assert com_falso.processo.terminado       # e o processo privado não ficou órfão
+    assert com_falso.ole32.atual is None and com_falso.co_uninit == 1
+
+
+def test_interrupcao_do_usuario_limpa_tudo_e_propaga(com_falso):
+    com_falso.processo.prende_apos_quit = True
+    with pytest.raises(KeyboardInterrupt):
+        with _sessao(com_falso):
+            raise KeyboardInterrupt
+    assert com_falso.processo.terminado
+    assert com_falso.ole32.atual is None and com_falso.co_uninit == 1
+    assert xc._sessoes_nesta_thread() == 0
+
+
+@pytest.mark.parametrize("etapa", ["revogar", "CoUninitialize"])
+def test_falha_nas_etapas_finais_nao_substitui_a_original(com_falso, monkeypatch, etapa):
+    filtro = com_falso.filtro()
+    pythoncom = sys.modules["pythoncom"]
+    def quebra(*a):
+        raise OSError(f"{etapa} falhou")
+    if etapa == "revogar":
+        monkeypatch.setattr(filtro, "revogar", quebra)
+    else:
+        monkeypatch.setattr(pythoncom, "CoUninitialize", quebra)
+    with pytest.raises(AssertionError) as erro:
+        with xc.excel_privado(filtro=filtro, prazo_encerramento_s=0.01):
+            raise AssertionError("asserção original")
+    assert f"{etapa} falhou" in " ".join(erro.value.__notes__)
+    assert com_falso.processo.vivo is False
+
+
+def test_falha_na_limpeza_sem_original_sobe_e_demais_etapas_rodam(com_falso, monkeypatch):
+    filtro = com_falso.filtro()
+    monkeypatch.setattr(filtro, "revogar", lambda: (_ for _ in ()).throw(OSError("revogar falhou")))
+    with pytest.raises(OSError, match="revogar falhou"):
+        with xc.excel_privado(filtro=filtro, prazo_encerramento_s=0.01):
+            pass
+    assert com_falso.co_uninit == 1  # CoUninitialize rodou mesmo assim
+
+
+def test_sessao_vale_so_na_propria_thread(com_falso):
+    resultado = {}
+
+    def outra_thread():
+        try:
+            xc.com_metodo(ExcelFalso(Processo()), "CalculateFullRebuild")
+        except RuntimeError as exc:
+            resultado["erro"] = str(exc)
+        resultado["sessoes"] = xc._sessoes_nesta_thread()
+
+    with _sessao(com_falso) as sessao:
+        assert xc._sessoes_nesta_thread() == 1
+        t = threading.Thread(target=outra_thread)
+        t.start()
+        t.join()
+        xc.com_metodo(sessao.app, "CalculateFullRebuild")  # na própria thread vale
+    assert "nesta thread" in resultado["erro"]
+    assert resultado["sessoes"] == 0
+    assert xc._sessoes_nesta_thread() == 0
+
+
+def test_sessoes_aninhadas_na_mesma_thread(com_falso):
+    with _sessao(com_falso):
+        with _sessao(com_falso):
+            assert xc._sessoes_nesta_thread() == 2
+        assert xc._sessoes_nesta_thread() == 1
+    assert xc._sessoes_nesta_thread() == 0
+
+
+def test_falha_ao_obter_pid_ainda_faz_quit(com_falso, monkeypatch):
+    def sem_pid(hwnd):
+        raise ErroCOM(-2147023174)
+    monkeypatch.setattr(sys.modules["win32process"], "GetWindowThreadProcessId", sem_pid)
+    with pytest.raises(ErroCOM):
+        with _sessao(com_falso):
+            pass
+    assert com_falso.app.quits == 1
+    assert com_falso.ole32.atual is None and com_falso.co_uninit == 1
