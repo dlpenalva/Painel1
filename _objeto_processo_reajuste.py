@@ -1304,6 +1304,9 @@ def _montar_memoria_por_ciclo(
         }),
         "ajustes_execucao_por_ciclo": ajustes_execucao,
         "ajustes_execucao_resumo": ajustes_resumo,
+        **({"bloqueio_economico_vta": list(auditoria_c4.get("motivos") or [])
+           or ["VTA bloqueado pela trava de segurança."]}
+           if auditoria_c4.get("bloqueado") else {}),
         **({"a3n_bloqueado": True} if a3n_bloqueado else {}),
         # A3N: exportar a MESMA base de saldo que integra o VTA canônico
         # de Itens. Fotografia de abertura continua apenas histórica.

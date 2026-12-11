@@ -89,6 +89,10 @@ def avaliar(caminho: Path) -> dict:
         if isinstance(xl["D35"], (int, float)) and py["saldo"] is not None \
                 and abs(float(py["saldo"]) - float(xl["D35"])) > 0.005:
             achados.append(f"saldo Python {py['saldo']} != D35 {xl['D35']} (A5)")
+    if py["bloqueado_c4"]:
+        sintese = sumario.get("sintese") or {}
+        if sintese.get("vta") is not None or sintese.get("vta_previa") is not None:
+            achados.append("Trava impeditiva: VTA ou prévia publicada no Sumário")
     if xl["BF11"] == "BLOQUEADO" or py["a3n"]:
         if not (xl["BF11"] == "BLOQUEADO" and py["a3n"]):
             achados.append("A3N: prova Excel × Python não coincide")

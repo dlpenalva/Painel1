@@ -955,7 +955,7 @@ def _criar_aba_itemizada(wb):
             f'IF(NOT(ISNUMBER(I{linha})),'
             f'"INCOMPLETO: ADITIVOS",IF(C{linha}>B{linha}+I{linha},'
             f'"ERRO: REMANESCENTE SUPERA DISPONIVEL",IF(D{linha}<0,'
-            f'"ERRO: CONSUMO NEGATIVO",IF(AND({_SEM_CONSUMO},ABS(D{linha})>0.005),'
+            f'"ERRO: CONSUMO NEGATIVO",IF(AND({_SEM_CONSUMO},R{linha}=TRUE,ABS(D{linha})>0.005),'
             f'"ERRO: DECLARADO SEM CONSUMO, MAS A QTD DIFERE DA REFERENCIA",'
             f'IF(NOT(ISNUMBER(E{linha})),'
             f'"INCOMPLETO: VU",IF(ABS(J{linha})>0.005,'
@@ -1224,6 +1224,7 @@ def validar_posicao_ciclo_lida(
     data_posicao: Any,
     itens: list[dict[str, Any]],
     tolerancia: float = TOLERANCIA,
+    sem_consumo: bool = False,
 ) -> dict[str, Any]:
     """Validação Python independente dos resultados materializados pelo Excel."""
     inicio, fim, posicao = _data(data_inicio), _data(data_fim), _data(data_posicao)
@@ -1295,6 +1296,8 @@ def validar_posicao_ciclo_lida(
         if referencia_conhecida and delta is not None and atual is not None:
             disponivel = round(abertura + delta, 2)
             esperado = round(disponivel - atual, 2)
+            if sem_consumo and ciclo_referencia == ciclo and abs(esperado) > tolerancia:
+                erros_item.append("DECLARADO_SEM_CONSUMO_MAS_QTD_DIVERGE")
             if atual - disponivel > tolerancia:
                 erros_item.append("REMANESCENTE_ATUAL_SUPERA_DISPONIVEL")
             if consumida is None or abs(consumida - esperado) > tolerancia:
@@ -1503,6 +1506,7 @@ def ler_ciclo_em_execucao(
         data_fim=fim,
         data_posicao=data_posicao,
         itens=itens_lidos,
+        sem_consumo=ws[CELULA_SEM_CONSUMO].value in ("Não", "Nao"),
     )
     resultado.update({
         "completo": validacao["completo"],

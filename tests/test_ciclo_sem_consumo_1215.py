@@ -62,7 +62,7 @@ def test_c_copia_b_mais_i_so_com_nao_e_referencia_do_ciclo_atual(ws):
 def test_status_acusa_nao_declarado_com_quantidade_divergente(ws):
     for linha in (PRIMEIRA_LINHA_ITEM, ULTIMA_LINHA_ITEM):
         k = ws.cell(linha, 11).value
-        assert (f'IF(AND(OR($D$6="Não",$D$6="Nao"),ABS(D{linha})>0.005),'
+        assert (f'IF(AND(OR($D$6="Não",$D$6="Nao"),R{linha}=TRUE,ABS(D{linha})>0.005),'
                 '"ERRO: DECLARADO SEM CONSUMO, MAS A QTD DIFERE DA REFERENCIA"') in k
         # As travas anteriores continuam todas presentes.
         for trecho in ("ERRO: DATA FORA DO CICLO", "INCOMPLETO: QTD ATUAL",
@@ -90,7 +90,7 @@ def test_formula_sem_cache_nao_conta_como_quantidade_informada():
 # --------------------------------------------------------------------------- #
 # Prova numerica (opt-in, LibreOffice): "Nao" == digitar B+I, no XLS e no Python
 # --------------------------------------------------------------------------- #
-_LO = os.environ.get("RUN_AUDITORIA_LO") == "1"
+_LO = os.environ.get("RUN_AUDITORIA_LO") == "1" or os.environ.get("RUN_AUDITORIA_EXCEL") == "1"
 
 
 @pytest.mark.skipif(not _LO, reason="Gate opt-in: LibreOffice (RUN_AUDITORIA_LO=1).")
@@ -107,6 +107,11 @@ def test_lo_declarar_nao_equivale_a_digitar_a_referencia(tmp_path, nome, idx):
 
     def montar():
         w = mundo(nome)
+        # O universo de entrada deve realmente ter consumo zero no ciclo
+        # atual. Não usar um caso contraditório de Itens como positivo.
+        vigente = w.ciclo_da_data(w.corte)
+        w.consumo = {(i,m): q for (i,m),q in w.consumo.items()
+                     if w.ciclo_da_data(m) != vigente}
         wb = coleta_base(dados_calculadora(w))
         preencher(wb, w, rot[idx], rot)
         return wb
@@ -135,3 +140,24 @@ def test_lo_declarar_nao_equivale_a_digitar_a_referencia(tmp_path, nome, idx):
     assert a == b
     assert a["MEMORIA_RESULTADOS!B26"] not in (None, "")
     assert a["py.vta"] == pytest.approx(a["MEMORIA_RESULTADOS!B26"], abs=0.005)
+
+
+def test_sem_consumo_python_independente_de_status_xls():
+    from datetime import date
+    from _ciclo_em_execucao import validar_posicao_ciclo_lida
+    ini=date(2027,1,1); fim=date(2027,12,31)
+    item=dict(item="I1", remanescente_inicio=100, remanescente_atual=90,
+              alteracoes_liquidas_periodo=0, quantidade_consumida=10,
+              vu_atualizado=10, check_fisico=0, status_xls="OK",
+              ciclo_referencia="C4",data_referencia=ini)
+    def validar(x):
+        return validar_posicao_ciclo_lida(ciclo="C4", data_inicio=ini,
+            data_fim=fim, data_posicao=fim, itens=[x],sem_consumo=True)
+    r=validar(item)
+    assert not r["valido"] and any("DECLARADO_SEM_CONSUMO" in e for e in r["erros"])
+    r=validar(dict(item,remanescente_atual=100,quantidade_consumida=0))
+    assert r["valido"]
+    # Consumo acumulado desde referência anterior não contradiz, por si
+    # só, uma declaração sobre o ciclo vigente.
+    r=validar(dict(item,ciclo_referencia="C3",data_referencia=date(2026,1,1)))
+    assert not any("DECLARADO_SEM_CONSUMO" in e for e in r["erros"])

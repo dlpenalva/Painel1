@@ -301,8 +301,8 @@ def test_documentos_usam_o_valor_canonico_e_nunca_o_xls_antigo():
 
     12.34: o Sumario nao traz VTA, retroativo nem saldo; o Termo deixa o
     retroativo a preencher e nunca usa o retroativo do XLS antigo. O VTA do XLS
-    so pode aparecer rotulado como PREVIA (regra 26H) — e, no app, todos os
-    documentos formalizadores ficam desabilitados (ver
+    nao pode aparecer nem como PREVIA sob trava impeditiva — no app,
+    todos os documentos formalizadores ficam desabilitados (ver
     test_percentual_oficial_duas_casas).
     """
     fotografia = _fotografar("financeiro_multiciclo_validado")
@@ -316,11 +316,10 @@ def test_documentos_usam_o_valor_canonico_e_nunca_o_xls_antigo():
     assert "24.678,92" not in corpo, "o valor do XLS antigo vazou para o Termo de Apostila"
     # o retroativo a pagar nao e declarado (fica a preencher); o Quadro 2 so
     # mostra a diferenca devido - pago por competencia, que e execucao apurada
-    assert "resultando em valor retroativo a pagar de [PREENCHER: Valor retroativo a pagar]" in corpo
+    assert "resultando em valor retroativo a pagar de Não apurado" in corpo
     vta_xls = formatar_moeda(VTA_FINANCEIRO_HOMOLOGADO)
-    assert corpo.count(vta_xls) == corpo.count(f"{vta_xls} — PRÉVIA"), (
-        "o VTA do XLS apareceu sem o rotulo PRÉVIA"
-    )
+    assert sintese.get("vta_previa") is None
+    assert vta_xls not in corpo, "VTA bloqueado reapareceu no Termo"
     assert formatar_moeda(VTA_FINANCEIRO_REGRA_VIGENTE) not in corpo
 
 
