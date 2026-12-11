@@ -7,7 +7,7 @@ NENHUMA de C2; a posicao atual (CICLO_EM_EXECUCAO) e 800 em 31/08/2025.
 * PCs sem fotografia do ciclo vigente: o VTA sai da execucao historica pelos
   PCs (C0, C1 e C2 ate a posicao) + remanescente atual (800 x 10,38), sem
   copiar a posicao para o residual de C2 e sem pendencias;
-* com a fotografia de C2 o calculo e o da 11.7 (T49 = 0, T50 = 0);
+* com fotografia de C2 e posicao atual valida, decompoe abertura e consumo (T49 = 1);
 * PC_PAGO "Não" (com acento) e PC de ciclo precluso nao geram pendencia;
 * Financeiro sem fotografia: remanescente oficial = posicao atual;
 * ALERTA em aditivos continua esvaziando o VTA.
@@ -48,7 +48,7 @@ MEMORIA = ("T21", "T22", "T23", "T25", "T26", "T39", "T40", "T48", "T49", "T50",
 VU_C2 = 10.38  # 10 x 1,0381 (C1 carregado; C2 precluso = 0%)
 EXEC_C0 = 500.0
 EXEC_C1 = 400.0 + 11.43  # PC-C1 pago com efeito (300 x 3,81%) + PC-C1-NAO nominal
-EXEC_C2 = 200.0  # PC-C2: ciclo precluso, sem efeito proprio
+EXEC_C2 = 200.0 + 7.62  # C2 sem efeito proprio; C1 anterior preservado (200 x 3,81%).
 POTENCIAL = 3.81  # PC-C1-NAO: 100 x 3,81%, nao pago
 
 
@@ -139,8 +139,8 @@ def _preencher(livro, metodo: str, *, fotografia_c2, alerta_aditivo: bool,
         aditivos.Range("D2").Value = "Acrescimo"
         aditivos.Range("E2").Value = 10
         aditivos.Range("H2").Value = "Sim"
-        aditivos.Range("K2").Value = "Nao"
-        aditivos.Range("N2").Value = "C0"
+        aditivos.Range("M2").Value = "Nao"
+        aditivos.Range("G2").Value = "C0"
     ciclo = livro.Worksheets("CICLO_EM_EXECUCAO")
     ciclo.Range("D5").Value2 = livro.Worksheets("CONTROLE").Range("B3").Value2
     livro.Application.CalculateFullRebuild()
@@ -168,7 +168,7 @@ def _ler(livro) -> dict:
         "B36_B38": [rd.Range(f"B{r}").Value2 for r in (36, 37, 38)],
         "B87": rd.Range("B87").Value2,
         "cobertura_B8": livro.Worksheets("cobertura_temporal").Range("B8").Value2,
-        "aditivo_M": livro.Worksheets("aditivos").Range("M2").Value2,
+        "aditivo_M": livro.Worksheets("aditivos").Range("O2").Value2,
     }
 
 
@@ -248,10 +248,11 @@ def test_pcs_sem_fotografia_do_ciclo_vigente_usa_a_posicao_atual(tmp_path: Path)
 def test_pcs_com_fotografia_do_ciclo_vigente_mantem_o_calculo_11_7(tmp_path: Path):
     r = _rodar(tmp_path, "pc_com_c2", PC, fotografia_c2=850)
     m = r["mem"]
-    assert m["T26"] == 0 and m["T49"] == 0 and m["T50"] == 0
-    assert m["T51"] in (None, "")
-    assert m["T23"] == pytest.approx(850 * VU_C2)  # SUM(Y): residual x VU, como na 11.7
-    vta = EXEC_C0 + EXEC_C1 + 850 * VU_C2 + POTENCIAL
+    assert m["T26"] == 0 and m["T49"] == 1
+    assert m["T50"] == pytest.approx((850-800)*VU_C2)
+    assert m["T51"] == pytest.approx(800*VU_C2)
+    assert m["T23"] == pytest.approx(800*VU_C2)
+    vta = EXEC_C0 + EXEC_C1 + (850-800)*VU_C2 + 800*VU_C2 + POTENCIAL
     assert m["T25"] == pytest.approx(vta)
     assert m["B26"] == pytest.approx(vta)
 
