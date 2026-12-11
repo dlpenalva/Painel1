@@ -296,7 +296,10 @@ def test_coleta_116_no_excel_real(tmp_path: Path):
         substituidas_por_entrada
     )
     assert not (formulas_depois["itens_Remanesc"] - formulas_antes["itens_Remanesc"])
-    for aba in formulas_antes.keys() - {"itens_Remanesc"}:
+    # D6 permite substituir as formulas de entrada pela quantidade digitada.
+    assert formulas_antes["CICLO_EM_EXECUCAO"] - formulas_depois["CICLO_EM_EXECUCAO"] == {f"C{r}" for r in range(13,21)}
+    assert not (formulas_depois["CICLO_EM_EXECUCAO"] - formulas_antes["CICLO_EM_EXECUCAO"])
+    for aba in formulas_antes.keys() - {"itens_Remanesc", "CICLO_EM_EXECUCAO"}:
         assert formulas_depois[aba] == formulas_antes[aba]
     with zipfile.ZipFile(BytesIO(final)) as pacote:
         assert not any(b"repairLoad" in pacote.read(nome) for nome in pacote.namelist())
@@ -310,10 +313,10 @@ def test_coleta_116_no_excel_real(tmp_path: Path):
 def test_coleta_116_ciclo_em_execucao_prevalece_sem_data_exata(tmp_path: Path):
     """Regressao: analise em C1 com o contrato em C3 deixa parametros!I5 vazio.
 
-    A fotografia C3 informada pelo fiscal continua prevalecendo (regra 11.5),
-    com o aditivo do dia da abertura somado uma unica vez (Regra B) e N001
-    nascido no ciclo partindo de zero. A9 permanece calculada e alimenta a
-    cadeia oficial (MEMORIA_RESULTADOS!W49 = 1), exatamente como na 11.5.
+    Sem data exata, preserva a referencia anterior e nao libera a fotografia.
+    Com a data de abertura comprovada, a fotografia C3 prevalece, com o
+    aditivo da abertura somado uma unica vez e N001 partindo de zero.
+    A9 alimenta a cadeia oficial (MEMORIA_RESULTADOS!W49 = 1).
     """
     import pythoncom
     import win32com.client
@@ -377,6 +380,10 @@ def test_coleta_116_ciclo_em_execucao_prevalece_sem_data_exata(tmp_path: Path):
         assert parametros.Range("I5").Value in (None, "")
         assert ciclo.Range("C3").Value == "C3"
         assert str(ciclo.Range("A13").Value) == "1.1"
+        assert ciclo.Range("P13").Value == "C1"  # Sem data exata, referencia anterior.
+        assert not bool(ciclo.Range("R13").Value)
+        parametros.Range("I5").Value2 = (datetime(2026,1,1)-datetime(1899,12,30)).days
+        _tentar(pythoncom, excel.CalculateFullRebuild)
         assert ciclo.Range("P13").Value == "C3"
         assert ciclo.Range("B13").Value == 950  # 850 + aditivo do dia da abertura
         assert ciclo.Range("I13").Value == 0
