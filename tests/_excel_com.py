@@ -21,6 +21,10 @@ Por que existe (diagnóstico 12.34, avisos 0x80010001 e 0x80010108):
   ``Quit``: o Excel encerra e derruba o canal antes de a resposta voltar. A
   sessão só aceita esse código ali, e somente se nenhum livro estiver aberto e
   o processo privado terminar de fato. Em qualquer outro ponto é falha.
+  Na rodada Windows de 11/12/2026 o Quit respondeu OK em todas as sessões; as
+  linhas "Windows fatal exception: code 0x80010108" vinham do faulthandler do
+  pytest registrando uma exceção estruturada já tratada pelo Windows na
+  liberação final do proxy (ver _soltar_proxy_apos_quit).
 
 Regras: o Excel pertence só à sessão (DispatchEx privado); nunca encerra Excel
 do usuário; nenhuma exceção é engolida — erros de limpeza durante uma falha
@@ -361,8 +365,9 @@ def _encerrar(sessao, handle, prazo_s, win32event, win32api, *, falha_original):
             raise
         # Resposta perdida porque o Excel já saiu: só vale com a saída provada abaixo.
         sessao.eventos.append("quit_respondeu_0x80010108")
+    caixa = [app]
     app = None
-    gc.collect()
+    _soltar_proxy_apos_quit(caixa)
     if handle is None:
         raise RuntimeError("Sem handle do processo privado do Excel.")
     espera_s = min(prazo_s, 10) if falha_original else prazo_s
@@ -380,6 +385,32 @@ def _encerrar(sessao, handle, prazo_s, win32event, win32api, *, falha_original):
     if abertos and not falha_original:
         raise RuntimeError(f"{abertos} livro(s) ficaram abertos ao fim do teste; "
                            "foram fechados sem salvar.")
+
+
+def _soltar_proxy_apos_quit(caixa: list) -> None:
+    """Solta a última referência ao Excel depois do Quit.
+
+    Diagnóstico da rodada Windows (11/12/2026): depois do Quit o Excel já
+    desconectou seus objetos. A liberação final do proxy faz o runtime RPC do
+    Windows levantar internamente uma exceção estruturada 0x80010108 e tratá-la
+    ali mesmo (nada chega ao Python; o teste segue e o processo encerra). O
+    faulthandler, que o pytest liga por padrão, imprime TODA exceção estruturada
+    com o bit de erro, mesmo as tratadas, como "Windows fatal exception".
+    O faulthandler fica desligado só durante esta liberação e é religado em
+    seguida; exceções Python continuam subindo normalmente e uma queda real do
+    processo continua visível pelo código de saída.
+    """
+    import faulthandler
+
+    ativo = faulthandler.is_enabled()
+    if ativo:
+        faulthandler.disable()
+    try:
+        caixa.clear()  # única referência restante ao proxy do Excel
+        gc.collect()
+    finally:
+        if ativo:
+            faulthandler.enable(file=sys.__stderr__ or sys.stderr, all_threads=True)
 
 
 def recalcular(caminho: Path) -> None:

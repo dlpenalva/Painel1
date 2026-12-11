@@ -349,3 +349,31 @@ def test_filtro_registra_e_revoga_no_ole32_real():
         assert filtro.erros_callback == []
     finally:
         pythoncom.CoUninitialize()
+
+
+def test_liberacao_pos_quit_religa_o_faulthandler(com_falso):
+    """A janela sem faulthandler cobre só a liberação do proxy após o Quit."""
+    import faulthandler
+
+    vistos = []
+
+    class Sentinela:
+        def __del__(self):
+            vistos.append(faulthandler.is_enabled())
+
+    faulthandler.enable()
+    with _sessao(com_falso) as sessao:
+        sessao.app.sentinela = Sentinela()  # morre junto com o proxy do Excel
+        com_falso.app = None  # o falso não pode segurar uma referência extra
+    assert vistos == [False]  # liberado dentro da janela
+    assert faulthandler.is_enabled()  # e religado logo depois
+
+
+def test_liberacao_pos_quit_nao_esconde_excecao_python(monkeypatch):
+    import faulthandler
+
+    faulthandler.enable()
+    monkeypatch.setattr(xc.gc, "collect", lambda: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        xc._soltar_proxy_apos_quit([object()])
+    assert faulthandler.is_enabled()
