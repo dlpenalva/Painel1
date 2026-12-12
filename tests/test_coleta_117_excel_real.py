@@ -13,16 +13,14 @@ N001 nasce em C3 por R$ 10,00 com C1 = 3,81% e 100 unidades remanescentes:
 """
 from __future__ import annotations
 
-import gc
 import os
-import time
 import zipfile
 from datetime import date, datetime
 from io import BytesIO
 from pathlib import Path
 
 import pytest
-from tests._excel_com import com_abrir, com_metodo
+from tests._excel_com import com_abrir, com_metodo, excel_privado
 from _coleta_oficial import gerar_coleta_oficial_preenchida
 
 
@@ -79,23 +77,6 @@ def _dados() -> dict:
             "objeto_analise_atual": True,
         }],
     }
-
-
-def _tentar(pythoncom, acao):
-    ultimo = None
-    for _ in range(30):
-        try:
-            return acao()
-        except Exception as exc:  # pragma: no cover - somente Excel COM
-            ultimo = exc
-            codigo = getattr(exc, "hresult", None)
-            if codigo is None and getattr(exc, "args", ()):
-                codigo = exc.args[0]
-            if codigo != -2147418111:
-                raise
-            pythoncom.PumpWaitingMessages()
-            time.sleep(0.2)
-    raise ultimo
 
 
 def _preencher(
@@ -171,50 +152,30 @@ def _ler(livro) -> dict:
     }
 
 
-def _rodar(tmp_path: Path, nome: str, base_vu, *, corrigir=None, **kwargs) -> dict:
-    import pythoncom
-    import win32com.client
+def _no_excel(excel, caminho: Path, base_vu, corrigir, kwargs: dict) -> dict:
+    """Todo proxy COM vive so aqui; ao retornar, o Excel pode encerrar."""
+    livro = com_abrir(excel, caminho.resolve())
+    _preencher(livro, base_vu, **kwargs)
+    com_metodo(excel, "CalculateFullRebuild")
+    resultado = _ler(livro)
+    if corrigir is not None:
+        corrigir(livro)
+        com_metodo(excel, "CalculateFullRebuild")
+        resultado["corrigido"] = _ler(livro)
+    com_metodo(livro, "Save")
+    com_metodo(livro, "Close", False)
+    livro = com_abrir(excel, caminho.resolve())
+    com_metodo(excel, "CalculateFullRebuild")
+    resultado["reaberto"] = _ler(livro)
+    com_metodo(livro, "Close", False)
+    return resultado
 
+
+def _rodar(tmp_path: Path, nome: str, base_vu, *, corrigir=None, **kwargs) -> dict:
     caminho = tmp_path / f"Coleta_11_7_{nome}.xlsx"
     caminho.write_bytes(gerar_coleta_oficial_preenchida(_dados()))
-    pythoncom.CoInitialize()
-    excel = win32com.client.DispatchEx("Excel.Application")
-    excel.Visible = False
-    excel.DisplayAlerts = False
-    livro = None
-    try:
-        abrir = lambda: com_abrir(excel,  # noqa: E731
-            caminho.resolve()
-)
-        livro = _tentar(pythoncom, abrir)
-        time.sleep(1.0)
-        _tentar(pythoncom, lambda: _preencher(livro, base_vu, **kwargs))
-        _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
-        resultado = _tentar(pythoncom, lambda: _ler(livro))
-        if corrigir is not None:
-            _tentar(pythoncom, lambda: corrigir(livro))
-            _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
-            resultado["corrigido"] = _tentar(pythoncom, lambda: _ler(livro))
-        _tentar(pythoncom, lambda: com_metodo(livro, "Save"))
-        _tentar(pythoncom, lambda: com_metodo(livro, "Close", False))
-        livro = _tentar(pythoncom, abrir)
-        _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
-        resultado["reaberto"] = _tentar(pythoncom, lambda: _ler(livro))
-        _tentar(pythoncom, lambda: com_metodo(livro, "Close", False))
-        livro = None
-    finally:
-        if livro is not None:
-            try:
-                com_metodo(livro, "Close", False)
-            except Exception:
-                pass
-        try:
-            com_metodo(excel, "Quit")
-        except Exception:
-            pass
-        excel = None
-        gc.collect()
-        pythoncom.CoUninitialize()
+    with excel_privado() as sessao:
+        resultado = _no_excel(sessao.app, caminho, base_vu, corrigir, kwargs)
     with zipfile.ZipFile(BytesIO(caminho.read_bytes())) as pacote:
         assert not any(b"repairLoad" in pacote.read(n) for n in pacote.namelist())
         assert any(

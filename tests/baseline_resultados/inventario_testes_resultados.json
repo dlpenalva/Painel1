@@ -952,7 +952,7 @@
   },
   {
    "arquivo": "tests/test_a3n_posicao_itens_1234.py",
-   "linha": 16,
+   "linha": 21,
    "teste": "_caso",
    "referencia": "for nome in (\"parametros\",\"MEMORIA_RESULTADOS\",\"itens_Remanesc\",\"itens_Consumidos\"):",
    "coordenadas": [
@@ -966,7 +966,7 @@
   },
   {
    "arquivo": "tests/test_a3n_posicao_itens_1234.py",
-   "linha": 20,
+   "linha": 25,
    "teste": "_caso",
    "referencia": "m=w[\"MEMORIA_RESULTADOS\"];m[\"B4\"]=metodo;m[\"BB1\"]=\"ITENS_POSICAO_OFICIAL\"",
    "coordenadas": [
@@ -992,7 +992,7 @@
   },
   {
    "arquivo": "tests/test_a3n_posicao_itens_1234.py",
-   "linha": 63,
+   "linha": 68,
    "teste": "test_a3n_cache_bloqueado_independente_de_prova",
    "referencia": "w[\"MEMORIA_RESULTADOS\"][\"BF11\"]=\"BLOQUEADO\"",
    "coordenadas": [
@@ -1006,7 +1006,7 @@
   },
   {
    "arquivo": "tests/test_a3n_posicao_itens_1234.py",
-   "linha": 87,
+   "linha": 92,
    "teste": "test_a3n_formula_gerada_preserva_travas_e_fontes",
    "referencia": "m=w[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [
@@ -2094,7 +2094,7 @@
   },
   {
    "arquivo": "tests/test_coleta_116_excel_real.py",
-   "linha": 145,
+   "linha": 128,
    "teste": "_inspecionar_hashes",
    "referencia": "\"RESULTADOS\": (90, 8),",
    "coordenadas": [],
@@ -2106,7 +2106,7 @@
   },
   {
    "arquivo": "tests/test_coleta_116_excel_real.py",
-   "linha": 319,
+   "linha": 270,
    "teste": "test_coleta_116_ciclo_em_execucao_prevalece_sem_data_exata",
    "referencia": "A9 alimenta a cadeia oficial (MEMORIA_RESULTADOS!W49 = 1).",
    "coordenadas": [
@@ -2122,7 +2122,7 @@
   },
   {
    "arquivo": "tests/test_coleta_116_excel_real.py",
-   "linha": 398,
+   "linha": 337,
    "teste": "test_coleta_116_ciclo_em_execucao_prevalece_sem_data_exata",
    "referencia": "assert livro.Worksheets(\"MEMORIA_RESULTADOS\").Range(\"W49\").Value == 1",
    "coordenadas": [
@@ -2137,7 +2137,7 @@
   },
   {
    "arquivo": "tests/test_coleta_117_excel_real.py",
-   "linha": 52,
+   "linha": 50,
    "teste": "<modulo>",
    "referencia": "(\"RESULTADOS\", \"B9\"),",
    "coordenadas": [
@@ -2153,7 +2153,7 @@
   },
   {
    "arquivo": "tests/test_coleta_117_excel_real.py",
-   "linha": 53,
+   "linha": 51,
    "teste": "<modulo>",
    "referencia": "(\"RESULTADOS\", \"C18\"),",
    "coordenadas": [
@@ -2170,7 +2170,7 @@
   },
   {
    "arquivo": "tests/test_coleta_117_excel_real.py",
-   "linha": 57,
+   "linha": 55,
    "teste": "<modulo>",
    "referencia": "(\"MEMORIA_RESULTADOS\", \"B28\"),",
    "coordenadas": [
@@ -2185,7 +2185,7 @@
   },
   {
    "arquivo": "tests/test_coleta_117_excel_real.py",
-   "linha": 165,
+   "linha": 146,
    "teste": "_ler",
    "referencia": "\"gate\": livro.Worksheets(\"MEMORIA_RESULTADOS\").Range(\"T48\").Value,",
    "coordenadas": [
@@ -2199,7 +2199,7 @@
   },
   {
    "arquivo": "tests/test_coleta_117_excel_real.py",
-   "linha": 260,
+   "linha": 221,
    "teste": "test_cenario_b_base_c1_mantem_vu_10",
    "referencia": "assert wb[\"MEMORIA_RESULTADOS\"][\"BF5\"].value == \"BLOQUEADO\"",
    "coordenadas": [
@@ -2215,7 +2215,7 @@
   },
   {
    "arquivo": "tests/test_coleta_117_excel_real.py",
-   "linha": 261,
+   "linha": 222,
    "teste": "test_cenario_b_base_c1_mantem_vu_10",
    "referencia": "assert wb[\"MEMORIA_RESULTADOS\"][\"BF9\"].value == \"BLOQUEADO\"",
    "coordenadas": [
@@ -2232,7 +2232,7 @@
   },
   {
    "arquivo": "tests/test_coleta_117_excel_real.py",
-   "linha": 262,
+   "linha": 223,
    "teste": "test_cenario_b_base_c1_mantem_vu_10",
    "referencia": "assert wb[\"MEMORIA_RESULTADOS\"][\"B26\"].value in (None, \"\")",
    "coordenadas": [
@@ -2248,7 +2248,7 @@
   },
   {
    "arquivo": "tests/test_coleta_117_excel_real.py",
-   "linha": 263,
+   "linha": 224,
    "teste": "test_cenario_b_base_c1_mantem_vu_10",
    "referencia": "assert wb[\"RESULTADOS\"][\"C9\"].value == \"—\"",
    "coordenadas": [
@@ -2459,7 +2459,7 @@
   },
   {
    "arquivo": "tests/test_coleta_118_excel_real.py",
-   "linha": 151,
+   "linha": 152,
    "teste": "_ler",
    "referencia": "mem = livro.Worksheets(\"MEMORIA_RESULTADOS\")",
    "coordenadas": [],
@@ -2471,7 +2471,7 @@
   },
   {
    "arquivo": "tests/test_coleta_120_excel_real.py",
-   "linha": 68,
+   "linha": 67,
    "teste": "_ler",
    "referencia": "mem = livro.Worksheets(\"MEMORIA_RESULTADOS\")",
    "coordenadas": [],
@@ -3651,7 +3651,7 @@
   },
   {
    "arquivo": "tests/test_coleta_oficial_runtime_excel.py",
-   "linha": 138,
+   "linha": 106,
    "teste": "_arquivo_sheet_por_nome",
    "referencia": "guias; com posicao_referencia adicionada, RESULTADOS deixou de ser sheet11.",
    "coordenadas": [],
@@ -3663,7 +3663,7 @@
   },
   {
    "arquivo": "tests/test_coleta_oficial_runtime_excel.py",
-   "linha": 154,
+   "linha": 122,
    "teste": "_alterar_cache_resultados",
    "referencia": "arquivo_resultados = _arquivo_sheet_por_nome(caminho, \"MEMORIA_RESULTADOS\")",
    "coordenadas": [],
@@ -8688,7 +8688,7 @@
   },
   {
    "arquivo": "tests/test_solucao2_excel_real.py",
-   "linha": 150,
+   "linha": 134,
    "teste": "test_excel_real_solucao2",
    "referencia": "mem = wb[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [

@@ -14,7 +14,6 @@ Somente apresentacao. Dois blocos:
 """
 from __future__ import annotations
 
-import gc
 import io
 import os
 import re
@@ -321,11 +320,9 @@ def _ler(livro) -> dict:
 def _rodar(tmp_path: Path, nome: str, passos, *, template: Path | None = None,
            monkeypatch=None) -> list[dict]:
     """passos: [(metodo, opcoes de preenchimento ou None = so trocar B1)]."""
-    import pythoncom
-    import win32com.client
-
     import _coleta_oficial
-    from test_coleta_118_excel_real import _dados, _tentar
+    from test_coleta_118_excel_real import _dados
+    from tests._excel_com import excel_privado
 
     if template is not None:
         monkeypatch.setattr(_coleta_oficial, "TEMPLATE_COLETA_OFICIAL", template)
@@ -335,39 +332,26 @@ def _rodar(tmp_path: Path, nome: str, passos, *, template: Path | None = None,
     finally:
         if template is not None:
             monkeypatch.undo()
-    pythoncom.CoInitialize()
-    excel = win32com.client.DispatchEx("Excel.Application")
-    excel.Visible = False
-    excel.DisplayAlerts = False
-    livro = None
+    with excel_privado() as sessao:
+        leituras = _no_excel(sessao.app, caminho, passos)
+    return leituras
+
+
+def _no_excel(excel, caminho: Path, passos) -> list[dict]:
+    """Todo proxy COM vive so aqui; ao retornar, o Excel pode encerrar."""
+    from tests._excel_com import com_abrir, com_metodo
+
+    livro = com_abrir(excel, caminho.resolve())
     leituras = []
-    try:
-        livro = _tentar(pythoncom, lambda: excel.Workbooks.Open(
-            str(caminho.resolve()), UpdateLinks=0, ReadOnly=False, CorruptLoad=0))
-        for metodo, opcoes in passos:
-            if opcoes is None:
-                _tentar(pythoncom, lambda: setattr(
-                    livro.Worksheets("CONTROLE").Range("B1"), "Value", metodo))
-            else:
-                _tentar(pythoncom, lambda: _preencher(livro, metodo, **opcoes))
-            _tentar(pythoncom, excel.CalculateFullRebuild)
-            leituras.append(_tentar(pythoncom, lambda: _ler(livro)))
-        _tentar(pythoncom, livro.Save)
-        _tentar(pythoncom, lambda: livro.Close(SaveChanges=False))
-        livro = None
-    finally:
-        if livro is not None:
-            try:
-                livro.Close(SaveChanges=False)
-            except Exception:
-                pass
-        try:
-            excel.Quit()
-        except Exception:
-            pass
-        excel = None
-        gc.collect()
-        pythoncom.CoUninitialize()
+    for metodo, opcoes in passos:
+        if opcoes is None:
+            livro.Worksheets("CONTROLE").Range("B1").Value = metodo
+        else:
+            _preencher(livro, metodo, **opcoes)
+        com_metodo(excel, "CalculateFullRebuild")
+        leituras.append(_ler(livro))
+    com_metodo(livro, "Save")
+    com_metodo(livro, "Close", False)
     return leituras
 
 

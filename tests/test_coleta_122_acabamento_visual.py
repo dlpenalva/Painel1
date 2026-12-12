@@ -618,12 +618,9 @@ PC, FIN, IT = "PC (Pedidos de Compra)", "Financeiro (Mensalidade)", "Itens Consu
 
 @pytest.fixture(scope="module")
 def cenarios_excel(tmp_path_factory):
-    import gc
-    import pythoncom
-    import win32com.client
-
     from _coleta_oficial import gerar_coleta_oficial_preenchida
-    from test_coleta_118_excel_real import _dados, _tentar
+    from test_coleta_118_excel_real import _dados
+    from tests._excel_com import excel_privado
 
     caminho = tmp_path_factory.mktemp("orientador") / "Coleta_orientador.xlsx"
     caminho.write_bytes(gerar_coleta_oficial_preenchida(_dados()))
@@ -634,44 +631,37 @@ def cenarios_excel(tmp_path_factory):
         "itens": (IT, "Sim", "Não", "Sim"),
         "sem_metodo": ("SELECIONE AQUI", None, None, None),
     }
-    pythoncom.CoInitialize()
-    excel = win32com.client.DispatchEx("Excel.Application")
-    excel.Visible = False
-    excel.DisplayAlerts = False
+    with excel_privado() as sessao:
+        leituras = _cenarios_no_excel(sessao.app, caminho, casos)
+    return leituras
+
+
+def _cenarios_no_excel(excel, caminho: Path, casos: dict) -> dict:
+    """Todo proxy COM vive so aqui; ao retornar, o Excel pode encerrar."""
+    from tests._excel_com import com_abrir, com_metodo
+
     leituras = {}
-    try:
-        livro = _tentar(pythoncom, lambda: excel.Workbooks.Open(
-            str(caminho.resolve()), UpdateLinks=0, ReadOnly=False, CorruptLoad=0))
-        ws = livro.Worksheets("CONTROLE")
-        for nome, (metodo, hist, adt, pedidos) in casos.items():
-            def passo():
-                ws.Unprotect()
-                ws.Range("B1").Value = metodo
-                ws.Range("B3").Value = datetime(2027, 8, 31)
-                ws.Range("D23").Value = hist
-                ws.Range("D24").Value = adt
-                ws.Range("D26").Value = pedidos
-                for coluna in "EFG":                       # C2..C4 sem pedido
-                    ws.Range(f"{coluna}26").Value = "Não" if pedidos else None
-                excel.CalculateFull()
-                return {
-                    "ciclo": ws.Range("B2").Text,
-                    "corte": ws.Range("B3").Value,
-                    "saida": [linha for linha in ws.Range("A41").Text.splitlines() if linha],
-                    "ciclos_pedido": ws.Range("F27").Text,
-                    "status": [ws.Range(f"D{r}").Text for r in range(32, 39)],
-                    "c1": ws.Range("C1").Text,
-                }
-            leituras[nome] = _tentar(pythoncom, passo)
-        _tentar(pythoncom, lambda: livro.Close(SaveChanges=False))
-    finally:
-        try:
-            excel.Quit()
-        except Exception:
-            pass
-        excel = None
-        gc.collect()
-        pythoncom.CoUninitialize()
+    livro = com_abrir(excel, caminho.resolve())
+    ws = livro.Worksheets("CONTROLE")
+    for nome, (metodo, hist, adt, pedidos) in casos.items():
+        ws.Unprotect()
+        ws.Range("B1").Value = metodo
+        ws.Range("B3").Value = datetime(2027, 8, 31)
+        ws.Range("D23").Value = hist
+        ws.Range("D24").Value = adt
+        ws.Range("D26").Value = pedidos
+        for coluna in "EFG":                       # C2..C4 sem pedido
+            ws.Range(f"{coluna}26").Value = "Não" if pedidos else None
+        com_metodo(excel, "CalculateFull")
+        leituras[nome] = {
+            "ciclo": ws.Range("B2").Text,
+            "corte": ws.Range("B3").Value,
+            "saida": [linha for linha in ws.Range("A41").Text.splitlines() if linha],
+            "ciclos_pedido": ws.Range("F27").Text,
+            "status": [ws.Range(f"D{r}").Text for r in range(32, 39)],
+            "c1": ws.Range("C1").Text,
+        }
+    com_metodo(livro, "Close", False)
     return leituras
 
 

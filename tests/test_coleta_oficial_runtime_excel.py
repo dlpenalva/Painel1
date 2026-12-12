@@ -3,14 +3,13 @@ from __future__ import annotations
 import io
 import os
 import re
-import time
 import zipfile
 from datetime import date, datetime
 from pathlib import Path
 
 import pytest
 from openpyxl import load_workbook
-from tests._excel_com import com_abrir, com_metodo
+from tests._excel_com import com_abrir, com_metodo, excel_privado
 from _coleta_oficial import ABAS_COLETA_GERADA, gerar_coleta_oficial_preenchida
 from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
 
@@ -85,50 +84,19 @@ def _recalcular_excel(caminho: Path) -> None:
 
 
 def _excel_editar_e_inspecionar(caminho: Path, editar, inspecionar):
-    import gc
-    import pythoncom
-    import win32com.client
+    with excel_privado() as sessao:
+        return _editar_e_inspecionar_no_excel(sessao.app, caminho, editar, inspecionar)
 
-    def tentar(acao):
-        ultimo = None
-        for _ in range(30):
-            try:
-                return acao()
-            except Exception as exc:
-                ultimo = exc
-                codigo = getattr(exc, "hresult", None)
-                if codigo is None and getattr(exc, "args", ()):
-                    codigo = exc.args[0]
-                if codigo != -2147418111:
-                    raise
-                pythoncom.PumpWaitingMessages()
-                time.sleep(0.2)
-        raise ultimo
 
-    pythoncom.CoInitialize()
-    excel = win32com.client.DispatchEx("Excel.Application")
-    excel.Visible = False
-    excel.DisplayAlerts = False
-    pasta = None
-    try:
-        pasta = tentar(lambda: com_abrir(excel,
-            caminho.resolve()
-))
-        time.sleep(0.5)
-        tentar(lambda: editar(pasta))
-        tentar(lambda: com_metodo(excel, "CalculateFullRebuild"))
-        resultado = tentar(lambda: inspecionar(pasta))
-        tentar(lambda: com_metodo(pasta, "Save"))
-        tentar(lambda: com_metodo(pasta, "Close", False))
-        pasta = None
-        return resultado
-    finally:
-        if pasta is not None:
-            com_metodo(pasta, "Close", False)
-        com_metodo(excel, "Quit")
-        excel = None
-        gc.collect()
-        pythoncom.CoUninitialize()
+def _editar_e_inspecionar_no_excel(excel, caminho: Path, editar, inspecionar):
+    """Todo proxy COM vive so aqui; ao retornar, o Excel pode encerrar."""
+    pasta = com_abrir(excel, caminho.resolve())
+    editar(pasta)
+    com_metodo(excel, "CalculateFullRebuild")
+    resultado = inspecionar(pasta)
+    com_metodo(pasta, "Save")
+    com_metodo(pasta, "Close", False)
+    return resultado
 
 
 def _arquivo_sheet_por_nome(caminho: Path, nome_aba: str) -> str:

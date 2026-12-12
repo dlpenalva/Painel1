@@ -8,12 +8,11 @@ Usa exclusivamente arquivos sintéticos em tmp_path. Não altera produção.
 """
 from datetime import date
 from pathlib import Path
-import gc
 import os
 
 import pytest
 from openpyxl import load_workbook
-from tests._excel_com import com_abrir, com_metodo, com_range
+from tests._excel_com import com_abrir, com_metodo, com_range, excel_privado
 from _coleta_oficial import gerar_coleta_oficial_preenchida
 from _leitor_masterfile_v10 import ler_masterfile_v10
 from _metodo_apuracao import ROTULO_CONSUMIDOS
@@ -71,69 +70,54 @@ def _valor(real, esperado, nome):
 def _excel(caminho: Path, tipo, entrada, outros):
     # Ausência de Excel numa execução explicitamente solicitada é falha,
     # nunca uma aprovação por skip.
-    import pythoncom
-    from win32com.client import DispatchEx
-    from test_coleta_118_excel_real import _tentar
+    with excel_privado(automation_security=3) as sessao:
+        _excel_no_processo(sessao.app, caminho, tipo, entrada, outros)
 
-    pythoncom.CoInitialize()
-    excel = livro = None
-    try:
-        excel = DispatchEx("Excel.Application")
-        excel.Visible = False
-        excel.DisplayAlerts = False
-        excel.AutomationSecurity = 3
-        livro = com_abrir(excel,
-                                        caminho.resolve())
-        livro.Worksheets("CONTROLE").Range("B1").Value2 = ROTULO_CONSUMIDOS
-        ws = livro.Worksheets("itens_Consumidos")
-        for cel, valor in {"A2": "I1", "B2": 1500, "C2": 100,
-                           "E2": 0, "G2": 1000, "Z3": tipo,
-                           "AA3": entrada, "AM3": outros}.items():
-            if valor is not None:
-                ws.Range(cel).Value2 = valor
-        # Cadastro físico de referência: a lista automática de itens da
-        # posição atual deriva de itens_Remanesc, não de itens_Consumidos.
-        # C1 abre com as 1500 unidades (C0 sem consumo); C1 consome 1000.
-        # Não é fonte adicional de execução, apenas fotografia de abertura.
-        rem = livro.Worksheets("itens_Remanesc")
-        for cel, valor in {"A2": "I1", "B2": 1500, "C2": 100, "E2": 1500}.items():
-            rem.Range(cel).Value2 = valor
-        # A fotografia do ciclo vigente é exigida pela conclusão H33/B3.
-        # Mesmo item I1: 1500 contratados - 1000 consumidos = 500 restantes.
-        ciclo = livro.Worksheets("CICLO_EM_EXECUCAO")
-        ciclo.Range("D5").Value2 = livro.Worksheets("CONTROLE").Range("B3").Value2
+
+def _excel_no_processo(excel, caminho: Path, tipo, entrada, outros):
+    """Todo proxy COM vive so aqui; ao retornar, o Excel pode encerrar."""
+    livro = com_abrir(excel, caminho.resolve())
+    livro.Worksheets("CONTROLE").Range("B1").Value2 = ROTULO_CONSUMIDOS
+    ws = livro.Worksheets("itens_Consumidos")
+    for cel, valor in {"A2": "I1", "B2": 1500, "C2": 100,
+                       "E2": 0, "G2": 1000, "Z3": tipo,
+                       "AA3": entrada, "AM3": outros}.items():
+        if valor is not None:
+            ws.Range(cel).Value2 = valor
+    # Cadastro físico de referência: a lista automática de itens da
+    # posição atual deriva de itens_Remanesc, não de itens_Consumidos.
+    # C1 abre com as 1500 unidades (C0 sem consumo); C1 consome 1000.
+    # Não é fonte adicional de execução, apenas fotografia de abertura.
+    rem = livro.Worksheets("itens_Remanesc")
+    for cel, valor in {"A2": "I1", "B2": 1500, "C2": 100, "E2": 1500}.items():
+        rem.Range(cel).Value2 = valor
+    # A fotografia do ciclo vigente é exigida pela conclusão H33/B3.
+    # Mesmo item I1: 1500 contratados - 1000 consumidos = 500 restantes.
+    ciclo = livro.Worksheets("CICLO_EM_EXECUCAO")
+    ciclo.Range("D5").Value2 = livro.Worksheets("CONTROLE").Range("B3").Value2
+    com_metodo(excel, "CalculateFullRebuild")
+    assert ciclo.Range("A13").Value2 == "I1"
+    ciclo.Range("C13").Value2 = 500
+    com_metodo(excel, "CalculateFullRebuild")
+    if tipo == "Pago + pendência" and entrada == 90000 and outros is None:
+        # Contraexemplos na mesma sessão: uma fotografia válida de outra
+        # data ou quantidade inconsistente não pode liberar o saldo.
+        rd = livro.Worksheets("RESULTADOS_DETALHE")
+        corte = ciclo.Range("D5").Value2
+        ciclo.Range("C13").Value2 = 501
         com_metodo(excel, "CalculateFullRebuild")
-        assert ciclo.Range("A13").Value2 == "I1"
+        assert com_range(rd, "H24").Value2 == "REVISE"
         ciclo.Range("C13").Value2 = 500
+        ciclo.Range("D5").Value2 = corte - 1
         com_metodo(excel, "CalculateFullRebuild")
-        if tipo == "Pago + pendência" and entrada == 90000 and outros is None:
-            # Contraexemplos na mesma sessão: uma fotografia válida de outra
-            # data ou quantidade inconsistente não pode liberar o saldo.
-            rd = livro.Worksheets("RESULTADOS_DETALHE")
-            corte = ciclo.Range("D5").Value2
-            ciclo.Range("C13").Value2 = 501
-            com_metodo(excel, "CalculateFullRebuild")
-            assert com_range(rd, "H24").Value2 == "REVISE"
-            ciclo.Range("C13").Value2 = 500
-            ciclo.Range("D5").Value2 = corte - 1
-            com_metodo(excel, "CalculateFullRebuild")
-            assert com_range(rd, "H24").Value2 == "REVISE"
-            ciclo.Range("D5").Value2 = corte
-            com_metodo(excel, "CalculateFullRebuild")
-        assert str(ws.Range("AN3").Formula).startswith("=")
-        assert str(ws.Range("AO3").Formula).startswith("=")
-        assert str(ws.Range("AP3").Formula).startswith("=")
-        com_metodo(livro, "Save")
-        _tentar(pythoncom, lambda: com_metodo(livro, "Close", False))
-        livro = None
-    finally:
-        if livro is not None:
-            _tentar(pythoncom, lambda: com_metodo(livro, "Close", False))
-        if excel is not None:
-            _tentar(pythoncom, lambda: com_metodo(excel, "Quit"))
-        livro = excel = None
-        gc.collect()
-        pythoncom.CoUninitialize()
+        assert com_range(rd, "H24").Value2 == "REVISE"
+        ciclo.Range("D5").Value2 = corte
+        com_metodo(excel, "CalculateFullRebuild")
+    assert str(ws.Range("AN3").Formula).startswith("=")
+    assert str(ws.Range("AO3").Formula).startswith("=")
+    assert str(ws.Range("AP3").Formula).startswith("=")
+    com_metodo(livro, "Save")
+    com_metodo(livro, "Close", False)
 
 
 @pytest.mark.parametrize(
