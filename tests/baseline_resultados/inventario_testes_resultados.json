@@ -2701,7 +2701,7 @@
   },
   {
    "arquivo": "tests/test_coleta_121_orientacao_abas_metodo.py",
-   "linha": 85,
+   "linha": 84,
    "teste": "test_estado_reusa_os_indicadores_da_coerencia_120",
    "referencia": "\"\"\"Metodo = MEMORIA_RESULTADOS!B4; dados = T54/T55/T56; T57 numerico =",
    "coordenadas": [
@@ -2719,7 +2719,7 @@
   },
   {
    "arquivo": "tests/test_coleta_121_orientacao_abas_metodo.py",
-   "linha": 89,
+   "linha": 88,
    "teste": "test_estado_reusa_os_indicadores_da_coerencia_120",
    "referencia": "mem = _template()[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [
@@ -2736,7 +2736,7 @@
   },
   {
    "arquivo": "tests/test_coleta_121_orientacao_abas_metodo.py",
-   "linha": 94,
+   "linha": 93,
    "teste": "test_estado_reusa_os_indicadores_da_coerencia_120",
    "referencia": "refs = set(re.findall(r\"MEMORIA_RESULTADOS!\\$[A-Z]+\\$\\d+\", formula))",
    "coordenadas": [],
@@ -2748,7 +2748,7 @@
   },
   {
    "arquivo": "tests/test_coleta_121_orientacao_abas_metodo.py",
-   "linha": 95,
+   "linha": 94,
    "teste": "test_estado_reusa_os_indicadores_da_coerencia_120",
    "referencia": "fonte = f\"MEMORIA_RESULTADOS!${contagem[aba][0]}${contagem[aba][1:]}\"",
    "coordenadas": [],
@@ -2760,7 +2760,7 @@
   },
   {
    "arquivo": "tests/test_coleta_121_orientacao_abas_metodo.py",
-   "linha": 96,
+   "linha": 95,
    "teste": "test_estado_reusa_os_indicadores_da_coerencia_120",
    "referencia": "assert refs == {\"MEMORIA_RESULTADOS!$B$4\", \"MEMORIA_RESULTADOS!$T$57\", fonte}",
    "coordenadas": [],
@@ -2772,7 +2772,7 @@
   },
   {
    "arquivo": "tests/test_coleta_121_orientacao_abas_metodo.py",
-   "linha": 98,
+   "linha": 97,
    "teste": "test_estado_reusa_os_indicadores_da_coerencia_120",
    "referencia": "f'=IF(MEMORIA_RESULTADOS!$B$4=\"{codigo[aba]}\",1,'",
    "coordenadas": [],
@@ -2784,7 +2784,7 @@
   },
   {
    "arquivo": "tests/test_coleta_121_orientacao_abas_metodo.py",
-   "linha": 99,
+   "linha": 98,
    "teste": "test_estado_reusa_os_indicadores_da_coerencia_120",
    "referencia": "f\"IF(ISNUMBER(MEMORIA_RESULTADOS!$T$57),IF({fonte}>0,3,2),4))\"",
    "coordenadas": [],
@@ -2796,7 +2796,7 @@
   },
   {
    "arquivo": "tests/test_coleta_121_orientacao_abas_metodo.py",
-   "linha": 109,
+   "linha": 108,
    "teste": "test_faixa_exibe_o_metodo_real_de_controle_e_os_quatro_textos",
    "referencia": "mem = _template()[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [],
@@ -2808,7 +2808,7 @@
   },
   {
    "arquivo": "tests/test_coleta_121_orientacao_abas_metodo.py",
-   "linha": 296,
+   "linha": 295,
    "teste": "_ler",
    "referencia": "mem = livro.Worksheets(\"MEMORIA_RESULTADOS\")",
    "coordenadas": [],
@@ -2820,7 +2820,7 @@
   },
   {
    "arquivo": "tests/test_coleta_121_orientacao_abas_metodo.py",
-   "linha": 298,
+   "linha": 297,
    "teste": "_ler",
    "referencia": "exe = livro.Worksheets(\"RESULTADOS\")",
    "coordenadas": [],
@@ -2832,7 +2832,7 @@
   },
   {
    "arquivo": "tests/test_coleta_121_orientacao_abas_metodo.py",
-   "linha": 316,
+   "linha": 315,
    "teste": "_ler",
    "referencia": "for aba in (\"MEMORIA_RESULTADOS\", \"RESULTADOS_DETALHE\", \"RESULTADOS\")",
    "coordenadas": [
@@ -8039,7 +8039,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 45,
+   "linha": 44,
    "teste": "<modulo>",
    "referencia": "# Cl8us 12.33 / Coleta 12.14 (PR #217): RESULTADOS!C13 = mensagem da 12.1 +",
    "coordenadas": [
@@ -8055,7 +8055,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 47,
+   "linha": 46,
    "teste": "<modulo>",
    "referencia": "# ISNUMBER(MEMORIA_RESULTADOS!W51) e ABS(W51) > MEMORIA_RESULTADOS!D4",
    "coordenadas": [
@@ -8070,7 +8070,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 60,
+   "linha": 59,
    "teste": "_alerta_vta",
    "referencia": "mem = r[\"valores\"][\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [
@@ -8086,7 +8086,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 61,
+   "linha": 60,
    "teste": "_alerta_vta",
    "referencia": "w51, d4 = mem[50][22], mem[3][3]          # MEMORIA_RESULTADOS!W51 e D4",
    "coordenadas": [
@@ -8101,7 +8101,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 101,
+   "linha": 100,
    "teste": "test_cards_existentes_mantem_as_mesmas_fontes",
    "referencia": "assert ws[\"B9\"].value == \"=IF(ISNUMBER(VTA_FINAL),VTA_FINAL,MEMORIA_RESULTADOS!$AG$2)\"",
    "coordenadas": [
@@ -8116,7 +8116,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 104,
+   "linha": 103,
    "teste": "test_cards_existentes_mantem_as_mesmas_fontes",
    "referencia": "\"MEMORIA_RESULTADOS!$AG$2)\"",
    "coordenadas": [
@@ -8130,7 +8130,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 107,
+   "linha": 106,
    "teste": "test_cards_existentes_mantem_as_mesmas_fontes",
    "referencia": "'=IF(NOT(METODO_RETROATIVO=\"PCs\"),MEMORIA_RESULTADOS!$AG$2,'",
    "coordenadas": [
@@ -8144,7 +8144,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 109,
+   "linha": 108,
    "teste": "test_cards_existentes_mantem_as_mesmas_fontes",
    "referencia": "\"MEMORIA_RESULTADOS!$AG$2))\"",
    "coordenadas": [
@@ -8158,7 +8158,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 118,
+   "linha": 117,
    "teste": "test_card_novo_espelha_a_soma_da_camada_tecnica",
    "referencia": "\"=IF(ISNUMBER(MEMORIA_RESULTADOS!$T$66),MEMORIA_RESULTADOS!$T$66,\"",
    "coordenadas": [
@@ -8172,7 +8172,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 119,
+   "linha": 118,
    "teste": "test_card_novo_espelha_a_soma_da_camada_tecnica",
    "referencia": "\"MEMORIA_RESULTADOS!$AG$2)\"",
    "coordenadas": [],
@@ -8184,7 +8184,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 121,
+   "linha": 120,
    "teste": "test_card_novo_espelha_a_soma_da_camada_tecnica",
    "referencia": "mem = _template()[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [
@@ -8199,7 +8199,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 128,
+   "linha": 127,
    "teste": "test_soma_usa_somente_as_fontes_dos_dois_cards",
    "referencia": "t66 = _template()[\"MEMORIA_RESULTADOS\"][\"T66\"].value",
    "coordenadas": [
@@ -8213,7 +8213,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 151,
+   "linha": 150,
    "teste": "test_soma_nao_tem_nome_nem_leitores",
    "referencia": "or (ws.title == \"MEMORIA_RESULTADOS\" and re.search(r\"\\$?T\\$?66\\b\", c.value)))",
    "coordenadas": [
@@ -8227,7 +8227,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 170,
+   "linha": 169,
    "teste": "test_faixa_da_situacao_tem_tres_estados",
    "referencia": "\"MEMORIA_RESULTADOS!$AG$67)\"",
    "coordenadas": [
@@ -8241,7 +8241,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 176,
+   "linha": 175,
    "teste": "test_faixa_da_situacao_tem_tres_estados",
    "referencia": "assert ws[\"C13\"].value.endswith(\",MEMORIA_RESULTADOS!$T$67)\")",
    "coordenadas": [
@@ -8256,7 +8256,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 177,
+   "linha": 176,
    "teste": "test_faixa_da_situacao_tem_tres_estados",
    "referencia": "mem = _template()[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [
@@ -8272,7 +8272,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 237,
+   "linha": 236,
    "teste": "test_descritor_bate_com_template_e_coleta_gerada",
    "referencia": "if aba == \"RESULTADOS\" and k not in alteradas:",
    "coordenadas": [],
@@ -8284,7 +8284,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 263,
+   "linha": 262,
    "teste": "test_formatos_cor_e_area_de_impressao",
    "referencia": "assert str(ws.print_area).replace(\"'\", \"\").endswith(\"RESULTADOS!$B$1:$G$83\")",
    "coordenadas": [
@@ -8301,8 +8301,8 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 348,
-   "teste": "ler",
+   "linha": 344,
+   "teste": "_ler",
    "referencia": "mem = livro.Worksheets(\"MEMORIA_RESULTADOS\")",
    "coordenadas": [],
    "aba": "MEMORIA_RESULTADOS",
@@ -8313,8 +8313,8 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 350,
-   "teste": "ler",
+   "linha": 346,
+   "teste": "_ler",
    "referencia": "exe = livro.Worksheets(\"RESULTADOS\")",
    "coordenadas": [
     "A7",
@@ -8336,8 +8336,8 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 358,
-   "teste": "ler",
+   "linha": 354,
+   "teste": "_ler",
    "referencia": "for aba in (\"MEMORIA_RESULTADOS\", \"RESULTADOS_DETALHE\")",
    "coordenadas": [
     "A1",
