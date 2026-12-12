@@ -139,7 +139,12 @@ def _rodar_commit(rotulo: str, commit: str, nodeids: list[str], saida: Path, mod
             rc = subprocess.run([sys.executable, "-m", "pytest", "-q", "-rA", "-p", "no:cacheprovider",
                                  *extra, f"--junitxml={xml}", *nodeids],
                                 cwd=pasta, env=env, stdout=log, stderr=subprocess.STDOUT).returncode
-        return {"sha": sha, "rc": rc, "casos": _ler_junit(xml)}
+        texto = (saida / f"{rotulo}.log").read_text(encoding="utf-8", errors="replace")
+        avisos = {"fatal": texto.count("Windows fatal exception"),
+                  "0x800706ba": texto.lower().count("0x800706ba"),
+                  "0x80010001": texto.count("0x80010001") + texto.count("-2147418111"),
+                  "processo_privado_terminado": texto.count("processo_privado_terminado")}
+        return {"sha": sha, "rc": rc, "casos": _ler_junit(xml), "avisos": avisos}
     finally:
         subprocess.run(["git", "worktree", "remove", "--force", str(pasta)], cwd=RAIZ,
                        capture_output=True)
@@ -188,6 +193,7 @@ def main() -> int:
     residual = "EXCEL.EXE" in depois.upper() and depois != antes
     ambiente = {"modo": a.modo, "base": base["sha"], "candidata": cand["sha"],
                 "rc_base": base["rc"], "rc_candidata": cand["rc"],
+                "avisos_base": base["avisos"], "avisos_candidata": cand["avisos"],
                 "excel_antes": antes, "excel_depois": depois, **_versoes()}
     (a.saida / "matriz.json").write_text(json.dumps({"ambiente": ambiente, "linhas": linhas},
                                                     ensure_ascii=False, indent=1), encoding="utf-8")
@@ -195,6 +201,8 @@ def main() -> int:
           f"- base `{base['sha']}` (rc {base['rc']}) × candidata `{cand['sha']}` (rc {cand['rc']})",
           f"- ambiente: {json.dumps(_versoes(), ensure_ascii=False)}",
           f"- EXCEL.EXE residual: {'SIM' if residual else 'nenhum'}",
+          f"- avisos no log da base: {json.dumps(base['avisos'])}",
+          f"- avisos no log da candidata: {json.dumps(cand['avisos'])}",
           f"- contagem: {json.dumps(contagem, ensure_ascii=False)}", "",
           "| # | grupo | nodeid | base | assinatura base | candidata | assinatura candidata | classificação |",
           "|---|---|---|---|---|---|---|---|"]
