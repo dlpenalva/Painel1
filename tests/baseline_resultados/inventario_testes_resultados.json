@@ -1,9 +1,9 @@
 {
  "resumo": {
   "arquivos": 104,
-  "ocorrencias": 780,
+  "ocorrencias": 779,
   "por_classificacao": {
-   "A": 81,
+   "A": 80,
    "B": 75,
    "C": 19,
    "D": 91,
@@ -6832,7 +6832,7 @@
   },
   {
    "arquivo": "tests/test_preclusao_fator_anterior_1214.py",
-   "linha": 275,
+   "linha": 287,
    "teste": "test_nativo_financeiro_preserva_fator_anterior",
    "referencia": "f, m = c[\"financeiro\"], c[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [],
@@ -6844,26 +6844,10 @@
   },
   {
    "arquivo": "tests/test_preclusao_fator_anterior_1214.py",
-   "linha": 323,
+   "linha": 358,
    "teste": "test_nativo_pc_preserva_fator_anterior",
-   "referencia": "vta_excel = c[\"MEMORIA_RESULTADOS\"][\"B26\"].value",
-   "coordenadas": [
-    "B26"
-   ],
-   "aba": "MEMORIA_RESULTADOS",
-   "classificacao": "A",
-   "sobrevive_ao_pr1": true,
-   "atualizar_no_pr2": false,
-   "justificativa": "cita intervalo nomeado do contrato vivo ou API do consolidado"
-  },
-  {
-   "arquivo": "tests/test_preclusao_fator_anterior_1214.py",
-   "linha": 328,
-   "teste": "test_nativo_pc_preserva_fator_anterior",
-   "referencia": "assert c[\"MEMORIA_RESULTADOS\"][\"T25\"].value == \"CALCULO MANUAL REQUERIDO\"",
-   "coordenadas": [
-    "T25"
-   ],
+   "referencia": "m = c[\"MEMORIA_RESULTADOS\"]",
+   "coordenadas": [],
    "aba": "MEMORIA_RESULTADOS",
    "classificacao": "E",
    "sobrevive_ao_pr1": false,
@@ -6872,7 +6856,7 @@
   },
   {
    "arquivo": "tests/test_preclusao_fator_anterior_1214.py",
-   "linha": 350,
+   "linha": 383,
    "teste": "test_nativo_itens_posicao_oficial_sem_dupla_contagem",
    "referencia": "m = c[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [],
@@ -6884,7 +6868,7 @@
   },
   {
    "arquivo": "tests/test_preclusao_fator_anterior_1214.py",
-   "linha": 457,
+   "linha": 514,
    "teste": "test_financeiro_pendente_pago_nao_inclui_reajuste_proprio",
    "referencia": "m = wb.create_sheet(\"MEMORIA_RESULTADOS\")",
    "coordenadas": [
@@ -6900,7 +6884,7 @@
   },
   {
    "arquivo": "tests/test_preclusao_fator_anterior_1214.py",
-   "linha": 496,
+   "linha": 553,
    "teste": "test_nativo_itens_fotografia_anterior_ao_corte",
    "referencia": "m = c[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [],

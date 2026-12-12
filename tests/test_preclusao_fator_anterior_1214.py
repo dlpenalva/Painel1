@@ -227,7 +227,7 @@ CENARIOS = {
 }
 
 
-def _coleta(cenario, metodo, caminho: Path, ajustar=None) -> Oraculo:
+def _coleta(cenario, metodo, caminho: Path, ajustar=None, *, com_saldo=False) -> Oraculo:
     ciclos = CENARIOS[cenario]
     dados = dict(origem="teste", indice="IST", data_base_original="01/01/2023", data_corte=CORTE,
                  ciclos=[_ciclo(k, *ciclos[k]) for k in range(1, 5)])
@@ -252,6 +252,17 @@ def _coleta(cenario, metodo, caminho: Path, ajustar=None) -> Oraculo:
             it[k] = v
         for k in range(1, 5):
             it.cell(2, 5 + 2 * k, 12)
+    if com_saldo:
+        # Cada parcela de R$ 100 representa uma unidade ao VU original.
+        # Financeiro: 12 unidades por ano; PCs: uma unidade por ano.
+        # Fotografias de abertura e posição no corte independem do cache.
+        assert metodo in (ROTULO_PRINCIPAL, ROTULO_PC)
+        anual = 12 if metodo == ROTULO_PRINCIPAL else 1
+        for k, col in enumerate("EGIK", 1):
+            rem[f"{col}2"] = 1000 - k * anual
+        wb["CICLO_EM_EXECUCAO"]["D5"] = CORTE
+        wb["CICLO_EM_EXECUCAO"]["C13"] = 1000 - 5 * anual
+        wb["cobertura_temporal"]["B13"] = CORTE
     if ajustar:
         ajustar(wb)
     wb.save(caminho)
@@ -268,9 +279,10 @@ def _runtime(caminho: Path):
 
 @nativo
 @pytest.mark.parametrize("cenario", list(CENARIOS))
-def test_nativo_financeiro_preserva_fator_anterior(cenario, tmp_path):
-    caminho = tmp_path / f"fin_{cenario}.xlsx"
-    oraculo = _coleta(cenario, ROTULO_PRINCIPAL, caminho)
+@pytest.mark.parametrize("com_saldo", [False, True], ids=["sem_saldo", "saldo_comprovado"])
+def test_nativo_financeiro_preserva_fator_anterior(cenario, tmp_path, com_saldo):
+    caminho = tmp_path / f"fin_{cenario}_{com_saldo}.xlsx"
+    oraculo = _coleta(cenario, ROTULO_PRINCIPAL, caminho, com_saldo=com_saldo)
     c = load_workbook(caminho, data_only=True)
     f, m = c["financeiro"], c["MEMORIA_RESULTADOS"]
     retro_ciclo = [0.0] * 5
@@ -288,12 +300,19 @@ def test_nativo_financeiro_preserva_fator_anterior(cenario, tmp_path):
         assert m[f"B{10 + k}"].value == pytest.approx(_q(retro_ciclo[k]), abs=0.01), (cenario, k)
     ak = [m[f"AK{r}"].value for r in range(2, 74)]
     assert set(ak) <= {"VALIDO", "VAZIO"} and ak.count("VALIDO") == 60  # 60 competências pagas
-    assert m["B26"].value == pytest.approx(_q(total_e) + (m["D35"].value or 0), abs=0.01)
     resultado, diag = _runtime(caminho)
     assert diag["valido"]
     assert resultado["valor_represado_a_pagar"] == pytest.approx(_q(sum(retro_ciclo)), abs=0.01)
-    assert resultado["valor_atualizado_contrato"] == pytest.approx(m["B26"].value, abs=0.01)
-    assert resultado["reconciliacao_xls_python"]["status_geral"] == "CONCILIADO"
+    if com_saldo:
+        saldo = _q(940 * oraculo.vu(4))
+        vta = _q(total_e + saldo)
+        assert m["BF2"].value == "OK"
+        assert m["D35"].value == pytest.approx(saldo, abs=0.01)
+        assert m["B26"].value == pytest.approx(vta, abs=0.01)
+        assert resultado["valor_atualizado_contrato"] == pytest.approx(vta, abs=0.01)
+        assert resultado["reconciliacao_xls_python"]["status_geral"] == "CONCILIADO"
+    else:
+        _assert_vta_sem_saldo(m, resultado, diag)
     # Gráfico 04: VU canônico por ciclo, continuidade no precluso.
     g = c["GRAFICOS"]
     for k in range(5):
@@ -303,11 +322,27 @@ def test_nativo_financeiro_preserva_fator_anterior(cenario, tmp_path):
     assert g["G78"].value == pytest.approx(oraculo.vu(4), abs=0.005)
 
 
+def _assert_vta_sem_saldo(m, resultado, diag):
+    """E1: consenso sobre retroativo não prova VTA nem autoriza formalização."""
+    assert m["T25"].value == "CALCULO MANUAL REQUERIDO"
+    assert m["BF2"].value == m["BF5"].value == "BLOQUEADO"
+    assert m["B26"].value in (None, "")
+    assert resultado["valor_atualizado_contrato"] is None
+    assert resultado["formalizacao_bloqueada"]
+    assert "VTA_FINAL" in diag["campos_nao_confiaveis_documentos"]
+    campos = {x["campo"]: x for x in resultado["reconciliacao_xls_python"]["campos"]}
+    assert campos["VTA_FINAL"]["xls"] is None
+    assert campos["VTA_FINAL"]["python"] is None
+    assert campos["VTA_FINAL"]["status"] is None
+    assert campos["RETRO_OFICIAL"]["status"] == "CONCILIADO"
+
+
 @nativo
 @pytest.mark.parametrize("cenario", ["consecutivos", "intercalados", "efeito_parcial"])
-def test_nativo_pc_preserva_fator_anterior(cenario, tmp_path):
-    caminho = tmp_path / f"pc_{cenario}.xlsx"
-    oraculo = _coleta(cenario, ROTULO_PC, caminho)
+@pytest.mark.parametrize("com_saldo", [False, True], ids=["sem_saldo", "saldo_comprovado"])
+def test_nativo_pc_preserva_fator_anterior(cenario, tmp_path, com_saldo):
+    caminho = tmp_path / f"pc_{cenario}_{com_saldo}.xlsx"
+    oraculo = _coleta(cenario, ROTULO_PC, caminho, com_saldo=com_saldo)
     c = load_workbook(caminho, data_only=True)
     pc = c["itens_PC"]
     retro = 0.0
@@ -320,17 +355,15 @@ def test_nativo_pc_preserva_fator_anterior(cenario, tmp_path):
     resultado, diag = _runtime(caminho)
     assert diag["valido"]
     assert resultado["valor_represado_a_pagar"] == pytest.approx(_q(retro), abs=0.01)
-    vta_excel = c["MEMORIA_RESULTADOS"]["B26"].value
-    rec = resultado["reconciliacao_xls_python"]
-    if vta_excel in (None, ""):
-        # Sem posição/abertura completa o Excel exige cálculo manual; o VTA
-        # Python não pode ser apresentado como conciliado (defeito da produção).
-        assert c["MEMORIA_RESULTADOS"]["T25"].value == "CALCULO MANUAL REQUERIDO"
-        assert rec["status_geral"] == "DIVERGENCIA_RELEVANTE"
-        assert resultado["formalizacao_bloqueada"]
-        assert "VTA_FINAL" in diag["campos_nao_confiaveis_documentos"]
+    m = c["MEMORIA_RESULTADOS"]
+    if com_saldo:
+        vta = _q(500 + retro + 995 * oraculo.vu(4))
+        assert m["BF2"].value == "OK"
+        assert m["B26"].value == pytest.approx(vta, abs=0.01)
+        assert resultado["valor_atualizado_contrato"] == pytest.approx(vta, abs=0.01)
+        assert resultado["reconciliacao_xls_python"]["status_geral"] == "CONCILIADO"
     else:
-        assert resultado["valor_atualizado_contrato"] == pytest.approx(vta_excel, abs=0.01)
+        _assert_vta_sem_saldo(m, resultado, diag)
 
 
 def _posicao(qtd):
@@ -352,12 +385,25 @@ def test_nativo_itens_posicao_oficial_sem_dupla_contagem(qtd, oficial, tmp_path)
     saldo_derivado = _q((1000 - 60) * 100 * oraculo.acumulado(4))
     assert m["F20"].value == pytest.approx(execucao, abs=0.01)
     assert m["BB2"].value == (1 if oficial else 0)
-    saldo = _q(qtd * oraculo.vu(4)) if oficial else saldo_derivado
-    assert m["D35"].value == pytest.approx(saldo, abs=0.01)
     resultado, diag = _runtime(caminho)
     assert diag["valido"]
-    assert resultado["valor_atualizado_contrato"] == pytest.approx(m["B26"].value, abs=0.01)
-    assert resultado["remanescente_reajustado"] == pytest.approx(saldo, abs=0.01)
+    if qtd == 930:
+        # A3N: saldo derivado 940 contradiz fotografia de 930; não há fallback oficial.
+        assert m["BF11"].value == m["BF5"].value == "BLOQUEADO"
+        assert m["D33"].value == pytest.approx(saldo_derivado, abs=0.01)
+        assert m["AL11"].value == pytest.approx(_q(qtd * oraculo.vu(4)), abs=0.01)
+        assert all(m[a].value in (None, "") for a in ("B35", "C35", "D35", "B26"))
+        assert resultado["valor_atualizado_contrato"] is None
+        assert resultado["remanescente_reajustado"] is None
+        assert resultado["formalizacao_bloqueada"]
+        assert {"VTA_FINAL", "QTD_REM_OFICIAL", "REM_BASE_OFICIAL", "REM_ATUALIZADO_OFICIAL"} <= set(diag["campos_nao_confiaveis_documentos"])
+    else:
+        assert m["BF11"].value == "OK"
+        saldo = _q(qtd * oraculo.vu(4)) if oficial else saldo_derivado
+        assert m["D35"].value == pytest.approx(saldo, abs=0.01)
+        assert m["B26"].value == pytest.approx(_q(execucao + saldo), abs=0.01)
+        assert resultado["valor_atualizado_contrato"] == pytest.approx(m["B26"].value, abs=0.01)
+        assert resultado["remanescente_reajustado"] == pytest.approx(saldo, abs=0.01)
 
 
 @nativo
@@ -383,15 +429,16 @@ def _brl(v: float) -> str:
 
 
 @nativo
-def test_nativo_documentos_usam_os_valores_do_motor_corrigido(tmp_path):
+@pytest.mark.parametrize("com_saldo", [False, True], ids=["sem_saldo", "saldo_comprovado"])
+def test_nativo_documentos_usam_os_valores_do_motor_corrigido(tmp_path, com_saldo):
     """Cadeia documental: Termo, Despacho e Sumário saem do resultado do motor."""
     from docx import Document
     from _sumario_executivo import gerar_sumario_executivo
     from _templates_documentos import gerar_despacho_saneador, gerar_termo_apostila
 
-    caminho = tmp_path / "docs.xlsx"
-    oraculo = _coleta("consecutivos", ROTULO_PRINCIPAL, caminho)
-    resultado, _ = _runtime(caminho)
+    caminho = tmp_path / f"docs_{com_saldo}.xlsx"
+    oraculo = _coleta("consecutivos", ROTULO_PRINCIPAL, caminho, com_saldo=com_saldo)
+    resultado, diag = _runtime(caminho)
     retro = sum(_q(100 * oraculo.fator_na_data(date(a, m, 1))) - 100
                 for a in range(2023, 2028) for m in range(1, 13))
     assert resultado["valor_represado_a_pagar"] == pytest.approx(_q(retro), abs=0.01)
@@ -401,8 +448,18 @@ def test_nativo_documentos_usam_os_valores_do_motor_corrigido(tmp_path):
         partes = [p.text for p in doc.paragraphs]
         partes += [c.text for t in doc.tables for row in t.rows for c in row.cells]
         textos[nome] = "\n".join(partes)
-    assert _brl(resultado["valor_atualizado_contrato"]) in textos["termo"]
-    assert _brl(resultado["valor_atualizado_contrato"]) in textos["despacho"]
+    vta_esperado = _q(6000 + retro + 940 * oraculo.vu(4))
+    if com_saldo:
+        assert resultado["valor_atualizado_contrato"] == pytest.approx(vta_esperado, abs=0.01)
+        assert _brl(vta_esperado) in textos["termo"]
+        assert _brl(vta_esperado) in textos["despacho"]
+    else:
+        assert resultado["valor_atualizado_contrato"] is None
+        assert resultado["formalizacao_bloqueada"]
+        assert "VTA_FINAL" in diag["campos_nao_confiaveis_documentos"]
+        for texto in textos.values():
+            assert _brl(vta_esperado) not in texto
+            assert _brl(_q(6000 + retro)) not in texto
     # Valor de produção (sem o fator anterior) não pode aparecer.
     assert "6.170,40" not in textos["termo"] and "6.170,40" not in textos["despacho"]
     assert gerar_sumario_executivo(resultado)[:4] == b"%PDF"
