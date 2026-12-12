@@ -1,0 +1,5 @@
+# Cl8us 12.35 / Coleta 12.16 — candidata, não publicada
+
+Base integrada do PR 221: 6510b23f5a38c6d943215081d87642bedecb0221. Correções restritas aos achados do relatório final do PR 221: BD6 não executa INDEX antes de existir ciclo; BE201 retorna vazio não numérico apenas na ausência de ciclo, preservando NA() no fator indeterminável e a prova BD7; altura de RESULTADOS linha 66 passa a 30 pt. Nenhum IFERROR genérico nem alteração de E1–E7, A3N, arredondamento ou cadeia de reajuste.
+
+A preclusão é uma frente de investigação: os 10 casos nativos anteriormente reprovados não são reclassificados automaticamente. A fixture antiga preenche parcelas, sem demonstrar toda a posição física exigida pelas travas posteriores; além disso, o caso de posição 930 contradiz o saldo declarado 940 e não pode mais esperar fallback oficial (A3N). Essas são hipóteses rastreáveis no código, não uma classificação final dos dez casos. Preservar as asserções econômicas e identificar os nodeids e diagnósticos exatos antes de alterar produto ou expectativa. A rodada nativa é obrigatória para o aceite. Não publicar antes dos gates e da investigação.

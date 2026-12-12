@@ -38,7 +38,7 @@ def _caso(monkeypatch, medidos, declarados, *, excel=0, versao="12.15",
 
 
 @pytest.mark.parametrize("medidos,declarados", [([55],[60]),([65],[60]),([55,65],[60,60])])
-@pytest.mark.parametrize("versao",["12.14","12.15"])
+@pytest.mark.parametrize("versao",["12.14","12.15","12.16"])
 def test_a3n_divergencia_independente_de_cache(monkeypatch,medidos,declarados,versao):
     w,l=_caso(monkeypatch,medidos,declarados,versao=versao)
     prova=ler_prova_posicao_itens(w,l)
@@ -90,7 +90,7 @@ def test_a3n_formula_gerada_preserva_travas_e_fontes():
     from _coleta_oficial import obter_coleta_oficial_bytes
     w=load_workbook(BytesIO(obter_coleta_oficial_bytes()))
     m=w["MEMORIA_RESULTADOS"]
-    assert w["CONTROLE"]["B16"].value=="12.15"
+    assert w["CONTROLE"]["B16"].value=="12.16"
     assert m["BF11"].value==formula_conflito_itens()
     assert "$BF$11" in m["BF5"].value and len(MOTIVO_A3N)<=255
     assert 'COUNTIF($BA$2:$BA$200,">"&0.005)' in m["BF11"].value

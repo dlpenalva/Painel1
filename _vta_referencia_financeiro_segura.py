@@ -145,7 +145,10 @@ def instalar_referencia_segura(wb):
     # necessário quando a própria prova de cobertura o exige.
     m['BD4']=f'=SUMPRODUCT(--({ids}<>""))'
     m['BD5']='=SUMPRODUCT(--(itens_Remanesc!$A$2:$A$200<>""))'
-    m['BD6']=f'=SUMPRODUCT(--({ids}<>""),--ISNUMBER({fs}),--({ps}=CONTROLE!$B$2),--({qs}={foto}),--({ks}="OK"))'
+    # T20 pode retornar texto vazio antes de definir o ciclo. Não executar
+    # INDEX nessa condição; a ausência não é prova de referência.
+    sem_ciclo = 'AND(NOT(ISNUMBER($T$20)),$T$20="")'
+    m['BD6']=f'=IF({sem_ciclo},"",SUMPRODUCT(--({ids}<>""),--ISNUMBER({fs}),--({ps}=CONTROLE!$B$2),--({qs}={foto}),--({ks}="OK")))'
     # A1: comparar na base econômica efetivamente paga, sem o reajuste
     # em apuração. Ciclos anteriormente formalizados (COMPUTA=Não)
     # já integram C da aba financeiro. Não presumir fator de ciclo
@@ -168,11 +171,13 @@ def instalar_referencia_segura(wb):
             f'IF({pct}=0,1,IF(AND(ISNUMBER({efeito}),{efeito}<={foto},'
             f'NOT(ISNUMBER(SEARCH("PRECLUSO",{situacao})))),1+{pct},NA())),NA())),1)'
         )
-    m['BE201']='='+ '*'.join(fatores)
+    # Ausência de ciclo: vazio e não numérico. Ciclo conhecido com fator
+    # não comprovado: preservar NA() para que BD7 nunca aceite a prova.
+    m['BE201']=f'=IF({sem_ciclo},"",'+ '*'.join(fatores)+')'
     for r in range(2,201):
         d_=f'{c}$D${r+11}'; vu0=f'itens_Remanesc!$C${r}'
         m[f'BE{r}']=(f'=IF(AND(ISNUMBER({d_}),ISNUMBER({vu0})),'
-                     f'{d_}*IF($BE$201=1,{vu0},ROUND({vu0}*$BE$201,2)),0)')
+                     f'IF(ISNUMBER($BE$201),{d_}*IF($BE$201=1,{vu0},ROUND({vu0}*$BE$201,2)),NA()),0)')
     dopen=f'INDEX({g}$D$60:$D$64,$T$20+1)'
     mopen=f'DATE(YEAR({dopen}),MONTH({dopen}),1)'
     ini=f'IF(DAY({dopen})=1,{mopen},EDATE({mopen},1))'

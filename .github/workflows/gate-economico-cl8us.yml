@@ -26,6 +26,7 @@ jobs:
         run: >
           python -m pytest -q
           tests/test_vta_referencia_financeiro_segura.py
+          tests/test_coleta_1216_guardas.py
           tests/test_travas_economicas_1233.py
           tests/test_a3n_posicao_itens_1234.py
           tests/test_ciclo_sem_consumo_1215.py
@@ -35,7 +36,7 @@ jobs:
           tests/test_ciclo_em_execucao_itemizado_29c1.py::test_novo_item_usa_data_de_nascimento_e_suprimido_fica_visivel
           tests/test_ciclo_em_execucao_itemizado_29c1.py::test_leitor_rejeita_fotografia_declarada_diferente_do_cache
           tests/test_ciclo_em_execucao_itemizado_29c1.py::test_leitor_bloqueia_posicao_anterior_a_fotografia
-          -k 'not nativo and not test_lo_declarar' --junitxml=gate-economico.xml
+          -k 'not nativo and not test_lo_declarar and not test_lo_guardas' --junitxml=gate-economico.xml
       - name: Exigir cobertura sem skips
         run: |
           python - <<'PY'
@@ -94,6 +95,8 @@ jobs:
           PY
       - name: Declaracao sem consumo (quatro pares de planilhas)
         run: python -m pytest -q tests/test_ciclo_sem_consumo_1215.py -k test_lo_declarar --junitxml=gate-sem-consumo.xml
+      - name: Guardas da Coleta 12.16 (vazio e fator indeterminável)
+        run: python -m pytest -q tests/test_coleta_1216_guardas.py -k test_lo_guardas --junitxml=gate-guardas-1216.xml
       - name: Convergência documental (falha se houver achado)
         run: |
           python - <<'PY'
@@ -121,4 +124,5 @@ jobs:
           path: |
             gate-oraculo.xml
             gate-sem-consumo.xml
+            gate-guardas-1216.xml
             convergencia-economica.json
