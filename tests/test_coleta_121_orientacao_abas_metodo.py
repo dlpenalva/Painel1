@@ -465,16 +465,38 @@ def test_I_template_do_pacote_1_e_recusado_sem_remendo(tmp_path, monkeypatch):
     """
     import _coleta_oficial
 
-    base = tmp_path / "template_pacote_1.xlsx"
-    base.write_bytes(subprocess.run(
+    historico = subprocess.run(
         ["git", "show", f"{COMMIT_BASE_PACOTE_1}:templates/COLETA_REAJUSTE_OFICIAL.xlsx"],
-        cwd=RAIZ, capture_output=True, check=True).stdout)
+        cwd=RAIZ, capture_output=True)
+    if historico.returncode != 0:
+        # Mesmo criterio de test_resultados_sem_efeito_150: o CI clona com
+        # fetch-depth 2 e nao tem o commit historico. A recusa em si roda
+        # sempre em test_template_fora_da_forma_canonica_e_recusado (121).
+        pytest.skip(f"template do commit {COMMIT_BASE_PACOTE_1[:7]} indisponivel (git)")
+    base = tmp_path / "template_pacote_1.xlsx"
+    base.write_bytes(historico.stdout)
     monkeypatch.setattr(_coleta_oficial, "TEMPLATE_COLETA_OFICIAL", base)
     with pytest.raises(ValueError, match=r"aditivos fora da forma canonica da Coleta 12\.1"):
         _coleta_oficial.obter_coleta_oficial_bytes()
     monkeypatch.undo()
     # O template atual continua na forma canonica e gera a Coleta normalmente.
     assert _coleta_oficial.obter_coleta_oficial_bytes()[:2] == b"PK"
+
+
+def test_template_fora_da_forma_canonica_e_recusado(tmp_path, monkeypatch):
+    """Roda sempre (sem Excel e sem historico git): o template atual com UMA
+    formula da base economica do VU desfeita em aditivos e recusado, como
+    define o commit 237082a (PR #189). Mesma alteracao usada em
+    test_coleta_117_historico_vu_base_economica (aditivos!P3 = None)."""
+    import _coleta_oficial
+
+    wb = load_workbook(TEMPLATE)
+    wb["aditivos"]["P3"].value = None
+    base = tmp_path / "template_fora_da_forma.xlsx"
+    wb.save(base)
+    monkeypatch.setattr(_coleta_oficial, "TEMPLATE_COLETA_OFICIAL", base)
+    with pytest.raises(ValueError, match=r"aditivos fora da forma canonica da Coleta 12\.1"):
+        _coleta_oficial.obter_coleta_oficial_bytes()
 
 
 @excel_real

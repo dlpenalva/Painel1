@@ -473,10 +473,16 @@ def test_9_10_11_template_da_coleta_120_e_recusado_sem_remendo(tmp_path, monkeyp
     """
     import _coleta_oficial
 
-    base = tmp_path / "template_120.xlsx"
-    base.write_bytes(subprocess.run(
+    historico = subprocess.run(
         ["git", "show", f"{COMMIT_BASE_120}:templates/COLETA_REAJUSTE_OFICIAL.xlsx"],
-        cwd=RAIZ, capture_output=True, check=True).stdout)
+        cwd=RAIZ, capture_output=True)
+    if historico.returncode != 0:
+        # Mesmo criterio de test_resultados_sem_efeito_150: o CI clona com
+        # fetch-depth 2 e nao tem o commit historico. A recusa em si roda
+        # sempre em test_template_fora_da_forma_canonica_e_recusado (121).
+        pytest.skip(f"template do commit {COMMIT_BASE_120[:7]} indisponivel (git)")
+    base = tmp_path / "template_120.xlsx"
+    base.write_bytes(historico.stdout)
     monkeypatch.setattr(_coleta_oficial, "TEMPLATE_COLETA_OFICIAL", base)
     with pytest.raises(ValueError, match=r"aditivos fora da forma canonica da Coleta 12\.1"):
         _coleta_oficial.obter_coleta_oficial_bytes()
