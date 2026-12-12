@@ -52,3 +52,15 @@ def test_reprova_sessao_sem_encerramento_e_excel_residual(tmp_path):
     codigo, _ = consolidar(p)
     texto = (p / "RELACAO_TESTES.md").read_text(encoding="utf-8")
     assert codigo == 1 and "sem processo_encerrado" in texto and "['200']" in texto
+
+
+def test_sessoes_simuladas_da_infra_nao_contam_como_excel_real(tmp_path):
+    simulada = "[excel_com] pid=777 eventos=quit_respondeu_0x80010108;processo_privado_terminado\n"
+    p = _pasta(tmp_path, ["01_infra|infra|tests\\test_excel_com_infra.py|0", "02_x|direto|a.py|0"],
+               {"01_infra.xml": XML_OK, "01_infra.log": simulada,
+                "02_x.xml": XML_OK, "02_x.log": simulada})
+    codigo, _ = consolidar(p)
+    texto = (p / "RELACAO_TESTES.md").read_text(encoding="utf-8")
+    assert codigo == 1  # a mesma linha numa etapa com Excel real continua reprovando
+    assert "02_x: 1 sessão(ões) sem processo_encerrado" in texto
+    assert "01_infra:" not in texto.split("### Problemas")[1].split("## Etapas")[0]

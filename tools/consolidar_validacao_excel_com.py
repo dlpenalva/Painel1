@@ -94,7 +94,9 @@ def consolidar(pasta: Path) -> tuple[int, str]:
             problemas.append(f"{et['id']}: {cont['failed']} falha(s), {cont['error']} erro(s)")
         if et["categoria"] in USA_HELPER and (fatal or rej):
             problemas.append(f"{et['id']}: {rej}× 0x80010001 e {fatal}× 'Windows fatal exception'")
-        if nao_encerradas:
+        # Na etapa infra as sessões são simuladas (ole32/pywin32 falsos, pid 777) e
+        # alguns testes provam justamente o caminho TerminateProcess: não são Excel real.
+        if nao_encerradas and et["categoria"] != "infra":
             problemas.append(f"{et['id']}: {len(nao_encerradas)} sessão(ões) sem processo_encerrado")
     novos = _pids_excel(pasta / "excel_depois.csv") - _pids_excel(pasta / "excel_antes.csv")
     if novos:
