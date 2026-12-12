@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import gc
 import os
-import time
 import zipfile
 from datetime import date, datetime
 from io import BytesIO
@@ -10,7 +8,7 @@ from pathlib import Path
 
 import pytest
 from openpyxl import load_workbook
-from tests._excel_com import com_abrir, com_metodo
+from tests._excel_com import com_abrir, com_metodo, excel_privado
 from _coleta_oficial import gerar_coleta_oficial_preenchida
 
 
@@ -52,23 +50,6 @@ def _enderecos_formulas(conteudo: bytes) -> dict[str, set[str]]:
         }
     finally:
         wb.close()
-
-
-def _tentar(pythoncom, acao):
-    ultimo = None
-    for _ in range(30):
-        try:
-            return acao()
-        except Exception as exc:  # pragma: no cover - somente Excel COM
-            ultimo = exc
-            codigo = getattr(exc, "hresult", None)
-            if codigo is None and getattr(exc, "args", ()):
-                codigo = exc.args[0]
-            if codigo != -2147418111:
-                raise
-            pythoncom.PumpWaitingMessages()
-            time.sleep(0.2)
-    raise ultimo
 
 
 def _valor_nome(livro, nome: str):
@@ -137,6 +118,8 @@ def _preencher_cenario(livro) -> None:
 
 
 def _inspecionar_hashes(livro, pythoncom) -> list[str]:
+    # `pythoncom` fica na assinatura so para nao reescrever as assercoes;
+    # a espera por Excel ocupado agora e do filtro de excel_privado().
     achados: list[str] = []
     limites = {
         "itens_Remanesc": (12, 29),
@@ -148,10 +131,7 @@ def _inspecionar_hashes(livro, pythoncom) -> list[str]:
         ws = livro.Worksheets(aba)
         for linha in range(1, ultima_linha + 1):
             for coluna in range(1, ultima_coluna + 1):
-                texto = str(_tentar(
-                    pythoncom,
-                    lambda: ws.Cells(linha, coluna).Text,
-                ) or "")
+                texto = str(ws.Cells(linha, coluna).Text or "")
                 if "####" in texto:
                     achados.append(f"{aba}!{ws.Cells(linha, coluna).Address}")
     return achados
@@ -169,28 +149,17 @@ def _contagem_formulas_excel(livro) -> dict[str, int]:
 
 def test_coleta_116_no_excel_real(tmp_path: Path):
     import pythoncom
-    import win32com.client
 
     caminho = tmp_path / "Coleta_11_6_validacao.xlsx"
     original = gerar_coleta_oficial_preenchida(_dados())
     caminho.write_bytes(original)
     formulas_antes = _enderecos_formulas(original)
 
-    pythoncom.CoInitialize()
-    excel = win32com.client.DispatchEx("Excel.Application")
-    excel.Visible = False
-    excel.DisplayAlerts = False
-    livro = None
-    try:
-        livro = _tentar(
-            pythoncom,
-            lambda: com_abrir(excel,
-                caminho.resolve()
-),
-        )
-        time.sleep(1.0)
-        _tentar(pythoncom, lambda: _preencher_cenario(livro))
-        _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
+    with excel_privado() as sessao:
+        excel = sessao.app
+        livro = com_abrir(excel, caminho.resolve())
+        _preencher_cenario(livro)
+        com_metodo(excel, "CalculateFullRebuild")
 
         ciclo = livro.Worksheets("CICLO_EM_EXECUCAO")
         aditivos = livro.Worksheets("aditivos")
@@ -209,7 +178,7 @@ def test_coleta_116_no_excel_real(tmp_path: Path):
 
         for linha, valor in enumerate((800, 700, 650, 0, 60, 100, 600, 10), start=13):
             ciclo.Range(f"C{linha}").Value = valor
-        _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
+        com_metodo(excel, "CalculateFullRebuild")
         economico_depois = {nome: _valor_nome(livro, nome) for nome in nomes_ab}
 
         assert ciclo.Range("C3").Value == "C3"
@@ -259,35 +228,17 @@ def test_coleta_116_no_excel_real(tmp_path: Path):
         assert not _inspecionar_hashes(livro, pythoncom)
         formulas_excel_antes = _contagem_formulas_excel(livro)
 
-        _tentar(pythoncom, lambda: com_metodo(livro, "Save"))
-        _tentar(pythoncom, lambda: com_metodo(livro, "Close", False))
-        livro = None
-        livro = _tentar(
-            pythoncom,
-            lambda: com_abrir(excel,
-                caminho.resolve()
-),
-        )
-        _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
+        com_metodo(livro, "Save")
+        com_metodo(livro, "Close", False)
+        livro = com_abrir(excel, caminho.resolve())
+        com_metodo(excel, "CalculateFullRebuild")
         assert livro.Worksheets("CICLO_EM_EXECUCAO").Range("D15").Value == 550
         assert not _inspecionar_hashes(livro, pythoncom)
         assert _contagem_formulas_excel(livro) == formulas_excel_antes
-        _tentar(pythoncom, lambda: com_metodo(livro, "Save"))
-        _tentar(pythoncom, lambda: com_metodo(livro, "Close", False))
-        livro = None
-    finally:
-        if livro is not None:
-            try:
-                com_metodo(livro, "Close", False)
-            except Exception:
-                pass
-        try:
-            com_metodo(excel, "Quit")
-        except Exception:
-            pass
-        excel = None
-        gc.collect()
-        pythoncom.CoUninitialize()
+        com_metodo(livro, "Save")
+        com_metodo(livro, "Close", False)
+        # Solta todo proxy antes do Quit: referencia viva segura o Excel.
+        excel = livro = ciclo = aditivos = itens = historico = posicao = None
 
     final = caminho.read_bytes()
     formulas_depois = _enderecos_formulas(final)
@@ -318,26 +269,14 @@ def test_coleta_116_ciclo_em_execucao_prevalece_sem_data_exata(tmp_path: Path):
     aditivo da abertura somado uma unica vez e N001 partindo de zero.
     A9 alimenta a cadeia oficial (MEMORIA_RESULTADOS!W49 = 1).
     """
-    import pythoncom
-    import win32com.client
     from pywintypes import Time
 
     caminho = tmp_path / "Coleta_11_6_ciclo_atual.xlsx"
     caminho.write_bytes(gerar_coleta_oficial_preenchida(_dados()))
 
-    pythoncom.CoInitialize()
-    excel = win32com.client.DispatchEx("Excel.Application")
-    excel.Visible = False
-    excel.DisplayAlerts = False
-    livro = None
-    try:
-        livro = _tentar(
-            pythoncom,
-            lambda: com_abrir(excel,
-                caminho.resolve()
-),
-        )
-        time.sleep(1.0)
+    with excel_privado() as sessao:
+        excel = sessao.app
+        livro = com_abrir(excel, caminho.resolve())
 
         def preencher():
             livro.Worksheets("CONTROLE").Range("B1").Value = "Financeiro (Mensalidade)"
@@ -369,12 +308,12 @@ def test_coleta_116_ciclo_em_execucao_prevalece_sem_data_exata(tmp_path: Path):
                 datetime(2026, 8, 31)
             )
 
-        _tentar(pythoncom, preencher)
-        _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
+        preencher()
+        com_metodo(excel, "CalculateFullRebuild")
         ciclo = livro.Worksheets("CICLO_EM_EXECUCAO")
         ciclo.Range("C13").Value = 900
         ciclo.Range("C14").Value = 60
-        _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
+        com_metodo(excel, "CalculateFullRebuild")
 
         parametros = livro.Worksheets("parametros")
         assert parametros.Range("I5").Value in (None, "")
@@ -383,7 +322,7 @@ def test_coleta_116_ciclo_em_execucao_prevalece_sem_data_exata(tmp_path: Path):
         assert ciclo.Range("P13").Value == "C1"  # Sem data exata, referencia anterior.
         assert not bool(ciclo.Range("R13").Value)
         parametros.Range("I5").Value2 = (datetime(2026,1,1)-datetime(1899,12,30)).days
-        _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
+        com_metodo(excel, "CalculateFullRebuild")
         assert ciclo.Range("P13").Value == "C3"
         assert ciclo.Range("B13").Value == 950  # 850 + aditivo do dia da abertura
         assert ciclo.Range("I13").Value == 0
@@ -396,18 +335,6 @@ def test_coleta_116_ciclo_em_execucao_prevalece_sem_data_exata(tmp_path: Path):
         assert ciclo.Range("D14").Value == 40
         assert isinstance(ciclo.Range("A9").Value, float)
         assert livro.Worksheets("MEMORIA_RESULTADOS").Range("W49").Value == 1
-        _tentar(pythoncom, lambda: com_metodo(livro, "Close", False))
-        livro = None
-    finally:
-        if livro is not None:
-            try:
-                com_metodo(livro, "Close", False)
-            except Exception:
-                pass
-        try:
-            com_metodo(excel, "Quit")
-        except Exception:
-            pass
-        excel = None
-        gc.collect()
-        pythoncom.CoUninitialize()
+        com_metodo(livro, "Close", False)
+        # Solta todo proxy antes do Quit: referencia viva segura o Excel.
+        excel = livro = ciclo = parametros = preencher = None

@@ -12,6 +12,11 @@ def _caso(monkeypatch, medidos, declarados, *, excel=0, versao="12.15",
     from _saldo_financeiro_temporal import recompor_saldo_ao_corte
     import _saldo_financeiro_temporal as sf
     import _movimentos_financeiro_pendente as mf
+    # Importa antes do monkeypatch: _saldo_temporal_comum copia
+    # recompor_saldo_ao_corte/ler_eventos_quantitativos no import. Se o primeiro
+    # import acontecesse com o patch ativo, o falso ficaria preso no modulo e
+    # contaminaria os testes seguintes (ex.: test_classificacao_economica).
+    import _saldo_temporal_comum  # noqa: F401
     w=Workbook();c=w.active;c.title="CONTROLE"
     for nome in ("parametros","MEMORIA_RESULTADOS","itens_Remanesc","itens_Consumidos"):
         w.create_sheet(nome)
@@ -116,3 +121,12 @@ def test_a3n_contradicao_no_corte_nao_depende_cache_reconstruido(monkeypatch):
     prova=ler_prova_posicao_itens(w,l)
     assert prova["conflito_dados"] and not prova["oficial"]
     assert auditar_travas(w,prova)["bloqueado"]
+
+
+def test_patch_do_caso_nao_vaza_para_saldo_temporal_comum():
+    """Depois dos casos acima, o modulo consumidor segue com as funcoes reais."""
+    import _movimentos_financeiro_pendente as mf
+    import _saldo_financeiro_temporal as sf
+    import _saldo_temporal_comum as stc
+    assert stc.recompor_saldo_ao_corte is sf.recompor_saldo_ao_corte
+    assert stc.ler_eventos_quantitativos is mf.ler_eventos_quantitativos

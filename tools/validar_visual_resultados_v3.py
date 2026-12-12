@@ -23,7 +23,6 @@ Uso: python tools/validar_visual_resultados_v3.py ARQ.xlsx [--saida DIR] [--estr
 from __future__ import annotations
 
 import argparse
-import gc
 import os
 import re
 import shutil
@@ -56,88 +55,16 @@ def _logs_reparo() -> set[str]:
     return {p.name for p in pasta.glob("error*.xml")}
 
 
-class _FiltroMensagens:
-    """IMessageFilter: quando o Excel esta ocupado e REJEITA a chamada
-    (RPC_E_CALL_REJECTED), o COM reenvia apos 250 ms em vez de falhar."""
+def _excel_privado():
+    """Sessao unica do helper de testes (tests/_excel_com.py): filtro de
+    mensagens real (ctypes; o pywin32 312 nao expoe a API de registro)
+    e encerramento comprovado do EXCEL.EXE privado em todo caminho."""
+    pasta = str(Path(__file__).resolve().parents[1] / "tests")
+    if pasta not in sys.path:
+        sys.path.insert(0, pasta)
+    from _excel_com import excel_privado
 
-    _com_interfaces_ = ["IMessageFilter"]
-    _public_methods_ = ["HandleInComingCall", "RetryRejectedCall", "MessagePending"]
-
-    def HandleInComingCall(self, tipo, tarefa, tempo, info):  # noqa: N802
-        return 0                                             # SERVERCALL_ISHANDLED
-
-    def RetryRejectedCall(self, tarefa, tempo, tipo):        # noqa: N802
-        return 250 if tempo < 120_000 else -1                # desiste apos 2 min
-
-    def MessagePending(self, tarefa, tempo, tipo):           # noqa: N802
-        return 2                                             # PENDINGMSG_WAITDEFPROCESS
-
-
-def _registrar_filtro() -> None:
-    import pythoncom
-
-    registrar = getattr(pythoncom, "CoRegisterMessageFilter", None)
-    if registrar is None:          # pywin32 sem a API: fica a retentativa do main
-        return
-    from win32com.server.util import wrap
-
-    registrar(wrap(_FiltroMensagens(), pythoncom.IID_IMessageFilter))
-
-
-def _abrir_excel():
-    import pythoncom
-    import win32com.client as com
-
-    pythoncom.CoInitialize()
-    _registrar_filtro()
-    excel = com.DispatchEx("Excel.Application")
-    excel.Visible = False
-    excel.DisplayAlerts = False
-    return excel
-
-
-def _pid_excel(excel) -> int | None:
-    try:
-        import win32process
-
-        return win32process.GetWindowThreadProcessId(excel.Hwnd)[1]
-    except Exception:
-        return None
-
-
-def _fechar_excel(excel) -> None:
-    """Quit + espera o EXCEL.EXE desta instancia terminar de fato, para que o
-    cenario seguinte nunca rode com outra instancia ainda viva."""
-    import pythoncom
-
-    pid = _pid_excel(excel)
-    for _ in range(10):
-        try:
-            excel.Quit()
-            break
-        except Exception:
-            time.sleep(1.0)
-    excel = None
-    gc.collect()
-    pythoncom.CoUninitialize()
-    if pid is None:
-        return
-    import win32api
-    import win32con
-    import win32event
-
-    try:
-        handle = win32api.OpenProcess(
-            win32con.SYNCHRONIZE | win32con.PROCESS_TERMINATE, False, pid
-        )
-    except Exception:
-        return                                   # processo ja terminou
-    try:
-        if win32event.WaitForSingleObject(handle, 60_000) != win32event.WAIT_OBJECT_0:
-            win32api.TerminateProcess(handle, 1)  # so ESTA instancia
-            win32event.WaitForSingleObject(handle, 10_000)
-    finally:
-        win32api.CloseHandle(handle)
+    return excel_privado()
 
 
 def _area_visivel(cel):
@@ -323,42 +250,43 @@ def _ciclo_salvar_reabrir(excel, caminho: Path, problemas: list[str]) -> None:
 def validar(caminho: Path, saida: Path, estresse: bool) -> list[str]:
     problemas: list[str] = []
     saida.mkdir(parents=True, exist_ok=True)
-    excel = _abrir_excel()
-    wb = None
-    try:
-        wb = _abrir_checando_reparo(excel, caminho, problemas, "abertura")
-        excel.CalculateFullRebuild()
-        _erros_no_workbook(wb, problemas)
+    with _excel_privado() as sessao:
+        _validar_no_excel(sessao.app, caminho, saida, estresse, problemas)
+    return problemas
+
+
+def _validar_no_excel(excel, caminho: Path, saida: Path, estresse: bool,
+                      problemas: list[str]) -> None:
+    """Todo proxy COM vive so aqui; ao retornar, o Excel pode encerrar.
+
+    Sem try/finally: num erro, quem fecha o livro e o helper, sem trocar a
+    excecao original por uma falha do Close."""
+    wb = _abrir_checando_reparo(excel, caminho, problemas, "abertura")
+    excel.CalculateFullRebuild()
+    _erros_no_workbook(wb, problemas)
+    ws = wb.Worksheets(ABA)
+    ws.Activate()
+    excel.ActiveWindow.Zoom = 100
+    _checar_textos(ws, problemas, "normal")
+    medidas = _checar_encaixe(wb, ws, problemas, "normal")
+    (saida / f"{caminho.stem}.medidas.txt").write_text("\n".join(medidas), encoding="utf-8")
+    _exportar(ws, saida, caminho.stem)
+    wb.Close(SaveChanges=False)
+    if estresse:
+        copia = Path(tempfile.gettempdir()) / f"estresse_{caminho.name}"
+        shutil.copyfile(caminho, copia)
+        wb = excel.Workbooks.Open(str(copia))
         ws = wb.Worksheets(ABA)
+        _estressar(ws)
+        excel.Calculate()
         ws.Activate()
         excel.ActiveWindow.Zoom = 100
-        _checar_textos(ws, problemas, "normal")
-        medidas = _checar_encaixe(wb, ws, problemas, "normal")
-        (saida / f"{caminho.stem}.medidas.txt").write_text("\n".join(medidas), encoding="utf-8")
-        _exportar(ws, saida, caminho.stem)
+        _checar_textos(ws, problemas, "estresse")
+        _checar_encaixe(wb, ws, problemas, "estresse")
+        _exportar(ws, saida, caminho.stem + "_estresse")
         wb.Close(SaveChanges=False)
-        wb = None
-        if estresse:
-            copia = Path(tempfile.gettempdir()) / f"estresse_{caminho.name}"
-            shutil.copyfile(caminho, copia)
-            wb = excel.Workbooks.Open(str(copia))
-            ws = wb.Worksheets(ABA)
-            _estressar(ws)
-            excel.Calculate()
-            ws.Activate()
-            excel.ActiveWindow.Zoom = 100
-            _checar_textos(ws, problemas, "estresse")
-            _checar_encaixe(wb, ws, problemas, "estresse")
-            _exportar(ws, saida, caminho.stem + "_estresse")
-            wb.Close(SaveChanges=False)
-            wb = None
-            os.remove(copia)
-        _ciclo_salvar_reabrir(excel, caminho, problemas)
-    finally:
-        if wb is not None:
-            wb.Close(SaveChanges=False)
-        _fechar_excel(excel)
-    return problemas
+        os.remove(copia)
+    _ciclo_salvar_reabrir(excel, caminho, problemas)
 
 
 def main() -> int:

@@ -11,18 +11,17 @@ atual 800 sem fotografia de C2):
 """
 from __future__ import annotations
 
-import gc
 import os
 import zipfile
 from io import BytesIO
 from pathlib import Path
 
 import pytest
-from tests._excel_com import com_abrir, com_metodo
+from tests._excel_com import com_abrir, com_metodo, excel_privado
 from _coleta_oficial import gerar_coleta_oficial_preenchida
 from test_coleta_118_excel_real import (
     CORTE, EXEC_C0, EXEC_C1, EXEC_C2, FINANCEIRO, PC, PCS, POTENCIAL, VU_C2,
-    _dados, _tentar,
+    _dados,
 )
 
 pytestmark = pytest.mark.skipif(
@@ -85,40 +84,22 @@ def _ler(livro) -> dict:
     }
 
 
-def _rodar(tmp_path: Path, nome: str, metodo: str, **opcoes) -> dict:
-    import pythoncom
-    import win32com.client
+def _no_excel(excel, caminho: Path, metodo: str, opcoes: dict) -> dict:
+    """Todo proxy COM vive so aqui; ao retornar, o Excel pode encerrar."""
+    livro = com_abrir(excel, caminho.resolve())
+    _preencher(livro, metodo, **opcoes)
+    com_metodo(excel, "CalculateFullRebuild")
+    resultado = _ler(livro)
+    com_metodo(livro, "Save")
+    com_metodo(livro, "Close", False)
+    return resultado
 
+
+def _rodar(tmp_path: Path, nome: str, metodo: str, **opcoes) -> dict:
     caminho = tmp_path / f"Coleta_12_0_{nome}.xlsx"
     caminho.write_bytes(gerar_coleta_oficial_preenchida(_dados()))
-    pythoncom.CoInitialize()
-    excel = win32com.client.DispatchEx("Excel.Application")
-    excel.Visible = False
-    excel.DisplayAlerts = False
-    livro = None
-    try:
-        livro = _tentar(pythoncom, lambda: com_abrir(excel,
-            caminho.resolve()
-))
-        _tentar(pythoncom, lambda: _preencher(livro, metodo, **opcoes))
-        _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
-        resultado = _tentar(pythoncom, lambda: _ler(livro))
-        _tentar(pythoncom, lambda: com_metodo(livro, "Save"))
-        _tentar(pythoncom, lambda: com_metodo(livro, "Close", False))
-        livro = None
-    finally:
-        if livro is not None:
-            try:
-                com_metodo(livro, "Close", False)
-            except Exception:
-                pass
-        try:
-            com_metodo(excel, "Quit")
-        except Exception:
-            pass
-        excel = None
-        gc.collect()
-        pythoncom.CoUninitialize()
+    with excel_privado() as sessao:
+        resultado = _no_excel(sessao.app, caminho, metodo, opcoes)
     with zipfile.ZipFile(BytesIO(caminho.read_bytes())) as pacote:
         assert not any(b"repairLoad" in pacote.read(n) for n in pacote.namelist())
     return resultado

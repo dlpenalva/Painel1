@@ -14,7 +14,6 @@ NENHUMA de C2; a posicao atual (CICLO_EM_EXECUCAO) e 800 em 31/08/2025.
 """
 from __future__ import annotations
 
-import gc
 import os
 import time
 import zipfile
@@ -23,7 +22,7 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
-from tests._excel_com import com_abrir, com_metodo
+from tests._excel_com import com_abrir, com_metodo, excel_privado
 from _coleta_oficial import gerar_coleta_oficial_preenchida
 
 
@@ -82,6 +81,8 @@ def _dados() -> dict:
 
 
 def _tentar(pythoncom, acao):
+    # Legado: usado por modulos que ainda abrem o Excel sem excel_privado()
+    # (121, 122, retro_reconhecido). Dentro de excel_privado() e desnecessario.
     ultimo = None
     for _ in range(30):
         try:
@@ -172,46 +173,25 @@ def _ler(livro) -> dict:
     }
 
 
+def _no_excel(excel, caminho: Path, metodo: str, opcoes: dict) -> dict:
+    """Todo proxy COM vive so aqui; ao retornar, o Excel pode encerrar."""
+    livro = com_abrir(excel, caminho.resolve())
+    _preencher(livro, metodo, **opcoes)
+    com_metodo(excel, "CalculateFullRebuild")
+    resultado = _ler(livro)
+    com_metodo(livro, "Save")
+    com_metodo(livro, "Close", False)
+    return resultado
+
+
 def _rodar(tmp_path: Path, nome: str, metodo: str, *, fotografia_c2=None,
            alerta_aditivo: bool = False, posicao_incompleta: bool = False) -> dict:
-    import pythoncom
-    import win32com.client
-
     caminho = tmp_path / f"Coleta_11_8_{nome}.xlsx"
     caminho.write_bytes(gerar_coleta_oficial_preenchida(_dados()))
-    pythoncom.CoInitialize()
-    excel = win32com.client.DispatchEx("Excel.Application")
-    excel.Visible = False
-    excel.DisplayAlerts = False
-    livro = None
-    try:
-        abrir = lambda: com_abrir(excel,  # noqa: E731
-            caminho.resolve()
-)
-        livro = _tentar(pythoncom, abrir)
-        time.sleep(1.0)
-        _tentar(pythoncom, lambda: _preencher(
-            livro, metodo, fotografia_c2=fotografia_c2, alerta_aditivo=alerta_aditivo,
-            posicao_incompleta=posicao_incompleta,
-        ))
-        _tentar(pythoncom, lambda: com_metodo(excel, "CalculateFullRebuild"))
-        resultado = _tentar(pythoncom, lambda: _ler(livro))
-        _tentar(pythoncom, lambda: com_metodo(livro, "Save"))
-        _tentar(pythoncom, lambda: com_metodo(livro, "Close", False))
-        livro = None
-    finally:
-        if livro is not None:
-            try:
-                com_metodo(livro, "Close", False)
-            except Exception:
-                pass
-        try:
-            com_metodo(excel, "Quit")
-        except Exception:
-            pass
-        excel = None
-        gc.collect()
-        pythoncom.CoUninitialize()
+    opcoes = dict(fotografia_c2=fotografia_c2, alerta_aditivo=alerta_aditivo,
+                  posicao_incompleta=posicao_incompleta)
+    with excel_privado() as sessao:
+        resultado = _no_excel(sessao.app, caminho, metodo, opcoes)
     with zipfile.ZipFile(BytesIO(caminho.read_bytes())) as pacote:
         assert not any(b"repairLoad" in pacote.read(n) for n in pacote.namelist())
     return resultado
