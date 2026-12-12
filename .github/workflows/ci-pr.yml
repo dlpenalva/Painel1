@@ -140,7 +140,7 @@ jobs:
 
   evidencia-documental-solucao-2:
     name: Evidência documental Solução 2
-    if: github.event_name == 'pull_request' && (github.event.pull_request.number == 217 || github.event.pull_request.number == 219 || github.event.pull_request.number == 212 || github.head_ref == 'ajuste/cl8us-1230-documentos-leiaute')
+    if: github.event_name == 'pull_request' && (github.event.pull_request.number == 217 || github.event.pull_request.number == 219 || github.head_ref == 'feat/cl8us-1235-coleta-1216-guardas' || github.event.pull_request.number == 212 || github.head_ref == 'ajuste/cl8us-1230-documentos-leiaute')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -181,7 +181,7 @@ jobs:
   # comparável entre as árvores.
   regressao-integral-candidata:
     name: Regressão integral candidata (sem Excel nativo) — fatia ${{ matrix.fatia }}/4
-    if: github.event_name == 'pull_request' && (github.event.pull_request.number == 217 || github.event.pull_request.number == 219)
+    if: github.event_name == 'pull_request' && (github.event.pull_request.number == 217 || github.event.pull_request.number == 219 || github.head_ref == 'feat/cl8us-1235-coleta-1216-guardas')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -225,7 +225,7 @@ jobs:
 
   diagnostico-baseline-pr217:
     name: Regressão integral da base de produção — fatia ${{ matrix.fatia }}/4
-    if: github.event_name == 'pull_request' && (github.event.pull_request.number == 217 || github.event.pull_request.number == 219)
+    if: github.event_name == 'pull_request' && (github.event.pull_request.number == 217 || github.event.pull_request.number == 219 || github.head_ref == 'feat/cl8us-1235-coleta-1216-guardas')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -272,7 +272,7 @@ jobs:
   # candidata acrescenta em relação à produção (docs/regressao_pr217_classificacao.json).
   gate-diferencial-pr217:
     name: Gate diferencial (candidata × produção)
-    if: always() && github.event_name == 'pull_request' && (github.event.pull_request.number == 217 || github.event.pull_request.number == 219)
+    if: always() && github.event_name == 'pull_request' && (github.event.pull_request.number == 217 || github.event.pull_request.number == 219 || github.head_ref == 'feat/cl8us-1235-coleta-1216-guardas')
     needs: [regressao-integral-candidata, diagnostico-baseline-pr217]
     runs-on: ubuntu-latest
     timeout-minutes: 15
