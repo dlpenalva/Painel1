@@ -435,36 +435,52 @@ def test_G_H_bloqueio_e_prevalencia_da_120_inalterados(tmp_path):
     _confere(duas, {"itens_PC": 1, "financeiro": 3, "itens_Consumidos": 2}, PC)
 
 
-@excel_real
-def test_I_resultados_financeiros_identicos_ao_pacote_1(tmp_path, monkeypatch):
-    """A/B: mesmos dados no template do Pacote 1 e no atual."""
-    base = tmp_path / "template_pacote_1.xlsx"
-    base.write_bytes(subprocess.run(
+def test_I_template_do_pacote_1_e_recusado_sem_remendo(tmp_path, monkeypatch):
+    """O A/B Excel real contra o template do Pacote 1 (0fd36d8) deixou de ser
+    executavel por decisao do proprio PR #189.
+
+    O commit 237082a (Pacote 3 do PR #189, Cl8us 12.8 / Coleta 12.1) moveu as
+    colunas de aditivos e definiu: "template fora da forma canonica falha
+    explicitamente (sem remendo em runtime)". O Pacote 1 e anterior a essa
+    geometria. A prova de equivalencia financeira da transicao esta no
+    proprio commit (89.909 formulas identicas apos traducao de colunas; A/B no
+    Excel real com VTA, retroativos e saldo identicos). Este teste trava o
+    contrato vigente: o template antigo e recusado, nunca remendado.
+    """
+    import _coleta_oficial
+
+    historico = subprocess.run(
         ["git", "show", f"{COMMIT_BASE_PACOTE_1}:templates/COLETA_REAJUSTE_OFICIAL.xlsx"],
-        cwd=RAIZ, capture_output=True, check=True).stdout)
-    casos = {
-        "pcs": [(PC, dict(pcs=True))],
-        "fin": [(FIN, dict(fin=True))],
-        "itens": [(IT, dict(itens=True))],
-        "bloqueio": [(PC, dict(fin=True))],
-        "duas": [(FIN, dict(fin=True, pcs=True))],
-    }
-    novas = {(linha, col) for linha in range(71, 80) for col in (32, 33)}   # AF:AG
-    for nome, passos in casos.items():
-        antes = _rodar(tmp_path, f"base_{nome}", passos, template=base,
-                       monkeypatch=monkeypatch)[0]
-        depois = _rodar(tmp_path, f"novo_{nome}", passos)[0]
-        for chave in ("B26", "T40", "T58", "T66", "D22", "J5", "A7", "B3", "B7", "C1"):
-            assert depois[chave] == antes[chave], (nome, chave)
-        for chave in ("exe_B9", "exe_C9", "exe_D9", "exe_E9", "exe_F9", "exe_C12"):
-            assert depois[chave] == antes[chave], (nome, chave)
-        for i, linha in enumerate(antes["valores"]["MEMORIA_RESULTADOS"], start=1):
-            for j, valor in enumerate(linha, start=1):
-                if (i, j) not in novas:
-                    assert depois["valores"]["MEMORIA_RESULTADOS"][i - 1][j - 1] == valor, (
-                        nome, i, j)
-        assert depois["valores"]["RESULTADOS_DETALHE"] == antes["valores"]["RESULTADOS_DETALHE"]
-        assert depois["valores"]["RESULTADOS"] == antes["valores"]["RESULTADOS"]
+        cwd=RAIZ, capture_output=True)
+    if historico.returncode != 0:
+        # Mesmo criterio de test_resultados_sem_efeito_150: o CI clona com
+        # fetch-depth 2 e nao tem o commit historico. A recusa em si roda
+        # sempre em test_template_fora_da_forma_canonica_e_recusado (121).
+        pytest.skip(f"template do commit {COMMIT_BASE_PACOTE_1[:7]} indisponivel (git)")
+    base = tmp_path / "template_pacote_1.xlsx"
+    base.write_bytes(historico.stdout)
+    monkeypatch.setattr(_coleta_oficial, "TEMPLATE_COLETA_OFICIAL", base)
+    with pytest.raises(ValueError, match=r"aditivos fora da forma canonica da Coleta 12\.1"):
+        _coleta_oficial.obter_coleta_oficial_bytes()
+    monkeypatch.undo()
+    # O template atual continua na forma canonica e gera a Coleta normalmente.
+    assert _coleta_oficial.obter_coleta_oficial_bytes()[:2] == b"PK"
+
+
+def test_template_fora_da_forma_canonica_e_recusado(tmp_path, monkeypatch):
+    """Roda sempre (sem Excel e sem historico git): o template atual com UMA
+    formula da base economica do VU desfeita em aditivos e recusado, como
+    define o commit 237082a (PR #189). Mesma alteracao usada em
+    test_coleta_117_historico_vu_base_economica (aditivos!P3 = None)."""
+    import _coleta_oficial
+
+    wb = load_workbook(TEMPLATE)
+    wb["aditivos"]["P3"].value = None
+    base = tmp_path / "template_fora_da_forma.xlsx"
+    wb.save(base)
+    monkeypatch.setattr(_coleta_oficial, "TEMPLATE_COLETA_OFICIAL", base)
+    with pytest.raises(ValueError, match=r"aditivos fora da forma canonica da Coleta 12\.1"):
+        _coleta_oficial.obter_coleta_oficial_bytes()
 
 
 @excel_real
