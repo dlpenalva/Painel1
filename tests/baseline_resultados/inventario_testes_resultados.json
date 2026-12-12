@@ -1,13 +1,13 @@
 {
  "resumo": {
-  "arquivos": 102,
+  "arquivos": 103,
   "ocorrencias": 763,
   "por_classificacao": {
    "A": 81,
    "B": 74,
    "C": 19,
-   "D": 86,
-   "E": 503
+   "D": 88,
+   "E": 501
   },
   "arquivos_que_tocam_a_aba_executiva": [
    "tests/_extensoes_coleta_1214.py",
@@ -72,6 +72,7 @@
    "tests/test_ui_xls_first_shell.py",
    "tests/test_ux_pos174_resultados_detalhe.py",
    "tests/test_ux_posicao_datas_arredondamento.py",
+   "tests/test_validador_visual_alvos_estresse.py",
    "tests/test_versionamento_cl8us_coleta_11.py",
    "tests/test_vta_c1_retro_zero_reconciliacao.py",
    "tests/test_vta_c2_consumido_canonico.py",
@@ -2843,42 +2844,6 @@
    "sobrevive_ao_pr1": true,
    "atualizar_no_pr2": false,
    "justificativa": "endereca coordenada lida pelo runtime de producao"
-  },
-  {
-   "arquivo": "tests/test_coleta_121_orientacao_abas_metodo.py",
-   "linha": 477,
-   "teste": "test_I_resultados_financeiros_identicos_ao_pacote_1",
-   "referencia": "for i, linha in enumerate(antes[\"valores\"][\"MEMORIA_RESULTADOS\"], start=1):",
-   "coordenadas": [],
-   "aba": "MEMORIA_RESULTADOS",
-   "classificacao": "E",
-   "sobrevive_ao_pr1": false,
-   "atualizar_no_pr2": false,
-   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
-  },
-  {
-   "arquivo": "tests/test_coleta_121_orientacao_abas_metodo.py",
-   "linha": 480,
-   "teste": "test_I_resultados_financeiros_identicos_ao_pacote_1",
-   "referencia": "assert depois[\"valores\"][\"MEMORIA_RESULTADOS\"][i - 1][j - 1] == valor, (",
-   "coordenadas": [],
-   "aba": "MEMORIA_RESULTADOS",
-   "classificacao": "E",
-   "sobrevive_ao_pr1": false,
-   "atualizar_no_pr2": false,
-   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
-  },
-  {
-   "arquivo": "tests/test_coleta_121_orientacao_abas_metodo.py",
-   "linha": 483,
-   "teste": "test_I_resultados_financeiros_identicos_ao_pacote_1",
-   "referencia": "assert depois[\"valores\"][\"RESULTADOS\"] == antes[\"valores\"][\"RESULTADOS\"]",
-   "coordenadas": [],
-   "aba": "RESULTADOS",
-   "classificacao": "E",
-   "sobrevive_ao_pr1": false,
-   "atualizar_no_pr2": false,
-   "justificativa": "cita a aba em texto, sem endereco"
   },
   {
    "arquivo": "tests/test_coleta_122_acabamento_visual.py",
@@ -8074,7 +8039,69 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 73,
+   "linha": 45,
+   "teste": "<modulo>",
+   "referencia": "# Cl8us 12.33 / Coleta 12.14 (PR #217): RESULTADOS!C13 = mensagem da 12.1 +",
+   "coordenadas": [
+    "C13",
+    "D4",
+    "W51"
+   ],
+   "aba": "RESULTADOS",
+   "classificacao": "D",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": true,
+   "justificativa": "endereca celula do leiaute atual que nao e contrato vivo nem verificacao de apresentacao"
+  },
+  {
+   "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
+   "linha": 47,
+   "teste": "<modulo>",
+   "referencia": "# ISNUMBER(MEMORIA_RESULTADOS!W51) e ABS(W51) > MEMORIA_RESULTADOS!D4",
+   "coordenadas": [
+    "D4",
+    "W51"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
+   "linha": 60,
+   "teste": "_alerta_vta",
+   "referencia": "mem = r[\"valores\"][\"MEMORIA_RESULTADOS\"]",
+   "coordenadas": [
+    "C13",
+    "D4",
+    "W51"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
+   "linha": 61,
+   "teste": "_alerta_vta",
+   "referencia": "w51, d4 = mem[50][22], mem[3][3]          # MEMORIA_RESULTADOS!W51 e D4",
+   "coordenadas": [
+    "D4",
+    "W51"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
+   "linha": 101,
    "teste": "test_cards_existentes_mantem_as_mesmas_fontes",
    "referencia": "assert ws[\"B9\"].value == \"=IF(ISNUMBER(VTA_FINAL),VTA_FINAL,MEMORIA_RESULTADOS!$AG$2)\"",
    "coordenadas": [
@@ -8089,7 +8116,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 76,
+   "linha": 104,
    "teste": "test_cards_existentes_mantem_as_mesmas_fontes",
    "referencia": "\"MEMORIA_RESULTADOS!$AG$2)\"",
    "coordenadas": [
@@ -8103,7 +8130,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 79,
+   "linha": 107,
    "teste": "test_cards_existentes_mantem_as_mesmas_fontes",
    "referencia": "'=IF(NOT(METODO_RETROATIVO=\"PCs\"),MEMORIA_RESULTADOS!$AG$2,'",
    "coordenadas": [
@@ -8117,7 +8144,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 81,
+   "linha": 109,
    "teste": "test_cards_existentes_mantem_as_mesmas_fontes",
    "referencia": "\"MEMORIA_RESULTADOS!$AG$2))\"",
    "coordenadas": [
@@ -8131,7 +8158,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 90,
+   "linha": 118,
    "teste": "test_card_novo_espelha_a_soma_da_camada_tecnica",
    "referencia": "\"=IF(ISNUMBER(MEMORIA_RESULTADOS!$T$66),MEMORIA_RESULTADOS!$T$66,\"",
    "coordenadas": [
@@ -8145,7 +8172,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 91,
+   "linha": 119,
    "teste": "test_card_novo_espelha_a_soma_da_camada_tecnica",
    "referencia": "\"MEMORIA_RESULTADOS!$AG$2)\"",
    "coordenadas": [],
@@ -8157,7 +8184,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 93,
+   "linha": 121,
    "teste": "test_card_novo_espelha_a_soma_da_camada_tecnica",
    "referencia": "mem = _template()[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [
@@ -8172,7 +8199,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 100,
+   "linha": 128,
    "teste": "test_soma_usa_somente_as_fontes_dos_dois_cards",
    "referencia": "t66 = _template()[\"MEMORIA_RESULTADOS\"][\"T66\"].value",
    "coordenadas": [
@@ -8186,7 +8213,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 123,
+   "linha": 151,
    "teste": "test_soma_nao_tem_nome_nem_leitores",
    "referencia": "or (ws.title == \"MEMORIA_RESULTADOS\" and re.search(r\"\\$?T\\$?66\\b\", c.value)))",
    "coordenadas": [
@@ -8200,7 +8227,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 142,
+   "linha": 170,
    "teste": "test_faixa_da_situacao_tem_tres_estados",
    "referencia": "\"MEMORIA_RESULTADOS!$AG$67)\"",
    "coordenadas": [
@@ -8214,7 +8241,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 148,
+   "linha": 176,
    "teste": "test_faixa_da_situacao_tem_tres_estados",
    "referencia": "assert ws[\"C13\"].value.endswith(\",MEMORIA_RESULTADOS!$T$67)\")",
    "coordenadas": [
@@ -8229,7 +8256,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 149,
+   "linha": 177,
    "teste": "test_faixa_da_situacao_tem_tres_estados",
    "referencia": "mem = _template()[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [
@@ -8245,7 +8272,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 209,
+   "linha": 237,
    "teste": "test_descritor_bate_com_template_e_coleta_gerada",
    "referencia": "if aba == \"RESULTADOS\" and k not in alteradas:",
    "coordenadas": [],
@@ -8257,7 +8284,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 235,
+   "linha": 263,
    "teste": "test_formatos_cor_e_area_de_impressao",
    "referencia": "assert str(ws.print_area).replace(\"'\", \"\").endswith(\"RESULTADOS!$B$1:$G$83\")",
    "coordenadas": [
@@ -8274,7 +8301,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 320,
+   "linha": 348,
    "teste": "ler",
    "referencia": "mem = livro.Worksheets(\"MEMORIA_RESULTADOS\")",
    "coordenadas": [],
@@ -8286,7 +8313,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 322,
+   "linha": 350,
    "teste": "ler",
    "referencia": "exe = livro.Worksheets(\"RESULTADOS\")",
    "coordenadas": [
@@ -8309,37 +8336,13 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 330,
+   "linha": 358,
    "teste": "ler",
    "referencia": "for aba in (\"MEMORIA_RESULTADOS\", \"RESULTADOS_DETALHE\")",
    "coordenadas": [
     "A1",
     "AG290"
    ],
-   "aba": "MEMORIA_RESULTADOS",
-   "classificacao": "E",
-   "sobrevive_ao_pr1": false,
-   "atualizar_no_pr2": false,
-   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
-  },
-  {
-   "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 449,
-   "teste": "test_9_10_11_vta_reconhecido_e_potencial_identicos_a_coleta_120",
-   "referencia": "for i, linha in enumerate(antes[\"valores\"][\"MEMORIA_RESULTADOS\"], start=1):",
-   "coordenadas": [],
-   "aba": "MEMORIA_RESULTADOS",
-   "classificacao": "E",
-   "sobrevive_ao_pr1": false,
-   "atualizar_no_pr2": false,
-   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
-  },
-  {
-   "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 452,
-   "teste": "test_9_10_11_vta_reconhecido_e_potencial_identicos_a_coleta_120",
-   "referencia": "assert depois[\"valores\"][\"MEMORIA_RESULTADOS\"][i - 1][j - 1] == valor, (",
-   "coordenadas": [],
    "aba": "MEMORIA_RESULTADOS",
    "classificacao": "E",
    "sobrevive_ao_pr1": false,
@@ -9391,6 +9394,21 @@
    "sobrevive_ao_pr1": false,
    "atualizar_no_pr2": false,
    "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_validador_visual_alvos_estresse.py",
+   "linha": 4,
+   "teste": "<modulo>",
+   "referencia": "celulas monetarias da RESULTADOS. A lista de alvos ficou na geometria da",
+   "coordenadas": [
+    "C67",
+    "C72"
+   ],
+   "aba": "RESULTADOS",
+   "classificacao": "D",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": true,
+   "justificativa": "endereca celula do leiaute atual que nao e contrato vivo nem verificacao de apresentacao"
   },
   {
    "arquivo": "tests/test_versionamento_cl8us_coleta_11.py",

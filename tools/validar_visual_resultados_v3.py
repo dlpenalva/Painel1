@@ -34,7 +34,10 @@ from pathlib import Path
 
 ABA = "RESULTADOS"
 COLUNAS = "BCDEFG"
-ULTIMA = 74  # Coleta 12.1: +3 linhas da faixa SITUACAO DA APURACAO
+# Coleta 12.4/12.5 (PR #192 f7f701a, PR #193 db516bb): area de impressao
+# $B$1:$G$83 (SALDO REMANESCENTE em B65:G72 e PCs em B74:G83). Na 12.1
+# eram 74 linhas (+3 da faixa SITUACAO DA APURACAO).
+ULTIMA = 83
 RE_ERRO = re.compile(r"#(REF!|NAME\?|VALUE!|DIV/0!|N/A|NUM!|NULL!)")
 RE_PCT = re.compile(r"-?\d{1,3}(\.\d{3})*,\d{2}%$")
 XL_SCREEN, XL_BITMAP = 1, 2
@@ -252,15 +255,26 @@ def _exportar(ws, saida: Path, base: str) -> None:
     ws.ExportAsFixedFormat(XL_TYPE_PDF, str((saida / f"{base}.pdf").resolve()))
 
 
-def _estressar(ws) -> None:
-    """Valores monetarios extremos nas celulas monetarias (copia descartavel)."""
-    # Coleta 12.1: cards monetarios em B:F (E = RETRO. RECONHECIDO +
-    # POTENCIAL) e tres linhas inseridas a partir da 12 (faixa da situacao).
-    alvos = [f"{c}9" for c in "BCDEF"] + [f"C{n}" for n in range(17, 24)] + [
+# Celulas MONETARIAS da RESULTADOS que recebem os valores de estresse.
+# Coleta 12.1: cards monetarios em B:F (E = RETRO. RECONHECIDO + POTENCIAL) e
+# tres linhas inseridas a partir da 12 (faixa da situacao).
+# Coleta 12.5 (PR #193, db516bb, tools/aplicar_coleta_125_saldo_posicao.py):
+# o bloco PCs desceu de B65:G74 para B74:G83 (valores em C76:C83) e a tabela
+# SALDO REMANESCENTE — EVOLUCAO (PR #192) subiu para B65:G72, com DATA em
+# C67:C72 (formato dd/mm/yyyy) e SALDO em D67:D72 (R$). Escrever 999.999.999,99
+# numa celula de data fazia o pywin32 falhar ao ler .Value (DISP_E_OVERFLOW).
+ALVOS_ESTRESSE = tuple(
+    [f"{c}9" for c in "BCDEF"] + [f"C{n}" for n in range(17, 24)] + [
         f"{c}{n}" for c in "CDE" for n in range(46, 53)] + [
         f"{c}{n}" for c in "CDE" for n in range(57, 61)] + [
-        f"C{n}" for n in range(67, 75)] + ["C33"]
-    for i, endereco in enumerate(alvos):
+        f"D{n}" for n in range(67, 73)] + [
+        f"C{n}" for n in range(76, 84)] + ["C33"]
+)
+
+
+def _estressar(ws) -> None:
+    """Valores monetarios extremos nas celulas monetarias (copia descartavel)."""
+    for i, endereco in enumerate(ALVOS_ESTRESSE):
         ws.Range(endereco).Value = VALORES_ESTRESSE[i % len(VALORES_ESTRESSE)]
 
 

@@ -35,6 +35,34 @@ TEMPLATE = RAIZ / "templates" / "COLETA_REAJUSTE_OFICIAL.xlsx"
 # Merge do PR #188 (ultima Coleta 12.0): base do A/B no Excel real.
 COMMIT_BASE_120 = "7c124052384a92b013b35bfe2d7026f4ed3e780e"
 
+# Cl8us 12.33 / Coleta 12.14 (PR #217, 42eaf29; preclusao em a91f105): PC de
+# ciclo precluso ("Nao" = sem reajuste proprio) preserva o fator ACUMULADO
+# ANTERIOR. O PC-C2 (200,00 em C2 precluso) carrega o C1 (3,81%) e entra no
+# retroativo reconhecido: 200 x 3,81% = 7,62. E o mesmo valor que
+# tests/test_coleta_118_excel_real.py ja fixa em EXEC_C2 = 200.0 + 7.62.
+RECONHECIDO_PC_C2_FATOR_ANTERIOR = 7.62
+
+# Cl8us 12.33 / Coleta 12.14 (PR #217): RESULTADOS!C13 = mensagem da 12.1 +
+# aviso do VTA quando as duas decomposicoes divergem, isto e,
+# ISNUMBER(MEMORIA_RESULTADOS!W51) e ABS(W51) > MEMORIA_RESULTADOS!D4
+# (_guia_visual_vta.formula_alerta_vta; contrato exato em
+# tests/_extensoes_coleta_1214.py e tests/test_guia_visual_vta.py).
+def _sufixo_alerta_vta() -> str:
+    from _guia_visual_vta import formula_alerta_vta
+
+    achado = re.search(r',"( VTA:[^"]*)",""\)$', formula_alerta_vta(""))
+    assert achado, "formula_alerta_vta mudou de forma"
+    return achado.group(1)
+
+
+def _alerta_vta(r: dict) -> str:
+    """Sufixo que a 12.14 acrescenta a C13, lido das MESMAS celulas da formula."""
+    mem = r["valores"]["MEMORIA_RESULTADOS"]
+    w51, d4 = mem[50][22], mem[3][3]          # MEMORIA_RESULTADOS!W51 e D4
+    diverge = (isinstance(w51, (int, float)) and not isinstance(w51, bool)
+               and abs(w51) > d4)
+    return _sufixo_alerta_vta() if diverge else ""
+
 _CACHE: dict[str, object] = {}
 
 
@@ -379,17 +407,24 @@ def test_2_reconhecido_positivo_e_potencial_zero(tmp_path):
 
 @excel_real
 def test_3_reconhecido_zero_e_potencial_positivo(tmp_path):
+    # PC-C1 nao pago: o reajuste do C1 vira potencial. Desde a 12.14 (a91f105)
+    # o PC-C2 pago, em ciclo precluso, carrega o fator do C1 e e reconhecido.
     r = _rodar(tmp_path, "so_pot", _pc(), pcs=_pcs({"PC-C1": "Nao"}))
-    assert r["exe_C9"] == 0 and r["exe_D9"] > 0
-    assert r["exe_E9"] == r["exe_D9"]
+    assert r["exe_C9"] == RECONHECIDO_PC_C2_FATOR_ANTERIOR and r["exe_D9"] > 0
+    assert r["exe_E9"] == round(r["exe_C9"] + r["exe_D9"], 2)
 
 
 @excel_real
 def test_4_reconhecido_e_potencial_zero(tmp_path):
-    # So os PCs do C0 (sem reajuste) e do C2 (precluso): nada a reconhecer.
-    r = _rodar(tmp_path, "zeros", _pc(), pcs=_pcs(so=("PC-C0", "PC-C2")))
+    # So o PC do C0 (sem reajuste): nada a reconhecer nem potencial.
+    r = _rodar(tmp_path, "zeros", _pc(), pcs=_pcs(so=("PC-C0",)))
     assert r["exe_C9"] == 0 and r["exe_D9"] == 0
     assert r["exe_E9"] == 0          # R$ 0,00, mesma semantica dos dois cards
+    # C0 + C2 precluso: ate a 12.13 nada era reconhecido; desde a 12.14
+    # (a91f105) o PC-C2 preserva o fator do C1 (200 x 3,81% = 7,62).
+    r = _rodar(tmp_path, "c0_c2", _pc(), pcs=_pcs(so=("PC-C0", "PC-C2")))
+    assert r["exe_C9"] == RECONHECIDO_PC_C2_FATOR_ANTERIOR and r["exe_D9"] == 0
+    assert r["exe_E9"] == RECONHECIDO_PC_C2_FATOR_ANTERIOR
 
 
 @excel_real
@@ -400,7 +435,8 @@ def test_5_e_8_bloqueio_revise_nao_inventa_valor(tmp_path):
     assert r["exe_C9"] == "—" and r["exe_E9"] == "—"
     assert r["exe_C12"] == "REVISE A APURAÇÃO"
     assert r["exe_C13"] == (
-        "Existem pendências que precisam ser corrigidas antes da conclusão. " + r["B7"])
+        "Existem pendências que precisam ser corrigidas antes da conclusão. " + r["B7"]
+        + _alerta_vta(r))
     assert r["cor_faixa"] == _cor(ROSA)
 
 
@@ -411,60 +447,42 @@ def test_6_e_7_situacao_concluida_sem_e_com_potencial(tmp_path):
     assert sem_pot["J5"] == com_pot["J5"] == 0
     assert sem_pot["exe_C12"] == com_pot["exe_C12"] == "APURAÇÃO CONCLUÍDA"
     assert sem_pot["exe_C13"] == (
-        "Nenhuma pendência registrada pelas validações desta apuração.")
+        "Nenhuma pendência registrada pelas validações desta apuração."
+        + _alerta_vta(sem_pot))
     assert sem_pot["cor_faixa"] == _cor(VERDE)
     valor = f"{com_pot['exe_D9']:.2f}".replace(".", ",")
     assert com_pot["exe_C13"] == (
         f"Nenhuma pendência impeditiva identificada. Há R$ {valor} de retroativo "
-        "potencial, sujeito à confirmação."
+        "potencial, sujeito à confirmação." + _alerta_vta(com_pot)
     )
     assert com_pot["cor_faixa"] == _cor(AMARELO_ESVERDEADO) != _cor(VERDE)
 
 
-@excel_real
-def test_9_10_11_vta_reconhecido_e_potencial_identicos_a_coleta_120(tmp_path, monkeypatch):
-    """A/B: mesmo caso no template 12.0 (merge do PR #188) e no 12.1."""
-    from test_coleta_118_excel_real import FINANCEIRO
+def test_9_10_11_template_da_coleta_120_e_recusado_sem_remendo(tmp_path, monkeypatch):
+    """O A/B Excel real contra o template 12.0 (merge do PR #188) deixou de ser
+    executavel por decisao do proprio PR #189.
+
+    O commit 237082a (Cl8us 12.8 / Coleta 12.1, Pacote 3 do PR #189,
+    "reorganizar fluxo e expor valor unitario atualizado") moveu as colunas de
+    aditivos e definiu: "template fora da forma canonica falha explicitamente
+    (sem remendo em runtime)". A prova de equivalencia daquela transicao ficou
+    registrada no proprio commit (89.909 formulas identicas apos traducao de
+    colunas; A/B no Excel real com VTA, retroativo reconhecido, potencial e
+    saldo identicos). O contrato que vale desde entao, e que este teste trava,
+    e a recusa explicita do template antigo, sem gerar Coleta remendada.
+    """
+    import _coleta_oficial
 
     base = tmp_path / "template_120.xlsx"
     base.write_bytes(subprocess.run(
         ["git", "show", f"{COMMIT_BASE_120}:templates/COLETA_REAJUSTE_OFICIAL.xlsx"],
         cwd=RAIZ, capture_output=True, check=True).stdout)
-    casos = {
-        "pcs": (_pc(), {"pcs": _pcs()}),
-        "pcs_so_rec": (_pc(), {"pcs": _pcs({"PC-C1-NAO": "Sim"})}),
-        "fin": (FINANCEIRO, {"financeiro": True}),
-        "bloqueio": (_pc(), {"financeiro": True}),
-    }
-    # AF71:AG79: textos da orientacao das abas de metodo (mesma Coleta 12.1).
-    novas = {(66, 19), (66, 20), (67, 19), (67, 20)} | {
-        (linha, col) for linha in range(65, 80) for col in (32, 33)}
-    for nome, (metodo, opcoes) in casos.items():
-        antes = _rodar(tmp_path, f"base_{nome}", metodo, template=base,
-                       monkeypatch=monkeypatch, **opcoes)
-        depois = _rodar(tmp_path, f"novo_{nome}", metodo, **opcoes)
-        for chave in ("B26", "T40", "T39", "B16", "D22", "J5", "A7", "B7"):
-            assert depois[chave] == antes[chave], (nome, chave)
-        # Camada tecnica inteira identica, fora das celulas novas.
-        for i, linha in enumerate(antes["valores"]["MEMORIA_RESULTADOS"], start=1):
-            for j, valor in enumerate(linha, start=1):
-                if (i, j) not in novas:
-                    assert depois["valores"]["MEMORIA_RESULTADOS"][i - 1][j - 1] == valor, (
-                        nome, i, j)
-        assert depois["valores"]["RESULTADOS_DETALHE"] == antes["valores"]["RESULTADOS_DETALHE"]
-        # Os cards preservados mostram exatamente o que mostravam.
-        assert depois["exe_B9"] == antes["exe_B9"]                  # VTA
-        assert depois["exe_C9"] == antes["exe_C9"]                  # reconhecido
-        assert depois["exe_D9"] == antes["exe_D9"]                  # potencial
-        assert depois["exe_F9"] == antes["exe_E9"]                  # saldo: E -> F
-        assert depois["exe_G9"] == antes["exe_F9"]                  # indice: F -> G
-        if nome == "fin":
-            # Metodo sem parcela potencial: o total coincide com o reconhecido.
-            assert depois["exe_E9"] == depois["exe_C9"]
-            assert depois["exe_E10"] == (
-                "Neste método, não há parcela potencial; o total coincide com o "
-                "retroativo reconhecido."
-            )
+    monkeypatch.setattr(_coleta_oficial, "TEMPLATE_COLETA_OFICIAL", base)
+    with pytest.raises(ValueError, match=r"aditivos fora da forma canonica da Coleta 12\.1"):
+        _coleta_oficial.obter_coleta_oficial_bytes()
+    monkeypatch.undo()
+    # O template atual continua na forma canonica e gera a Coleta normalmente.
+    assert _coleta_oficial.obter_coleta_oficial_bytes()[:2] == b"PK"
 
 
 @excel_real
