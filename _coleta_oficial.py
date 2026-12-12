@@ -2262,6 +2262,9 @@ def obter_coleta_oficial_bytes() -> bytes:
     instalar_travas_economicas(wb)
     from _guia_visual_vta import finalizar_painel_visual
     finalizar_painel_visual(wb)
+    # Coleta 12.16: cabeçalho D66 ocupa duas linhas; preservar altura maior.
+    ws_resultados = wb["RESULTADOS"]
+    ws_resultados.row_dimensions[66].height = max(ws_resultados.row_dimensions[66].height or 0, 30)
     from _terminologia_apresentacao import padronizar_textos_coleta
     padronizar_textos_coleta(wb)
     if wb.sheetnames != ABAS_COLETA_GERADA:

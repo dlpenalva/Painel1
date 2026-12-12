@@ -108,11 +108,11 @@ def test_versoes_publicas_e_politica_preparada() -> None:
     # Cl8us 12.22: textos de ajuda com diagnostico legivel e alerta vermelho.
     # Cl8us 12.25: comunicacao preliminar detalhada (so aplicativo).
     # Cl8us 12.34 / Coleta 12.15: declaracao "Houve consumo?" em CICLO_EM_EXECUCAO!D6.
-    assert CL8US_VERSION == "12.34"
-    assert COLETA_VERSION == "12.15"
+    assert CL8US_VERSION == "12.35"
+    assert COLETA_VERSION == "12.16"
     assert COLETA_VERSOES_ACEITAS == (
         "11.0", "11.1", "11.2", "11.3", "11.4", "11.5", "11.6", "11.7", "11.8", "11.9",
-        "12.0", "12.1", "12.2", "12.3", "12.4", "12.5", "12.6", "12.7", "12.8", "12.9", "12.10", "12.11", "12.12", "12.13", "12.14", "12.15",
+        "12.0", "12.1", "12.2", "12.3", "12.4", "12.5", "12.6", "12.7", "12.8", "12.9", "12.10", "12.11", "12.12", "12.13", "12.14", "12.15", "12.16",
     )
     assert CL8US_VERSION != COLETA_VERSION
     assert COLETA_COMPATIBILIDADE_ANTERIORES == 2
@@ -136,8 +136,8 @@ def test_sidebar_exibe_as_duas_versoes_da_fonte_unica(monkeypatch) -> None:
 
     assert legendas == [
         "Última atualização publicada em 30/09/2026 12:00",
-        "Cl8us 12.34",
-        "Modelo de Coleta 12.15",
+        "Cl8us 12.35",
+        "Modelo de Coleta 12.16",
     ]
     assert containers == ["cl8us_version_sidebar"]
 
