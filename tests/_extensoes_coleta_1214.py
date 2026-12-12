@@ -191,6 +191,18 @@ TRAVAS_1233_INTERNAS = {
 }
 
 
+# Coleta 12.17 (Cl8us 12.36, Issue #218): E3 resolvida só com a prova BI2
+# (consumo do ciclo vigente antes do efeito informado e conferido). Sem a prova,
+# o último argumento é a fórmula 12.33 integral. Ver _travas_temporais_1236.
+TRAVAS_1236 = {
+    ("MEMORIA_RESULTADOS", "T50"): ("AND($BI$2=TRUE,$T$49=1)", "ROUND(SUM($BJ$2:$BJ$200),2)"),
+    ("MEMORIA_RESULTADOS", "T23"): ("AND($BI$2=TRUE,$T$49<>1)", "ROUND(SUM($BK$2:$BK$200),2)"),
+    ("RESULTADOS_DETALHE", "B36"): (
+        "AND(MEMORIA_RESULTADOS!$BI$2=TRUE,MEMORIA_RESULTADOS!$T$49<>1,MEMORIA_RESULTADOS!$W$49=1)",
+        "ROUND(SUM(MEMORIA_RESULTADOS!$BJ$2:$BJ$200),2)"),
+}
+
+
 def envolver_1233(aba: str, celula: str, base: str) -> str:
     """Aplica, na ordem de instalação, os envoltórios 12.33 da célula."""
     for tabela in (TRAVAS_1233_INTERNAS, TRAVAS_1233):
@@ -200,9 +212,17 @@ def envolver_1233(aba: str, celula: str, base: str) -> str:
     return base
 
 
+def envolver_1236(aba: str, celula: str, base: str) -> str:
+    """Aplica o envoltório 12.36 (E3) sobre a forma 12.33 da célula."""
+    if (aba, celula) in TRAVAS_1236:
+        cond, novo = TRAVAS_1236[(aba, celula)]
+        base = f"=IF({cond},{novo},{_corpo(base)})"
+    return base
+
+
 def formula_esperada_1233(aba: str, celula: str, legado: str) -> str:
-    """Forma exata na Coleta 12.33: extensão 12.14 + travas econômicas."""
-    return envolver_1233(aba, celula, formula_esperada(aba, celula, legado))
+    """Forma exata na Coleta gerada: extensão 12.14 + travas 12.33 + resolução E3 12.36."""
+    return envolver_1236(aba, celula, envolver_1233(aba, celula, formula_esperada(aba, celula, legado)))
 
 
 def assert_identica_ou_extensao_1214(aba: str, celula: str, legado, obtido) -> None:

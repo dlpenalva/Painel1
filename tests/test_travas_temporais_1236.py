@@ -27,7 +27,7 @@ def gerada():
 def test_camada_instalada_com_areas_ocultas_e_entradas(gerada):
     m, ir, it = gerada["MEMORIA_RESULTADOS"], gerada["itens_Remanesc"], gerada["itens_Consumidos"]
     assert m["BI1"].value == tt.MARCADOR
-    for col in ("BI", "BJ", "BK", "BL", "BM", "BN"):
+    for col in tt.COLUNAS_MEMORIA:
         assert m.column_dimensions[col].hidden
     assert "ANTES DO INÍCIO DO EFEITO" in ir["BP1"].value
     assert ir["BP2"].protection.locked is False
@@ -74,7 +74,10 @@ def test_consumidores_da_quantidade_contratada_usam_a_vigente(gerada):
                 if isinstance(v, str) and v.startswith("=") and re.search(r"itens_Consumidos!\$?B\$?\d", v):
                     assert ws.title == "MEMORIA_RESULTADOS" and c.column_letter in ("BG", "BN"), c.coordinate
     assert "MEMORIA_RESULTADOS!$BN2" in it["Q2"].value and "MEMORIA_RESULTADOS!$BN2" in it["V2"].value
-    assert "$BN$2:$BN$200" in m["BA2"].value and "$BN$2:$BN$200" in m["B33"].value
+    assert "$BN$2:$BN$200" in m["BA2"].value
+    # QTD_REM_OFICIAL soma todos os itens (a forma 12.35 com N(intervalo) só lia o item 1).
+    assert m["B33"].value == tt.B33_1236 and "N($BN" not in m["B33"].value
+    assert m["BO2"].value == '=IF(itens_Consumidos!$A2="","",MAX(N($BN2)-N(itens_Consumidos!$O2),0))'
     assert m["BN2"].value.startswith('=IF(OR(itens_Consumidos!$A2="",itens_Consumidos!$B2=""),"",')
 
 
@@ -95,9 +98,10 @@ def test_instalacoes_idempotentes_e_area_reservada(gerada):
 def test_formato_homologado_divergente_nao_e_alterado():
     wb = load_workbook(io.BytesIO(obter_coleta_oficial_bytes()))
     m = wb["MEMORIA_RESULTADOS"]
-    for col in ("BI", "BJ", "BK", "BL", "BM", "BN"):
+    for col in tt.COLUNAS_MEMORIA:
         for r in range(1, 201):
             m[f"{col}{r}"] = None
+    m["B33"] = tt.B33_1235
     it = wb["itens_Consumidos"]
     for r in range(2, 201):
         m[f"BG{r}"] = tv._formula_e7(r)
@@ -274,7 +278,7 @@ def _declarada(aba, coord):
     from openpyxl.utils.cell import coordinate_from_string
     col, lin = coordinate_from_string(coord)
     if aba == "MEMORIA_RESULTADOS":
-        return (col in ("BH", "BI", "BJ", "BK", "BL", "BM", "BN")
+        return (col in ("BH", *tt.COLUNAS_MEMORIA)
                 or (col in ("BG", "AH", "BA") and 2 <= lin <= 200)
                 or (col == "L" and 54 <= lin <= 252)
                 or coord in ("BD7", "BF3", "BF4", "BF9", "T23", "T50", "B33"))
@@ -303,3 +307,18 @@ def test_camadas_1236_so_alteram_celulas_declaradas(monkeypatch):
         assert not [k for k in alteradas if k[0] == aba], aba
     # Nenhuma célula preexistente foi apagada (só substituída nas declaradas).
     assert not [k for k in sem.keys() - com.keys()]
+
+
+def test_b33_com_forma_diferente_da_homologada_nao_e_reescrito():
+    wb = load_workbook(io.BytesIO(obter_coleta_oficial_bytes()))
+    m = wb["MEMORIA_RESULTADOS"]
+    for col in tt.COLUNAS_MEMORIA:
+        for r in range(1, 201):
+            m[f"{col}{r}"] = None
+    wb["itens_Remanesc"]["BP1"] = None
+    for col in tt.COL_ANTES.values():
+        wb["itens_Consumidos"][f"{col}1"] = None
+    m["B33"] = "=1"
+    with pytest.raises(ValueError, match="B33"):
+        tt.instalar_travas_temporais(wb)
+    assert m["B33"].value == "=1" and m["BI1"].value is None

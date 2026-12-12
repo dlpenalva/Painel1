@@ -92,19 +92,36 @@ supressões até o corte, usada por **todos** os consumidores (`itens_Consumidos
 | `test_e6_retroativo_reconhecido_nao_publicado[E6_AD_novo_itens]` | BF9 BLOQUEADO | BF9 OK + BI4 | Idem; retroativo reconhecido segue não publicado (C9/E9 “—”). |
 | Workflow do gate: 116 → 197 casos; 40 → 63 planilhas | — | — | 23 cenários novos; nenhum removido. |
 
-## Pendências (bloqueio preservado)
+## QTD_REM_OFICIAL com vários itens (`MEMORIA_RESULTADOS!B33`) — corrigido
 
-- **E6 em Financeiro e PCs.** Pagamentos e PCs não são itemizados por base econômica e a
-  Coleta não tem campo para separar a parcela do novo item. Decisão de negócio/leiaute
-  necessária (que evidência separa o pago/PC por base). Até lá: `BF9 = BLOQUEADO`.
-- **E3 com fonte temporal comum** (`CONTROLE!G29 = "Sim"`, posição anterior ao corte + BO):
-  não coberta; bloqueio preservado.
-- **Efeito posterior ao corte** (E3/E4): o saldo também deveria usar o VU anterior; não
-  coberto; bloqueio preservado.
-- **Defeito preexistente (fora do escopo):** `MEMORIA_RESULTADOS!B33` (QTD_REM_OFICIAL de
-  Itens) usa `N(intervalo)` dentro de `SUMPRODUCT` e só soma o primeiro item; com vários itens a
-  reconciliação XLS × Python bloqueia a formalização (o VTA é emitido e correto). Já
-  documentado em `tools/construir_fixtures_compat_coleta.py`; recomenda-se issue própria.
+- **Causa.** A forma 12.35 aplica `N()` a intervalos dentro de `SUMPRODUCT`
+  (`N(itens_Consumidos!$B$2:$B$200) − N(itens_Consumidos!$O$2:$O$200)`). `N(intervalo)` devolve
+  só a primeira célula: o B33 somava apenas o item 1.
+- **Extensão.** Todo Itens Consumidos com mais de um item, sem ajustes (`AL2 = 0`), com ou sem
+  posição oficial (`B35 = B33` no ramo Itens). Defeito presente na produção 12.35 (caso histórico
+  `A3_duplo` do gate) e já descrito em `tools/construir_fixtures_compat_coleta.py`.
+- **Impacto econômico.** Nenhum: VTA e saldo (`C33 = SUM(V)`, `D33`, `D35`) somam por item.
+- **Impacto documental.** A reconciliação XLS × Python acusa `DIVERGENCIA_RELEVANTE` em
+  `QTD_REM_OFICIAL` (ex.: Excel 580 × Python 1.160 em `A3_duplo`; 580 × 675 com item novo) e bloqueia a
+  formalização (Termo/Despacho) — bloqueio seguro, porém falso. Com E6/E7 resolvidas, todo Itens com
+  item novo cairia nesse bloqueio.
+- **Correção (localizada, mesma camada 12.36).** Coluna oculta `MEMORIA_RESULTADOS!BO` aplica a mesma
+  regra célula a célula, `MAX(N(BN_r) − N(O_r), 0)`, e `B33 = ROUND(SUM(BO2:BO200), 2)`. Item único:
+  idêntico por construção. A instalação só reescreve o B33 se ele estiver exatamente na forma 12.35.
+  A proteção é mantida: divergência real continua bloqueando (reconciliação inalterada).
+- **Testes.** Estrutura e recusa de forma não homologada (`test_travas_temporais_1236.py`);
+  propriedade no gate: `B35 = Σ saldo físico do mundo` e reconciliação sem divergência em todo Itens
+  emitido (`test_qtd_remanescente_oficial_soma_todos_os_itens`).
+
+## Pendências avaliadas (item 6) — bloqueio preservado
+
+| Frente | Natureza | Fundamento | Para destravar |
+|---|---|---|---|
+| E6 em Financeiro | **Ausência de dado** | `financeiro` registra competência, ciclo e valor pago, sem item. A parcela paga do item novo (VU já em base Ck) não é identificável; ratear por quantidade física exigiria linha do tempo de consumo por item e competência, que o método não coleta. | Campo novo por competência (parcela do item novo ou valor por base econômica) — decisão de leiaute/negócio. |
+| E6 em PCs | **Ausência de dado** | `itens_PC` registra número, data, ciclo e valor do PC, sem item. Mesma impossibilidade de separar a parcela já reajustada. | Discriminação do PC por item ou por base econômica — decisão de leiaute/negócio. |
+| E3 com fonte temporal comum (`CONTROLE!G29 = "Sim"`) | **Insuficiência do motor** | Os dados bastam (BP + BO + posição). A execução do ciclo vigente em `MEMORIA_RESULTADOS!AY` (`(D + BO)·VU_k`) receberia a mesma correção da BJ: `ROUND((D + BO − q)·VU_k, 2) + ROUND(q·VU_{k−1}, 2)`, com espelho em `_pc_temporal_1214.apurar_execucao_pc_temporal` e condição `q ≤ D + BO` em BI2. Não há cenário G29 positivo homologado pelo oráculo no gate; liberar o ramo sem prova independente violaria a regra de evidência. | Construir o cenário G29 positivo no oráculo (posição anterior ao corte + BO + R78) e então estender AY/BI2/espelho. |
+| Efeito posterior ao corte (E3/E4) | **Decisão de regra de negócio** | Todo consumo até o corte é anterior ao efeito (valoração por VU_{k−1} é determinável), mas o saldo no corte depende de quando será executado: valorizá-lo por U_k (reajuste concedido) ou U_{k−1} (ainda não vigente no corte) não decorre dos dados nem do motor. | Definição normativa do critério de valoração do saldo quando o efeito é posterior ao corte. |
+| E3 no ramo da abertura com aditivo a partir da abertura | Insuficiência do motor (restrição conservadora) | A abertura mede a quantidade antes do aditivo; o aditivo no ciclo vigente exigiria separar sua quantidade antes/depois do efeito. | Mesma evidência de BP por movimento — não coberta. |
 
 ## Ambiente (auditado em 12/12/2026)
 - Interpretador: `C:\Users\danie\AppData\Local\Python\pythoncore-3.14-64\python.exe`

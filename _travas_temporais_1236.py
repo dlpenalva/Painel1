@@ -230,6 +230,23 @@ def _valor_ciclo(r: int, k: int, original: str) -> str:
     return f"=IF(OR({e4},{e6}),{novo},{original[1:]})"
 
 
+# QTD_REM_OFICIAL de Itens (B33). A forma 12.35 aplica N() a intervalos dentro de
+# SUMPRODUCT: N(intervalo) devolve só a primeira célula, então só o item 1 era
+# somado e a reconciliação XLS × Python bloqueava a formalização de todo Itens
+# com mais de um item. A coluna BO aplica a MESMA regra célula a célula
+# (MAX(vigente − consumido, 0), vazio = 0) e B33 soma a coluna. Item único:
+# resultado idêntico por construção. VTA e saldo (C33/D35) não dependem de B33.
+B33_1235 = ('=IF(COUNTIF(itens_Consumidos!$A$2:$A$200,"<>")=0,"",ROUND(SUMPRODUCT('
+            '(N(itens_Consumidos!$B$2:$B$200)-N(itens_Consumidos!$O$2:$O$200)>0)*'
+            '(N(itens_Consumidos!$B$2:$B$200)-N(itens_Consumidos!$O$2:$O$200))),2))')
+B33_1236 = '=IF(COUNTIF(itens_Consumidos!$A$2:$A$200,"<>")=0,"",ROUND(SUM($BO$2:$BO$200),2))'
+COLUNAS_MEMORIA = ("BI", "BJ", "BK", "BL", "BM", "BN", "BO")
+
+
+def _qtd_rem_item(r: int) -> str:
+    return f'=IF(itens_Consumidos!$A{r}="","",MAX(N($BN{r})-N(itens_Consumidos!$O{r}),0))'
+
+
 def _formulas_memoria() -> dict[str, str]:
     f = {"BI1": MARCADOR, "BI2": _e3_resolvido(), "BI3": _e4_resolvido(), "BI4": _e6_resolvido(),
          "BI5": '=COUNTIF($BG$2:$BG$200,"RECONSTRUIDO")',
@@ -239,7 +256,8 @@ def _formulas_memoria() -> dict[str, str]:
                   '$BI$8=TRUE,$BI$9=TRUE)),"E4 RESOLVIDA ","")&IF($BI$4=TRUE,"E6 RESOLVIDA (ITENS) ","")'
                   '&IF(AND($B$4="Itens",$BI$5>0),"E7 RECONSTRUIDA",""))'),
          "BJ1": "E3_EXECUCAO_CORRIGIDA_POSICAO", "BK1": "E3_ABERTURA_CORRIGIDA",
-         "BL1": "E6_BASE_ECONOMICA_ITEM", "BM1": "E6_CONSUMO_ANTES_DA_BASE", "BN1": "E7_QTD_CONTRATADA_VIGENTE"}
+         "BL1": "E6_BASE_ECONOMICA_ITEM", "BM1": "E6_CONSUMO_ANTES_DA_BASE", "BN1": "E7_QTD_CONTRATADA_VIGENTE",
+         "BO1": "QTD_REMANESCENTE_ITEM"}
     for k in range(1, 5):
         f[f"BI{5 + k}"] = _e4_ciclo(k)
     for r in range(2, 201):
@@ -248,6 +266,7 @@ def _formulas_memoria() -> dict[str, str]:
         f[f"BL{r}"] = _e6_base(r)
         f[f"BM{r}"] = _e6_linha(r)
         f[f"BN{r}"] = _e7_vigente(r)
+        f[f"BO{r}"] = _qtd_rem_item(r)
     return f
 
 
@@ -316,7 +335,7 @@ def instalar_travas_temporais(wb) -> None:
         raise ValueError("Travas 12.33 ausentes; camada 12.36 não aplicada.")
     if m["BI1"].value == MARCADOR:
         return
-    for col in ("BI", "BJ", "BK", "BL", "BM", "BN"):
+    for col in COLUNAS_MEMORIA:
         if any(m[f"{col}{r}"].value is not None for r in range(1, 201)):
             raise ValueError(f"Área MEMORIA_RESULTADOS!{col} ocupada.")
     if any(ir[f"{COL_E3}{r}"].value is not None for r in range(1, 201)):
@@ -325,6 +344,8 @@ def instalar_travas_temporais(wb) -> None:
         if any(it[f"{col}{r}"].value is not None for r in range(1, 201)):
             raise ValueError(f"Área itens_Consumidos!{col} ocupada.")
     # Validar todo o formato homologado antes de escrever qualquer célula.
+    if m["B33"].value != B33_1235:
+        raise ValueError("MEMORIA_RESULTADOS!B33 fora do formato homologado 12.35.")
     from _travas_economicas_1233 import _formula_e7
     for r in range(2, 201):
         if m[f"BG{r}"].value != _formula_e7(r):
@@ -336,7 +357,7 @@ def instalar_travas_temporais(wb) -> None:
                 raise ValueError(f"itens_Consumidos!{col}{r} fora do formato homologado.")
     for addr, f in _formulas_memoria().items():
         m[addr] = f
-    for col in ("BI", "BJ", "BK", "BL", "BM", "BN"):
+    for col in COLUNAS_MEMORIA:
         m.column_dimensions[col].hidden = True
     for r in range(2, 201):
         m[f"BG{r}"] = formula_e7(r)  # E7: OK/ERRO como 12.33 + RECONSTRUIDO
@@ -364,7 +385,7 @@ def instalar_travas_temporais(wb) -> None:
             _trocar(it, f"{col}{r}", rf"(?<![A-Z$!:])B{r}(?!\d)", f"MEMORIA_RESULTADOS!$BN{r}")
         _trocar(m, f"AH{r}", rf"itens_Consumidos!B{r}(?!\d)", f"$BN{r}")
         _trocar(m, f"BA{r}", re.escape("itens_Consumidos!$B$2:$B$200"), "$BN$2:$BN$200")
-    _trocar(m, "B33", re.escape("itens_Consumidos!$B$2:$B$200"), "$BN$2:$BN$200")
+    m["B33"] = B33_1236  # QTD_REM_OFICIAL: todos os itens, quantidade vigente (BN)
     for r in range(54, 253):
         v = m[f"L{r}"].value
         if isinstance(v, str) and "itens_Consumidos!$B$2:$B$200" in v:

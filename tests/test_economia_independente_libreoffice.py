@@ -488,3 +488,17 @@ def test_f1_financeiro_aditivos_composicao_oficial(resultados, cid):
     r, w = resultados[cid]
     assert r["MEMORIA_RESULTADOS!T49"] == 1 and r["RESULTADOS!C23"] in (0, 0.0)
     assert _igual(r["MEMORIA_RESULTADOS!D35"], w.saldo_corte())
+
+
+# ------------------------------------------- 12.36 — QTD_REM_OFICIAL com vários itens
+@pytest.mark.parametrize("cid", [c for c, v in CASOS.items() if v[1] == ITENS and v[3] != "fechado"])
+def test_qtd_remanescente_oficial_soma_todos_os_itens(resultados, cid):
+    """B35 (Itens) = Σ saldo físico do mundo, item a item; reconciliação sem falso bloqueio.
+
+    A 12.35 somava só o primeiro item (N(intervalo) em SUMPRODUCT) e bloqueava a
+    formalização de todo Itens com mais de um item (QTD_REM_OFICIAL divergente).
+    """
+    r, w = resultados[cid]
+    esperado = sum((w.saldo_qtd_corte(i) for i in w.vu0), D(0))  # A3_duplo: I2 já duplicado no mundo
+    assert _igual(r["MEMORIA_RESULTADOS!B35"], esperado), (cid, r["MEMORIA_RESULTADOS!B35"], esperado)
+    assert r.get("py.status") != "DIVERGENCIA_RELEVANTE", (cid, r.get("py.status"))
