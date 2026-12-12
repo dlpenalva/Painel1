@@ -6868,7 +6868,7 @@
   },
   {
    "arquivo": "tests/test_preclusao_fator_anterior_1214.py",
-   "linha": 540,
+   "linha": 563,
    "teste": "test_financeiro_pendente_pago_nao_inclui_reajuste_proprio",
    "referencia": "m = wb.create_sheet(\"MEMORIA_RESULTADOS\")",
    "coordenadas": [
@@ -6884,7 +6884,7 @@
   },
   {
    "arquivo": "tests/test_preclusao_fator_anterior_1214.py",
-   "linha": 579,
+   "linha": 602,
    "teste": "test_nativo_itens_fotografia_anterior_ao_corte",
    "referencia": "m = c[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [],
