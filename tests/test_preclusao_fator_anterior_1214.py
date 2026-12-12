@@ -469,8 +469,10 @@ def _verificar_documentos(tmp_path, com_saldo):
                 for a in range(2023, 2028) for m in range(1, 13))
     assert resultado["valor_represado_a_pagar"] == pytest.approx(_q(retro), abs=0.01)
     textos = {}
+    documentos = {}
     for nome, gerar in (("termo", gerar_termo_apostila), ("despacho", gerar_despacho_saneador)):
         doc = Document(io.BytesIO(gerar(resultado)))
+        documentos[nome] = doc
         partes = [p.text for p in doc.paragraphs]
         partes += [c.text for t in doc.tables for row in t.rows for c in row.cells]
         textos[nome] = "\n".join(partes)
@@ -485,7 +487,28 @@ def _verificar_documentos(tmp_path, com_saldo):
         assert "VTA_FINAL" in diag["campos_nao_confiaveis_documentos"]
         for texto in textos.values():
             assert _brl(vta_esperado) not in texto
-            assert _brl(_q(6000 + retro)) not in texto
+        # O mesmo número é legítimo como execução devida, mas não como VTA.
+        for nome, doc in documentos.items():
+            linhas = [[c.text.strip() for c in row.cells]
+                      for t in doc.tables for row in t.rows]
+            campos_vta = [linha[-1] for linha in linhas
+                          if len(linha) >= 2 and linha[-2] == "Valor Total Atualizado do Contrato"]
+            assert campos_vta, nome
+            assert all(v in ("", "[PREENCHER: Valor Total Atualizado do Contrato]")
+                       for v in campos_vta), (nome, campos_vta)
+            assert _brl(_q(6000 + retro)) in textos[nome]
+            assert _brl(_q(retro)) in textos[nome]
+            for p in doc.paragraphs:
+                if "Valor Total Atualizado do Contrato" in p.text:
+                    assert _brl(_q(6000 + retro)) not in p.text, (nome, p.text)
+        termo = documentos["termo"]
+        quadros_financeiros = [t for t in termo.tables
+                              if "Valor devido após o reajuste" in [c.text.strip() for c in t.rows[0].cells]]
+        assert len(quadros_financeiros) == 1
+        total = [c.text.strip() for c in quadros_financeiros[0].rows[-1].cells]
+        assert total == ["Total", "R$ 6.000,00", "R$ " + _brl(_q(6000 + retro)),
+                         "R$ " + _brl(_q(retro))]
+        assert "O Valor Total Atualizado do Contrato ainda precisa ser apurado e validado." in textos["despacho"]
     # Valor de produção (sem o fator anterior) não pode aparecer.
     assert "6.170,40" not in textos["termo"] and "6.170,40" not in textos["despacho"]
     assert gerar_sumario_executivo(resultado)[:4] == b"%PDF"
