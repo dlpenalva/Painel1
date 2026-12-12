@@ -279,8 +279,17 @@ def _runtime(caminho: Path):
 
 @nativo
 @pytest.mark.parametrize("cenario", list(CENARIOS))
-@pytest.mark.parametrize("com_saldo", [False, True], ids=["sem_saldo", "saldo_comprovado"])
-def test_nativo_financeiro_preserva_fator_anterior(cenario, tmp_path, com_saldo):
+def test_nativo_financeiro_preserva_fator_anterior(cenario, tmp_path):
+    _verificar_financeiro(cenario, tmp_path, False)
+
+
+@nativo
+@pytest.mark.parametrize("cenario", list(CENARIOS))
+def test_nativo_financeiro_preserva_fator_anterior_saldo_comprovado(cenario, tmp_path):
+    _verificar_financeiro(cenario, tmp_path, True)
+
+
+def _verificar_financeiro(cenario, tmp_path, com_saldo):
     caminho = tmp_path / f"fin_{cenario}_{com_saldo}.xlsx"
     oraculo = _coleta(cenario, ROTULO_PRINCIPAL, caminho, com_saldo=com_saldo)
     c = load_workbook(caminho, data_only=True)
@@ -339,8 +348,17 @@ def _assert_vta_sem_saldo(m, resultado, diag):
 
 @nativo
 @pytest.mark.parametrize("cenario", ["consecutivos", "intercalados", "efeito_parcial"])
-@pytest.mark.parametrize("com_saldo", [False, True], ids=["sem_saldo", "saldo_comprovado"])
-def test_nativo_pc_preserva_fator_anterior(cenario, tmp_path, com_saldo):
+def test_nativo_pc_preserva_fator_anterior(cenario, tmp_path):
+    _verificar_pc(cenario, tmp_path, False)
+
+
+@nativo
+@pytest.mark.parametrize("cenario", ["consecutivos", "intercalados", "efeito_parcial"])
+def test_nativo_pc_preserva_fator_anterior_saldo_comprovado(cenario, tmp_path):
+    _verificar_pc(cenario, tmp_path, True)
+
+
+def _verificar_pc(cenario, tmp_path, com_saldo):
     caminho = tmp_path / f"pc_{cenario}_{com_saldo}.xlsx"
     oraculo = _coleta(cenario, ROTULO_PC, caminho, com_saldo=com_saldo)
     c = load_workbook(caminho, data_only=True)
@@ -429,8 +447,16 @@ def _brl(v: float) -> str:
 
 
 @nativo
-@pytest.mark.parametrize("com_saldo", [False, True], ids=["sem_saldo", "saldo_comprovado"])
-def test_nativo_documentos_usam_os_valores_do_motor_corrigido(tmp_path, com_saldo):
+def test_nativo_documentos_usam_os_valores_do_motor_corrigido(tmp_path):
+    _verificar_documentos(tmp_path, False)
+
+
+@nativo
+def test_nativo_documentos_usam_os_valores_do_motor_corrigido_saldo_comprovado(tmp_path):
+    _verificar_documentos(tmp_path, True)
+
+
+def _verificar_documentos(tmp_path, com_saldo):
     """Cadeia documental: Termo, Despacho e Sumário saem do resultado do motor."""
     from docx import Document
     from _sumario_executivo import gerar_sumario_executivo

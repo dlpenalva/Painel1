@@ -6832,8 +6832,8 @@
   },
   {
    "arquivo": "tests/test_preclusao_fator_anterior_1214.py",
-   "linha": 287,
-   "teste": "test_nativo_financeiro_preserva_fator_anterior",
+   "linha": 296,
+   "teste": "_verificar_financeiro",
    "referencia": "f, m = c[\"financeiro\"], c[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [],
    "aba": "MEMORIA_RESULTADOS",
@@ -6844,8 +6844,8 @@
   },
   {
    "arquivo": "tests/test_preclusao_fator_anterior_1214.py",
-   "linha": 358,
-   "teste": "test_nativo_pc_preserva_fator_anterior",
+   "linha": 376,
+   "teste": "_verificar_pc",
    "referencia": "m = c[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [],
    "aba": "MEMORIA_RESULTADOS",
@@ -6856,7 +6856,7 @@
   },
   {
    "arquivo": "tests/test_preclusao_fator_anterior_1214.py",
-   "linha": 383,
+   "linha": 401,
    "teste": "test_nativo_itens_posicao_oficial_sem_dupla_contagem",
    "referencia": "m = c[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [],
@@ -6868,7 +6868,7 @@
   },
   {
    "arquivo": "tests/test_preclusao_fator_anterior_1214.py",
-   "linha": 514,
+   "linha": 540,
    "teste": "test_financeiro_pendente_pago_nao_inclui_reajuste_proprio",
    "referencia": "m = wb.create_sheet(\"MEMORIA_RESULTADOS\")",
    "coordenadas": [
@@ -6884,7 +6884,7 @@
   },
   {
    "arquivo": "tests/test_preclusao_fator_anterior_1214.py",
-   "linha": 553,
+   "linha": 579,
    "teste": "test_nativo_itens_fotografia_anterior_ao_corte",
    "referencia": "m = c[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [],
