@@ -126,3 +126,55 @@ jobs:
             gate-sem-consumo.xml
             gate-guardas-1216.xml
             convergencia-economica.json
+
+
+  diagnostico-preclusao:
+    name: Diagnóstico preclusão (LibreOffice) — ${{ matrix.alvo }}
+    if: github.event_name == 'pull_request' && github.head_ref == 'feat/cl8us-1235-coleta-1216-guardas'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        alvo: [base, candidata]
+    env:
+      PYTHONHASHSEED: '0'
+      RUN_AUDITORIA_LO: '1'
+      RUN_EXCEL_INTEGRATION: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: Preservar instrumento comum
+        run: cp tools/auditoria_economica/diagnosticar_preclusao_lo.py "$RUNNER_TEMP/diagnosticar_preclusao_lo.py"
+      - uses: actions/checkout@v4
+        if: matrix.alvo == 'base'
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          lfs: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Preparar LibreOffice
+        run: |
+          set -euo pipefail
+          for tentativa in 1 2 3; do
+            if sudo apt-get update -o APT::Update::Error-Mode=any -o Acquire::Retries=3 && sudo apt-get install -y -o Acquire::Retries=3 libreoffice-calc python3-uno; then break; fi
+            if [ "$tentativa" = 3 ]; then exit 1; fi
+            sleep 5
+          done
+          /usr/bin/python3 -c 'import uno'
+          echo "AUD_TMP=$RUNNER_TEMP/preclusao" >> "$GITHUB_ENV"
+      - run: python -m pip install -r requirements.txt pytest==8.4.1
+      - name: Reproduzir as asserções antigas sem alterações
+        run: |
+          set -o pipefail
+          git rev-parse HEAD | tee diagnostico-preclusao.log
+          python "$RUNNER_TEMP/diagnosticar_preclusao_lo.py" 2>&1 | tee -a diagnostico-preclusao.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diagnostico-preclusao-${{ matrix.alvo }}
+          path: |
+            diagnostico-preclusao.log
+            diagnostico-preclusao.xml

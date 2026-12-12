@@ -57,6 +57,19 @@ def test_lo_guardas_vazio_e_fator_invalido(tmp_path):
         w.save(caminho)
         w.close()
         caminhos.append(caminho)
+    # C0 é um ciclo válido, não pode ser confundido com ausência.
+    w = _base()
+    w.create_sheet("GRAFICOS")
+    m = w["MEMORIA_RESULTADOS"]
+    m["T20"] = 0
+    for a in ("T49", "B26", "E26", "W52"):
+        m[a] = "=1"
+    w["RESULTADOS_DETALHE"]["B3"] = "=1"
+    instalar_referencia_segura(w)
+    c0 = tmp_path / "c0.xlsx"
+    w.save(c0)
+    w.close()
+    caminhos.append(c0)
     recalcular(caminhos)
     w = load_workbook(vazio, data_only=True)
     m = w["MEMORIA_RESULTADOS"]
@@ -78,4 +91,9 @@ def test_lo_guardas_vazio_e_fator_invalido(tmp_path):
     assert m["BE2"].value == "#N/A"
     assert m["BD7"].value in (False, 0)
     assert m["BD2"].value == "BLOQUEADO"
+    w.close()
+    w = load_workbook(c0, data_only=True)
+    m = w["MEMORIA_RESULTADOS"]
+    assert m["BD6"].value == 0
+    assert m["BE201"].value == 1
     w.close()
