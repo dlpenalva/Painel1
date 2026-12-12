@@ -30,7 +30,7 @@ def test_lista_tem_as_19_falhas_sem_repeticao():
 def test_junit_vira_nodeid_e_assinatura(tmp_path):
     xml = tmp_path / "r.xml"
     xml.write_text('<testsuites><testsuite><testcase classname="tests.test_a" name="test_x[p]">'
-                   '<failure message="assert None == 2\nmais">t</failure></testcase>'
+                   '<failure message="assert None == 2&#10;mais">t</failure></testcase>'
                    '<testcase classname="tests.test_a" name="test_y"/></testsuite></testsuites>',
                    encoding="utf-8")
     casos = m._ler_junit(xml)
