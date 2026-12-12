@@ -494,24 +494,30 @@ def _c13_com_w51(tmp_path: Path, valores) -> dict:
     """Mesmo caso de test_6_e_7 (sem potencial) com W51 forcado a cada valor."""
     import _coleta_oficial
     from test_coleta_118_excel_real import _dados
-    from tests._excel_com import com_abrir, com_metodo, excel_privado
+    from tests._excel_com import excel_privado
 
     caminho = tmp_path / "Coleta_aviso_vta.xlsx"
     caminho.write_bytes(_coleta_oficial.gerar_coleta_oficial_preenchida(_dados()))
-    saida = {}
     with excel_privado() as sessao:
-        excel = sessao.app
-        livro = com_abrir(excel, caminho.resolve())
-        _preencher(livro, _pc(), _pcs({"PC-C1-NAO": "Sim"}), False)
+        saida = _no_excel_w51(sessao.app, caminho, valores)
+    return saida
+
+
+def _no_excel_w51(excel, caminho: Path, valores) -> dict:
+    """Todo proxy COM vive so aqui (regra do helper excel_privado)."""
+    from tests._excel_com import com_abrir, com_metodo
+
+    livro = com_abrir(excel, caminho.resolve())
+    _preencher(livro, _pc(), _pcs({"PC-C1-NAO": "Sim"}), False)
+    com_metodo(excel, "CalculateFullRebuild")
+    mem = livro.Worksheets("MEMORIA_RESULTADOS")
+    exe = livro.Worksheets("RESULTADOS")
+    saida = {"D4": mem.Range("D4").Value2}
+    for valor in valores:
+        mem.Range("W51").Value = valor
         com_metodo(excel, "CalculateFullRebuild")
-        mem = livro.Worksheets("MEMORIA_RESULTADOS")
-        exe = livro.Worksheets("RESULTADOS")
-        saida["D4"] = mem.Range("D4").Value2
-        for valor in valores:
-            mem.Range("W51").Value = valor
-            com_metodo(excel, "CalculateFullRebuild")
-            saida[valor] = (exe.Range("C12").Value2, exe.Range("C13").Value2)
-        com_metodo(livro, "Close", False)
+        saida[valor] = (exe.Range("C12").Value2, exe.Range("C13").Value2)
+    com_metodo(livro, "Close", False)
     return saida
 
 

@@ -8437,8 +8437,8 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 507,
-   "teste": "_c13_com_w51",
+   "linha": 513,
+   "teste": "_no_excel_w51",
    "referencia": "mem = livro.Worksheets(\"MEMORIA_RESULTADOS\")",
    "coordenadas": [
     "D4"
@@ -8451,8 +8451,8 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 508,
-   "teste": "_c13_com_w51",
+   "linha": 514,
+   "teste": "_no_excel_w51",
    "referencia": "exe = livro.Worksheets(\"RESULTADOS\")",
    "coordenadas": [
     "D4"
@@ -8465,7 +8465,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 537,
+   "linha": 543,
    "teste": "test_card_financeiro_total_coincide_com_reconhecido",
    "referencia": "\"\"\"Cobertura que o A/B antigo (caso \"fin\") dava aos cards da RESULTADOS no",
    "coordenadas": [],
