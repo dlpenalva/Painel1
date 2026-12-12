@@ -46,12 +46,12 @@ RECONHECIDO_PC_C2_FATOR_ANTERIOR = 7.62
 # ISNUMBER(MEMORIA_RESULTADOS!W51) e ABS(W51) > MEMORIA_RESULTADOS!D4
 # (_guia_visual_vta.formula_alerta_vta; contrato exato em
 # tests/_extensoes_coleta_1214.py e tests/test_guia_visual_vta.py).
-def _sufixo_alerta_vta() -> str:
-    from _guia_visual_vta import formula_alerta_vta
-
-    achado = re.search(r',"( VTA:[^"]*)",""\)$', formula_alerta_vta(""))
-    assert achado, "formula_alerta_vta mudou de forma"
-    return achado.group(1)
+# Oraculo independente: o texto homologado do aviso, escrito aqui por extenso
+# (nao extraido da implementacao). test_aviso_vta_literal_e_o_da_formula
+# confere que a formula do produto usa exatamente este texto.
+SUFIXO_ALERTA_VTA = (" VTA: as referências temporais divergem; confira execução e "
+                     "saldo na mesma data antes da formalização. Ver GRAFICOS.")
+TOLERANCIA_D4 = 0.005   # MEMORIA_RESULTADOS!D4 (Tolerância) no template
 
 
 def _alerta_vta(r: dict) -> str:
@@ -60,7 +60,7 @@ def _alerta_vta(r: dict) -> str:
     w51, d4 = mem[50][22], mem[3][3]          # MEMORIA_RESULTADOS!W51 e D4
     diverge = (isinstance(w51, (int, float)) and not isinstance(w51, bool)
                and abs(w51) > d4)
-    return _sufixo_alerta_vta() if diverge else ""
+    return SUFIXO_ALERTA_VTA if diverge else ""
 
 _CACHE: dict[str, object] = {}
 
@@ -474,6 +474,78 @@ def test_9_10_11_template_da_coleta_120_e_recusado_sem_remendo(tmp_path, monkeyp
     monkeypatch.undo()
     # O template atual continua na forma canonica e gera a Coleta normalmente.
     assert _coleta_oficial.obter_coleta_oficial_bytes()[:2] == b"PK"
+
+
+def test_aviso_vta_literal_e_o_da_formula():
+    """CI: a formula de RESULTADOS!C13 da Coleta GERADA (o aviso e aplicado na
+    geracao, _guia_visual_vta.alertar_resultados) usa o texto homologado e a
+    condicao ISNUMBER(W51) e ABS(W51) > D4, com D4 = 0,005."""
+    from _coleta_oficial import obter_coleta_oficial_bytes
+
+    wb = load_workbook(io.BytesIO(obter_coleta_oficial_bytes()))
+    formula = wb["RESULTADOS"]["C13"].value
+    assert f'"{SUFIXO_ALERTA_VTA}"' in formula
+    assert "ISNUMBER(MEMORIA_RESULTADOS!$W$51)" in formula
+    assert "ABS(MEMORIA_RESULTADOS!$W$51)>MEMORIA_RESULTADOS!$D$4" in formula
+    assert wb["MEMORIA_RESULTADOS"]["D4"].value == TOLERANCIA_D4
+
+
+def _c13_com_w51(tmp_path: Path, valores) -> dict:
+    """Mesmo caso de test_6_e_7 (sem potencial) com W51 forcado a cada valor."""
+    import _coleta_oficial
+    from test_coleta_118_excel_real import _dados
+    from tests._excel_com import com_abrir, com_metodo, excel_privado
+
+    caminho = tmp_path / "Coleta_aviso_vta.xlsx"
+    caminho.write_bytes(_coleta_oficial.gerar_coleta_oficial_preenchida(_dados()))
+    saida = {}
+    with excel_privado() as sessao:
+        excel = sessao.app
+        livro = com_abrir(excel, caminho.resolve())
+        _preencher(livro, _pc(), _pcs({"PC-C1-NAO": "Sim"}), False)
+        com_metodo(excel, "CalculateFullRebuild")
+        mem = livro.Worksheets("MEMORIA_RESULTADOS")
+        exe = livro.Worksheets("RESULTADOS")
+        saida["D4"] = mem.Range("D4").Value2
+        for valor in valores:
+            mem.Range("W51").Value = valor
+            com_metodo(excel, "CalculateFullRebuild")
+            saida[valor] = (exe.Range("C12").Value2, exe.Range("C13").Value2)
+        com_metodo(livro, "Close", False)
+    return saida
+
+
+@excel_real
+def test_aviso_vta_nos_dois_ramos_com_oraculo_independente(tmp_path):
+    """W51 forcado: |W51| <= 0,005 ou vazio -> sem aviso; |W51| > 0,005 -> aviso.
+
+    Valores esperados escritos por extenso (texto da 12.1 + texto homologado
+    do aviso da 12.14), sem ler a formula do produto."""
+    base = "Nenhuma pendência registrada pelas validações desta apuração."
+    sem_aviso = (0, 0.005, -0.005, "")
+    com_aviso = (0.0051, -0.0051, 1, -250.75)
+    lido = _c13_com_w51(tmp_path, sem_aviso + com_aviso)
+    assert lido["D4"] == TOLERANCIA_D4
+    for valor in sem_aviso:
+        assert lido[valor] == ("APURAÇÃO CONCLUÍDA", base), valor
+    for valor in com_aviso:
+        assert lido[valor] == ("APURAÇÃO CONCLUÍDA", base + SUFIXO_ALERTA_VTA), valor
+
+
+@excel_real
+def test_card_financeiro_total_coincide_com_reconhecido(tmp_path):
+    """Cobertura que o A/B antigo (caso "fin") dava aos cards da RESULTADOS no
+    metodo Financeiro, agora com valores esperados escritos por extenso."""
+    from test_coleta_118_excel_real import FINANCEIRO
+
+    r = _rodar(tmp_path, "fin_card", FINANCEIRO, financeiro=True)
+    assert r["exe_E9"] == r["exe_C9"]
+    assert r["exe_E10"] == (
+        "Neste método, não há parcela potencial; o total coincide com o "
+        "retroativo reconhecido."
+    )
+    if isinstance(r["D22"], float):
+        assert r["exe_C9"] == r["D22"]          # card espelha RESULTADOS_DETALHE!D22
 
 
 @excel_real
