@@ -320,6 +320,10 @@ NATIVOS = (
     "test_coleta_116_excel_real.py", "test_coleta_117_excel_real.py",
     "test_coleta_118_excel_real.py", "test_coleta_120_excel_real.py",
     "test_coleta_oficial_runtime_excel.py", "test_solucao2_excel_real.py",
+    # Migrados após a rodada Windows ampliada (COM próprio dava 0x80010001):
+    "test_coleta_121_orientacao_abas_metodo.py", "test_coleta_122_acabamento_visual.py",
+    "test_resultados_retro_reconhecido_potencial.py",
+    "../tools/validar_visual_resultados_v3.py",
 )
 
 
@@ -331,6 +335,8 @@ def test_casos_nativos_usam_somente_excel_privado(arquivo):
         assert proibido not in fonte, f"{arquivo}: {proibido}"
     # Repetição manual que reexecuta blocos inteiros: substituída pelo filtro.
     assert not re.search(r"(?<!def )_tentar\(", fonte), arquivo
+    # Registro "se existir" do filtro pywin32: no 312 vira no-op silencioso.
+    assert "CoRegisterMessageFilter" not in fonte, arquivo
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="ole32 real só existe no Windows")

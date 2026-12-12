@@ -20,7 +20,7 @@ from pathlib import Path
 
 # Categoria de cada etapa (ver tools/validar_excel_com_1234.cmd).
 CATEGORIAS = {
-    "direto": "usa excel_privado()/com_* diretamente",
+    "direto": "usa excel_privado()/com_* diretamente (121/122/retro/executivo_v3 via validador visual desde a migração)",
     "indireto": "usa tests._excel_com.recalcular via _recalcular_excel",
     "oraculo": "harness do oráculo com RUN_AUDITORIA_EXCEL=1 -> _recalcular_excel",
     "importa": "só importa test_coleta_118_excel_real (constantes/_tentar); COM próprio, sem o helper",

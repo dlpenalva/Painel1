@@ -14,7 +14,6 @@ Somente apresentacao. Dois blocos:
 """
 from __future__ import annotations
 
-import gc
 import io
 import os
 import re
@@ -296,11 +295,9 @@ def _pcs(pagos: dict[str, str] | None = None, *, so=None):
 
 def _rodar(tmp_path: Path, nome: str, metodo: str, *, pcs=(), financeiro=False,
            template: Path | None = None, monkeypatch=None) -> dict:
-    import pythoncom
-    import win32com.client
-
     import _coleta_oficial
-    from test_coleta_118_excel_real import _dados, _tentar
+    from test_coleta_118_excel_real import _dados
+    from tests._excel_com import excel_privado
 
     if template is not None:
         monkeypatch.setattr(_coleta_oficial, "TEMPLATE_COLETA_OFICIAL", template)
@@ -310,49 +307,37 @@ def _rodar(tmp_path: Path, nome: str, metodo: str, *, pcs=(), financeiro=False,
     finally:
         if template is not None:
             monkeypatch.undo()
-    pythoncom.CoInitialize()
-    excel = win32com.client.DispatchEx("Excel.Application")
-    excel.Visible = False
-    excel.DisplayAlerts = False
-    livro = None
+    with excel_privado() as sessao:
+        resultado = _no_excel(sessao.app, caminho, metodo, pcs, financeiro)
+    return resultado
 
-    def ler():
-        mem = livro.Worksheets("MEMORIA_RESULTADOS")
-        det = livro.Worksheets("RESULTADOS_DETALHE")
-        exe = livro.Worksheets("RESULTADOS")
-        r = {c: mem.Range(c).Value2 for c in ("B16", "B26", "T39", "T40", "T66", "T67")}
-        r.update({c: det.Range(c).Value2 for c in ("D22", "J5", "A7", "B7")})
-        r.update({f"exe_{c}": exe.Range(c).Value2 for c in (
-            "B9", "C9", "D9", "E9", "F9", "G9", "E10", "C12", "C13")})
-        r["cor_faixa"] = int(exe.Range("B12").DisplayFormat.Interior.Color)
-        r["valores"] = {
-            aba: livro.Worksheets(aba).Range("A1:AG290").Value2
-            for aba in ("MEMORIA_RESULTADOS", "RESULTADOS_DETALHE")
-        }
-        return r
 
-    try:
-        livro = _tentar(pythoncom, lambda: excel.Workbooks.Open(
-            str(caminho.resolve()), UpdateLinks=0, ReadOnly=False, CorruptLoad=0))
-        _tentar(pythoncom, lambda: _preencher(livro, metodo, pcs, financeiro))
-        _tentar(pythoncom, excel.CalculateFullRebuild)
-        resultado = _tentar(pythoncom, ler)
-        _tentar(pythoncom, livro.Save)
-        _tentar(pythoncom, lambda: livro.Close(SaveChanges=False))
-        livro = None
-    finally:
-        if livro is not None:
-            try:
-                livro.Close(SaveChanges=False)
-            except Exception:
-                pass
-        try:
-            excel.Quit()
-        except Exception:
-            pass
-        excel = None
-        gc.collect()
-        pythoncom.CoUninitialize()
+def _ler(livro) -> dict:
+    mem = livro.Worksheets("MEMORIA_RESULTADOS")
+    det = livro.Worksheets("RESULTADOS_DETALHE")
+    exe = livro.Worksheets("RESULTADOS")
+    r = {c: mem.Range(c).Value2 for c in ("B16", "B26", "T39", "T40", "T66", "T67")}
+    r.update({c: det.Range(c).Value2 for c in ("D22", "J5", "A7", "B7")})
+    r.update({f"exe_{c}": exe.Range(c).Value2 for c in (
+        "B9", "C9", "D9", "E9", "F9", "G9", "E10", "C12", "C13")})
+    r["cor_faixa"] = int(exe.Range("B12").DisplayFormat.Interior.Color)
+    r["valores"] = {
+        aba: livro.Worksheets(aba).Range("A1:AG290").Value2
+        for aba in ("MEMORIA_RESULTADOS", "RESULTADOS_DETALHE")
+    }
+    return r
+
+
+def _no_excel(excel, caminho: Path, metodo: str, pcs, financeiro: bool) -> dict:
+    """Todo proxy COM vive so aqui; ao retornar, o Excel pode encerrar."""
+    from tests._excel_com import com_abrir, com_metodo
+
+    livro = com_abrir(excel, caminho.resolve())
+    _preencher(livro, metodo, pcs, financeiro)
+    com_metodo(excel, "CalculateFullRebuild")
+    resultado = _ler(livro)
+    com_metodo(livro, "Save")
+    com_metodo(livro, "Close", False)
     return resultado
 
 
