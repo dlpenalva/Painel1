@@ -4396,6 +4396,13 @@ def ler_masterfile_v10(
     for alerta in res["itens_consumidos_v10"].get("alertas", []):
         origem = "ENTRADA_XLS_CONSUMIDOS" if layout_fiscal_definitivo else "itens_Consumidos"
         res["avisos"].append(f"{origem}: {alerta}")
+    # 12.36: resoluções E3/E4/E6/E7 (Excel × Python). A quantidade contratada
+    # reconstruída (E7) alimenta todos os consumidores Python, como BN no Excel.
+    from _travas_temporais_1236 import aplicar_qtd_vigente, avaliar_resolucoes
+    res["travas_temporais_1236"] = avaliar_resolucoes(wb)
+    aplicar_qtd_vigente(res["itens_consumidos_v10"], res["travas_temporais_1236"])
+    for alerta in res["travas_temporais_1236"].get("alertas", []):
+        res["avisos"].append(alerta)
 
     # 29C.1: fotografia itemizada durante o ciclo. Leitura isolada e apenas
     # diagnostica; nao substitui a posicao_contratual nem alimenta o VTA.
@@ -4478,7 +4485,8 @@ def ler_masterfile_v10(
     from _vta_referencia_financeiro_segura import auditar_referencia
     res["auditoria_c4_referencia"] = auditar_referencia(wb, res.get("conferencia_vta_financeiro"))
     from _travas_economicas_1233 import auditar_travas, mesclar_em_auditoria
-    res["travas_economicas_1233"] = auditar_travas(wb, res.get("prova_posicao_itens_1214"))
+    res["travas_economicas_1233"] = auditar_travas(wb, res.get("prova_posicao_itens_1214"),
+                                                   res.get("travas_temporais_1236"))
     mesclar_em_auditoria(res["auditoria_c4_referencia"], res["travas_economicas_1233"])
     auditoria_c4 = res["auditoria_c4_referencia"]
     a3n = res["travas_economicas_1233"]

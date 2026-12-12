@@ -28,6 +28,8 @@ jobs:
           tests/test_vta_referencia_financeiro_segura.py
           tests/test_coleta_1216_guardas.py
           tests/test_travas_economicas_1233.py
+          tests/test_travas_temporais_1236.py
+          tests/test_financeiro_aditivos_1236.py
           tests/test_a3n_posicao_itens_1234.py
           tests/test_ciclo_sem_consumo_1215.py
           tests/test_oraculo_economico_independente.py
@@ -86,7 +88,9 @@ jobs:
           python - <<'PY'
           import xml.etree.ElementTree as ET
           cases = list(ET.parse('gate-oraculo.xml').getroot().iter('testcase'))
-          assert len(cases) == 116, f'Cobertura inesperada: {len(cases)}'
+          # 12.36 (Issue #218): 23 cenários novos E3/E4/E6/E7/F1/S7/S8 e testes de
+          # propriedades; 116 -> 197 casos (nenhum caso anterior removido).
+          assert len(cases) == 197, f'Cobertura inesperada: {len(cases)}'
           assert all(c.find('failure') is None and c.find('error') is None for c in cases)
           permitidos = {f'test_composicao_resultados_fecha_com_vta[{id}]' for id in ('AD_acr_fin','AD_sup_fin')}
           pulados = {c.get('name') for c in cases if c.find('skipped') is not None}
@@ -105,7 +109,7 @@ jobs:
           sys.path.insert(0, 'tools/auditoria_economica')
           from convergencia import avaliar
           caminhos = sorted((Path(os.environ['AUD_TMP']) / 'runs').glob('gate_*.xlsx'))
-          assert len(caminhos) == 40, len(caminhos)
+          assert len(caminhos) == 63, len(caminhos)  # 12.36: 40 + 23 planilhas
           saida = [avaliar(p) for p in caminhos]
           Path('convergencia-economica.json').write_text(json.dumps(saida, default=str, ensure_ascii=False, indent=2), encoding='utf-8')
           # A3N não tem mais exceção: exige convergência ou fechamento integral.

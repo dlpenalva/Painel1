@@ -1,0 +1,135 @@
+# Issue #218 — Financeiro com aditivos e travas E3, E4, E6 e E7 (Cl8us 12.36 / Coleta 12.17)
+
+Base congelada: Cl8us 12.35 / Coleta 12.16, `b786e2dfe13ddd8f160c7eb775bee0b4d3ee50c4`.
+Branch exclusiva: `feat/vta-financeiro-aditivos-travas-temporais`. Sem merge, sem publicação,
+sem alterar a `main`. Entrega: um único PR em rascunho, sujeito à auditoria independente.
+
+Restrições: preservar percentuais (2 casas de p.p.), admissibilidade, regras originais de
+apuração, arredondamento do VU, leiaute e comportamentos homologados. Sem C5/C6/Cn.
+Na falta de dados para cálculo seguro, manter a trava e registrar a pendência.
+
+## Princípio de desenho
+
+Nenhum motor paralelo. As travas 12.33 continuam sendo as guardiãs: cada uma ganhou uma
+condição de escape que só é verdadeira quando a **prova 12.36** existe
+(`MEMORIA_RESULTADOS!BI*`). Sem prova, as fórmulas reproduzem exatamente o ramo 12.35
+(o ramo homologado é sempre o último argumento do `IF` de envolvimento). O Python só
+reconhece uma resolução quando a avalia de forma independente a partir das entradas **e**
+o cache do Excel indica a mesma resolução; divergência fecha o VTA (`T1236`).
+
+| Camada | Arquivo | Marcador |
+|---|---|---|
+| F1 — Financeiro com acréscimos/supressões | `_financeiro_aditivos_1236.py` | `MEMORIA_RESULTADOS!BH1 = FIN_ADITIVOS_POSICAO_1236` |
+| E3/E4/E6‑Itens/E7 | `_travas_temporais_1236.py` | `MEMORIA_RESULTADOS!BI1 = TRAVAS_TEMPORAIS_1236` |
+| Escapes nas travas | `_travas_economicas_1233.py` (BF3, BF4, BF9; BG estendida) | — |
+| Espelho Python | `auditar_travas(..., resolucoes=)`, `_motor_composicao_vta` (E3), leitor (E7) | — |
+
+## Regras econômicas novas
+
+**F1 — Financeiro com aditivos.** A referência segura (BD7) passa a aceitar a posição física
+com aditivos quando: todos os registros de `aditivos` são válidos (AO), a quantidade líquida de
+cada item entre a fotografia e a posição confere com `CICLO_EM_EXECUCAO!I` (AP/AL18), há
+confirmação expressa `financeiro!R77 = "Sim"`, não há ajuste monetário manual, VTA manual,
+complemento, alerta de aditivo, nem item novo com base econômica posterior a C0. Demais provas
+de BD7 (cobertura, identidade A1, execução = D20 + B21) preservadas, sem a prévia gráfica
+`GRAFICOS!J65`, que exclui qualquer aditivo. Composição inalterada: `B26 = D20 + B21 + D35`.
+
+**E3 — PCs, consumo do ciclo vigente antes do início do efeito.** Entrada nova
+`itens_Remanesc!BP` (quantidade por item, zero explícito). Valorização:
+`ROUND((D − q)·VU_k, 2) + ROUND(q·VU_{k−1}, 2)` (posição, `T50`) ou
+`ROUND(VU_k·(A − q), 2) + ROUND(q·VU_{k−1}, 2)` (abertura, `T23`; `RESULTADOS_DETALHE!B36`
+quando a posição existe mas não é adotada). `VU_{k−1}` vem de `historico_VU` (fator adquirido,
+preclusão conservando o fator anterior). Exige: efeito posterior à abertura e não posterior ao
+corte nem à data da posição; nenhum efeito de ciclo anterior após a abertura; quantidade para
+todos os itens, `0 ≤ q ≤ consumo medido` (ou `≤ abertura`); `CONTROLE!G29 ≠ "Sim"`; no ramo da
+abertura, nenhum aditivo a partir da abertura; zero informado com PC anterior ao efeito é
+contradição.
+
+**E4 — Itens Consumidos, ciclo com efeito posterior ao início da janela.** Entradas novas
+`itens_Consumidos!AQ:AT` (QTD de C1..C4 consumida antes do efeito). Valor do ciclo:
+`ROUND((Q − pre)·C·U_k, 2) + ROUND(pre·C·U_{k−1}, 2)`. Exige, por ciclo: quantidades para todos
+os itens, `0 ≤ pre ≤ Q`, efeito ≤ corte, nenhum efeito anterior depois do início da janela, sem
+camada de ajustes/pendência monetária. Ciclo sem risco não muda.
+
+**E6 — Itens com novo item de VU já reajustado (base Ck > C0).** Valor do ciclo do novo item:
+`ROUND(Q·C·U_k/U_base, 2)` (antes do efeito: `U_{max(k−1, base)}/U_base`). Exige saldo medido
+oficial (`BB2 = 1`, que já valoriza por `historico_VU` com base), um único registro de novo item
+por item, nenhum consumo antes do ciclo‑base, aditivos válidos, sem modalidade de pagamento,
+ajuste ou pendência.
+
+**E7 — quantidade contratada.** Estado por linha (`BG`): `OK` (já é a vigente),
+`RECONSTRUIDO` (é a original e todos os aditivos são válidos) ou `ERRO` (qualquer outro valor —
+bloqueia como na 12.33). A vigente (`MEMORIA_RESULTADOS!BN`) = original + acréscimos −
+supressões até o corte, usada por **todos** os consumidores (`itens_Consumidos!D/Q/V`,
+`MEMORIA_RESULTADOS!AH/BA/B33/L54:L252`) e pelo leitor Python (`aplicar_qtd_vigente`).
+
+## Invariantes (verificados no gate)
+
+1. Sem a evidência nova, nenhuma célula muda de valor (ramo 12.35 intacto; casos históricos).
+2. Nenhum reajuste antes do efeito: `VTA_ingênuo − VTA_emitido = Σ q_antes·(VU_k − VU_anterior)`.
+3. Preclusão conserva o fator anterior (E4R_S2: C2 precluso).
+4. Sem dupla contagem: `C23 = B86 − (B83 + B84 + B85) = 0` em todo VTA emitido; aditivo
+   entra uma única vez (quantidade vigente).
+5. Conservação: `Σ (contratado vigente − consumido)·VU0 = C33` e posição × declarado (`BA = 0`).
+6. Saldo zero ≠ ausência ≠ contradição: zero informado emite (S8, `BF2 = OK`); ausência
+   bloqueia (E3_S3_pc, E4_S3_itens); contradição bloqueia (E3N_*, E4N_*, E7N_*).
+7. Excel × Python × RESULTADOS × documentos convergem ou fecham juntos (convergência).
+8. Percentuais idênticos à produção congelada (gate diferencial).
+
+## Critérios de aceitação
+
+- Excel nativo: `B26` = oráculo (±R$ 0,01) nos casos positivos; vazio e `BF5 = BLOQUEADO`
+  nos negativos. Python: `valor_atualizado_contrato` idem.
+- `RESULTADOS!C20 = VTA` e `C23 = 0`; retroativo (Financeiro/PCs) = oráculo.
+- Regressão integral sem falha nova em relação à produção congelada.
+
+## Mudanças de expectativa (fundamentadas)
+
+| Teste | Antes | Depois | Fundamento |
+|---|---|---|---|
+| `E7_AD_acr_itens_qtd_original`, `E7_AD_sup_itens_qtd_original` | fechado | oráculo | Issue #218 (E7) e item 4 do pedido: reconstrução da quantidade vigente quando a informada é a original e os aditivos são válidos. Contradição continua fechando (`E7N_*`). |
+| `E6_AD_novo_itens` | fechado | oráculo | Issue #218 (E6): consumo itemizado separado por base econômica. Financeiro/PCs continuam fechados. |
+| `test_e6_retroativo_reconhecido_nao_publicado[E6_AD_novo_itens]` | BF9 BLOQUEADO | BF9 OK + BI4 | Idem; retroativo reconhecido segue não publicado (C9/E9 “—”). |
+| Workflow do gate: 116 → 197 casos; 40 → 63 planilhas | — | — | 23 cenários novos; nenhum removido. |
+
+## Pendências (bloqueio preservado)
+
+- **E6 em Financeiro e PCs.** Pagamentos e PCs não são itemizados por base econômica e a
+  Coleta não tem campo para separar a parcela do novo item. Decisão de negócio/leiaute
+  necessária (que evidência separa o pago/PC por base). Até lá: `BF9 = BLOQUEADO`.
+- **E3 com fonte temporal comum** (`CONTROLE!G29 = "Sim"`, posição anterior ao corte + BO):
+  não coberta; bloqueio preservado.
+- **Efeito posterior ao corte** (E3/E4): o saldo também deveria usar o VU anterior; não
+  coberto; bloqueio preservado.
+- **Defeito preexistente (fora do escopo):** `MEMORIA_RESULTADOS!B33` (QTD_REM_OFICIAL de
+  Itens) usa `N(intervalo)` dentro de `SUMPRODUCT` e só soma o primeiro item; com vários itens a
+  reconciliação XLS × Python bloqueia a formalização (o VTA é emitido e correto). Já
+  documentado em `tools/construir_fixtures_compat_coleta.py`; recomenda-se issue própria.
+
+## Ambiente (auditado em 12/12/2026)
+- Interpretador: `C:\Users\danie\AppData\Local\Python\pythoncore-3.14-64\python.exe`
+  (não há `.venv` no projeto); openpyxl 3.1.5, pytest 9.2.0, streamlit 1.59.2, pywin32.
+- Excel nativo disponível (Office16). LibreOffice ausente: o gate do oráculo roda com
+  `RUN_AUDITORIA_EXCEL=1` (um processo por arquivo).
+- Infraestrutura reaproveitada: `tools/auditoria_economica/{oraculo,cenarios,harness,convergencia}.py`,
+  `tests/test_economia_independente_libreoffice.py`, `tools/gate_diferencial_regressao.py`.
+
+## Checkpoints
+- [x] Auditoria inicial: Issue #218, docs 12.33–12.35, `_travas_economicas_1233.py`, gate econômico.
+- [x] F1: Excel e Python = oráculo (AD_acr 12.546,08; AD_sup 10.812,08) com R77; sem R77 fecha.
+- [x] E3/E4/E6‑Itens/E7 implementadas; medição Excel nativo = oráculo (S3 PCs 57.143,65 pela
+      posição e pela abertura; S3 Itens 57.143,57; S2 Itens 10.858,06; AD_acr Itens 12.546,15;
+      AD_novo Itens 15.343,65), `C23 = 0`.
+- [x] Testes dirigidos: `test_travas_temporais_1236.py` (20), `test_financeiro_aditivos_1236.py` (11),
+      `test_travas_economicas_1233.py` (34), versionamento/A3N (36) — todos aprovados.
+- [x] Invariância por célula: as camadas 12.36 só escrevem nas células declaradas; nada em
+      `parametros`, `historico_VU`, `CONTROLE`, `aditivos`, `financeiro`, `itens_PC`,
+      `posicao_contratual`, `CICLO_EM_EXECUCAO` ou `RESULTADOS`.
+- [x] Gate econômico, lado Excel nativo: 63/63 planilhas recalculadas; B26 = oráculo (±0,01)
+      em todos os positivos, fechado em todos os negativos, `C23 = 0` em todo VTA emitido.
+- [ ] Gate econômico, lado Python/retroativo/propriedades, convergência documental e WEB:
+      execução interrompida pelo ambiente (memória insuficiente) após o recálculo Excel.
+- [ ] Regressão integral candidata × produção e gate diferencial: interrompida pelo mesmo
+      motivo (≈ 11–58 % de cada fatia).
+- [x] Versão 12.36 / Coleta 12.17; orientação ao fiscal em `itens_Consumidos!B`.
+- [ ] PR em rascunho.

@@ -2260,6 +2260,14 @@ def obter_coleta_oficial_bytes() -> bytes:
     # 12.33: travas econômicas (E1 saldo sem fonte, E3/E4 efeito parcial; A2/A4).
     from _travas_economicas_1233 import instalar_travas_economicas
     instalar_travas_economicas(wb)
+    # 12.36: Financeiro com acréscimos/supressões — prova específica dos
+    # movimentos na posição física (sem a prévia gráfica que exclui aditivos).
+    from _financeiro_aditivos_1236 import instalar_financeiro_aditivos
+    instalar_financeiro_aditivos(wb)
+    # 12.36: resoluções E3 (PCs), E4/E6 (Itens) e E7 com evidência temporal e
+    # quantitativa explícita; sem ela, as travas 12.33 continuam bloqueando.
+    from _travas_temporais_1236 import instalar_travas_temporais
+    instalar_travas_temporais(wb)
     from _guia_visual_vta import finalizar_painel_visual
     finalizar_painel_visual(wb)
     # Coleta 12.16: cabeçalho D66 ocupa duas linhas; preservar altura maior.

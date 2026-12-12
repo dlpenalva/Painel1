@@ -28,6 +28,12 @@ CENARIOS = {
         [date(2024,1,1), date(2025,1,1)], "10.00", 1000, lambda m: 10, date(2025,12,31)),
     "S4_c2_consumo_integral_ultimo_mes": ([.0833, .0291],
         [date(2024,1,1), date(2025,1,1)], "3.17", 600, lambda m: 300 if m == date(2025,12,1) else (12 if m.year < 2025 else 0), date(2025,12,31)),
+    # 12.36 — índice negativo com efeito parcial no ciclo vigente (E3/E4).
+    "S7_c2_negativo_efeito_parcial": ([.05, -.02],
+        [date(2024,1,1), date(2025,3,1)], "12.37", 1000, lambda m: 11, date(2025,10,31)),
+    # 12.36 — saldo zero no corte com efeito parcial (E3/E4): consumo integral.
+    "S8_c2_saldo_zero_efeito_parcial": ([.04, .03],
+        [date(2024,1,1), date(2025,5,1)], "8.15", 360, lambda m: 10, date(2025,12,31)),
 }
 
 def _com_aditivos(base, aditivos, novos=None, consumo_novos=None):
@@ -57,6 +63,10 @@ ADITIVOS = {
     "AD_supressao_C4": _com_aditivos("S1_c4_vu_quebrado_negativo", [("I1", date(2027, 6, 15), -50)]),
     "AD_novo_item_C3": _com_aditivos(
         "S1_c4_vu_quebrado_negativo", [("I2", date(2026, 3, 15), 200)], {"I2": ("20.00", 3)},
+        {"I2": lambda m: 5 if m >= date(2026, 4, 1) else 0}),
+    # 12.36 — novo item em preço da base C0 (fator integral correto, sem E6).
+    "AD_novo_item_C0": _com_aditivos(
+        "S1_c4_vu_quebrado_negativo", [("I2", date(2026, 3, 15), 200)], {"I2": ("20.00", 0)},
         {"I2": lambda m: 5 if m >= date(2026, 4, 1) else 0}),
 }
 

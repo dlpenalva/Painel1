@@ -469,8 +469,21 @@ def _composicao_vta_pc(
 
     presente = None
     saldo = None
+    # 12.36 (E3): consumo do ciclo vigente anterior ao início do efeito ao VU do
+    # ciclo anterior — totais comprovados por Excel e Python. Ramo divergente
+    # entre os dois fecha a composição (nunca soma o valor não corrigido).
+    t1236 = leitura.get("travas_temporais_1236") or {}
+    e3 = t1236.get("e3") or {}
+    e3_ok = bool(t1236.get("instalado") and not t1236.get("divergencias") and e3.get("resolvido"))
+    if e3_ok and e3.get("ramo") != ("posicao" if fisico_ok else "abertura"):
+        return {"disponivel": False,
+                "motivo": "E3: a fonte do ciclo vigente diverge entre Excel e Python; VTA não emitido."}
+    if e3_ok and not fisico_ok:
+        rem = round(float(e3["abertura"]), 2)
     if fisico_ok:
         consumido = round(_tofl(fisico.get("total_valor_consumido")), 2)
+        if e3_ok:
+            consumido = round(float(e3["execucao"]), 2)
         remanescente = round(_tofl(fisico.get("total_valor_remanescente")), 2)
         data_pos = fisico.get("data_posicao")
         if consumido:
