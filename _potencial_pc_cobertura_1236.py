@@ -31,9 +31,13 @@ identificado, potencial ``itens_PC!J`` positivo)
   pelo valor ORIGINAL + reconhecido; o potencial desses PCs não está em
   parcela nenhuma e é incorporado. Só os PCs posteriores à posição (dentro do
   saldo atualizado) ficam contemplados.
-* PC do ciclo vigente com data anterior à abertura de referência: a cobertura
-  não é demonstrável — o potencial segue incorporado (comportamento anterior)
-  e o caso é registrado (``BP6``) para conferência.
+* PC do ciclo vigente com data anterior à abertura de referência: o consumo
+  dele é anterior à fotografia, logo NÃO está na abertura/posição valorizada
+  nem nos ciclos anteriores. A base + o reconhecido entram na execução
+  (``BP8``, somado em ``T25``/``T40``/``RESULTADOS_DETALHE!B83``) e o potencial
+  é incorporado como parcela adicional — cada parcela uma única vez. Antes da
+  12.36 a base desses PCs ficava fora do VTA (defeito corrigido); ``BP6``
+  continua contando os que têm potencial, para demonstração.
 
 Potencial negativo: inalterado. Nunca reduz o VTA nem compensa positivo;
 ``T47`` continua sendo apurado líquido − soma das parcelas POSITIVAS.
@@ -43,8 +47,9 @@ Potencial negativo: inalterado. Nunca reduz o VTA nem compensa positivo;
     BP3 1 = ciclo vigente valorizado pelos PCs até a posição (ramo sem foto)
     BP4 potencial positivo JÁ CONTEMPLADO na execução/saldo atualizados
     BP5 parcela ADICIONAL incorporada ao VTA (= BP2 − BP4; ``T39`` passa a lê-la)
-    BP6 PCs do ciclo vigente com potencial anteriores à abertura (cobertura
-        não demonstrada) · BP7 data da abertura física de referência (0 = n/d)
+    BP6 PCs do ciclo vigente com potencial anteriores à abertura · BP7 data da
+        abertura física de referência (0 = n/d) · BP8 base + reconhecido dos PCs
+        do ciclo vigente anteriores à abertura (execução fora da valorização)
 
 Prova dupla: o Python reproduz a cobertura a partir das entradas
 (``_motor_composicao_vta``) e compara com ``BP4``; divergência fecha a
@@ -63,6 +68,9 @@ _FOTO = "INDEX(parametros!$I$2:$I$6,MATCH(CONTROLE!$B$2,parametros!$B$2:$B$6,0))
 _D5 = "CICLO_EM_EXECUCAO!$D$5"
 _PC_VIGENTE = ('itens_PC!$J$2:$J$5001,itens_PC!$C$2:$C$5001,"C"&$T$20,'
                'itens_PC!$J$2:$J$5001,">0",itens_PC!$B$2:$B$5001,"<="&$T$31')
+
+_PC_ANTES_FOTO = ('itens_PC!$C$2:$C$5001,"C"&$T$20,itens_PC!$B$2:$B$5001,"<"&$BP$7,'
+                  'itens_PC!$B$2:$B$5001,"<="&$T$31')
 
 T39_ANTIGO = "=ROUND(SUM($T$42:$T$46),2)"
 T47_ANTIGO = "=ROUND($T$41-$T$39,2)"
@@ -85,6 +93,9 @@ def formulas_memoria() -> dict[str, str]:
                 'itens_PC!$B$2:$B$5001,"<"&$BP$7,itens_PC!$B$2:$B$5001,"<="&$T$31))'),
         "BP7": (f'=IFERROR(IF(parametros!$I$1="DATA_ABERTURA_FISICA_EXATA",'
                 f'IF(ISNUMBER({_FOTO}),{_FOTO},0),0),0)'),
+        # Sem IFERROR: erro em itens_PC fecha o VTA (como T21/T22), nunca vira zero.
+        "BP8": (f'=IF(OR($T$20="",$B$4<>"PCs",$BP$3=1,N($BP$7)=0),0,ROUND('
+                f'SUMIFS(itens_PC!$D$2:$D$5001,{_PC_ANTES_FOTO})+SUMIFS(itens_PC!$H$2:$H$5001,{_PC_ANTES_FOTO}),2))'),
     }
 
 
@@ -172,12 +183,20 @@ _TROCAS = (
     # Card "RETRO. RECONHECIDO + POTENCIAL" (RESULTADOS!E9 lê T66).
     ("MEMORIA_RESULTADOS", "T66", "ROUND(RESULTADOS_DETALHE!$D$22+RETROATIVO_POTENCIAL_VTA,2)",
      "ROUND(RESULTADOS_DETALHE!$D$22+RETROATIVO_POTENCIAL_VTA+N($BP$4),2)"),
+    # PCs do ciclo vigente anteriores à fotografia (BP8): execução fora da
+    # abertura/posição valorizada — somados uma única vez ao VTA e à execução.
+    ("MEMORIA_RESULTADOS", "T25", "ROUND($T$21+$T$22+$T$50+$T$23+$T$39,2)",
+     "ROUND($T$21+$T$22+$BP$8+$T$50+$T$23+$T$39,2)"),
+    ("MEMORIA_RESULTADOS", "T40", "ROUND($T$21+$T$22+$T$50+$T$23,2)",
+     "ROUND($T$21+$T$22+$BP$8+$T$50+$T$23,2)"),
+    ("RESULTADOS_DETALHE", "B83", "MEMORIA_RESULTADOS!$T$21+MEMORIA_RESULTADOS!$T$22+IF(",
+     "MEMORIA_RESULTADOS!$T$21+MEMORIA_RESULTADOS!$T$22+MEMORIA_RESULTADOS!$BP$8+IF("),
 )
 
 
 # Toda célula que esta camada escreve (contrato verificado nos testes).
 CELULAS_DECLARADAS = frozenset(
-    {("MEMORIA_RESULTADOS", f"{COLUNA}{r}") for r in range(1, 8)}
+    {("MEMORIA_RESULTADOS", f"{COLUNA}{r}") for r in range(1, 9)}
     | {("MEMORIA_RESULTADOS", c) for c in ("T39", "T47", "S39", "S40", "AG33", "T67")}
     | {("itens_PC", "M19"), ("itens_PC", "S19")}
     | {(aba, addr) for aba, addr, _a, _n in _TROCAS}
@@ -206,7 +225,7 @@ _M19 = (
 _S19 = "=ROUND(N($Q$18)+N(MEMORIA_RESULTADOS!$T$39)+N(MEMORIA_RESULTADOS!$BP$4),2)"
 _ROTULOS = {
     "S39": ("Retroativo potencial INCORPORADO ao VTA como parcela ADICIONAL (parcelas POSITIVAS, "
-            "PC a PC, ainda nao contempladas na execucao/saldo valorizados; ver BP1:BP7)"),
+            "PC a PC, ainda nao contempladas na execucao/saldo valorizados; ver BP1:BP8)"),
     "S40": "VTA-PC antes da parcela potencial adicional",
     "AG33": "VTA antes da parcela potencial adicional (referência)",
 }
@@ -293,7 +312,32 @@ def ler_cobertura_excel(wb) -> dict[str, Any]:
         return {"instalado": False}
     return {"instalado": True, "positivo": _num(m["BP2"].value), "ramo_pcs": _num(m["BP3"].value),
             "contemplado": _num(m["BP4"].value), "incorporado": _num(m["BP5"].value),
-            "antes_referencia": _num(m["BP6"].value)}
+            "antes_referencia": _num(m["BP6"].value), "execucao_antes_referencia": _num(m["BP8"].value)}
+
+
+def execucao_antes_referencia(
+    vigentes: list[tuple[Any, float]],
+    *,
+    vigente_valorizado: bool,
+    referencia: Any,
+) -> tuple[float, int]:
+    """Base + reconhecido dos PCs do ciclo vigente anteriores à abertura (BP8).
+
+    Recebe ``(data_pc, valor_considerado)`` de cada PC elegível do ciclo
+    vigente. Só há parcela quando o ciclo vigente é valorizado a partir da
+    fotografia (abertura/posição): o consumo anterior a ela não está em parcela
+    nenhuma. Devolve ``(valor, quantidade)``.
+    """
+    ref = _data(referencia)
+    if not vigente_valorizado or ref is None:
+        return 0.0, 0
+    total, n = 0.0, 0
+    for data_pc, valor in vigentes:
+        d = _data(data_pc)
+        if d and d < ref:
+            total += valor
+            n += 1
+    return round(total, 2), n
 
 
 def cobrir_potencial_vigente(

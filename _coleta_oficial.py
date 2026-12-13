@@ -903,7 +903,8 @@ _FORMULAS_BASE_ECONOMICA_VU = (
 def _aditivos_base_economica_canonica(ws) -> bool:
     """O template ja carrega a base economica do VU na geometria da 12.1?"""
     base = f"{_ADT['base_vu']}1"
-    return ws[base].value == _CABECALHO_BASE_ECONOMICA_VU and all(
+    from _orientacoes_fiscal_1236 import TITULO_ADITIVOS_G  # título 12.17 da mesma coluna
+    return ws[base].value in (_CABECALHO_BASE_ECONOMICA_VU, TITULO_ADITIVOS_G) and all(
         ws[f"{coluna}{linha}"].value == funcao(linha)
         for coluna, funcao in _FORMULAS_BASE_ECONOMICA_VU
         for linha in range(2, 201)
@@ -2283,6 +2284,10 @@ def obter_coleta_oficial_bytes() -> bytes:
     ws_resultados.row_dimensions[66].height = max(ws_resultados.row_dimensions[66].height or 0, 30)
     from _terminologia_apresentacao import padronizar_textos_coleta
     padronizar_textos_coleta(wb)
+    # 12.36: orientações ao fiscal (mensagens de entrada, caixa do Financeiro) e
+    # título de aditivos!G — última etapa, depois das conferências do template.
+    from _orientacoes_fiscal_1236 import instalar_orientacoes_fiscal
+    instalar_orientacoes_fiscal(wb)
     if wb.sheetnames != ABAS_COLETA_GERADA:
         raise ValueError("Ordem das abas da Coleta gerada inesperada.")
 

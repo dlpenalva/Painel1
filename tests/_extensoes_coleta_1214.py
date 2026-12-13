@@ -263,11 +263,19 @@ SUBSTITUICOES_RP1_1236 = (
     ("MEMORIA_RESULTADOS", "T67", '"&FIXED(RETROATIVO_POTENCIAL_VTA,2)&', '"&FIXED(N($BP$2),2)&'),
     ("MEMORIA_RESULTADOS", "T67", "IF(RETROATIVO_POTENCIAL_VTA>0,",
      "IF(OR(RETROATIVO_POTENCIAL_VTA>0,N($BP$2)>0),"),
+    # PCs do ciclo vigente anteriores à fotografia de referência (BP8 = base +
+    # reconhecido): consumo fora da abertura/posição valorizada, somado uma vez.
+    ("MEMORIA_RESULTADOS", "T25", "ROUND($T$21+$T$22+$T$50+$T$23+$T$39,2)",
+     "ROUND($T$21+$T$22+$BP$8+$T$50+$T$23+$T$39,2)"),
+    ("MEMORIA_RESULTADOS", "T40", "ROUND($T$21+$T$22+$T$50+$T$23,2)",
+     "ROUND($T$21+$T$22+$BP$8+$T$50+$T$23,2)"),
+    ("RESULTADOS_DETALHE", "B83", "MEMORIA_RESULTADOS!$T$21+MEMORIA_RESULTADOS!$T$22+IF(",
+     "MEMORIA_RESULTADOS!$T$21+MEMORIA_RESULTADOS!$T$22+MEMORIA_RESULTADOS!$BP$8+IF("),
 )
 ROTULOS_RP1_1236 = {
     ("MEMORIA_RESULTADOS", "S39"): (
         "Retroativo potencial INCORPORADO ao VTA como parcela ADICIONAL (parcelas POSITIVAS, "
-        "PC a PC, ainda nao contempladas na execucao/saldo valorizados; ver BP1:BP7)"),
+        "PC a PC, ainda nao contempladas na execucao/saldo valorizados; ver BP1:BP8)"),
     ("MEMORIA_RESULTADOS", "S40"): "VTA-PC antes da parcela potencial adicional",
     ("MEMORIA_RESULTADOS", "AG33"): "VTA antes da parcela potencial adicional (referência)",
 }

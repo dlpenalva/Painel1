@@ -2,6 +2,10 @@
 
 <!-- O que muda e por quê. -->
 
+## Regras primárias (docs/REGRAS_PRIMARIAS_CL8US.md)
+
+- [ ] Li as regras RP-1 a RP-9; nenhuma é eliminada ou descaracterizada por este PR.
+
 ## Gate de versionamento (docs/VERSIONAMENTO.md)
 
 **VERSÃO CL8US**

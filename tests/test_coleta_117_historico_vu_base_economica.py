@@ -194,4 +194,9 @@ def test_fallback_da_ciclo_em_execucao_usa_a_mesma_base(wb_coleta_117):
         'itens_Remanesc!$A3,aditivos!$D$2:$D$200,"*novo*")>1)),""'
     ) in formula
     assert formula.startswith('=IF(A14="","",IF(ISNUMBER(IF($C$3="C0",historico_VU!$C3')
-    assert wb_coleta_117["CICLO_EM_EXECUCAO"]["E14"].value == formula
+    # Coleta 12.17: efeito do ciclo vigente posterior ao corte (BI13) usa o VU
+    # vigente no corte (ciclo anterior); a fórmula homologada segue INTEGRAL no
+    # ramo padrão — o fallback do item novo continua o mesmo.
+    from _travas_temporais_1236 import PE_E_CEE, _pe_vu_posicao
+    assert wb_coleta_117["CICLO_EM_EXECUCAO"]["E14"].value == (
+        f"=IF({PE_E_CEE},{_pe_vu_posicao(14)},{formula[1:]})")

@@ -286,7 +286,11 @@ def _declarada(aba, coord):
         return (col in ("BH", *tt.COLUNAS_MEMORIA)
                 or (col in ("BG", "AH", "BA") and 2 <= lin <= 200)
                 or (col == "L" and 54 <= lin <= 252)
-                or coord in ("BD7", "BF3", "BF4", "BF9", "T23", "T50", "B33", "E26"))
+                # Efeito posterior ao corte (BI13): abertura ao VU anterior (Y), saldos D32/D33.
+                or (col == "Y" and 2 <= lin <= 201)
+                or coord in ("BD7", "BF3", "BF4", "BF9", "T23", "T50", "B33", "E26", "D32", "D33"))
+    if aba == "CICLO_EM_EXECUCAO":
+        return col == "E" and 13 <= lin <= 211  # efeito posterior ao corte: VU vigente no corte
     if aba == "RESULTADOS_DETALHE":
         return coord == "B36"
     if aba == "itens_Remanesc":
@@ -316,7 +320,12 @@ def test_camadas_1236_so_alteram_celulas_declaradas(monkeypatch):
     for aba in ("parametros", "historico_VU", "CONTROLE", "aditivos", "financeiro", "itens_PC",
                 "posicao_contratual", "CICLO_EM_EXECUCAO", "RESULTADOS"):
         assert not [k for k in alteradas if k[0] == aba
-                    and k not in rp1.CELULAS_DECLARADAS | ab.CELULAS_DECLARADAS], aba
+                    and k not in rp1.CELULAS_DECLARADAS | ab.CELULAS_DECLARADAS
+                    # efeito posterior ao corte: só o VU da posição (E13:E211), envolvido
+                    and not (aba == "CICLO_EM_EXECUCAO" and _declarada(*k))], aba
+    for r in range(13, 212):
+        k = ("CICLO_EM_EXECUCAO", f"E{r}")
+        assert com[k] == f"=IF({tt.PE_E_CEE},{tt._pe_vu_posicao(r)},{sem[k][1:]})", k
     # Nenhuma célula preexistente foi apagada (só substituída nas declaradas).
     assert not [k for k in sem.keys() - com.keys()]
 

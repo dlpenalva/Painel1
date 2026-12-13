@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import sys
+from datetime import date
 from decimal import Decimal as D
 from pathlib import Path
 
@@ -167,6 +168,16 @@ def _itens_atual_sem_posicao(wb):
     _sem_posicao(wb)
 
 
+@_com_mundo
+def _foto_deslocada_c4(wb, w):
+    """Abertura de C4 medida na fotografia (01/03/2027): PCs de jan/fev de 2027
+    (C4) são anteriores à fotografia e ficam fora da abertura valorizada (BP8)."""
+    foto = w.fotos[4]
+    for n, item in enumerate(sorted(w.vu0)):
+        wb["itens_Remanesc"].cell(2 + n, 11).value = float(
+            w.contratado_ate(item, date.fromordinal(foto.toordinal() - 1)) - w.consumido_antes(item, foto))
+
+
 # id: (cenário, método, ajuste, expectativa) — expectativa: "oraculo", "fechado", "oraculo_ou_fechado"
 CASOS = {
     "S1_fin": ("S1_c4_vu_quebrado_negativo", FIN, None, "oraculo"),
@@ -210,6 +221,11 @@ CASOS = {
     # em Itens o consumo é itemizado e o novo item recebe só U_k/U_base; Financeiro e
     # PCs continuam fechados (sem dado por base). Retroativo reconhecido segue não publicado.
     "E6_AD_novo_itens": ("AD_novo_item_C3", ITENS, _itens_qtd_contratada_atual, "oraculo"),
+    # 12.36 (fechamento): em Financeiro/PCs a E6 cede quando a base é demonstrável sem
+    # rateio — item novo sem consumo até o corte (posição = contratada). Com consumo,
+    # E6_AD_novo_fin/pc acima seguem fechados.
+    "E6_AD_novo_sem_consumo_fin": ("AD_novo_item_C3_sem_consumo", FIN, _confirma_movimentos, "oraculo"),
+    "E6_AD_novo_sem_consumo_pc": ("AD_novo_item_C3_sem_consumo", PC, None, "oraculo"),
     # A1/A3: os VTAs válidos emitem (acima); divergência real continua fechando.
     "A1N_pago_a_maior": ("S2_c4_precluso_intercalado_efeito_parcial", FIN, _pago_a_maior_no_ciclo, "fechado"),
     "A1N_pago_a_menor": ("S2_c4_precluso_intercalado_efeito_parcial", FIN, _pago_a_menor_no_ciclo, "fechado"),
@@ -252,6 +268,17 @@ CASOS = {
     "S8_zero_parcial_fin": ("S8_c2_saldo_zero_efeito_parcial", FIN, None, "oraculo"),
     "E3R_S8_pc_zero": ("S8_c2_saldo_zero_efeito_parcial", PC, _e3_consumo_antes_do_efeito, "oraculo"),
     "E4R_S8_itens_zero": ("S8_c2_saldo_zero_efeito_parcial", ITENS, _e4_consumo_antes_do_efeito, "oraculo"),
+    # 12.36 — efeito financeiro do ciclo vigente posterior ao corte: execução e
+    # saldo aos preços vigentes no corte (VU de C2), sem antecipar C3.
+    "PE_S9_fin": ("S9_c3_efeito_posterior_ao_corte", FIN, None, "oraculo"),
+    "PE_S9_pc": ("S9_c3_efeito_posterior_ao_corte", PC, None, "oraculo"),
+    "PE_S9_pc_abertura": ("S9_c3_efeito_posterior_ao_corte", PC, _sem_posicao, "oraculo"),
+    "PE_S9_itens": ("S9_c3_efeito_posterior_ao_corte", ITENS, _e4_consumo_antes_do_efeito, "oraculo"),
+    "E4_PE_S9_itens_sem_antes_c2": ("S9_c3_efeito_posterior_ao_corte", ITENS, None, "fechado"),
+    "EPE_N_dois_pendentes_fin": ("S9N_c2_c3_efeitos_posteriores_ao_corte", FIN, None, "fechado"),
+    "EPE_N_dois_pendentes_pc": ("S9N_c2_c3_efeitos_posteriores_ao_corte", PC, None, "fechado"),
+    # 12.36 (RP-1/BP8) — PCs do ciclo vigente anteriores à fotografia de referência.
+    "BP8_S1_pc_foto_deslocada": ("S1F_c4_fotografia_deslocada", PC, _foto_deslocada_c4, "oraculo"),
 }
 
 

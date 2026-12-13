@@ -53,7 +53,7 @@ def _formulas(bd7_original: str) -> dict[str, str]:
     prova = ('IFERROR(AND($B$4="Financeiro",$BH$2>0,COUNTIF($AO$2:$AO$200,"INVALIDO")=0,'
              '$AL$18=1,financeiro!$R$77="Sim",$T$48=0,$B$24="",$B$25="",N($N$263)=0,'
              'COUNTA(RESULTADOS_DETALHE!$C$43:$G$50)=0,'
-             'COUNTIFS(aditivos!$D$2:$D$200,"*novo*",aditivos!$P$2:$P$200,">0")=0),FALSE)')
+             'OR(COUNTIFS(aditivos!$D$2:$D$200,"*novo*",aditivos!$P$2:$P$200,">0")=0,$BI$16=TRUE)),FALSE)')
     return {
         "BH1": MARCADOR,
         # Registros ativos de aditivos: AO marca 1 (válido) ou INVALIDO.
@@ -146,6 +146,11 @@ def prova_financeiro_aditivos(wb) -> dict[str, Any]:
         if ident:
             cadastro[ident] = cadastro.get(ident, 0) + 1
     inicio = _data(p["C2"].value)
+    # 12.36: item novo com base > C0 só passa com a E6 demonstrada (BI16 = Python).
+    from _travas_temporais_1236 import _aditivos, _avaliar_e6_finpc
+    corte_e6 = _data(wb["CONTROLE"]["B3"].value)
+    e6_ok = (m["BI16"].value is True and
+             _avaliar_e6_finpc(wb, "Financeiro", corte_e6, _aditivos(wb, corte_e6)[0])["resolvido"])
     eventos = []
     for r in linhas:
         item, data, tipo, qtd = (ad[f"{c}{r}"].value for c in "ABDE")
@@ -161,7 +166,7 @@ def prova_financeiro_aditivos(wb) -> dict[str, Any]:
         if not t.startswith(("ACR", "SUPR", "DECR")) or q is None or q == 0:
             motivos.append(f"aditivos linha {r}: tipo ou quantidade inválidos.")
             continue
-        if "NOVO" in t and str(ad[f"G{r}"].value or "").strip().upper() != "C0":
+        if "NOVO" in t and str(ad[f"G{r}"].value or "").strip().upper() != "C0" and not e6_ok:
             motivos.append(f"aditivos linha {r}: item novo com VU em base posterior a C0 (E6).")
             continue
         delta = abs(q) if t.startswith("ACR") else -abs(q)

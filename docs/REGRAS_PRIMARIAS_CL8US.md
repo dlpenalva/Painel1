@@ -35,7 +35,7 @@ ciclo identificado, `itens_PC!J` > 0):
 | Ciclo anterior ao vigente (pago ou não) | `T21`/`T22` = base + reconhecido (`itens_PC!O+Q`) | não está em parcela nenhuma → **parcela adicional** (`T39`) |
 | Ciclo vigente, data ≥ abertura física de referência (`parametros!I`) | valorização do ciclo vigente ao VU atualizado: abertura (`T23 = ΣY`), posição física (`T50 = ΣCICLO_EM_EXECUCAO!F`), E3 (`ΣBJ`/`ΣBK`) ou fonte temporal (`AY201`/`AL11`) | **já contemplado** (`BP4`) — não é somado de novo |
 | Ciclo vigente no ramo “posição atual sem fotografia” (`T26 > 0`, `T49 = 1`, `BP3 = 1`) | `T50` soma os PCs até a posição pelo valor ORIGINAL + reconhecido | PCs até a posição → **adicional**; posteriores (no saldo) → **já contemplado** |
-| Ciclo vigente com data anterior à abertura de referência | cobertura não demonstrável | **adicional** (conservador) + alerta e contagem (`BP6`) |
+| Ciclo vigente com data anterior à abertura de referência | fora da abertura/posição valorizada: base + reconhecido integram a execução por `BP8` (12.36, fechamento) | **adicional** (conservador) + alerta e contagem (`BP6`) |
 
 Pago × não pago, com tudo o mais idêntico, resultam no mesmo VTA: o reajuste do
 PC pago entra como reconhecido (`itens_PC!H`) e o do não pago como potencial
@@ -81,3 +81,99 @@ Coletas geradas antes da 12.36 corrigida (inclusive 11.x e anteriores, com
 `T39 = ΣT42:T46`) divergem do Python quando há potencial de PC do ciclo vigente e têm
 a formalização bloqueada pela reconciliação — é preciso gerar a Coleta novamente; o
 valor do XLS nunca é adotado.
+
+**Complemento (fechamento 12.36, `BP8`).** O PC do ciclo vigente com data
+anterior à fotografia de referência não estava em parcela nenhuma: sua base
+saía do VTA. `BP8` (soma de `itens_PC!D+H` do ciclo vigente com data anterior a
+`BP7` e até o corte, sem IFERROR) passa a integrar `T25`, `T40` e
+`RESULTADOS_DETALHE!B83`; o potencial do mesmo PC segue como parcela adicional
+(conservador), sem dupla contagem. Python: `execucao_antes_referencia`, com prova
+dupla contra `BP8`. Coleta anterior sem `BP8` só é aceita quando o Python também
+apura zero; caso contrário fecha e orienta gerar nova Coleta.
+
+---
+
+# Regras permanentes do fechamento 12.36 / Coleta 12.17
+
+Determinações da liderança técnica no fechamento do pacote econômico e
+funcional. Valem como a RP-1: só mudam por decisão expressa registrada aqui.
+
+## RP-2 — Fonte temporal comum (consumo × efeito financeiro)
+
+O consumo anterior ao início do efeito financeiro de um ciclo é valorizado ao
+preço anterior; a partir do efeito, ao novo preço. A posição física entre datas
+distintas (fotografia, posição, corte) é reconstruída pelos consumos
+declarados, nunca estimada. Excel, Python, oráculo, AY, BI2 e o motor 12.14
+usam a mesma fonte. Sem dado para separar as parcelas, a trava correspondente
+(E3/E4) fecha — sem rateio.
+
+## RP-3 — Bloqueio conservador sem demonstração
+
+Quando a cobertura econômica não puder ser demonstrada parcela a parcela, o
+bloqueio é preservado, com motivo específico e orientação ao fiscal. É vedado
+ratear, estimar ou compensar entre itens. Bloqueio desnecessário (base
+demonstrável) deve ser eliminado — sempre com cenário no oráculo independente.
+
+## RP-4 — Efeito financeiro posterior ao corte
+
+Se o efeito do ciclo vigente começa depois da data de corte, nada do ciclo
+vigente foi executado ao novo preço: **VTA = execução histórica atualizada +
+saldo futuro aos preços vigentes na data de corte (VU do ciclo anterior) +
+potencial adicional não contemplado**. O reajuste não é antecipado nem na
+execução nem no saldo. Vale para Financeiro, PCs e Itens (`BI13` ativo; `BI14`
+fecha quando há mais de um efeito pendente ou falta VU anterior; `BI15` conta as
+lacunas de VU). Python: `ciclo_do_preco_no_corte`.
+
+## RP-5 — Base de preços dos valores informados (E6)
+
+* Valores informados sem os reajustes em apuração; havendo reajuste
+  formalizado, a partir da última atualização formalizada.
+* **Financeiro:** competência = mês da **solicitação** do serviço/fornecimento
+  (não o da execução nem o do pagamento). Competência sem valor: R$ 0,00.
+* **PCs:** cada PC é uma unidade integral, enquadrada no ciclo pela data de
+  solicitação; não se exige subdivisão por item. Pagamento parcial de PC não é
+  suportado (inalterado).
+* **Itens:** apuração itemizada.
+* **Aditivos:** o nascimento físico do item (data) e a base econômica do preço
+  (coluna G — “O PREÇO DO ITEM NOVO CORRESPONDE A QUAL CICLO?”, lista C0..C4,
+  último ciclo já contemplado no preço) são informações distintas. Aplicam-se
+  só os reajustes não incorporados; nenhuma coluna redundante.
+* Bases distintas num valor agregado sem dado por parcela: bloqueio E6
+  específico, sem rateio. Em Financeiro/PCs a E6 cede quando o item novo não foi
+  consumido até o corte (posição na data de corte = quantidade contratada;
+  `MEMORIA_RESULTADOS!BR`/`BI16`, espelho Python `_avaliar_e6_finpc`).
+
+## RP-6 — Orientações ao fiscal
+
+Os campos de preenchimento trazem orientação em linguagem simples (mensagem de
+entrada amarela da validação de dados; caixa amarela visível com o texto
+aprovado do Financeiro), sem comentários de célula e sem alterar o leiaute.
+Texto aprovado (Financeiro), na íntegra: “Como preencher o valor mensal?
+Informe o valor pago na competência em que o serviço ou fornecimento foi
+solicitado, independentemente da data de execução ou de pagamento. Exemplo: se
+o serviço foi solicitado em março/2025, executado em agosto/2025 e pago em
+setembro/2025, registre o valor na competência março/2025. Para competências sem
+valores a informar, preencha com R$ 0,00. Não deixe campos vazios.” Camada:
+`_orientacoes_fiscal_1236.py`.
+
+## RP-7 — Data-base móvel (regra pétrea)
+
+O próximo efeito financeiro só ocorre 12 meses após o início do efeito
+anterior. Pedido anterior ao marco segue tempestivo (adiantado), sem antecipar
+o efeito. Nenhuma competência é perdida. Admissibilidade, tempestividade,
+preclusão, arredondamento, janela de 12 meses com 13 referências e a lista
+C0..C4 são intocáveis; C5/Cn não são implementados.
+
+## RP-8 — Compatibilidade
+
+Coletas anteriores são aceitas quando a prova dupla demonstra o mesmo valor;
+se a nova regra mudar o resultado e não for possível reconstruí-lo, o VTA fecha
+com orientação para gerar nova Coleta, aproveitando os dados já preenchidos. O
+valor do XLS antigo nunca é adotado.
+
+## RP-9 — Processo
+
+Oráculo independente preservado (nunca ajustado ao motor); nenhum teste
+excluído ou enfraquecido; mudança de expectativa só com demonstração; nenhum
+segundo motor; gates e travas nunca desativados; main e produção intocadas até
+autorização expressa.

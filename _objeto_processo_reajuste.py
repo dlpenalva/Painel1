@@ -877,7 +877,9 @@ def _montar_memoria_por_ciclo(
     tem_fotografia = any(c["residuais"]["itens"] for c in ciclos.values())
     if (not tem_fotografia and posicao.get("ok")
             and not posicao.get("cache_ausente") and vigente in ciclos):
-        fator_vigente = ciclos[vigente]["fator_acumulado"]
+        from _travas_temporais_1236 import ciclo_do_preco_no_corte
+        preco_corte = ciclo_do_preco_no_corte(leitura, vigente)  # efeito pós-corte: VU anterior
+        fator_vigente = (ciclos.get(preco_corte) or ciclos[vigente])["fator_acumulado"]
         historico_por_item = {
             str(item.get("item") or "").strip().upper(): item
             for item in (leitura.get("historico_vu") or {}).get("itens") or []
@@ -889,7 +891,7 @@ def _montar_memoria_por_ciclo(
                 str(reg.get("ITEM") or "").strip().upper()
             ) or {}
             vu_vigente = _f_none(
-                (hist.get("vu_ciclos") or {}).get(f"VU_{vigente}")
+                (hist.get("vu_ciclos") or {}).get(f"VU_{preco_corte}")
             )
             if (vu is None or qtd is None or vu_vigente is None
                     or fator_vigente is None):

@@ -1397,6 +1397,13 @@ def _montar_potencial_futuro(res: dict[str, Any]) -> dict[str, Any]:
     fator_vigente = _to_float_sombra(
         por_ciclo[ciclo_vigente].get("fator_acumulado"), default=0.0
     )
+    # 12.36: efeito do ciclo vigente posterior ao corte — o saldo vale o fator
+    # vigente no corte (ciclo anterior); o reajuste futuro não é antecipado.
+    from _travas_temporais_1236 import ciclo_do_preco_no_corte
+    preco_corte = ciclo_do_preco_no_corte(res, ciclo_vigente)
+    if preco_corte != ciclo_vigente:
+        fator_vigente = (1.0 if preco_corte == "C0" else _to_float_sombra(
+            (por_ciclo.get(preco_corte) or {}).get("fator_acumulado"), default=0.0))
     if not fator_vigente:
         saida["motivo"] = f"Fator acumulado do ciclo vigente {ciclo_vigente} ausente."
         saida["saldo_remanescente_base"] = saldo

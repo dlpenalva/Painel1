@@ -504,6 +504,92 @@ novo de `b5d7c93` acrescentou uma ocorrência (classe E) ao inventário. Invent�
 mecanismo oficial (`RESULTADOS_BASELINE_REGRAVAR=1`; 3 testes do arquivo aprovados); o diff é a
 ocorrência nova e deslocamentos de linha.
 
+## Fechamento definitivo do pacote econômico e funcional (13/12/2026)
+
+Checkpoint local antes da intervenção: `checkpoint/223-pre-fechamento-5a75659`. Regras
+registradas como permanentes em `docs/REGRAS_PRIMARIAS_CL8US.md` (RP-2 a RP-9; RP-1 preservada).
+
+### Efeito financeiro posterior ao corte (RP-4)
+
+Causa raiz: com o efeito do ciclo vigente depois do corte, o saldo era valorado pelo VU do
+ciclo vigente — reajuste antecipado. Agora `MEMORIA_RESULTADOS!BI13` (ativo), `BI14` (risco:
+mais de um efeito pendente, efeito sem BI13 ou VU anterior ausente) e `BI15` (lacunas de VU)
+controlam envoltórios exatos em `CICLO_EM_EXECUCAO!E13:E211`, `Y2:Y201`, `D32` e `D33`
+(VU do ciclo anterior; `BQ` = saldo sem posição pelo VU anterior), e a E4 de Itens trata todo o
+consumo do ciclo como anterior ao efeito. `BF5`/`BF6` fecham com motivo específico (`PE`)
+quando `BI14`. Python: `_avaliar_pe` (prova dupla com BI13/BI14), `ciclo_do_preco_no_corte`
+(motor, objeto do processo, potencial futuro e referência segura do Financeiro).
+
+### PCs do ciclo vigente anteriores à fotografia de referência (`BP8`)
+
+Defeito concreto encontrado ao comprovar a ausência de duplicidade exigida na RP-1: a base +
+reconhecido desses PCs não estava em parcela nenhuma (abertura/posição valorizam só o
+remanescente da fotografia). `BP8` passa a integrar `T25`, `T40` e `RESULTADOS_DETALHE!B83`; o
+potencial do PC segue como parcela adicional (RP-1 inalterada). Python
+`execucao_antes_referencia` com prova dupla (Coleta sem `BP8` só passa se o Python apurar 0).
+
+### E6 em Financeiro/PCs demonstrável (RP-5)
+
+`MEMORIA_RESULTADOS!BR2:BR200` classifica cada item novo com base > C0 até o corte:
+`SEM_CONSUMO` (posição na data de corte = quantidade contratada) ou `BLOQUEIO`. `BI16` libera
+`BF9` e a prova do Financeiro (`BH3`) só sem nenhum `BLOQUEIO`; espelho Python
+`_avaliar_e6_finpc` com prova dupla. Ciclos embutidos já formalizados **não** liberam a E6: o
+oráculo não modela formalização (limitação abaixo).
+
+### Orientações ao fiscal (RP-6)
+
+`_orientacoes_fiscal_1236.py`, última etapa da geração: título `aditivos!G1` = “O PREÇO DO ITEM
+NOVO CORRESPONDE A QUAL CICLO?” (lista C0..C4, `P` e semântica inalterados; o template mantém o
+cabeçalho homologado, conferido na geração); mensagens de entrada (caixa amarela, ≤ 255
+caracteres, sem restringir valores) em `financeiro!C`, `itens_PC!B/D/G`, quantidades de
+`itens_Consumidos`, posição de `itens_Remanesc`, `aditivos!B/G`; caixa amarela `financeiro!T2:Y11`
+com o texto aprovado na íntegra. Sem comentários de célula (exigência homologada).
+
+### Esperado (oráculo independente) × obtido (Excel nativo)
+
+| Caso | Esperado | Excel | Python |
+|---|---|---|---|
+| PE_S9_fin (C3 com efeito em ago/2026, corte jun/2026) | 55.693,75 | 55.693,75 | CONCILIADO |
+| PE_S9_pc / PE_S9_pc_abertura | 55.693,51 | 55.693,51 | CONCILIADO |
+| PE_S9_itens (E4) | 55.693,69 | 55.693,69 | CONCILIADO |
+| E4_PE_S9_itens_sem_antes_c2 | fechado | BF4 BLOQUEADO | fechado |
+| EPE_N_dois_pendentes_fin/pc | fechado | BI14 → BF5 BLOQUEADO | fechado |
+| BP8_S1_pc_foto_deslocada | 11.390,08 | 11.390,08 (antes 11.245,46; BP8 161,84) | CONCILIADO |
+| E6_AD_novo_sem_consumo_fin (R77 = Sim) | 15.330,08 | 15.330,08 | CONCILIADO |
+| E6_AD_novo_sem_consumo_pc | 15.330,08 | 15.330,08 | CONCILIADO |
+| E6_AD_novo_fin/pc (item novo consumido) | fechado | BF9 BLOQUEADO (`BR2` = BLOQUEIO) | fechado |
+| AD_sup_pc_abertura / AD_acr_pc_abertura (aditivo entre abertura e corte) | 10.812,08 / 12.546,08 | iguais | CONCILIADO |
+
+Retroativo reconhecido (`RESULTADOS!C9`) = oráculo em todos os emitidos (PE: 769,79; BP8 e E6:
+346,68).
+
+### Mudanças de expectativa (com a demonstração)
+
+* `test_coleta_117…`: `CICLO_EM_EXECUCAO!E14` agora é o envoltório PE exato sobre a fórmula
+  anterior — valor idêntico com `BI13` FALSE.
+* `test_travas_temporais_1236.py`: células declaradas incluem `Y2:Y201`, `D32`, `D33` e
+  `CICLO_EM_EXECUCAO!E13:E211` (envoltórios conferidos literalmente).
+* `test_pc_vigente_anterior_a_abertura_de_referencia_segue_incorporado_com_alerta`: VTA =
+  sem o PC + 700 (base, `BP8`) + 70 (potencial adicional); antes faltavam os 700.
+* `test_coleta_116…` e `test_orientacao_nao_desloca_layout`: só o texto de `aditivos!G1`.
+* Gate econômico 280 → 316 casos (nenhum removido); inventário RESULTADOS regravado
+  (+4 ocorrências classe E, `MEMORIA_RESULTADOS`).
+
+### Limitações — bloqueio conservador preservado (RP-3)
+
+* **G29 (PCs com posição reconstruída) + E3:** sem cenário no oráculo que separe o consumo
+  antes do efeito por PC; `BI2` segue exigindo `CONTROLE!G29 <> "Sim"`. Especificação do que
+  falta: dispensar `efeito <= D5` no ramo `T49 = 1` sob G29, `_e3_bj` com
+  `d = D + N(itens_Remanesc!BO)` e `comprovar_pc_temporal` aceitando `T50 = BI10`.
+* **E3 pela abertura com aditivo a partir da fotografia e A3N:** divergência de posição sem
+  evidência segue fechando; nenhuma compensação entre itens.
+* **E6 com ciclos embutidos formalizados:** fechada (o oráculo não modela formalização).
+* **Compatibilidade:** Coletas 12.17 anteriores a este fechamento, sem `BP8`/`BI13`/`BI16`, são
+  aceitas quando a prova dupla coincide; se o novo critério mudar o resultado, o VTA fecha e a
+  orientação é gerar nova Coleta e copiar os dados preenchidos. A produção 12.16 não tem a área
+  `BP`. Pagamento parcial de PC continua não suportado.
+* C5/Cn, arredondamento e leiaute geral: não alterados.
+
 ## Checkpoints
 - [x] Auditoria inicial: Issue #218, docs 12.33–12.35, `_travas_economicas_1233.py`, gate econômico.
 - [x] F1: Excel e Python = oráculo (AD_acr 12.546,08; AD_sup 10.812,08) com R77; sem R77 fecha.
@@ -546,5 +632,8 @@ ocorrência nova e deslocamentos de linha.
       sobre `f9c591c`: aprovados.
 - [x] Correção econômica final (RP-1) e apresentação de bloqueados; homologação no Excel nativo.
 - [x] CI sobre `45449fa` e `b5d7c93`: falhas analisadas e tratadas sem tocar nos gates (ver acima).
+- [x] Fechamento definitivo (13/12/2026): efeito posterior ao corte, BP8, E6 Financeiro/PCs,
+      orientações ao fiscal, RP-2 a RP-9, CLAUDE.md/AGENTS.md. Checkpoint
+      `checkpoint/223-pre-fechamento-5a75659`.
 - [ ] CI (`ci-pr.yml` e `gate-economico-cl8us.yml`) sobre o commit final — o resultado fica
       registrado na descrição do PR #223 (um commit não registra o próprio CI).

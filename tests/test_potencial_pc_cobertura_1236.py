@@ -83,7 +83,14 @@ def test_pc_vigente_anterior_a_abertura_de_referencia_segue_incorporado_com_aler
     comp = C.montar_composicao_vta(leitura)
     assert comp["retroativo_potencial_contemplado"] == 0.0
     assert comp["retroativo_potencial_vta"] == 70.0
-    assert any("nao e demonstravel" in a for a in comp["alertas"])
+    # 12.36 (BP8): o consumo anterior à fotografia está fora da abertura/posição
+    # valorizada — a base + o reconhecido entram na execução uma única vez (antes
+    # da correção a base desse PC ficava fora do VTA) e o potencial segue adicional.
+    assert any("fora da abertura/posicao valorizada" in a for a in comp["alertas"])
+    antes = [l for l in comp["execucao_por_ciclo"] if "antes da fotografia" in l["descricao"]]
+    assert len(antes) == 1 and antes[0]["valor_atualizado"] == 700.0 and antes[0]["valor_base"] == 700.0
+    sem_antes = C.montar_composicao_vta(_leitura([_pc("C0", 1000.0), _pc("C2", 700.0, potencial=70.0)]))
+    assert comp["vta_composicao"] == round(sem_antes["vta_composicao"] + 700.0 + 70.0, 2)
     _provar_composicao(comp)
 
 

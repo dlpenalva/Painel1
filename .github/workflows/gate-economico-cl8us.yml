@@ -94,8 +94,11 @@ jobs:
           # 12.36 (Issue #218): 23 cenários novos E3/E4/E6/E7/F1/S7/S8, testes de
           # propriedades, QTD_REM_OFICIAL multi-item e saldo E3 documental; 116 -> 217 casos
           # (nenhum removido). Selo do VTA (E26) e upload oficial sem erro em todos os 63
-          # cenários: 217 -> 280.
-          assert len(cases) == 280, f'Cobertura inesperada: {len(cases)}'
+          # cenários: 217 -> 280. Fechamento 12.36: efeito financeiro posterior ao corte
+          # (Financeiro, PCs posição/abertura, Itens; negativos E4 e dois efeitos
+          # pendentes) e PCs do ciclo vigente anteriores à fotografia (BP8): 280 -> 308;
+          # E6 demonstrável em Financeiro/PCs (item novo sem consumo até o corte): 308 -> 316.
+          assert len(cases) == 316, f'Cobertura inesperada: {len(cases)}'
           assert all(c.find('failure') is None and c.find('error') is None for c in cases)
           permitidos = {f'test_composicao_resultados_fecha_com_vta[{id}]' for id in ('AD_acr_fin','AD_sup_fin')}
           pulados = {c.get('name') for c in cases if c.find('skipped') is not None}

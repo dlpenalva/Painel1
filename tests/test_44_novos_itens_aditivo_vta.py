@@ -332,6 +332,11 @@ def test_orientacao_nao_desloca_layout(wb_runtime, wb_template):
         assert runtime.max_row == template.max_row
         assert runtime.max_column == template.max_column + len(novas_colunas[aba])
         for coluna in range(1, template.max_column + 1):
+            if (aba, coluna) == ("aditivos", 7):
+                # Coleta 12.17 (fechamento 12.36): só o texto do título aprovado muda;
+                # posição, lista C0..C4 e semântica da coluna G seguem as do template.
+                assert runtime.cell(1, 7).value == "O PREÇO DO ITEM NOVO CORRESPONDE A QUAL CICLO?"
+                continue
             assert runtime.cell(1, coluna).value == template.cell(1, coluna).value
         assert all(runtime[f"{c}1"].value for c in novas_colunas[aba])
         altura_rt = getattr(runtime.row_dimensions.get(1), "height", None)

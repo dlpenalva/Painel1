@@ -107,6 +107,12 @@ def auditar_referencia(wb, conferencia=None):
             w=wb['CICLO_EM_EXECUCAO']; ir=wb['itens_Remanesc']; h=wb['historico_VU']
             if _data(w['D5'].value)!=corte or w['C3'].value!=c['B2'].value: raise ValueError('data ou ciclo')
             total=base=qtd=Decimal(0); n=0; vistos=set(); detalhes=[]; k=int(c['B2'].value[1])+3
+            # 12.36: efeito do ciclo vigente posterior ao corte — o preço vigente
+            # no corte é o VU do ciclo anterior (avaliação independente das entradas).
+            from _travas_temporais_1236 import _avaliar_pe
+            pe=_avaliar_pe(wb,int(c['B2'].value[1]),corte)
+            if pe.get('risco'): raise ValueError('efeito posterior ao corte sem valorização')
+            if pe.get('ativo'): k-=1
             for r in range(2,201):
                 i=ir.cell(r,1).value
                 if i in (None,''): continue
