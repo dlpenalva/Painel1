@@ -1,13 +1,13 @@
 {
  "resumo": {
   "arquivos": 109,
-  "ocorrencias": 884,
+  "ocorrencias": 885,
   "por_classificacao": {
    "A": 85,
    "B": 78,
    "C": 19,
    "D": 102,
-   "E": 600
+   "E": 601
   },
   "arquivos_que_tocam_a_aba_executiva": [
    "tests/_extensoes_coleta_1214.py",
@@ -4659,7 +4659,7 @@
   },
   {
    "arquivo": "tests/test_compatibilidade_coleta_retroativa.py",
-   "linha": 655,
+   "linha": 660,
    "teste": "test_rp1_coleta_pc_anterior_com_potencial_do_vigente_fica_bloqueada",
    "referencia": "memoria = _valores(nome)[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [
@@ -5947,7 +5947,7 @@
   },
   {
    "arquivo": "tests/test_efeito_financeiro_comprovado.py",
-   "linha": 258,
+   "linha": 263,
    "teste": "_valores",
    "referencia": "mem = book.Worksheets(\"MEMORIA_RESULTADOS\")",
    "coordenadas": [
@@ -6624,7 +6624,23 @@
   },
   {
    "arquivo": "tests/test_formalizacao_compat_etapa3.py",
-   "linha": 494,
+   "linha": 84,
+   "teste": "_assert_rp1_dupla_contagem_bloqueia",
+   "referencia": "memoria = load_workbook(io.BytesIO(_bytes(nome)), data_only=True)[\"MEMORIA_RESULTADOS\"]",
+   "coordenadas": [
+    "C1",
+    "T39",
+    "T43"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_formalizacao_compat_etapa3.py",
+   "linha": 546,
    "teste": "test_cl8us_11_4_e_modelo_de_coleta_11_1_sao_independentes",
    "referencia": "# Cl8us 11.5 / Coleta 11.2 (RESULTADOS-EXECUTIVO-V3); a regra testada —",
    "coordenadas": [
@@ -12199,7 +12215,7 @@
   },
   {
    "arquivo": "tests/test_vta_potencial_pc.py",
-   "linha": 329,
+   "linha": 331,
    "teste": "<modulo>",
    "referencia": "# pronto, sem depender do selo do XLS (RESULTADOS!H8), cuja indisponibilidade",
    "coordenadas": [

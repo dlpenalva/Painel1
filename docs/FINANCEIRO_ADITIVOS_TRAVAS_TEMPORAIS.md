@@ -457,7 +457,9 @@ cenário 4, regra pátria A e “exatamente uma vez” — as asserções foram 
 apurado, o contemplado e o adicional). Declarações de células (`test_travas_temporais_1236.py`) e
 descritor da RESULTADOS (`test_resultados_retro_reconhecido_potencial.py`) acrescentam as camadas
 novas como envoltórios exatos. Inventário regravado pelo mecanismo oficial: arquivos 106 → 109,
-ocorrências 837 → 884 (A 81 → 85, B 77 → 78, D 92 → 102, E 568 → 600); nenhum arquivo removido.
+ocorrências 837 → 885 (A 81 → 85, B 77 → 78, D 92 → 102, E 568 → 601); nenhum arquivo removido.
+A ocorrência 885 é o helper `_assert_rp1_dupla_contagem_bloqueia` (classe E: lê só `C1`, `T39` e
+`T43` da MEMORIA_RESULTADOS, aba técnica), acrescentado em `b5d7c93`.
 Fotografias `tests/baseline_resultados/` (12 cenários + golden `financeiro_multiciclo_validado`)
 regravadas pelo mesmo mecanismo: a única linha nova em cada uma é a chave aditiva
 `vta_retroativo_potencial_contemplado: null` da síntese do Sumário; nenhum valor mudou.
@@ -493,6 +495,14 @@ por elas, por 3 ids “removidos” e por 1 skip novo. Tratamento, sem tocar no 
   estrita (canônico < `totais_canonicos_pc` < XLS, XLS citado uma única vez).
 - Skip novo `test_comunicacao_fluxo_real::test_fluxo_real_ciclo_unico_ipca`: a API pública
   SGS/BCB estava indisponível no runner (skip ambiental do próprio teste), sem relação com a RP-1.
+
+CI de `b5d7c93` (runs 49138417026 e 49138416996): gate econômico aprovado. Regressão candidata
+3.997 aprovados / 1 falha / 769 pulados × base 3.912 / 0 / 595. Gate diferencial: nova_falha 1,
+removido 0, novo_skip 0 (o skip ambiental da API BCB não se repetiu), divergência não
+classificada 0. A única falha foi `test_inventario_dos_testes_acoplados_esta_registrado`: o helper
+novo de `b5d7c93` acrescentou uma ocorrência (classe E) ao inventário. Inventário regravado pelo
+mecanismo oficial (`RESULTADOS_BASELINE_REGRAVAR=1`; 3 testes do arquivo aprovados); o diff é a
+ocorrência nova e deslocamentos de linha.
 
 ## Checkpoints
 - [x] Auditoria inicial: Issue #218, docs 12.33–12.35, `_travas_economicas_1233.py`, gate econômico.
@@ -535,4 +545,6 @@ por elas, por 3 ids “removidos” e por 1 skip novo. Tratamento, sem tocar no 
 - [x] Regressão integral candidata × produção e gate diferencial no GitHub Actions (`ci-pr.yml`)
       sobre `f9c591c`: aprovados.
 - [x] Correção econômica final (RP-1) e apresentação de bloqueados; homologação no Excel nativo.
-- [ ] CI (`ci-pr.yml` e `gate-economico-cl8us.yml`) sobre o commit da correção final.
+- [x] CI sobre `45449fa` e `b5d7c93`: falhas analisadas e tratadas sem tocar nos gates (ver acima).
+- [ ] CI (`ci-pr.yml` e `gate-economico-cl8us.yml`) sobre o commit final — o resultado fica
+      registrado na descrição do PR #223 (um commit não registra o próprio CI).
