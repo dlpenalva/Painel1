@@ -449,6 +449,27 @@ def test_e3_posicao_e_abertura_convergem(resultados):
     assert a["py.vta"] == b["py.vta"]
 
 
+@pytest.mark.parametrize("cid", [c for c in CASOS if c.startswith("E3R_")])
+def test_e3_saldo_documental_converge(resultados, cid):
+    """O saldo publicado (Python/documentos) é o D35 do Excel; na abertura,
+    o oráculo o recompõe do mundo: Σ VU_k·(A − q) + q·VU_anterior por item."""
+    from oraculo import q2
+    r, w = resultados[cid]
+    assert _igual(r.get("py.saldo"), D(str(r["MEMORIA_RESULTADOS!D35"])))
+    assert _igual(D(str(r["py.vta"])) - D(str(r["py.saldo"])),
+                  D(str(r["MEMORIA_RESULTADOS!B26"])) - D(str(r["MEMORIA_RESULTADOS!D35"])))
+    if r["MEMORIA_RESULTADOS!T49"] == 1:
+        return
+    k = w.ciclo_da_data(w.corte)
+    c = next(x for x in w.ciclos if x.k == k)
+    esperado = D(0)
+    for i in w.vu0:
+        a = w.contratado_ate(i, c.inicio) - w.consumido_antes(i, c.inicio)
+        q = D(str(_antes_do_efeito(w, i, k)))
+        esperado += q2(w.vu(i, k) * (a - q)) + q2(q * w.vu_na_data(i, c.inicio))
+    assert _igual(r["MEMORIA_RESULTADOS!D35"], esperado), (cid, r["MEMORIA_RESULTADOS!D35"], esperado)
+
+
 @pytest.mark.parametrize("cid", [c for c in CASOS if c.startswith("E4R_")])
 def test_e4_resolvida_aplica_fator_anterior_antes_do_efeito(resultados, cid):
     from oraculo import vta_fisico_vu_nao_arredondado
