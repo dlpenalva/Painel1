@@ -111,6 +111,19 @@ jobs:
         run: python -m pytest -q tests/test_ciclo_sem_consumo_1215.py -k test_lo_declarar --junitxml=gate-sem-consumo.xml
       - name: Guardas da Coleta 12.16 (vazio e fator indeterminável)
         run: python -m pytest -q tests/test_coleta_1216_guardas.py -k test_lo_guardas --junitxml=gate-guardas-1216.xml
+      - name: Inventário oficial de cenários (fonte única CASOS)
+        run: |
+          python - <<'PY'
+          import sys
+          sys.path.insert(0, 'tests')
+          from test_economia_independente_libreoffice import CASOS
+          # Uma planilha gate_<id>.xlsx por cenário de CASOS. 12.36: 40 + 23 = 63; fechamento
+          # (efeito pós-corte, BP8, E6 Financeiro/PCs) e correção pós-auditoria (E3 pela
+          # abertura com aditivos): 63 -> 77. Trava explícita: cenário removido reprova.
+          assert len(CASOS) == 77, f'Inventário de cenários inesperado: {len(CASOS)}'
+          with open('gate-casos.txt', 'w', encoding='utf-8') as f:
+              f.write(''.join(f'gate_{c}.xlsx\n' for c in sorted(CASOS)))
+          PY
       - name: Convergência documental (falha se houver achado)
         run: |
           python - <<'PY'
@@ -118,8 +131,11 @@ jobs:
           import os, sys, json
           sys.path.insert(0, 'tools/auditoria_economica')
           from convergencia import avaliar
+          esperados = set(Path('gate-casos.txt').read_text(encoding='utf-8').split())
           caminhos = sorted((Path(os.environ['AUD_TMP']) / 'runs').glob('gate_*.xlsx'))
-          assert len(caminhos) == 63, len(caminhos)  # 12.36: 40 + 23 planilhas
+          # Exatamente as planilhas do inventário oficial: nenhuma faltando nem sobrando.
+          assert len(esperados) == 77 and {p.name for p in caminhos} == esperados, \
+              sorted({p.name for p in caminhos} ^ esperados)
           saida = [avaliar(p) for p in caminhos]
           Path('convergencia-economica.json').write_text(json.dumps(saida, default=str, ensure_ascii=False, indent=2), encoding='utf-8')
           # A3N não tem mais exceção: exige convergência ou fechamento integral.
@@ -135,7 +151,9 @@ jobs:
         run: |
           set -euo pipefail
           ls "$AUD_TMP"/runs/gate_*.xlsx > web-lista.txt
-          test "$(wc -l < web-lista.txt)" -eq 63
+          # Mesmo conjunto do inventário oficial (gate-casos.txt, 77 cenários), nome a nome.
+          test "$(wc -l < gate-casos.txt)" -eq 77
+          diff <(xargs -n1 basename < web-lista.txt | LC_ALL=C sort) <(LC_ALL=C sort gate-casos.txt)
           # 12.36: cada campo pelo rótulo contra a célula que o define (VTA = B26 = Python;
           # retroativo = C9; percentual/índice/ciclos; composição parcela a parcela: execução
           # = C17, ajustes = C18, saldo = D35, fator = parametros!F). VTA fechado não aparece.
@@ -143,7 +161,9 @@ jobs:
           python - <<'PY'
           import json
           d = json.load(open('convergencia-web.json', encoding='utf-8'))
-          assert len(d) == 63, len(d)
+          esperados = set(open('gate-casos.txt', encoding='utf-8').read().split())
+          assert len(d) == len(esperados) == 77, (len(d), len(esperados))
+          assert {r['arquivo'] for r in d} == esperados, sorted({r['arquivo'] for r in d} ^ esperados)
           achados = [(r['arquivo'], r['achados']) for r in d if r['achados']]
           assert not achados, achados
           PY
