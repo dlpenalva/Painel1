@@ -146,3 +146,15 @@ def test_saldo_sem_fator_numerico_nao_quebra_a_conferencia():
     linhas = _campos()[COLS][0]
     linhas[5][3] = "—"
     assert _sem(_campos(linhas=linhas), _excel())[0] == []
+
+
+def test_parcela_potencial_adicional_de_pcs_e_conferida_contra_c18():
+    """12.36 (RP-1): a linha POTENCIAL é parcela própria (= RESULTADOS!C18), não execução."""
+    linhas = _campos()[COLS][0] + [
+        ["Retroativo potencial de PCs em analise (POTENCIAL)", "C3", "R$ 0,00", "—", "R$ 110,00",
+         "potencial"]]
+    campos = _campos(vta="R$ 10.968,35", linhas=linhas)
+    x = _excel(B26=10968.35, B9=10968.35, C18=110.0)
+    assert _sem(campos, x)[0] == []
+    achados, _ = _sem(campos, _excel(B26=10968.35, B9=10968.35, C18=0.0))
+    assert any("C18" in a for a in achados)

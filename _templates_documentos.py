@@ -209,7 +209,7 @@ def _texto_comparacao_valor_contratual(dados: dict, *, despacho: bool = False) -
         referencia = " ".join(str(historico.get("instrumento_referencia") or "").split())
         if referencia:
             valor_anterior += f" (referência: {referencia})"
-    if dados.get("vta_tem_parcela_potencial"):
+    if dados.get("vta_tem_parcela_potencial") or _contemplado(dados):
         return (
             f"O valor total anteriormente formalizado do Contrato era de {valor_anterior}. "
             f"O Valor Total Atualizado apurado corresponde a {formatar_moeda(novo)}, "
@@ -323,9 +323,18 @@ def _adicionar_box_retroativos(doc: Document, dados: dict, *, saneador: bool) ->
     # Publicar as duas sob o mesmo rotulo produziria dois numeros distintos
     # chamados "retroativo potencial" no mesmo documento.
     incorporado = _num_ou_none(dados.get("vta_retroativo_potencial"))
+    # RP-1: parcela do potencial ja contemplada na execucao/saldo atualizados
+    # do ciclo vigente (nao somada de novo). Entra na discriminacao.
+    contemplado = _contemplado(dados) or 0.0
     discriminar = (
         incorporado is not None and potencial is not None
-        and round(incorporado, 2) != round(potencial, 2)
+        and round(incorporado + contemplado, 2) != round(potencial, 2)
+    ) or bool(contemplado)
+    # Parcela negativa so existe quando o apurado liquido fica abaixo do
+    # positivo (contemplado + adicional).
+    ha_negativo = (
+        incorporado is not None and potencial is not None
+        and round(potencial, 2) < round(incorporado + contemplado, 2)
     )
     valores_exibidos = (
         (reconhecido, em_analise, potencial, incorporado)
@@ -351,7 +360,27 @@ def _adicionar_box_retroativos(doc: Document, dados: dict, *, saneador: bool) ->
             tamanho=10,
         )
     p.add_run().add_break()
-    if discriminar:
+    if discriminar and contemplado:
+        _adicionar_run(
+            p,
+            "Retroativo potencial apurado: " + formatar_moeda(potencial),
+            tamanho=10,
+        )
+        p.add_run().add_break()
+        _adicionar_run(
+            p,
+            "Já contemplado na execução/saldo atualizados do ciclo vigente "
+            "(não somado novamente): " + formatar_moeda(contemplado),
+            tamanho=10,
+        )
+        p.add_run().add_break()
+        _adicionar_run(
+            p,
+            "Parcela potencial adicional incorporada ao VTA: "
+            + formatar_moeda(incorporado),
+            tamanho=10,
+        )
+    elif discriminar:
         _adicionar_run(
             p,
             "Retroativo potencial incorporado ao VTA: "
@@ -389,7 +418,13 @@ def _adicionar_box_retroativos(doc: Document, dados: dict, *, saneador: bool) ->
             "gestora.\n\nEnquanto não confirmado, o retroativo potencial não "
             "integra o valor reconhecido a pagar."
         )
-    if discriminar:
+    if contemplado:
+        texto += (
+            " A parcela do retroativo potencial referente aos Pedidos de Compra "
+            "do ciclo vigente já integra a execução e o saldo atualizados e "
+            "integra o Valor Total Atualizado uma única vez."
+        )
+    if discriminar and ha_negativo:
         # Regra 2 (PC-VTA-POT-TOTAL-1): o negativo permanece visivel, nao
         # reduz o VTA e nao compensa parcela potencial positiva.
         texto += (
@@ -656,6 +691,9 @@ def _extrair_dados(leitura_ou_objeto: dict, identificacao: dict | None) -> dict:
         "vta_retroativo_potencial": sintese.get("vta_retroativo_potencial"),
         "vta_retroativo_potencial_apurado": sintese.get(
             "vta_retroativo_potencial_apurado"
+        ),
+        "vta_retroativo_potencial_contemplado": sintese.get(
+            "vta_retroativo_potencial_contemplado"
         ),
         "vta_tem_parcela_potencial": bool(
             sintese.get("vta_tem_parcela_potencial")
@@ -1064,6 +1102,20 @@ def _texto_parcela_potencial(dados: dict) -> str:
     VTA NAO foi reduzido por ele (piso prudencial).
     """
     potencial = _num_ou_none(dados.get("vta_retroativo_potencial"))
+    contemplado = _contemplado(dados)
+    if contemplado:
+        # RP-1: o potencial do ciclo vigente ja integra a execucao/saldo
+        # atualizados; continua destacado e nao e somado de novo.
+        positivo = round(contemplado + (potencial or 0.0), 2)
+        return (
+            f"Retroativo potencial positivo apurado: {formatar_moeda(positivo)}. Desse valor, "
+            f"{formatar_moeda(contemplado)} referem-se a Pedidos de Compra do ciclo "
+            "vigente cujo consumo já integra a execução e o saldo atualizados e não "
+            "são somados novamente ao Valor Total Atualizado; a parcela potencial "
+            f"adicional incorporada por critério prudencial é de {formatar_moeda(potencial or 0.0)}. "
+            "O retroativo potencial permanece sujeito à confirmação pela área gestora "
+            "e não representa valor reconhecido nem autorizado para pagamento."
+        )
     if dados.get("vta_tem_parcela_potencial") and potencial and round(potencial, 2):
         return (
             f"O Valor Total Atualizado inclui {formatar_moeda(potencial)} de "
@@ -1079,6 +1131,12 @@ def _texto_parcela_potencial(dados: dict) -> str:
             "potenciais negativos não reduzem o VTA."
         )
     return ""
+
+
+def _contemplado(dados: dict) -> float | None:
+    """RP-1: potencial positivo ja contemplado na valorizacao do vigente."""
+    valor = _num_ou_none(dados.get("vta_retroativo_potencial_contemplado"))
+    return valor if valor is not None and round(valor, 2) > 0 else None
 
 
 def _paragrafo_parcela_potencial(doc: Document, dados: dict) -> None:
@@ -1276,6 +1334,9 @@ def gerar_modelo_branco_termo() -> bytes:
 # texto, nunca incorporada ao nome da parcela.
 ROTULO_POTENCIAL_TERMO = "retroativo potencial"
 ROTULO_POTENCIAL_APURADO_TERMO = "retroativo potencial apurado (líquido, informativo)"
+# RP-1 (12.36): com potencial do ciclo vigente ja contemplado na execucao/saldo.
+ROTULO_POTENCIAL_ADICIONAL_TERMO = "retroativo potencial adicional"
+ROTULO_POTENCIAL_CONTEMPLADO_TERMO = "retroativo potencial já contemplado (ciclo vigente)"
 TITULO_TERMO = "TERMO DE APOSTILA"
 TITULO_TERMO_MODELO = "TERMO DE APOSTILA - MODELO PADRÃO"
 TITULO_ANEXO_VU = "ANEXO 1 - HISTÓRICO DOS VALORES UNITÁRIOS POR CICLO"
@@ -2109,6 +2170,15 @@ def _ta_secao2_pc(doc: Document, dados: dict) -> None:
             f"{formatar_moeda(apurado)}.")
     if texto_origem:
         _adicionar_run(p, texto_origem)
+    contemplado = _contemplado(dados)
+    if contemplado:
+        # RP-1: apurado, ja contemplado e adicional, cada um pelo nome.
+        _adicionar_run(p,
+            f" Desse retroativo potencial, {formatar_moeda(contemplado)} refere-se "
+            "a Pedidos de Compra do ciclo vigente cujo consumo já integra a "
+            "execução e o saldo atualizados e não é somado novamente ao Valor "
+            "Total Atualizado do Contrato; a parcela potencial adicional "
+            f"incorporada é de {formatar_moeda(incorporado or 0.0)}.")
     if negativo:
         _adicionar_run(p,
             " Por critério prudencial, parcela potencial negativa permanece "
@@ -2135,21 +2205,35 @@ def _ta_secao2_pc(doc: Document, dados: dict) -> None:
     if incorporado is not None:
         destaque.add(len(linhas_q3))
         linhas_q3.append([
-            ROTULO_POTENCIAL_TERMO,
+            ROTULO_POTENCIAL_ADICIONAL_TERMO if contemplado else ROTULO_POTENCIAL_TERMO,
             formatar_moeda(incorporado),
             "Sim",
             "Não",
             "Aguardando validação pela área gestora",
         ])
+        if contemplado:
+            destaque.add(len(linhas_q3))
+            linhas_q3.append([
+                ROTULO_POTENCIAL_CONTEMPLADO_TERMO,
+                formatar_moeda(contemplado),
+                "Sim, já refletido na execução/saldo atualizados",
+                "Não",
+                "Aguardando validação pela área gestora",
+            ])
         if diferentes:
             destaque.add(len(linhas_q3))
             linhas_q3.append([
                 ROTULO_POTENCIAL_APURADO_TERMO,
                 formatar_moeda(apurado),
-                "Não",
+                # RP-1: o positivo apurado integra o VTA uma unica vez (ja
+                # contemplado + adicional); so o negativo fica fora.
+                "Sim, uma única vez (já contemplado + adicional)"
+                if contemplado and not negativo else "Não",
                 "Não",
                 "Parcela potencial negativa não reduz o Valor Total Atualizado"
                 if negativo else
+                "Valor apurado = já contemplado + parcela adicional"
+                if contemplado else
                 "Valor apurado, distinto da parcela incorporada",
             ])
     elif apurado is not None:
@@ -2157,7 +2241,11 @@ def _ta_secao2_pc(doc: Document, dados: dict) -> None:
         linhas_q3.append([
             ROTULO_POTENCIAL_APURADO_TERMO if negativo else ROTULO_POTENCIAL_TERMO,
             formatar_moeda(apurado),
-            "Não" if negativo else NAO_INFORMADO,
+            "Não" if negativo else (
+                # RP-1: sem parcela adicional, o potencial positivo do ciclo
+                # vigente esta no VTA pela execucao/saldo atualizados.
+                "Sim, já refletido na execução/saldo atualizados"
+                if contemplado else NAO_INFORMADO),
             "Não",
             "Parcela potencial negativa não reduz o Valor Total Atualizado"
             if negativo else "Aguardando validação pela área gestora",

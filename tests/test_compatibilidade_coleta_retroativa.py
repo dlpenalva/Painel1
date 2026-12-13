@@ -553,7 +553,9 @@ def test_restricao_do_l2_so_existe_com_aditivo_em_ciclo_de_reajuste():
 # --------------------------------------------------------------------------- #
 # 6. Nenhum gate foi removido; a divergencia fica exposta.
 # --------------------------------------------------------------------------- #
-@pytest.mark.parametrize("nome", ["pre11_l1_financeiro", "pre11_l1_pc", "pre11_l2_consumidos"])
+# RP-1 (12.36): "pre11_l1_pc" saiu desta lista — o XLS dele soma o potencial do
+# ciclo vigente duas vezes; ver test_rp1_coleta_pc_anterior_com_potencial_do_vigente_*.
+@pytest.mark.parametrize("nome", ["pre11_l1_financeiro", "pre11_l2_consumidos"])
 def test_precisao_antiga_comprovada_libera_a_formalizacao_pelo_canonico(nome):
     """Etapa 3: a causa (precisao anterior) e PROVADA, entao nada bloqueia."""
     resultado = _runtime(nome)[0]
@@ -629,10 +631,57 @@ def test_divergencia_xls_python_fica_exposta_e_nao_e_adotada():
 
 
 def test_coleta_11_e_l1_regerada_continuam_sem_bloqueio():
-    for nome in ("coleta_11_financeiro", "coleta_11_pc", "pre11_l1_financeiro_regerada"):
+    # RP-1 (12.36): "coleta_11_pc" saiu desta lista (potencial do ciclo vigente
+    # somado duas vezes no XLS); ver o teste seguinte.
+    for nome in ("coleta_11_financeiro", "pre11_l1_financeiro_regerada"):
         resultado = _runtime(nome)[0]
         assert resultado["bloqueios_formalizacao"] == [], nome
         assert resultado["formalizacao_bloqueada"] is False, nome
+
+
+@pytest.mark.parametrize("nome", ["coleta_11_pc", "pre11_l1_pc"])
+def test_rp1_coleta_pc_anterior_com_potencial_do_vigente_fica_bloqueada(nome):
+    """RP-1 (docs/REGRAS_PRIMARIAS_CL8US.md): o XLS anterior soma duas vezes o
+    potencial dos PCs do ciclo vigente — na valorização do ciclo (abertura/posição
+    ao VU atualizado) e em T39 = ΣT42:T46.
+
+    Demonstração da dupla contagem: XLS − Python (na regra de precisão do próprio
+    arquivo) = T39 antigo = potencial positivo do ciclo vigente, que o Python
+    mantém apurado e destacado como "já contemplado" e não soma de novo. O valor
+    do XLS nunca é adotado; sem gerar a Coleta novamente, a formalização fica
+    bloqueada (fail-closed) e a divergência continua exposta.
+    """
+    resultado, _, web = _runtime(nome)
+    memoria = _valores(nome)["MEMORIA_RESULTADOS"]
+    assert memoria["BP1"].value is None                     # anterior à camada RP-1
+    t39 = memoria["T39"].value
+    assert [memoria[f"T{r}"].value for r in (42, 44, 45, 46)] == [0, 0, 0, 0]
+    assert memoria["T43"].value == t39 > 0                   # só C1, o ciclo vigente
+
+    comp = resultado["composicao_vta"]
+    assert comp["retroativo_potencial_positivo_apurado"] == pytest.approx(7_436.80, abs=0.005)
+    assert comp["retroativo_potencial_contemplado"] == pytest.approx(7_436.80, abs=0.005)
+    assert comp["retroativo_potencial_vta"] == 0.0
+
+    campos = {c["campo"]: c for c in web["convergencia_xls_python"]["campos"]}
+    vta = campos["VTA_FINAL"]
+    assert vta["status"] == "DIVERGENCIA_RELEVANTE"
+    assert vta["python"] == pytest.approx(292_233.60, abs=0.005)
+    assert web["vta_oficial"] == pytest.approx(292_233.60, abs=0.005)   # canônico, não o XLS
+    decisao = resultado["compatibilidade_formalizacao"]
+    if nome == "coleta_11_pc":
+        assert vta["xls"] - vta["python"] == pytest.approx(t39, abs=0.005)
+        assert t39 == pytest.approx(comp["retroativo_potencial_contemplado"], abs=0.005)
+    else:
+        (div,) = [d for d in decisao["divergencias_nao_explicadas"] if d["campo"] == "VTA_FINAL"]
+        assert div["causa"] is None
+        assert div["xls"] - div["python_legado_reproduzido"] == pytest.approx(t39, abs=0.005)
+        assert decisao["status"] == "NAO_COMPATIBILIZADA"
+        assert decisao["formalizacao_liberada"] is False
+
+    assert resultado["formalizacao_bloqueada"] is True
+    assert resultado["politica_entrega_segura"]["pode_confirmar"] is False
+    assert any("VTA_FINAL" in b for b in resultado["bloqueios_formalizacao"])
 
 
 def test_auditoria_da_compatibilidade_no_resultado_da_leitura():

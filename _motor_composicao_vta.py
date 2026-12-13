@@ -290,18 +290,23 @@ def _composicao_vta_pc(
     Elegibilidade da parcela POTENCIAL (PC-VTA-POT-TOTAL-1): e o
     DELTA_POTENCIAL (itens_PC!J) de TODO PC validamente apurado pela
     metodologia PC — entra no calculo, dentro da data de corte unica e com
-    ciclo identificado (C0..C4). O ciclo do PC deixou de limitar a
-    incorporacao: o potencial do ciclo VIGENTE tambem integra o VTA, porque o
-    objetivo prudencial e nao SUBdimensionar o valor do contrato. Continuam
-    fora, sem alteracao: PC posterior a data de corte, PC excluido do calculo
-    e PC sem ciclo identificavel (itens_PC!J = 0 por construcao, pois
-    EFEITO_FINANCEIRO_PC fica vazio/"Nao").
+    ciclo identificado (C0..C4). Todo potencial positivo apurado integra o
+    VTA (objetivo prudencial: nao SUBdimensionar), UMA UNICA VEZ (RP-1,
+    docs/REGRAS_PRIMARIAS_CL8US.md). Continuam fora, sem alteracao: PC
+    posterior a data de corte, PC excluido do calculo e PC sem ciclo
+    identificavel (itens_PC!J = 0 por construcao).
 
-    A base do PC do ciclo vigente permanece FORA da execucao (regra petrea do
-    mesmo corte, item acima): so a parcela POTENCIAL dele entra, e uma unica
-    vez, na linha propria de potencial. Como itens_PC!H (reconhecido) e
-    itens_PC!J (potencial) sao mutuamente exclusivos por construcao, nenhuma
-    parcela economica ja carrega esse potencial.
+    12.36 (RP-1, _potencial_pc_cobertura_1236): o ciclo VIGENTE nunca e
+    valorizado pelos PCs — entra pela abertura, pela posicao fisica, pela E3
+    ou pela fonte temporal, sempre ao VU ATUALIZADO. O consumo de um PC nao
+    pago do ciclo vigente ja esta, portanto, nessa valorizacao com o reajuste;
+    o potencial dele fica "ja contemplado" e NAO e somado de novo (era dupla
+    contagem: PC-011 de R$ 700,00 x 1,32 entrava R$ 924,00 na execucao fisica
+    e mais R$ 224,00 na linha de potencial). O potencial dos PCs de ciclos
+    ANTERIORES nao esta em parcela nenhuma (a execucao leva base +
+    reconhecido) e e a parcela ADICIONAL incorporada. PC do ciclo vigente com
+    data anterior a abertura fisica de referencia nao tem cobertura
+    demonstravel: segue incorporado e e registrado em alerta.
     """
     controle = leitura.get("controle") or {}
     vigente = str(controle.get("ciclo_vigente") or "").strip().upper()
@@ -335,6 +340,9 @@ def _composicao_vta_pc(
     #                            unica medida somada ao VTA.
     pc_potencial: dict[int, float] = {}
     pc_potencial_positivo: dict[int, float] = {}
+    # RP-1: (data_pc, potencial positivo) dos PCs do ciclo VIGENTE — candidatos
+    # a "ja contemplado" pela valorizacao atualizada do ciclo.
+    positivos_vigente: list[tuple[Any, float]] = []
     posteriores = 0
     fora_do_corte = 0
     for it in itens_pc:
@@ -362,6 +370,8 @@ def _composicao_vta_pc(
             pc_potencial_positivo[n] = (
                 pc_potencial_positivo.get(n, 0.0) + potencial_item
             )
+            if n == n_vig:
+                positivos_vigente.append((it.get("data_pc"), potencial_item))
         if n >= n_vig:
             # PC no corte vigente ou posterior: cobertura posterior e projecao,
             # nao desloca silenciosamente o corte oficial do VTA.
@@ -550,6 +560,38 @@ def _composicao_vta_pc(
     total_base = round(sum(l["valor_base"] for l in execucao), 2)
     valor_saldo = saldo["valor_atualizado"] if saldo else 0.0
 
+    # RP-1 — cobertura economica do potencial do ciclo vigente (prova dupla
+    # com MEMORIA_RESULTADOS!BP4; divergencia fecha a composicao).
+    from _potencial_pc_cobertura_1236 import TOL, cobrir_potencial_vigente
+    referencia = (leitura.get("referencia_abertura_pc") or {}).get("data")
+    potencial_contemplado, antes_referencia = cobrir_potencial_vigente(
+        positivos_vigente,
+        vigente_valorizado=presente is not None or saldo is not None,
+        referencia=referencia,
+    )
+    cobertura_xls = leitura.get("potencial_pc_cobertura_1236") or {}
+    if cobertura_xls.get("instalado"):
+        xls = cobertura_xls.get("contemplado")
+        if xls is None or abs(xls - potencial_contemplado) > TOL:
+            return {
+                "disponivel": False,
+                "motivo": (
+                    "VTA não emitido: a parcela do retroativo potencial já "
+                    "contemplada na valorização do ciclo vigente diverge entre "
+                    f"Excel ({xls!r}) e Python ({potencial_contemplado:.2f}). "
+                    "Recalcule a Coleta e confira as datas dos PCs, a abertura "
+                    "física e a posição do ciclo vigente."
+                ),
+            }
+    if antes_referencia:
+        alertas.append(
+            f"Composicao VTA-PC: {antes_referencia} PC(s) do ciclo vigente "
+            "com retroativo potencial e data anterior a abertura fisica de "
+            "referencia: a cobertura pela valorizacao do ciclo nao e "
+            "demonstravel; o potencial segue incorporado como parcela "
+            "adicional — conferir a abertura e a data desses PCs."
+        )
+
     # PC-VTA-POT-TOTAL-1 — parcela POTENCIAL incorporada por criterio
     # prudencial. Duas medidas distintas, ambas publicadas:
     #
@@ -564,23 +606,32 @@ def _composicao_vta_pc(
     # exatamente como esta.
     #
     # Ausencia de dupla contagem: itens_PC!H e itens_PC!J sao mutuamente
-    # exclusivos por construcao (H so com G="Sim", J so com G<>"Sim"), a base
-    # de cada PC entra no maximo uma vez na execucao e o potencial entra em
-    # UMA unica linha propria. Vale, por construcao:
-    #     vta_composicao = vta_sem_potencial + retroativo_potencial_vta.
+    # exclusivos por construcao (H so com G="Sim", J so com G<>"Sim"); a base
+    # de cada PC de ciclo anterior entra uma vez na execucao e o potencial dele
+    # uma vez na linha propria; o PC do ciclo vigente entra uma vez, com o
+    # reajuste, pela valorizacao atualizada do ciclo (RP-1). Vale:
+    #     vta_composicao = vta_sem_potencial + retroativo_potencial_vta;
+    #     positivo_apurado = contemplado + retroativo_potencial_vta.
     potencial_por_ciclo = [
         {"ciclo": f"C{n}", "valor": round(pc_potencial[n], 2)}
         for n in sorted(pc_potencial)
         if round(pc_potencial[n], 2)
     ]
     potencial_apurado = round(sum(pc_potencial.values()), 2)
-    potencial_no_vta = round(sum(pc_potencial_positivo.values()), 2)
+    potencial_positivo = round(sum(pc_potencial_positivo.values()), 2)
+    potencial_no_vta = round(potencial_positivo - potencial_contemplado, 2)
     parcela_potencial = {
         "descricao": "Retroativo potencial de PCs em analise (POTENCIAL)",
         "valor_base": 0.0,
         "fator_acumulado": None,
         "valor_atualizado": potencial_no_vta,
-        "ciclo": ", ".join(p["ciclo"] for p in potencial_por_ciclo),
+        # RP-1: so os ciclos que compoem a parcela ADICIONAL (o potencial do
+        # ciclo vigente ja contemplado nao pertence a esta linha).
+        "ciclo": ", ".join(
+            f"C{n}" for n in sorted(pc_potencial_positivo)
+            if round(pc_potencial_positivo[n]
+                     - (potencial_contemplado if n == n_vig else 0.0), 2) > 0
+        ),
         "fonte": "potencial",
         "natureza": "POTENCIAL",
         "observacao": (
@@ -589,14 +640,23 @@ def _composicao_vta_pc(
             "data, retroativo reconhecido a pagar."
         ),
     } if potencial_no_vta else None
-    potencial_negativo = round(potencial_apurado - potencial_no_vta, 2)
+    potencial_negativo = round(potencial_apurado - potencial_positivo, 2)
+    if potencial_contemplado:
+        alertas.append(
+            "Composicao VTA-PC: retroativo potencial positivo apurado de "
+            f"{potencial_positivo:.2f}; {potencial_contemplado:.2f} pertence a "
+            f"PCs do ciclo vigente ({vigente}) cujo consumo ja esta na "
+            "execucao/saldo do ciclo valorizados ao VU atualizado — permanece "
+            "identificado como POTENCIAL, mas nao e somado de novo. Parcela "
+            f"adicional incorporada ao VTA: {potencial_no_vta:.2f}."
+        )
     if potencial_negativo < 0:
         alertas.append(
             f"Composicao VTA-PC: ha {abs(potencial_negativo):.2f} de parcela "
             "potencial NEGATIVA apurada (ciclo com variacao negativa). Por "
             "criterio prudencial ela permanece visivel como POTENCIAL, mas nao "
             "reduz o VTA nem compensa parcela potencial positiva: o VTA "
-            f"incorpora {potencial_no_vta:.2f}, soma das parcelas positivas. "
+            f"contem {potencial_positivo:.2f}, soma das parcelas positivas. "
             f"Potencial apurado liquido: {potencial_apurado:.2f}."
         )
     vta_sem_potencial = round(total_exec + valor_saldo, 2)
@@ -614,13 +674,19 @@ def _composicao_vta_pc(
         "total_aditivos_atualizados": 0.0,
         "parcela_potencial": parcela_potencial,
         "potencial_por_ciclo": potencial_por_ciclo,
-        # Tres conceitos distintos, todos publicados:
-        #   apurado   -> soma liquida das parcelas potenciais (pode ser < 0);
-        #   no VTA    -> soma das parcelas POSITIVAS (unica somada; nunca < 0);
-        #   negativo  -> a parcela negativa que ficou de fora (<= 0).
+        # Conceitos distintos, todos publicados:
+        #   apurado      -> soma liquida das parcelas potenciais (pode ser < 0);
+        #   positivo     -> soma das parcelas POSITIVAS (todas integram o VTA);
+        #   contemplado  -> positivas ja dentro da execucao/saldo do vigente;
+        #   no VTA       -> parcela ADICIONAL somada (positivo - contemplado);
+        #   negativo     -> a parcela negativa que ficou de fora (<= 0).
         "retroativo_potencial_apurado": potencial_apurado,
         "retroativo_potencial_vta": potencial_no_vta,
         "retroativo_potencial_negativo": potencial_negativo,
+        # RP-1: positivo apurado = ja contemplado + parcela adicional (vta).
+        "retroativo_potencial_positivo_apurado": potencial_positivo,
+        "retroativo_potencial_contemplado": potencial_contemplado,
+        "tem_potencial_contemplado": bool(potencial_contemplado),
         "tem_potencial_apurado": bool(potencial_apurado),
         "tem_parcela_potencial": bool(potencial_no_vta),
         "vta_sem_potencial": vta_sem_potencial,
@@ -891,6 +957,13 @@ def montar_composicao_vta(leitura: dict[str, Any]) -> dict[str, Any]:
                 "retroativo_potencial_negativo": (
                     pc.get("retroativo_potencial_negativo") or 0.0
                 ),
+                "retroativo_potencial_positivo_apurado": (
+                    pc.get("retroativo_potencial_positivo_apurado") or 0.0
+                ),
+                "retroativo_potencial_contemplado": (
+                    pc.get("retroativo_potencial_contemplado") or 0.0
+                ),
+                "tem_potencial_contemplado": bool(pc.get("tem_potencial_contemplado")),
                 "tem_potencial_apurado": bool(pc.get("tem_potencial_apurado")),
                 "tem_parcela_potencial": bool(pc.get("tem_parcela_potencial")),
                 "vta_sem_potencial": pc.get("vta_sem_potencial"),
@@ -918,6 +991,9 @@ def montar_composicao_vta(leitura: dict[str, Any]) -> dict[str, Any]:
             "retroativo_potencial_apurado": None,
             "retroativo_potencial_vta": None,
             "retroativo_potencial_negativo": None,
+            "retroativo_potencial_positivo_apurado": None,
+            "retroativo_potencial_contemplado": None,
+            "tem_potencial_contemplado": False,
             "tem_potencial_apurado": False,
             "tem_parcela_potencial": False,
             "vta_sem_potencial": None,

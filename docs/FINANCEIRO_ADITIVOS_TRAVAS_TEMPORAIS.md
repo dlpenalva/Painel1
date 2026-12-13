@@ -279,8 +279,10 @@ fail-closed. A revisão dessas expectativas fica fora do escopo.
 
 ## Convergência WEB semântica e diferencial (retomada, 13/12/2026)
 
-A página `pages/03_Valor_Global.py` **não foi alterada** (`git diff b786e2d -- pages/` vazio): a
-metodologia WEB está preservada integralmente. Só a ferramenta de verificação mudou.
+Nesta rodada a página `pages/03_Valor_Global.py` **não foi alterada** (`git diff b786e2d -- pages/`
+vazio): a metodologia WEB ficou preservada e só a ferramenta de verificação mudou. As duas
+alterações pontuais posteriores da página (RP-1 e retroativo exposto com VTA bloqueado) estão na
+seção “Correção econômica final da homologação operacional”.
 
 - **Associação semântica.** Cada campo é lido pelo seu rótulo e comparado à célula que o define.
   Não basta o valor aparecer em algum lugar da página.
@@ -333,6 +335,143 @@ metodologia WEB está preservada integralmente. Só a ferramenta de verificaçã
   “Convergência WEB” do `gate-economico-cl8us.yml` roda a ferramenta sobre as 63 planilhas
   recalculadas no LibreOffice e falha com qualquer achado.
 
+## Correção econômica final da homologação operacional (13/12/2026) — RP-1
+
+Regra primária registrada em `docs/REGRAS_PRIMARIAS_CL8US.md` (RP-1). Checkpoint anterior à
+correção: tag local `checkpoint/223-pre-potencial-f9c591c`. As seis Coletas, a memória de cálculo
+e os diagnósticos da homologação (`C:\Users\danie\Cl8us_Homologacao_1236_f9c591c_operacional\`)
+ficaram intactos como evidência anterior.
+
+**Causa raiz.** `MEMORIA_RESULTADOS!T39 = ROUND(SUM(T42:T46),2)` (PC-VTA-POT-TOTAL-1, commit
+`f506fed`) somava ao VTA o potencial positivo de **todos** os ciclos, inclusive o vigente. O ciclo
+vigente nunca é valorizado pelos PCs: entra pela abertura (`T23`), pela posição física (`T50`),
+pela E3 ou pela fonte temporal, sempre ao VU atualizado. O consumo de um PC não pago do ciclo
+vigente já está, portanto, na execução/saldo com o reajuste. O Python fazia o mesmo
+(`pc_potencial_positivo` incluía `n == n_vig`). O defeito já existe igual na produção 12.35.
+
+**Regra anterior × corrigida.**
+
+| | Anterior | Corrigida (RP-1) |
+|---|---|---|
+| PC de ciclo anterior, não pago | base em `T22`; potencial em `T39` | igual (parcela adicional) |
+| PC do ciclo vigente, não pago | consumo na valorização do ciclo **e** potencial em `T39` (dupla) | potencial “já contemplado” (`BP4`), não somado; continua apurado e destacado |
+| PC do ciclo vigente anterior à abertura | — | parcela adicional (cobertura não demonstrável) + alerta (`BP6`) |
+| Ramo “posição atual sem fotografia” | `T50` pelos PCs ao valor original + potencial | PCs até a posição: adicional; posteriores: contemplados |
+| Potencial negativo | visível, não reduz, não compensa | **inalterado** (`T47 = T41 − BP2`) |
+
+**Onde cada parcela está (investigação obrigatória).** Execução (`T21`/`T22`) = base + reconhecido
+dos PCs de ciclos anteriores, pagos ou não; ciclo vigente = valorização física/abertura ao VU
+atualizado; saldo = `T23`; parcela adicional = `T39`. Pago × não pago: `H` e `J` mutuamente
+exclusivos, mesmo VTA (V1, V4). Pagamento parcial: não suportado pelo modelo (`G`/`AD` Sim/Não).
+PCs posteriores ao corte ou fora do cálculo: fora de `BP2`, `BP4` e `T39`. Efeito parcial (E3) e
+ciclos preclusos (C2, C3 no cenário 02): cobertos pelas variantes. Correspondência temporal: o
+contemplado exige data do PC ≥ abertura física de referência (`parametros!I` do ciclo vigente) e,
+no ramo sem fotografia, data > `CICLO_EM_EXECUCAO!D5`.
+
+**Implementação (sem segundo motor).**
+- `_potencial_pc_cobertura_1236.py`: área `MEMORIA_RESULTADOS!BP1:BP7` (oculta), `T39 = BP5`,
+  `T47 = T41 − BP2`, rótulos `S39/S40/AG33`, `itens_PC!M19/S19`, `T66/T67`, `RESULTADOS_DETALHE!E8/B62`
+  (trocas internas verificadas) e envoltórios externos exatos (`RESULTADOS!D9/B10/D10/D18`,
+  `RESULTADOS_DETALHE!A6/A8/A61/A84/C84/C86`) que só atuam quando há parcela já contemplada.
+  Card `D9` espelha o positivo apurado `BP2` (o potencial nunca some do card; a aba RESULTADOS só
+  espelha, sem `ROUND`/`SUM`, como exige o contrato homologado). O descritor literal das camadas
+  (`tests/_extensoes_coleta_1214.py`) registra os envoltórios e as trocas RP-1 e de bloqueio.
+- `_motor_composicao_vta._composicao_vta_pc`: cobertura reproduzida a partir das entradas e **prova
+  dupla** com `BP4` (divergência fecha a composição); novas chaves
+  `retroativo_potencial_positivo_apurado`, `retroativo_potencial_contemplado`,
+  `tem_potencial_contemplado`; `retroativo_potencial_vta` = parcela adicional.
+- Consumidores: `_resultado_consolidado` (frase e chaves), `_objeto_processo_reajuste`,
+  `_sumario_executivo` (síntese e parágrafo), `_templates_documentos` (Despacho: quadro de
+  situação com apurado / já contemplado / adicional e frase da parcela potencial; Termo: item 2.4
+  e quadro complementar com “retroativo potencial adicional”, “retroativo potencial já contemplado
+  (ciclo vigente)” e o apurado “Sim, uma única vez (já contemplado + adicional)”) e WEB (nota
+  do card, faixa sob o VTA, quadro com a linha “já contemplado”). A linha POTENCIAL da composição
+  cita só os ciclos da parcela adicional (V3: “C3”, não “C3, C4”).
+
+**Apresentação de bloqueados (achado 04/05/06).** Com o VTA fechado, `RESULTADOS!C17:C19` e `C21`
+exibiam parcelas não comprovadas (04 `C19` = 19.800,00 — abertura, não o saldo aceito 17.050,00;
+05 `C17` = 11.900,00 — execução sem o efeito parcial; 06 `C17` = 12.871,20; 05 `C21` = 27.080,00).
+Correção pontual em `_apresentacao_bloqueio_1236.py`: “—” enquanto `VTA_FINAL` não for numérico;
+valores seguem na memória técnica. WEB: com a E6 (ou Itens, ou competência sem efeito financeiro)
+o consolidado declara o retroativo indisponível, mas a métrica do topo caía para o cache do XLS
+(06: “R$ 1.200,00” como “Retroativo reconhecido” ao lado do cartão “INDISPONÍVEL”). A métrica passa a
+seguir a decisão canônica do consolidado, e o consolidado suprime o retroativo sob E6 também em
+PCs/Financeiro (`retroativo_suprimido_e6`). As duas “divergências anteriores” da seção WEB deixam de
+ocorrer.
+
+**Resultados (Excel nativo, recálculo sequencial, um processo por arquivo).**
+
+| Coleta | Antes (f9c591c) | Depois | Apurado / contemplado / adicional |
+|---|---|---|---|
+| 01 Financeiro | 23.800,00 | 23.800,00 | — |
+| 02 PCs | 27.106,00 | **26.882,00** | 224 / 224 / 0 |
+| 03 Itens | 23.232,00 | 23.232,00 | — |
+| 04, 05, 06 | bloqueado | bloqueado, sem parcela intermediária exposta | 05: 224 apurado, destacado |
+| V1 PC-011 pago | 26.882,00 | 26.882,00 | 0 / 0 / 0 (reconhecido 1.202) |
+| V2 abertura, sem posição | 27.106,00 | 26.882,00 | 224 / 224 / 0 |
+| V3 PC-007 (C3) não pago | 27.106,00 | 26.882,00 | 334 / 224 / 110 |
+| V4 PC-007 não pago, PC-011 pago | 26.882,00 | 26.882,00 | 110 / 0 / 110 |
+
+Excel, Python e consolidado coincidem em todos (`CONCILIADO`). Convergência sobre as 10 planilhas
+recalculadas no Excel nativo: WEB **0 achados** e 0 divergências anteriores; documental **0
+achados e 0 erros** (Sumário, Despacho, Termo e Minuta habilitados nas 7 emitidas e desabilitados
+nas 3 bloqueadas). A primeira rodada WEB acusou em V3/V4 “execução 11.702 ≠ `C17` 11.592”: falso
+positivo da ferramenta, que somava a linha POTENCIAL à execução; a linha passou a ser conferida
+como parcela própria contra `RESULTADOS!C18` (teste em `test_convergencia_web_semantica.py`). O
+oráculo independente não foi alterado: todos os seus PCs estão pagos (potencial zero), e o gate de 280 casos / 63 planilhas
+segue com as mesmas contagens.
+
+**Compatibilidade.** Coletas geradas antes desta correção (inclusive 11.x e anteriores, com
+`T39 = ΣT42:T46`) que tenham potencial de PC do ciclo vigente divergem do Python em `VTA_FINAL` e
+ficam com a formalização bloqueada pela reconciliação (fail-closed; `pode_confirmar = False`): é
+preciso gerar a Coleta novamente. O valor do XLS nunca é adotado. Sem potencial no ciclo vigente,
+nada muda. Duas fixtures sintéticas de compatibilidade caem nesse caso, e a expectativa delas foi
+revista **com a demonstração da dupla contagem** (`test_rp1_coleta_pc_anterior_com_potencial_do_vigente_fica_bloqueada`):
+- `coleta_11_pc`: XLS − Python = 299.670,40 − 292.233,60 = **7.436,80** = `T39` antigo = `T43` (C1,
+  ciclo vigente) = potencial já contemplado pelo Python;
+- `pre11_l1_pc`: XLS − legado reproduzido = 299.686,74 − 292.244,40 = **7.442,34** = `T39` antigo
+  (mesma parcela na precisão anterior); decisão `NAO_COMPATIBILIZADA`, sem causa atribuída.
+
+Os demais casos de compatibilidade (Financeiro, Itens, L1/L2, regerada) seguem com as mesmas
+expectativas (80 → 81 casos; nenhum removido).
+
+**Riscos e bloqueios remanescentes.** Ramo “posição atual sem fotografia” com potencial do vigente
+até a posição: a prova dupla diverge e o VTA não é emitido (o Python não reproduz a valorização por
+PCs, divergência que já existia). PCs do bloco vigente anteriores à abertura de referência
+(cadeia deslocada): o potencial segue incorporado, com alerta. G29, C5, C6 e Cn: não implementados.
+
+**Teste preexistente fora do CI.** `test_fail_closed_vta_retroativo_ausente.py::test_d_goldens_reais_inalterados`
+usa dois goldens reais que ficam fora do repositório (pulado no CI quando ausentes). Localmente
+falha **igualmente na main `b786e2d` (produção), no checkpoint `f9c591c` e nesta candidata**: o VTA
+Financeiro desses goldens fica fechado por bloqueios de composição que já existiam. Não foi causado
+nem alterado pela RP-1 (PCs). Fica registrado para decisão própria; a expectativa não foi mexida e
+nenhum valor do contrato real é reproduzido aqui.
+
+**Testes.** Novos: `tests/test_potencial_pc_cobertura_1236.py` (24, incluindo o quadro do Termo nos
+cenários 02 e V3) e
+`tests/test_homologacao_operacional_1236.py` (7 sempre + 11 opt-in Excel/LO; no CI, passo próprio
+no job LibreOffice com 18 casos e sem skips, mais as convergências documental e WEB das 10 Coletas).
+Expectativas históricas revistas com a demonstração da dupla contagem (`test_vta_potencial_pc.py`:
+cenário 4, regra pátria A e “exatamente uma vez” — as asserções foram mantidas e reforçadas com o
+apurado, o contemplado e o adicional). Declarações de células (`test_travas_temporais_1236.py`) e
+descritor da RESULTADOS (`test_resultados_retro_reconhecido_potencial.py`) acrescentam as camadas
+novas como envoltórios exatos. Inventário regravado pelo mecanismo oficial: arquivos 106 → 109,
+ocorrências 837 → 884 (A 81 → 85, B 77 → 78, D 92 → 102, E 568 → 600); nenhum arquivo removido.
+Fotografias `tests/baseline_resultados/` (12 cenários + golden `financeiro_multiciclo_validado`)
+regravadas pelo mesmo mecanismo: a única linha nova em cada uma é a chave aditiva
+`vta_retroativo_potencial_contemplado: null` da síntese do Sumário; nenhum valor mudou.
+
+Ajustes finais da bateria dirigida (1.393 testes que geram a Coleta: 3 falhas, todas tratadas):
+- `test_ajustes_integrados_ux_comunicacao_vta::test_k5_o_pdf_nao_conhece_formula_de_vta` — defeito
+  real: o parágrafo RP-1 do Sumário fazia `round()` no renderer. Corrigido: o positivo apurado e o
+  sinal `tem_potencial_contemplado` vêm prontos do motor; o renderer só formata.
+- `test_acabamento_visual_coleta_ui::test_titulo_da_tabela1_ocupa_a8_d8_sem_mesclagem` — A8 recebeu
+  o envoltório RP-1. O teste desembrulha o envoltório exato declarado pela camada, exige
+  `B4="PCs"` na condição e continua exigindo o gate na fórmula homologada (fora de PCs devolve "").
+- `test_efeito_financeiro_comprovado::test_metodos_integros_preservam_vta_e_formalizacao[coleta_11_pc]`
+  — mesma fixture 11.x da compatibilidade: 299.670,40 → 292.233,60 (diferença = T39 = 7.436,80,
+  dupla contagem demonstrada em `test_rp1_coleta_pc_anterior_com_potencial_do_vigente_fica_bloqueada`).
+
 ## Checkpoints
 - [x] Auditoria inicial: Issue #218, docs 12.33–12.35, `_travas_economicas_1233.py`, gate econômico.
 - [x] F1: Excel e Python = oráculo (AD_acr 12.546,08; AD_sup 10.812,08) com R77; sem R77 fecha.
@@ -371,5 +510,7 @@ metodologia WEB está preservada integralmente. Só a ferramenta de verificaçã
   - **WEB:** semântica e diferencial contra a produção: 0 achados, 0 divergências não
     classificadas.
   - **Versionamento:** `verificar_versionamento.py --base b786e2d` OK, sem novo incremento.
-- [ ] Regressão integral candidata × produção e gate diferencial no GitHub Actions (`ci-pr.yml`)
-      sobre o commit da retomada.
+- [x] Regressão integral candidata × produção e gate diferencial no GitHub Actions (`ci-pr.yml`)
+      sobre `f9c591c`: aprovados.
+- [x] Correção econômica final (RP-1) e apresentação de bloqueados; homologação no Excel nativo.
+- [ ] CI (`ci-pr.yml` e `gate-economico-cl8us.yml`) sobre o commit da correção final.

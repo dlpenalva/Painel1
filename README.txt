@@ -25,3 +25,10 @@ python -m unittest discover -s tests -v
 
 O plano tecnico e os criterios de seguranca da retomada estao em
 docs/RETOMADA_V2.md.
+
+REGRAS PRIMÁRIAS DE NEGÓCIO
+
+As regras primárias permanentes estão em docs/REGRAS_PRIMARIAS_CL8US.md (por
+exemplo, RP-1: o retroativo potencial de PCs é sempre apurado e destacado e
+integra o VTA uma única vez). Nenhuma correção pode eliminá-las ou
+descaracterizá-las.

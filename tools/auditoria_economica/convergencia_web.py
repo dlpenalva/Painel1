@@ -20,7 +20,8 @@ que o define; não basta o valor aparecer em algum lugar da página):
   - tabela de composição, PARCELA A PARCELA (não só o total):
       execução: fator de cada linha Ck = parametros!F (fator acumulado, já com
       admissibilidade/preclusão, na precisão exibida) e Σ = RESULTADOS!C17;
-      ajustes ainda devidos (Financeiro) = RESULTADOS!C18;
+      ajustes ainda devidos (Financeiro) ou retroativo potencial adicional (PCs, RP-1)
+      = RESULTADOS!C18;
       saldo ("Saldo remanescente…", "Ck quantitativo restante atual", "Ck remanescente na
       abertura", "Remanescente atualizado") = D35, com fator = valor/base (VU arredondado
       homologado) ou = parametros!F; execução + ajustes + saldo = B26;
@@ -68,8 +69,10 @@ ROT_RETRO = "Retroativo reconhecido"
 # "Remanescente atualizado" (Financeiro).
 _SALDO = re.compile(r"^saldo|quantitativo restante atual|remanescente na abertura|^remanescente atualizado",
                     re.I)
-# Financeiro: "Ajustes ainda devidos" é o retroativo (RESULTADOS!C18), parcela própria.
-_AJUSTE = re.compile(r"^ajustes ainda devidos", re.I)
+# Parcela própria ao lado da execução e do saldo, conferida contra RESULTADOS!C18:
+# Financeiro "Ajustes ainda devidos"; PCs "Retroativo potencial … (POTENCIAL)" (12.36,
+# RP-1: só a parcela ADICIONAL; o potencial já contemplado não vira linha).
+_AJUSTE = re.compile(r"^ajustes ainda devidos|^retroativo potencial", re.I)
 
 
 def _moeda(v: float) -> str:

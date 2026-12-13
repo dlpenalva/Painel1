@@ -1,0 +1,2004 @@
+{
+ "commit_gerador": "f9c591ce482a23d588b7e857cce640fc8fc35236",
+ "indice": "IFH - Índice fictício de homologação (não oficial)",
+ "arquivos": {
+  "01_Financeiro_Valido.xlsx": [
+   {
+    "aba": "CONTROLE",
+    "celula": "B1",
+    "anterior": "SELECIONE AQUI",
+    "valor": "Financeiro (Mensalidade)"
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "A2",
+    "anterior": null,
+    "valor": "A"
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "B2",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 100
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "C2",
+    "anterior": null,
+    "valor": 100.0
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "E2",
+    "anterior": null,
+    "valor": 80
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "A3",
+    "anterior": null,
+    "valor": "B"
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "B3",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 60
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "C3",
+    "anterior": null,
+    "valor": 200.0
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "E3",
+    "anterior": null,
+    "valor": 50
+   },
+   {
+    "aba": "aditivos",
+    "celula": "A2",
+    "anterior": null,
+    "valor": "A"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "B2",
+    "anterior": null,
+    "valor": "2023-03-15"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "D2",
+    "anterior": null,
+    "valor": "Acrescimo"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "E2",
+    "anterior": null,
+    "valor": 20
+   },
+   {
+    "aba": "aditivos",
+    "celula": "H2",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "M2",
+    "anterior": null,
+    "valor": "Nao"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "A3",
+    "anterior": null,
+    "valor": "B"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "B3",
+    "anterior": null,
+    "valor": "2023-04-14"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "D3",
+    "anterior": null,
+    "valor": "Supressao"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "E3",
+    "anterior": null,
+    "valor": 10
+   },
+   {
+    "aba": "aditivos",
+    "celula": "H3",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "M3",
+    "anterior": null,
+    "valor": "Nao"
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C2",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C3",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C4",
+    "anterior": null,
+    "valor": 1100
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C5",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C6",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C7",
+    "anterior": null,
+    "valor": 900
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C8",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C9",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C10",
+    "anterior": null,
+    "valor": 1100
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C11",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C12",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C13",
+    "anterior": null,
+    "valor": 900
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C14",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C15",
+    "anterior": null,
+    "valor": 900
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C16",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C17",
+    "anterior": null,
+    "valor": 900
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C18",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C19",
+    "anterior": null,
+    "valor": 700
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "D5",
+    "anterior": null,
+    "valor": "2023-06-30"
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "D6",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "C13",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 85
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "C14",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 35
+   },
+   {
+    "aba": "financeiro",
+    "celula": "R77",
+    "anterior": null,
+    "valor": "Sim"
+   }
+  ],
+  "02_PCs_Valido.xlsx": [
+   {
+    "aba": "CONTROLE",
+    "celula": "B1",
+    "anterior": "SELECIONE AQUI",
+    "valor": "PC (Pedidos de Compra)"
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "A2",
+    "anterior": null,
+    "valor": "A"
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "B2",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 100
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "C2",
+    "anterior": null,
+    "valor": 100.0
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "E2",
+    "anterior": null,
+    "valor": 90
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "G2",
+    "anterior": null,
+    "valor": 80
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "I2",
+    "anterior": null,
+    "valor": 70
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "K2",
+    "anterior": null,
+    "valor": 60
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "A3",
+    "anterior": null,
+    "valor": "B"
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "B3",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 60
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "C3",
+    "anterior": null,
+    "valor": 200.0
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "E3",
+    "anterior": null,
+    "valor": 55
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "G3",
+    "anterior": null,
+    "valor": 50
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "I3",
+    "anterior": null,
+    "valor": 45
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "K3",
+    "anterior": null,
+    "valor": 40
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A2",
+    "anterior": null,
+    "valor": "PC-001"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B2",
+    "anterior": null,
+    "valor": "2022-04-15"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D2",
+    "anterior": null,
+    "valor": 1100
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G2",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A3",
+    "anterior": null,
+    "valor": "PC-002"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B3",
+    "anterior": null,
+    "valor": "2022-10-14"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D3",
+    "anterior": null,
+    "valor": 900
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G3",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A4",
+    "anterior": null,
+    "valor": "PC-003"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B4",
+    "anterior": null,
+    "valor": "2023-04-14"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D4",
+    "anterior": null,
+    "valor": 1100
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G4",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A5",
+    "anterior": null,
+    "valor": "PC-004"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B5",
+    "anterior": null,
+    "valor": "2023-10-16"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D5",
+    "anterior": null,
+    "valor": 900
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G5",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A6",
+    "anterior": null,
+    "valor": "PC-005"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B6",
+    "anterior": null,
+    "valor": "2024-04-15"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D6",
+    "anterior": null,
+    "valor": 1100
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G6",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A7",
+    "anterior": null,
+    "valor": "PC-006"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B7",
+    "anterior": null,
+    "valor": "2024-10-15"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D7",
+    "anterior": null,
+    "valor": 900
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G7",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A8",
+    "anterior": null,
+    "valor": "PC-007"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B8",
+    "anterior": null,
+    "valor": "2025-04-15"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D8",
+    "anterior": null,
+    "valor": 1100
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G8",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A9",
+    "anterior": null,
+    "valor": "PC-008"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B9",
+    "anterior": null,
+    "valor": "2025-10-15"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D9",
+    "anterior": null,
+    "valor": 900
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G9",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A10",
+    "anterior": null,
+    "valor": "PC-009"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B10",
+    "anterior": null,
+    "valor": "2026-03-16"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D10",
+    "anterior": null,
+    "valor": 900
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G10",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A11",
+    "anterior": null,
+    "valor": "PC-010"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B11",
+    "anterior": null,
+    "valor": "2026-05-15"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D11",
+    "anterior": null,
+    "valor": 900
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G11",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A12",
+    "anterior": null,
+    "valor": "PC-011"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B12",
+    "anterior": null,
+    "valor": "2026-06-15"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D12",
+    "anterior": null,
+    "valor": 700
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G12",
+    "anterior": null,
+    "valor": "Não"
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "D5",
+    "anterior": null,
+    "valor": "2026-06-30"
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "D6",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "C13",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 45
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "C14",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 35
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "BP2",
+    "anterior": null,
+    "valor": 5
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "BP3",
+    "anterior": null,
+    "valor": 2
+   }
+  ],
+  "03_Itens_Valido.xlsx": [
+   {
+    "aba": "CONTROLE",
+    "celula": "B1",
+    "anterior": "SELECIONE AQUI",
+    "valor": "Itens Consumidos"
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "A2",
+    "anterior": null,
+    "valor": "A"
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "B2",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 100
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "C2",
+    "anterior": null,
+    "valor": 100.0
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "E2",
+    "anterior": null,
+    "valor": 90
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "G2",
+    "anterior": null,
+    "valor": 80
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "I2",
+    "anterior": null,
+    "valor": 65
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "K2",
+    "anterior": null,
+    "valor": 75
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "A3",
+    "anterior": null,
+    "valor": "N001"
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "C3",
+    "anterior": null,
+    "valor": 200.0
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "I3",
+    "anterior": null,
+    "valor": 30
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "K3",
+    "anterior": null,
+    "valor": 25
+   },
+   {
+    "aba": "aditivos",
+    "celula": "A2",
+    "anterior": null,
+    "valor": "N001"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "B2",
+    "anterior": null,
+    "valor": "2024-03-01"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "D2",
+    "anterior": null,
+    "valor": "Acréscimo - novo item"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "E2",
+    "anterior": null,
+    "valor": 40
+   },
+   {
+    "aba": "aditivos",
+    "celula": "G2",
+    "anterior": null,
+    "valor": "C2"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "H2",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "M2",
+    "anterior": null,
+    "valor": "Nao"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "A3",
+    "anterior": null,
+    "valor": "A"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "B3",
+    "anterior": null,
+    "valor": "2025-06-16"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "D3",
+    "anterior": null,
+    "valor": "Acrescimo"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "E3",
+    "anterior": null,
+    "valor": 20
+   },
+   {
+    "aba": "aditivos",
+    "celula": "H3",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "M3",
+    "anterior": null,
+    "valor": "Nao"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "A4",
+    "anterior": null,
+    "valor": "A"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "B4",
+    "anterior": null,
+    "valor": "2026-05-15"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "D4",
+    "anterior": null,
+    "valor": "Supressao"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "E4",
+    "anterior": null,
+    "valor": 10
+   },
+   {
+    "aba": "aditivos",
+    "celula": "H4",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "M4",
+    "anterior": null,
+    "valor": "Nao"
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "A2",
+    "anterior": null,
+    "valor": "A"
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "B2",
+    "anterior": null,
+    "valor": 100
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "C2",
+    "anterior": null,
+    "valor": 100.0
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "E2",
+    "anterior": null,
+    "valor": 10
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "G2",
+    "anterior": null,
+    "valor": 10
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "I2",
+    "anterior": null,
+    "valor": 15
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "K2",
+    "anterior": null,
+    "valor": 10
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "M2",
+    "anterior": null,
+    "valor": 15
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "AQ2",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "AR2",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "AS2",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "AT2",
+    "anterior": null,
+    "valor": 5
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "A3",
+    "anterior": null,
+    "valor": "N001"
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "B3",
+    "anterior": null,
+    "valor": 40
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "C3",
+    "anterior": null,
+    "valor": 200.0
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "I3",
+    "anterior": null,
+    "valor": 10
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "K3",
+    "anterior": null,
+    "valor": 5
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "M3",
+    "anterior": null,
+    "valor": 5
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "AQ3",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "AR3",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "AS3",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "AT3",
+    "anterior": null,
+    "valor": 2
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "D5",
+    "anterior": null,
+    "valor": "2026-06-30"
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "D6",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "C13",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 50
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "C14",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 20
+   }
+  ],
+  "04_Financeiro_Bloqueio.xlsx": [
+   {
+    "aba": "CONTROLE",
+    "celula": "B1",
+    "anterior": "SELECIONE AQUI",
+    "valor": "Financeiro (Mensalidade)"
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "A2",
+    "anterior": null,
+    "valor": "A"
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "B2",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 100
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "C2",
+    "anterior": null,
+    "valor": 100.0
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "E2",
+    "anterior": null,
+    "valor": 80
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "A3",
+    "anterior": null,
+    "valor": "B"
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "B3",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 60
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "C3",
+    "anterior": null,
+    "valor": 200.0
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "E3",
+    "anterior": null,
+    "valor": 50
+   },
+   {
+    "aba": "aditivos",
+    "celula": "A2",
+    "anterior": null,
+    "valor": "A"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "B2",
+    "anterior": null,
+    "valor": "2023-03-15"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "D2",
+    "anterior": null,
+    "valor": "Acrescimo"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "E2",
+    "anterior": null,
+    "valor": 20
+   },
+   {
+    "aba": "aditivos",
+    "celula": "H2",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "M2",
+    "anterior": null,
+    "valor": "Nao"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "A3",
+    "anterior": null,
+    "valor": "B"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "B3",
+    "anterior": null,
+    "valor": "2023-04-14"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "D3",
+    "anterior": null,
+    "valor": "Supressao"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "E3",
+    "anterior": null,
+    "valor": 10
+   },
+   {
+    "aba": "aditivos",
+    "celula": "H3",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "M3",
+    "anterior": null,
+    "valor": "Nao"
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C2",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C3",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C4",
+    "anterior": null,
+    "valor": 1100
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C5",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C6",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C7",
+    "anterior": null,
+    "valor": 900
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C8",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C9",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C10",
+    "anterior": null,
+    "valor": 1100
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C11",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C12",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C13",
+    "anterior": null,
+    "valor": 900
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C14",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C15",
+    "anterior": null,
+    "valor": 900
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C16",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C17",
+    "anterior": null,
+    "valor": 900
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C18",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "financeiro",
+    "celula": "C19",
+    "anterior": null,
+    "valor": 700
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "D5",
+    "anterior": null,
+    "valor": "2023-06-30"
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "D6",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "C13",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 85
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "C14",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 35
+   }
+  ],
+  "05_PCs_Bloqueio.xlsx": [
+   {
+    "aba": "CONTROLE",
+    "celula": "B1",
+    "anterior": "SELECIONE AQUI",
+    "valor": "PC (Pedidos de Compra)"
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "A2",
+    "anterior": null,
+    "valor": "A"
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "B2",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 100
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "C2",
+    "anterior": null,
+    "valor": 100.0
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "E2",
+    "anterior": null,
+    "valor": 90
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "G2",
+    "anterior": null,
+    "valor": 80
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "I2",
+    "anterior": null,
+    "valor": 70
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "K2",
+    "anterior": null,
+    "valor": 60
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "A3",
+    "anterior": null,
+    "valor": "B"
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "B3",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 60
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "C3",
+    "anterior": null,
+    "valor": 200.0
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "E3",
+    "anterior": null,
+    "valor": 55
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "G3",
+    "anterior": null,
+    "valor": 50
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "I3",
+    "anterior": null,
+    "valor": 45
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "K3",
+    "anterior": null,
+    "valor": 40
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A2",
+    "anterior": null,
+    "valor": "PC-001"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B2",
+    "anterior": null,
+    "valor": "2022-04-15"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D2",
+    "anterior": null,
+    "valor": 1100
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G2",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A3",
+    "anterior": null,
+    "valor": "PC-002"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B3",
+    "anterior": null,
+    "valor": "2022-10-14"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D3",
+    "anterior": null,
+    "valor": 900
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G3",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A4",
+    "anterior": null,
+    "valor": "PC-003"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B4",
+    "anterior": null,
+    "valor": "2023-04-14"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D4",
+    "anterior": null,
+    "valor": 1100
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G4",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A5",
+    "anterior": null,
+    "valor": "PC-004"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B5",
+    "anterior": null,
+    "valor": "2023-10-16"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D5",
+    "anterior": null,
+    "valor": 900
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G5",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A6",
+    "anterior": null,
+    "valor": "PC-005"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B6",
+    "anterior": null,
+    "valor": "2024-04-15"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D6",
+    "anterior": null,
+    "valor": 1100
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G6",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A7",
+    "anterior": null,
+    "valor": "PC-006"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B7",
+    "anterior": null,
+    "valor": "2024-10-15"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D7",
+    "anterior": null,
+    "valor": 900
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G7",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A8",
+    "anterior": null,
+    "valor": "PC-007"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B8",
+    "anterior": null,
+    "valor": "2025-04-15"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D8",
+    "anterior": null,
+    "valor": 1100
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G8",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A9",
+    "anterior": null,
+    "valor": "PC-008"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B9",
+    "anterior": null,
+    "valor": "2025-10-15"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D9",
+    "anterior": null,
+    "valor": 900
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G9",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A10",
+    "anterior": null,
+    "valor": "PC-009"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B10",
+    "anterior": null,
+    "valor": "2026-03-16"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D10",
+    "anterior": null,
+    "valor": 900
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G10",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A11",
+    "anterior": null,
+    "valor": "PC-010"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B11",
+    "anterior": null,
+    "valor": "2026-05-15"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D11",
+    "anterior": null,
+    "valor": 900
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G11",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "A12",
+    "anterior": null,
+    "valor": "PC-011"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "B12",
+    "anterior": null,
+    "valor": "2026-06-15"
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "D12",
+    "anterior": null,
+    "valor": 700
+   },
+   {
+    "aba": "itens_PC",
+    "celula": "G12",
+    "anterior": null,
+    "valor": "Não"
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "D5",
+    "anterior": null,
+    "valor": "2026-06-30"
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "D6",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "C13",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 45
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "C14",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 35
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "BP2",
+    "anterior": null,
+    "valor": 16
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "BP3",
+    "anterior": null,
+    "valor": 2
+   }
+  ],
+  "06_Itens_Bloqueio.xlsx": [
+   {
+    "aba": "CONTROLE",
+    "celula": "B1",
+    "anterior": "SELECIONE AQUI",
+    "valor": "Itens Consumidos"
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "A2",
+    "anterior": null,
+    "valor": "A"
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "B2",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 100
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "C2",
+    "anterior": null,
+    "valor": 100.0
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "E2",
+    "anterior": null,
+    "valor": 90
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "G2",
+    "anterior": null,
+    "valor": 80
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "I2",
+    "anterior": null,
+    "valor": 65
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "K2",
+    "anterior": null,
+    "valor": 75
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "A3",
+    "anterior": null,
+    "valor": "N001"
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "C3",
+    "anterior": null,
+    "valor": 200.0
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "I3",
+    "anterior": null,
+    "valor": 30
+   },
+   {
+    "aba": "itens_Remanesc",
+    "celula": "K3",
+    "anterior": null,
+    "valor": 25
+   },
+   {
+    "aba": "aditivos",
+    "celula": "A2",
+    "anterior": null,
+    "valor": "N001"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "B2",
+    "anterior": null,
+    "valor": "2024-03-01"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "D2",
+    "anterior": null,
+    "valor": "Acréscimo - novo item"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "E2",
+    "anterior": null,
+    "valor": 40
+   },
+   {
+    "aba": "aditivos",
+    "celula": "G2",
+    "anterior": null,
+    "valor": "C2"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "H2",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "M2",
+    "anterior": null,
+    "valor": "Nao"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "A3",
+    "anterior": null,
+    "valor": "A"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "B3",
+    "anterior": null,
+    "valor": "2025-06-16"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "D3",
+    "anterior": null,
+    "valor": "Acrescimo"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "E3",
+    "anterior": null,
+    "valor": 20
+   },
+   {
+    "aba": "aditivos",
+    "celula": "H3",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "M3",
+    "anterior": null,
+    "valor": "Nao"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "A4",
+    "anterior": null,
+    "valor": "A"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "B4",
+    "anterior": null,
+    "valor": "2026-05-15"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "D4",
+    "anterior": null,
+    "valor": "Supressao"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "E4",
+    "anterior": null,
+    "valor": 10
+   },
+   {
+    "aba": "aditivos",
+    "celula": "H4",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "aditivos",
+    "celula": "M4",
+    "anterior": null,
+    "valor": "Nao"
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "A2",
+    "anterior": null,
+    "valor": "A"
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "B2",
+    "anterior": null,
+    "valor": 105
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "C2",
+    "anterior": null,
+    "valor": 100.0
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "E2",
+    "anterior": null,
+    "valor": 10
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "G2",
+    "anterior": null,
+    "valor": 10
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "I2",
+    "anterior": null,
+    "valor": 15
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "K2",
+    "anterior": null,
+    "valor": 10
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "M2",
+    "anterior": null,
+    "valor": 15
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "AQ2",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "AR2",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "AS2",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "AT2",
+    "anterior": null,
+    "valor": 5
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "A3",
+    "anterior": null,
+    "valor": "N001"
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "B3",
+    "anterior": null,
+    "valor": 40
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "C3",
+    "anterior": null,
+    "valor": 200.0
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "I3",
+    "anterior": null,
+    "valor": 10
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "K3",
+    "anterior": null,
+    "valor": 5
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "M3",
+    "anterior": null,
+    "valor": 5
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "AQ3",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "AR3",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "AS3",
+    "anterior": null,
+    "valor": 0
+   },
+   {
+    "aba": "itens_Consumidos",
+    "celula": "AT3",
+    "anterior": null,
+    "valor": 2
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "D5",
+    "anterior": null,
+    "valor": "2026-06-30"
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "D6",
+    "anterior": null,
+    "valor": "Sim"
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "C13",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 50
+   },
+   {
+    "aba": "CICLO_EM_EXECUCAO",
+    "celula": "C14",
+    "anterior": "<fórmula-padrão de entrada>",
+    "valor": 20
+   }
+  ]
+ }
+}

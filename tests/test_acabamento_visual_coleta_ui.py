@@ -357,8 +357,19 @@ def test_titulo_da_tabela1_ocupa_a8_d8_sem_mesclagem(em_branco):
     # retroativo POTENCIAL e o fechamento "RETROATIVO CONSIDERADO NO VTA".
     # Fora do metodo PC toda a faixa devolve "" e o separador continua
     # visualmente vazio — e por isso que cada formula comeca pelo gate.
+    import _potencial_pc_cobertura_1236 as rp1
+    aba = _aba_tecnica_resultados(em_branco)
     for endereco in ("A8", "C8", "D8", "E8"):
         formula = str(res[endereco].value or "")
+        if (aba, endereco) in rp1.ENVOLTORIOS:
+            # RP-1 (12.36): envoltorio externo exato da camada. A condicao exige
+            # B4="PCs" e o ramo falso e a formula homologada, que continua
+            # comecando pelo gate — fora do metodo PC a celula segue devolvendo "".
+            cond, novo = rp1.ENVOLTORIOS[(aba, endereco)]
+            assert cond.startswith('AND(MEMORIA_RESULTADOS!$B$4="PCs",'), endereco
+            prefixo = f"=IF({cond},{novo},"
+            assert formula.startswith(prefixo) and formula.endswith(")"), endereco
+            formula = "=" + formula[len(prefixo):-1]
         assert formula.startswith('=IF(MEMORIA_RESULTADOS!$B$4<>"PCs",""') or             formula.startswith('=IF(OR(MEMORIA_RESULTADOS!$B$4<>"PCs"'), endereco
     # PC-UX-1 renomeou o titulo do bloco 1.
     assert res["A9"].value == "1. COMO O VTA FOI CALCULADO"

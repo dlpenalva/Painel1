@@ -2268,6 +2268,14 @@ def obter_coleta_oficial_bytes() -> bytes:
     # quantitativa explícita; sem ela, as travas 12.33 continuam bloqueando.
     from _travas_temporais_1236 import instalar_travas_temporais
     instalar_travas_temporais(wb)
+    # 12.36 (RP-1): o retroativo potencial de PCs integra o VTA uma única vez —
+    # o já contemplado na valorização atualizada do ciclo vigente não é somado
+    # de novo; o apurado continua demonstrado e destacado.
+    from _potencial_pc_cobertura_1236 import instalar_cobertura_potencial_pc
+    instalar_cobertura_potencial_pc(wb)
+    # 12.36: com o VTA fechado, a composição não exibe parcelas não comprovadas.
+    from _apresentacao_bloqueio_1236 import instalar_apresentacao_bloqueio
+    instalar_apresentacao_bloqueio(wb)
     from _guia_visual_vta import finalizar_painel_visual
     finalizar_painel_visual(wb)
     # Coleta 12.16: cabeçalho D66 ocupa duas linhas; preservar altura maior.

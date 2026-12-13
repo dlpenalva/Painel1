@@ -622,6 +622,7 @@
     "vta_natureza": "INDETERMINADO",
     "vta_retroativo_potencial": null,
     "vta_retroativo_potencial_apurado": null,
+    "vta_retroativo_potencial_contemplado": null,
     "vta_saldo_remanescente_atualizado": null,
     "vta_sem_potencial": null,
     "vta_tem_parcela_potencial": false,

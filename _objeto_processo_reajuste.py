@@ -533,6 +533,8 @@ def _montar_vta_composicao(leitura: dict[str, Any]) -> dict[str, Any]:
         "valor_sem_potencial": comp.get("vta_sem_potencial"),
         "retroativo_potencial": comp.get("retroativo_potencial_vta"),
         "retroativo_potencial_apurado": comp.get("retroativo_potencial_apurado"),
+        # RP-1: positivo apurado = ja contemplado (valorizacao do vigente) + adicional.
+        "retroativo_potencial_contemplado": comp.get("retroativo_potencial_contemplado"),
         "tem_potencial_apurado": bool(comp.get("tem_potencial_apurado")),
         "tem_parcela_potencial": bool(comp.get("tem_parcela_potencial")),
         "bloqueia_formalizacao": bool(comp.get("bloqueia_formalizacao")),
@@ -1217,6 +1219,10 @@ def _montar_memoria_por_ciclo(
                 "retroativo_potencial_apurado"
             ),
             "retroativo_potencial_vta": composicao.get("retroativo_potencial_vta"),
+            # RP-1: parcela ja contemplada na valorizacao do ciclo vigente.
+            "retroativo_potencial_contemplado": composicao.get(
+                "retroativo_potencial_contemplado"
+            ),
             "tem_potencial_apurado": bool(composicao.get("tem_potencial_apurado")),
             "tem_parcela_potencial": bool(composicao.get("tem_parcela_potencial")),
             "potencial_por_ciclo": list(composicao.get("potencial_por_ciclo") or []),

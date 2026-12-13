@@ -277,6 +277,10 @@ def _valores(wb):
 def _declarada(aba, coord):
     """Células que as camadas 12.36 podem escrever (ver docs/FINANCEIRO_ADITIVOS_TRAVAS_TEMPORAIS.md)."""
     from openpyxl.utils.cell import coordinate_from_string
+    import _apresentacao_bloqueio_1236 as ab
+    import _potencial_pc_cobertura_1236 as rp1
+    if (aba, coord) in rp1.CELULAS_DECLARADAS | ab.CELULAS_DECLARADAS:  # RP-1 e VTA fechado
+        return True
     col, lin = coordinate_from_string(coord)
     if aba == "MEMORIA_RESULTADOS":
         return (col in ("BH", *tt.COLUNAS_MEMORIA)
@@ -295,17 +299,24 @@ def _declarada(aba, coord):
 def test_camadas_1236_so_alteram_celulas_declaradas(monkeypatch):
     """Percentuais, admissibilidade, fatores, arredondamento do VU e leiaute: idênticos à 12.35."""
     import _financeiro_aditivos_1236 as fa
+    import _potencial_pc_cobertura_1236 as rp1
     com = _valores(load_workbook(io.BytesIO(obter_coleta_oficial_bytes())))
     monkeypatch.setattr(fa, "instalar_financeiro_aditivos", lambda wb: None)
     monkeypatch.setattr(tt, "instalar_travas_temporais", lambda wb: None)
+    monkeypatch.setattr(rp1, "instalar_cobertura_potencial_pc", lambda wb: None)
+    import _apresentacao_bloqueio_1236 as ab
+    monkeypatch.setattr(ab, "instalar_apresentacao_bloqueio", lambda wb: None)
     sem = _valores(load_workbook(io.BytesIO(obter_coleta_oficial_bytes())))
     alteradas = {k for k in sem.keys() | com.keys() if sem.get(k) != com.get(k)}
     assert alteradas, "camadas 12.36 não instaladas"
     fora = sorted(k for k in alteradas if not _declarada(*k))
     assert not fora, fora[:20]
+    # RP-1 só apresenta (itens_PC!M19/S19 e textos da RESULTADOS) — nenhuma
+    # outra célula dessas abas muda.
     for aba in ("parametros", "historico_VU", "CONTROLE", "aditivos", "financeiro", "itens_PC",
                 "posicao_contratual", "CICLO_EM_EXECUCAO", "RESULTADOS"):
-        assert not [k for k in alteradas if k[0] == aba], aba
+        assert not [k for k in alteradas if k[0] == aba
+                    and k not in rp1.CELULAS_DECLARADAS | ab.CELULAS_DECLARADAS], aba
     # Nenhuma célula preexistente foi apagada (só substituída nas declaradas).
     assert not [k for k in sem.keys() - com.keys()]
 

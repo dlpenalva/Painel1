@@ -196,23 +196,37 @@ def test_cenario4_pc_posterior_ao_corte_fora_do_potencial():
     _provar_composicao(comp)
 
 
-def test_cenario4_pc_do_ciclo_vigente_integra_o_potencial():
-    """PC-VTA-POT-TOTAL-1 (regra patria): o ciclo do PC nao limita mais.
+def test_cenario4_pc_do_ciclo_vigente_potencial_ja_contemplado_na_abertura():
+    """RP-1 (12.36): o potencial do PC do ciclo vigente integra o VTA UMA vez.
 
-    A BASE do PC do ciclo vigente continua fora da execucao (regra petrea do
-    mesmo corte, contra o remanescente integral), mas a parcela POTENCIAL dele
-    passa a integrar o VTA — o objetivo prudencial e nao subdimensionar.
+    Antes (PC-VTA-POT-TOTAL-1) este teste exigia VTA = 1.000 + 660 + 70. O
+    ciclo vigente (C2), porém, entra pela abertura valorizada ao VU de C2
+    (4 x 110,00 + 1 x 220,00 = 660,00): todo consumo de C2, inclusive o do PC
+    de C2, já está nesse valor COM o reajuste. Somar os 70,00 do potencial
+    contava o reajuste de C2 duas vezes. Demonstração: o PC (base 700,00,
+    potencial 70,00) vale 770,00 atualizado — e esse consumo sai da abertura
+    atualizada de C2; a base NÃO entra na execução (regra pétrea do mesmo
+    corte) e o potencial NÃO entra na linha adicional.
+
+    O potencial continua apurado, identificado por ciclo e publicado como
+    "já contemplado" — nunca some (RP-1).
     """
     pcs = [
         _pc("C0", 1000.0),
         _pc("C2", 700.0, potencial=70.0),   # C2 e o ciclo vigente
     ]
     comp = C.montar_composicao_vta(_leitura(pcs))
-    assert comp["retroativo_potencial_vta"] == 70.0
+    assert comp["retroativo_potencial_apurado"] == 70.0
+    assert comp["retroativo_potencial_positivo_apurado"] == 70.0
+    assert comp["retroativo_potencial_contemplado"] == 70.0
+    assert comp["tem_potencial_contemplado"] is True
+    assert comp["retroativo_potencial_vta"] == 0.0          # nada adicional
+    assert comp["tem_parcela_potencial"] is False
     assert comp["potencial_por_ciclo"] == [{"ciclo": "C2", "valor": 70.0}]
-    # a base de 700,00 NAO entrou na execucao: o VTA sem potencial nao mudou.
+    # a base de 700,00 NAO entrou na execucao e o potencial nao foi somado:
     assert comp["vta_sem_potencial"] == round(1000.0 + REMANESCENTE_C2, 2)
-    assert comp["vta_composicao"] == round(1000.0 + REMANESCENTE_C2 + 70.0, 2)
+    assert comp["vta_composicao"] == round(1000.0 + REMANESCENTE_C2, 2)
+    assert any("nao e somado de novo" in a for a in comp["alertas"])
     _provar_composicao(comp)
 
 
@@ -542,22 +556,27 @@ def test_documentos_sem_potencial_mantem_duas_parcelas():
 # Os tres cenarios focais exigidos pela tarefa. Nada alem deles.
 # ---------------------------------------------------------------------------
 def test_regra_patria_cenario_a_todo_potencial_positivo_integra_o_vta():
-    """CENARIO A — VTA = VTA sem potencial + TODO o potencial positivo.
+    """CENARIO A — TODO o potencial positivo integra o VTA, uma única vez.
 
-    Inclusive o do ciclo VIGENTE, que a regra anterior excluia. Este e o caso
-    real observado: potencial visivel no XLS que nao chegava ao VTA.
+    Inclusive o do ciclo VIGENTE, que a regra mais antiga ignorava. RP-1
+    (12.36): o do ciclo vigente (90,00) já está DENTRO do VTA pela abertura de
+    C2 valorizada ao VU atualizado — é "já contemplado"; o do ciclo encerrado
+    (30,00) não está em parcela nenhuma e é a parcela ADICIONAL. Antes a
+    expectativa era 120,00 adicionais, o que contava os 90,00 duas vezes.
     """
     pcs = [
         _pc("C0", 1000.0),
         _pc("C1", 500.0, potencial=30.0),    # ciclo encerrado
-        _pc("C2", 700.0, potencial=90.0),    # ciclo VIGENTE (antes: ignorado)
+        _pc("C2", 700.0, potencial=90.0),    # ciclo VIGENTE (na abertura de C2)
     ]
     comp = C.montar_composicao_vta(_leitura(pcs))
     sem_potencial = round(1000.0 + 500.0 + REMANESCENTE_C2, 2)
     assert comp["vta_sem_potencial"] == sem_potencial
-    assert comp["retroativo_potencial_vta"] == 120.0          # 30 + 90
-    assert comp["retroativo_potencial_apurado"] == 120.0
-    assert comp["vta_composicao"] == round(sem_potencial + 120.0, 2)
+    assert comp["retroativo_potencial_apurado"] == 120.0          # 30 + 90, visivel
+    assert comp["retroativo_potencial_positivo_apurado"] == 120.0
+    assert comp["retroativo_potencial_contemplado"] == 90.0       # C2 vigente
+    assert comp["retroativo_potencial_vta"] == 30.0               # C1 adicional
+    assert comp["vta_composicao"] == round(sem_potencial + 30.0, 2)
     _provar_composicao(comp)
 
 
@@ -630,10 +649,15 @@ def test_regra_patria_potencial_entra_exatamente_uma_vez():
         _pc("C1", 800.0, potencial=80.0, entra="Nao"),
     ]
     comp = C.montar_composicao_vta(_leitura(pcs))
-    # 10 (C0) + 40 (C1) + 90 (C2 vigente); 99 fora do corte e 80 excluido ficam fora.
-    assert comp["retroativo_potencial_vta"] == 140.0
+    # Apurado positivo: 10 (C0) + 40 (C1) + 90 (C2 vigente); 99 fora do corte e
+    # 80 excluido ficam fora. RP-1: os 90 do vigente ja estao na abertura de C2
+    # valorizada ao VU atualizado; a parcela ADICIONAL e 10 + 40 = 50 (antes a
+    # expectativa era 140, que contava os 90 duas vezes).
+    assert comp["retroativo_potencial_positivo_apurado"] == 140.0
+    assert comp["retroativo_potencial_contemplado"] == 90.0
+    assert comp["retroativo_potencial_vta"] == 50.0
     linhas_potencial = [l for l in comp["linhas"] if l.get("natureza") == "POTENCIAL"]
     assert len(linhas_potencial) == 1
-    assert linhas_potencial[0]["valor_atualizado"] == 140.0
-    assert comp["vta_composicao"] == round(comp["vta_sem_potencial"] + 140.0, 2)
+    assert linhas_potencial[0]["valor_atualizado"] == 50.0
+    assert comp["vta_composicao"] == round(comp["vta_sem_potencial"] + 50.0, 2)
     _provar_composicao(comp)

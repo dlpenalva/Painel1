@@ -585,6 +585,9 @@ def adaptar_coleta_reajuste_para_documentos(
         "valor_calculado_sem_aditivos": valor_total,
         "valor_atualizado_contrato": valor_total,
         "pendencia_efeito_financeiro": pendencia_efeito_financeiro,
+        # 12.36: trava E6 — o Excel suprime o retroativo (RESULTADOS!C9 "—");
+        # o consolidado não pode reexpô-lo por outra fonte (p.ex. PCs canônicos).
+        "retroativo_suprimido_e6": trava_e6,
         "valor_global_financeiro": valor_total,
         "total_aditivos_atualizados": total_aditivos,
         "total_aditivos_informativos": 0.0,

@@ -4413,6 +4413,11 @@ def ler_masterfile_v10(
     )
     from _pc_posicao_1214 import ler_prova_posicao_pc
     res["prova_posicao_pc_1214"] = ler_prova_posicao_pc(wb)
+    # 12.36 (RP-1): cobertura do retroativo potencial pela valorização do
+    # ciclo vigente — data da abertura de referência e espelho Excel (BP).
+    from _potencial_pc_cobertura_1236 import ler_cobertura_excel, ler_referencia_abertura_pc
+    res["referencia_abertura_pc"] = ler_referencia_abertura_pc(wb)
+    res["potencial_pc_cobertura_1236"] = ler_cobertura_excel(wb)
     from _financeiro_pendente_1214 import ler_financeiro_pendente
     res["financeiro_pendente"] = ler_financeiro_pendente(wb,res)
     from _saldo_temporal_comum import ler_saldo_temporal_comum

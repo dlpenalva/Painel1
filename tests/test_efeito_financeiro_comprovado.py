@@ -149,7 +149,11 @@ def _processar(nome: str, monkeypatch=None, *, pendente: bool = False):
 
 @pytest.mark.parametrize("nome, vta", [
     ("coleta_11_financeiro", 1_340_973.60),
-    ("coleta_11_pc", 299_670.40),
+    # RP-1 (12.36): 299.670,40 do XLS 11.x somava de novo T39 = 7.436,80, o
+    # potencial de PCs do ciclo vigente ja contido na execucao/saldo. Dupla
+    # contagem demonstrada em test_compatibilidade_coleta_retroativa::
+    # test_rp1_coleta_pc_anterior_com_potencial_do_vigente_fica_bloqueada.
+    ("coleta_11_pc", 292_233.60),
     ("coleta_11_consumidos", 289_514.88),
 ])
 def test_metodos_integros_preservam_vta_e_formalizacao(nome, vta):
