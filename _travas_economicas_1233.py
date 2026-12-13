@@ -53,8 +53,9 @@ MOTIVO_E4 = ("VTA Itens Consumidos não emitido: há ciclo com início do efeito
 MOTIVO_E6 = ("VTA e retroativo não emitidos: há novo item contratual com VU original já reajustado "
              "(base econômica posterior a C0). Pagamentos, PCs e consumos do método recebem o fator "
              "acumulado integral e reajustariam de novo os ciclos já incorporados ao VU. Em Financeiro "
-             "e PCs o bloqueio cede só quando a base é demonstrável sem rateio: posição física na data "
-             "de corte sem consumo do item novo (CICLO_EM_EXECUCAO com D5 = corte). "
+             "e PCs o bloqueio cede só quando nenhum valor de execução pode conter o item novo: nenhum "
+             "PC com data entre o nascimento do item e o corte, ou nenhuma competência com valor desde o "
+             "mês do nascimento (zeros explícitos); sem subdividir PCs. "
              "Caso contrário, use a fonte Último VTA formalizado ou apuração específica do novo item.")
 MOTIVO_E7 = ("VTA Itens Consumidos não emitido: a QTD_CONTRATADA de itens_Consumidos não corresponde "
              "à quantidade original + acréscimos/supressões registrados em aditivos até o corte; o saldo "

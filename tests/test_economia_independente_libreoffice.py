@@ -221,11 +221,15 @@ CASOS = {
     # em Itens o consumo é itemizado e o novo item recebe só U_k/U_base; Financeiro e
     # PCs continuam fechados (sem dado por base). Retroativo reconhecido segue não publicado.
     "E6_AD_novo_itens": ("AD_novo_item_C3", ITENS, _itens_qtd_contratada_atual, "oraculo"),
-    # 12.36 (fechamento): em Financeiro/PCs a E6 cede quando a base é demonstrável sem
-    # rateio — item novo sem consumo até o corte (posição = contratada). Com consumo,
-    # E6_AD_novo_fin/pc acima seguem fechados.
-    "E6_AD_novo_sem_consumo_fin": ("AD_novo_item_C3_sem_consumo", FIN, _confirma_movimentos, "oraculo"),
-    "E6_AD_novo_sem_consumo_pc": ("AD_novo_item_C3_sem_consumo", PC, None, "oraculo"),
+    # 12.36 (fechamento, auditoria): a ausência de consumo físico do item novo NÃO prova a
+    # ausência de PC/pagamento que o contenha (solicitação feita e não executada). Com PCs e
+    # pagamentos depois do nascimento do item, a base não é demonstrável sem subdividir PCs:
+    # fecha. Sem nenhum PC/pagamento desde o nascimento, a E6 cede e o VTA = oráculo.
+    "E6_AD_novo_sem_consumo_fin": ("AD_novo_item_C3_sem_consumo", FIN, _confirma_movimentos, "fechado"),
+    "E6_AD_novo_sem_consumo_pc": ("AD_novo_item_C3_sem_consumo", PC, None, "fechado"),
+    "E6_AD_novo_sem_execucao_posterior_fin": ("AD_novo_item_C3_apos_ultima_execucao", FIN,
+                                              _confirma_movimentos, "oraculo"),
+    "E6_AD_novo_sem_execucao_posterior_pc": ("AD_novo_item_C3_apos_ultima_execucao", PC, None, "oraculo"),
     # A1/A3: os VTAs válidos emitem (acima); divergência real continua fechando.
     "A1N_pago_a_maior": ("S2_c4_precluso_intercalado_efeito_parcial", FIN, _pago_a_maior_no_ciclo, "fechado"),
     "A1N_pago_a_menor": ("S2_c4_precluso_intercalado_efeito_parcial", FIN, _pago_a_menor_no_ciclo, "fechado"),
@@ -241,6 +245,13 @@ CASOS = {
     # E3 (PCs): consumo do ciclo vigente antes do efeito ao VU anterior.
     "E3R_S3_pc_posicao": ("S3_c3_corte_no_meio_efeito_parcial", PC, _e3_consumo_antes_do_efeito, "oraculo"),
     "E3R_S3_pc_abertura": ("S3_c3_corte_no_meio_efeito_parcial", PC, _e3_consumo_antes_do_efeito_sem_posicao, "oraculo"),
+    # 12.36 (fechamento): aditivos entre a abertura e o corte já integram a abertura
+    # ajustada (QTD_REM_AJUSTADA_Ck) usada por BK/T23; a componente própria das
+    # alterações posteriores à abertura não é somada de novo.
+    "E3R_S3_pc_abertura_acrescimo_antes_do_efeito": ("AD_S3_acrescimo_entre_abertura_e_efeito", PC,
+                                                     _e3_consumo_antes_do_efeito_sem_posicao, "oraculo"),
+    "E3R_S3_pc_abertura_supressao_apos_efeito": ("AD_S3_supressao_apos_efeito", PC,
+                                                 _e3_consumo_antes_do_efeito_sem_posicao, "oraculo"),
     "E3N_S3_pc_excede_medido": ("S3_c3_corte_no_meio_efeito_parcial", PC, _e3_consumo_excede_o_medido, "fechado"),
     "E3N_S3_pc_zero_contraditorio": ("S3_c3_corte_no_meio_efeito_parcial", PC, _e3_zero_contra_pc_anterior, "fechado"),
     # E4 (Itens): consumo de cada ciclo antes do efeito ao fator anterior adquirido.

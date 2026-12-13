@@ -42,8 +42,8 @@ quando a posição existe mas não é adotada). `VU_{k−1}` vem de `historico_V
 preclusão conservando o fator anterior). Exige: efeito posterior à abertura e não posterior ao
 corte nem à data da posição; nenhum efeito de ciclo anterior após a abertura; quantidade para
 todos os itens, `0 ≤ q ≤ consumo medido` (ou `≤ abertura`); `CONTROLE!G29 ≠ "Sim"`; no ramo da
-abertura, nenhum aditivo a partir da abertura; zero informado com PC anterior ao efeito é
-contradição.
+abertura, nenhum aditivo posterior ao corte (aditivos entre a abertura e o corte já integram a
+abertura ajustada); zero informado com PC anterior ao efeito é contradição.
 
 **E4 — Itens Consumidos, ciclo com efeito posterior ao início da janela.** Entradas novas
 `itens_Consumidos!AQ:AT` (QTD de C1..C4 consumida antes do efeito). Valor do ciclo:
@@ -264,7 +264,7 @@ fail-closed. A revisão dessas expectativas fica fora do escopo.
 | E6 em PCs | **Ausência de dado** | `itens_PC` registra número, data, ciclo e valor do PC, sem item. Mesma impossibilidade de separar a parcela já reajustada. | Discriminação do PC por item ou por base econômica — decisão de leiaute/negócio. |
 | E3 com fonte temporal comum (`CONTROLE!G29 = "Sim"`) | **Insuficiência do motor e da prova** (reavaliada em 13/12/2026; solução **não localizada**) | Os dados bastam (BP + BO + posição). Mas a correção atravessa três camadas: (1) fórmula da execução do ciclo vigente em `MEMORIA_RESULTADOS!AY2:AY200` (`(D + BO)·VU_k` → `ROUND((D + BO − q)·VU_k, 2) + ROUND(q·VU_{k−1}, 2)`) e condição `q ≤ D + BO` em `BI2`; (2) espelho e validador do motor PC temporal 12.14 (`_pc_temporal_1214.apurar_execucao_pc_temporal`/`comprovar_pc_temporal`, que hoje exigem `AY = (consumido + intervalo)·VU_k`); (3) o oráculo independente (`tools/auditoria_economica/oraculo.py`/`cenarios.py`) **não modela** a fonte temporal comum — não há mundo, preenchimento (`G29`, posição anterior ao corte, BO, R78) nem esperado. Implementar seria uma nova metodologia no motor 12.14 sem prova independente pronta. | 1) modelo G29 no oráculo (posição na abertura + consumo do intervalo por item, com efeito no meio do ciclo); 2) cenários positivos e negativos (q > D + BO, q ausente, zero contraditório); 3) só então AY/BI2 e o espelho 12.14, com Excel nativo e LibreOffice. |
 | Efeito posterior ao corte (E3/E4) | **Decisão de regra de negócio** | Todo consumo até o corte é anterior ao efeito (valoração por VU_{k−1} é determinável), mas o saldo no corte depende de quando será executado: valorizá-lo por U_k (reajuste concedido) ou U_{k−1} (ainda não vigente no corte) não decorre dos dados nem do motor. | Definição normativa do critério de valoração do saldo quando o efeito é posterior ao corte. |
-| E3 no ramo da abertura com aditivo a partir da abertura | Insuficiência do motor (restrição conservadora) | A abertura mede a quantidade antes do aditivo; o aditivo no ciclo vigente exigiria separar sua quantidade antes/depois do efeito. | Mesma evidência de BP por movimento — não coberta. |
+| E3 no ramo da abertura com aditivo a partir da abertura | **Encerrada no fechamento pós-auditoria** | A abertura de BK/T23 é `QTD_REM_AJUSTADA_Ck`, que já contém os aditivos do ciclo; o VU é por item, não por lote. Só aditivo posterior ao corte segue fechando. | Oráculo: acréscimo antes do efeito e supressão depois do efeito = Excel = Python. |
 
 ## Ambiente (auditado em 12/12/2026)
 - Interpretador: `C:\Users\danie\AppData\Local\Python\pythoncore-3.14-64\python.exe`
@@ -514,9 +514,9 @@ registradas como permanentes em `docs/REGRAS_PRIMARIAS_CL8US.md` (RP-2 a RP-9; R
 Causa raiz: com o efeito do ciclo vigente depois do corte, o saldo era valorado pelo VU do
 ciclo vigente — reajuste antecipado. Agora `MEMORIA_RESULTADOS!BI13` (ativo), `BI14` (risco:
 mais de um efeito pendente, efeito sem BI13 ou VU anterior ausente) e `BI15` (lacunas de VU)
-controlam envoltórios exatos em `CICLO_EM_EXECUCAO!E13:E211`, `Y2:Y201`, `D32` e `D33`
-(VU do ciclo anterior; `BQ` = saldo sem posição pelo VU anterior), e a E4 de Itens trata todo o
-consumo do ciclo como anterior ao efeito. `BF5`/`BF6` fecham com motivo específico (`PE`)
+controlam `CICLO_EM_EXECUCAO!E13:E211` (condição local, ver correção pós-auditoria), o índice
+do VU em `Y2:Y201`, `D32` (vazio: sem saldo demonstrado nessa via, o VTA fecha) e `D33`, e a E4
+de Itens trata todo o consumo do ciclo como anterior ao efeito. `BF5`/`BF6` fecham com motivo específico (`PE`)
 quando `BI14`. Python: `_avaliar_pe` (prova dupla com BI13/BI14), `ciclo_do_preco_no_corte`
 (motor, objeto do processo, potencial futuro e referência segura do Financeiro).
 
@@ -530,20 +530,16 @@ potencial do PC segue como parcela adicional (RP-1 inalterada). Python
 
 ### E6 em Financeiro/PCs demonstrável (RP-5)
 
-`MEMORIA_RESULTADOS!BR2:BR200` classifica cada item novo com base > C0 até o corte:
-`SEM_CONSUMO` (posição na data de corte = quantidade contratada) ou `BLOQUEIO`. `BI16` libera
-`BF9` e a prova do Financeiro (`BH3`) só sem nenhum `BLOQUEIO`; espelho Python
-`_avaliar_e6_finpc` com prova dupla. Ciclos embutidos já formalizados **não** liberam a E6: o
+Critério substituído na correção pós-auditoria (abaixo): `BI16`, célula única, sem a coluna
+`BR`; espelho Python `_avaliar_e6_finpc` com prova dupla. Ciclos embutidos já formalizados **não** liberam a E6: o
 oráculo não modela formalização (limitação abaixo).
 
 ### Orientações ao fiscal (RP-6)
 
 `_orientacoes_fiscal_1236.py`, última etapa da geração: título `aditivos!G1` = “O PREÇO DO ITEM
 NOVO CORRESPONDE A QUAL CICLO?” (lista C0..C4, `P` e semântica inalterados; o template mantém o
-cabeçalho homologado, conferido na geração); mensagens de entrada (caixa amarela, ≤ 255
-caracteres, sem restringir valores) em `financeiro!C`, `itens_PC!B/D/G`, quantidades de
-`itens_Consumidos`, posição de `itens_Remanesc`, `aditivos!B/G`; caixa amarela `financeiro!T2:Y11`
-com o texto aprovado na íntegra. Sem comentários de célula (exigência homologada).
+cabeçalho homologado, conferido na geração); desenho substituído na correção pós-auditoria (abaixo): só validações existentes e caixa
+`financeiro!A75:L78`. Sem comentários de célula (exigência homologada).
 
 ### Esperado (oráculo independente) × obtido (Excel nativo)
 
@@ -581,14 +577,82 @@ Retroativo reconhecido (`RESULTADOS!C9`) = oráculo em todos os emitidos (PE: 76
   antes do efeito por PC; `BI2` segue exigindo `CONTROLE!G29 <> "Sim"`. Especificação do que
   falta: dispensar `efeito <= D5` no ramo `T49 = 1` sob G29, `_e3_bj` com
   `d = D + N(itens_Remanesc!BO)` e `comprovar_pc_temporal` aceitando `T50 = BI10`.
-* **E3 pela abertura com aditivo a partir da fotografia e A3N:** divergência de posição sem
-  evidência segue fechando; nenhuma compensação entre itens.
+* **A3N:** divergência de posição sem evidência segue fechando; nenhuma compensação entre
+  itens. (E3 pela abertura com aditivo no ciclo: encerrada na correção pós-auditoria.)
 * **E6 com ciclos embutidos formalizados:** fechada (o oráculo não modela formalização).
 * **Compatibilidade:** Coletas 12.17 anteriores a este fechamento, sem `BP8`/`BI13`/`BI16`, são
   aceitas quando a prova dupla coincide; se o novo critério mudar o resultado, o VTA fecha e a
   orientação é gerar nova Coleta e copiar os dados preenchidos. A produção 12.16 não tem a área
   `BP`. Pagamento parcial de PC continua não suportado.
 * C5/Cn, arredondamento e leiaute geral: não alterados.
+
+## Correção pós-auditoria do commit 6fe838b (13/12/2026)
+
+Auditoria independente: REPROVADO, com base nos logs do GitHub. Causas e correções:
+
+1. **`XlsxLimiteError` no gate econômico** (173 falhas no LibreOffice; B26 = oráculo na
+   planilha, leitura barrada). O XML de worksheets recalculado passou de
+   `MAX_BYTES_XML_WORKSHEETS` (48 MiB, `_seguranca_xlsx.py`); a base `5a75659` já estava rente
+   ao teto e o commit acrescentou cerca de 500 KB de fórmulas por linha (coluna `BR`, envoltório
+   de `Y`, termo PE em `itens_Consumidos!H/J/L/N`, envoltório de `CICLO_EM_EXECUCAO!E`, coluna
+   `BQ`). Limite preservado. Fórmulas compactadas:
+   * `BR`/`BQ` removidas;
+   * `Y` só troca o índice do VU;
+   * `itens_Consumidos!H/J/L/N` leem o modo do ciclo em `BI17:BI20`, avaliado uma vez por ciclo;
+   * `BK` passa a usar `INDEX` (equivalente a `CHOOSE` para `T20` de 0 a 4).
+
+   XML de worksheets da Coleta (openpyxl): 40.497.415 bytes, contra 40.532.487 em `5a75659`
+   (que passava) e 41.257.071 em `6fe838b`.
+2. **Geometria do Financeiro 18 → 25 colunas** (caixa `T2:Y11`). O texto aprovado vai na
+   íntegra para `financeiro!A75:L78`, espaço livre ao lado das notas `M75:R78`. Ficam
+   preservadas as 18 colunas e as 78 linhas.
+3. **`CICLO_EM_EXECUCAO` lendo a memória do VTA** (contrato 29c1/29c2). `E13:E211` usa agora
+   uma condição local (`parametros`/`CONTROLE`): efeito do ciclo da aba posterior ao corte. Uma
+   divergência com `BI13` fecha o VTA por `BI14`. A assinatura estrutural nova é registrada com
+   prova diferencial: desfeito só esse ramo, volta a assinatura 12.15 `43ba2a…`.
+4. **Validações de dados alteradas** (DVs novas `aditivos!B2:B200` e `financeiro!C2:C73`).
+   Nenhuma validação é criada. Há mensagens de entrada só em `itens_PC!G2:G5001` (PC integral,
+   data da solicitação, valor sem os reajustes em apuração, sem divisão por item, pagamento
+   parcial não suportado) e `aditivos!G2:G200`. Os conjuntos exatos de DVs ficam inalterados.
+5. **E6 em Financeiro/PCs.** A ausência de consumo físico não prova a ausência de
+   PC/pagamento. `BI16` exige, para cada item novo com base > C0 até o corte:
+   * PCs: nenhum PC com data entre o nascimento do item e o corte;
+   * Financeiro: nenhuma competência com valor diferente de zero do mês do nascimento ao corte
+     (vazio conta como possível pagamento).
+
+   Não se exige subdivisão de PCs. `E6_AD_novo_sem_consumo_fin/pc` (com PCs/pagamentos depois do
+   nascimento) passam a **fechados**. Os IDs são deste PR.
+6. **Frente E3 pela abertura com aditivos no ciclo vigente: encerrada.** BK/T23 medem a abertura
+   em `QTD_REM_AJUSTADA_Ck`, que já contém esses aditivos. Só aditivo posterior ao corte fecha.
+   Defeito encontrado e corrigido no Python: a composição somava de novo a componente
+   `ALTERACAO_POSTERIOR_ABERTURA` sobre a abertura E3 (dupla contagem de Δ × VU_k).
+
+### Esperado (oráculo) × obtido (Excel nativo, casos afetados)
+
+| Caso | Oráculo | Excel | Python |
+|---|---|---|---|
+| E6_AD_novo_sem_execucao_posterior_fin (I2 nasce 15/11/2026, execução até out/2026) | 15.327,62 | 15.327,62 | CONCILIADO |
+| E6_AD_novo_sem_execucao_posterior_pc | 15.327,62 | 15.327,62 | CONCILIADO |
+| E6_AD_novo_sem_consumo_fin/pc (PCs/pagamentos depois do nascimento) | fechado | BF9 BLOQUEADO | fechado |
+| E3R_S3_pc_abertura_acrescimo_antes_do_efeito (+300 em 10/02/2026) | 65.876,65 | 65.876,65 | CONCILIADO |
+| E3R_S3_pc_abertura_supressao_apos_efeito (−200 em 15/04/2026) | 51.321,65 | 51.321,65 | CONCILIADO |
+| PE_S9_fin / PE_S9_pc / PE_S9_pc_abertura / PE_S9_itens | 55.693,75 / ,51 / ,51 / ,69 | iguais | CONCILIADO |
+| E3R_S3_pc_abertura / E4R_S3_itens / E6_AD_novo_itens | 57.143,65 / 57.143,57 / 15.343,65 | iguais | CONCILIADO |
+
+Gate econômico: 316 → 332 casos (nenhum removido).
+
+### Limitações justificadas
+
+* **G29 + E3:** o oráculo independente não modela a fonte temporal comum (PCs com posição
+  reconstruída). Sem demonstração econômica, o bloqueio segue (`BI2` exige `G29 <> "Sim"`).
+  Trata-se de insuficiência de demonstração, não de evidência do fiscal.
+* **E6 no Financeiro com item nascido depois da fotografia do ciclo vigente:** a E6 cede
+  (`BI16`), mas a referência segura do Financeiro (`BD6`, regra da 12.14) exige que toda linha
+  de `CICLO_EM_EXECUCAO` esteja referida à fotografia do ciclo. É insuficiência do motor,
+  anterior e alheia à E6. Em PCs, o mesmo cenário dá VTA = oráculo.
+* **Mensagens de entrada:** só onde já há validação. Quantidades de `itens_Consumidos` e
+  `financeiro!C` não recebem mensagem, porque exigiriam validação nova.
+* Decisões R2, R7 a R11: reservadas para a próxima versão; não incorporadas.
 
 ## Checkpoints
 - [x] Auditoria inicial: Issue #218, docs 12.33–12.35, `_travas_economicas_1233.py`, gate econômico.

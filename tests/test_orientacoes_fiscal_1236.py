@@ -30,26 +30,30 @@ def test_titulo_da_coluna_g_e_lista_preservada(gerada):
 
 def test_texto_aprovado_do_financeiro_na_integra(gerada):
     fin = gerada["financeiro"]
-    assert fin["T2"].value == (
+    assert fin["A75"].value == (
         "Como preencher o valor mensal? Informe o valor pago na competência em que o serviço ou "
         "fornecimento foi solicitado, independentemente da data de execução ou de pagamento. "
         "Exemplo: se o serviço foi solicitado em março/2025, executado em agosto/2025 e pago em "
         "setembro/2025, registre o valor na competência março/2025. Para competências sem valores "
         "a informar, preencha com R$ 0,00. Não deixe campos vazios.")
-    assert "T2:Y11" in {str(r) for r in fin.merged_cells.ranges}
-    assert fin["T2"].fill.fgColor.rgb.endswith("FFF2CC")
+    assert "A75:L78" in {str(r) for r in fin.merged_cells.ranges}
+    assert fin["A75"].fill.fgColor.rgb.endswith("FFF2CC")
+    # Geometria homologada: nenhuma linha ou coluna nova (gate de upload).
+    assert fin.max_column == 18 and fin.max_row == 78
 
 
-def test_mensagens_de_entrada_nos_campos_sem_restringir_valores(gerada):
+def test_mensagens_so_em_validacoes_existentes(gerada):
     for aba, faixa, titulo, texto in of.ORIENTACOES:
         dv = _dv(gerada[aba], faixa)
         assert dv.showInputMessage and dv.promptTitle == titulo and dv.prompt == texto, (aba, faixa)
         assert len(titulo) <= 32 and len(texto) <= 255
-    for aba, faixa in (("financeiro", "C2:C73"), ("itens_PC", "B2:B5001"), ("itens_PC", "D2:D5001")):
-        assert _dv(gerada[aba], faixa).type is None  # só orienta; nada é bloqueado
-    assert _dv(gerada["itens_PC"], "G2:G5001").type == "list"  # validação existente preservada
-    assert "R$ 0,00" in _dv(gerada["financeiro"], "C2:C73").prompt
-    assert "zero explícito" in _dv(gerada["itens_Consumidos"], "E2:E200 G2:G200 I2:I200 K2:K200 M2:M200").prompt
+    # Validações inalteradas: mesmas faixas e tipos (nenhuma criada).
+    assert {str(d.sqref) for d in gerada["itens_PC"].data_validations.dataValidation} == {"G2:G5001"}
+    assert _dv(gerada["itens_PC"], "G2:G5001").type == "list"
+    assert {str(d.sqref) for d in gerada["financeiro"].data_validations.dataValidation} == {
+        "G2:G73", "M2:M73 O2:O73 P2:P73", "N2:N73 R76", "R77", "R78"}
+    assert {str(d.sqref) for d in gerada["aditivos"].data_validations.dataValidation} == {
+        "A2:A200", "D2:D200", "E2:E200", "G2:G200", "H2:H200 M2:M200"}
 
 
 def test_sem_comentarios_e_idempotente(gerada):

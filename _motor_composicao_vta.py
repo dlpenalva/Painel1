@@ -502,6 +502,10 @@ def _composicao_vta_pc(
                 "motivo": "E3: a fonte do ciclo vigente diverge entre Excel e Python; VTA não emitido."}
     if e3_ok and not fisico_ok:
         rem = round(float(e3["abertura"]), 2)
+        # A abertura E3 (BK/T23) é medida em QTD_REM_AJUSTADA_Ck, que já contém as
+        # alterações contratuais posteriores à abertura: a componente própria
+        # dessas alterações não é somada de novo (trava anti-dupla-contagem).
+        posterior_valor = 0.0
     if fisico_ok:
         consumido = round(_tofl(fisico.get("total_valor_consumido")), 2)
         if e3_ok:

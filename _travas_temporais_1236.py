@@ -102,10 +102,11 @@ def _e3_bj(r: int) -> str:
 def _e3_bk(r: int) -> str:
     """Remanescente na abertura do ciclo vigente (T49 <> 1), item da linha r."""
     q = f"itens_Remanesc!${COL_E3}{r}"
-    a = (f"CHOOSE($T$20+1,posicao_contratual!$G{r},posicao_contratual!$K{r},posicao_contratual!$O{r},"
-         f"posicao_contratual!$S{r},posicao_contratual!$W{r})")
-    vuk = (f"CHOOSE($T$20+1,historico_VU!$C{r},historico_VU!$D{r},historico_VU!$E{r},"
-           f"historico_VU!$F{r},historico_VU!$G{r})")
+    # INDEX ≡ CHOOSE para $T$20 em 0..4 (G,K,O,S,W = passo 4); fora disso ambos dão erro,
+    # absorvido pelo IFERROR → "ERRO". Forma compacta: o XML das planilhas recalculadas
+    # precisa caber em MAX_BYTES_XML_WORKSHEETS (_seguranca_xlsx), sem elevar o teto.
+    a = f"INDEX(posicao_contratual!$G{r}:$W{r},4*$T$20+1)"
+    vuk = f"INDEX(historico_VU!$C{r}:$G{r},$T$20+1)"
     vup = f"INDEX(historico_VU!$C{r}:$G{r},$T$20)"
     return (f'=IF(itens_Remanesc!$A{r}="","",IFERROR(IF(AND(posicao_contratual!$A{r}=itens_Remanesc!$A{r},'
             f'ISNUMBER({q}),{q}>=0,ISNUMBER({a}),{q}<={a},ISNUMBER({vuk}),OR({q}=0,ISNUMBER({vup}))),'
@@ -121,7 +122,8 @@ def _e3_resolvido() -> str:
     ramo = (f'IF($T$49=1,AND(ISNUMBER(CICLO_EM_EXECUCAO!$D$5),{efeito}<=CICLO_EM_EXECUCAO!$D$5,'
             f'COUNT($BJ$2:$BJ$200)={n}),'
             f'AND(COUNT($BK$2:$BK$200)={n},N($Y$201)=0,'
-            f'COUNTIFS(aditivos!$A$2:$A$200,"<>",aditivos!$B$2:$B$200,">="&{foto})=0,'
+            # Aditivos entre a abertura e o corte já integram QTD_REM_AJUSTADA_Ck (a de BK).
+            f'COUNTIFS(aditivos!$A$2:$A$200,"<>",aditivos!$B$2:$B$200,">"&CONTROLE!$B$3)=0,'
             f'IF($W$49=1,COUNT($BJ$2:$BJ$200)={n},TRUE)))')
     return (f'=IFERROR(AND($B$4="PCs",{_comuns()},ISNUMBER($T$20),$T$20>=1,CONTROLE!$G$29<>"Sim",'
             f'ISNUMBER({foto}),{foto}>0,ISNUMBER({efeito}),{efeito}>{foto},ISNUMBER(CONTROLE!$B$3),'
@@ -222,16 +224,15 @@ def _e7_vigente(r: int) -> str:
 def _valor_ciclo(r: int, k: int, original: str) -> str:
     """Valor do consumo do ciclo k na linha r (H/J/L/N) com E4 e/ou E6."""
     q, ant = f"{COL_QTD[k]}{r}", f"{COL_ANTES[k]}{r}"
-    e4 = f"MEMORIA_RESULTADOS!$BI${5 + k}=TRUE"
+    modo = f"MEMORIA_RESULTADOS!$BI${16 + k}"  # 0 homologado; 1 E6; 2 E4; 3 efeito pós-corte
     e6 = "MEMORIA_RESULTADOS!$BI$4=TRUE"
     base = f"MEMORIA_RESULTADOS!$BL{r}"
-    pe = f"AND(MEMORIA_RESULTADOS!$BI$13=TRUE,MEMORIA_RESULTADOS!$T$20={k})"
-    pre = f"IF({pe},N({q}),IF({e4},N({ant}),0))"
+    pre = f"CHOOSE({modo},0,N({ant}),N({q}))"
     ub = f"IF({e6},INDEX($U$2:$U$6,{base}+1),1)"
     up = f"IF({e6},INDEX($U$2:$U$6,MAX({k - 1},{base})+1),$U${k + 1})"
     novo = (f'IF(OR(A{r}="",{q}="",C{r}="",NOT(ISNUMBER($U${k + 2}))),"",IFERROR('
             f'ROUND(({q}-{pre})*C{r}*$U${k + 2}/{ub},2)+IF({pre}=0,0,ROUND({pre}*C{r}*{up}/{ub},2)),""))')
-    return f"=IF(OR({e4},{e6}),{novo},{original[1:]})"
+    return f"=IF({modo}>0,{novo},{original[1:]})"
 
 
 # ------------------------------------------- efeito posterior ao corte (PE)
@@ -240,6 +241,15 @@ def _valor_ciclo(r: int, k: int, original: str) -> str:
 # valorizados pelos preços vigentes no corte (VU do ciclo anterior), sem
 # antecipar o reajuste. Envoltórios =IF(BI13, ramo PE, fórmula homologada) nas
 # fontes únicas do VU do ciclo vigente — nenhum motor paralelo.
+def _modo_pre_efeito(k: int) -> str:
+    """BI16+k: modo de _valor_ciclo do ciclo k (mesma lógica da 12.36, uma vez por ciclo).
+
+    0 = ramo homologado; 1 = E6 sem consumo pré-efeito; 2 = E4 (QTD_CONS_Ck_ANTES_DO_EFEITO);
+    3 = efeito posterior ao corte (todo o consumo do ciclo é anterior ao efeito)."""
+    return (f'=IF(OR($BI${5 + k}=TRUE,$BI$4=TRUE),IF(AND($BI$13=TRUE,$T$20={k}),3,'
+            f'IF($BI${5 + k}=TRUE,2,1)),0)')
+
+
 def _vu_anterior(h: int, prefixo: str = "") -> str:
     return f"INDEX(historico_VU!$C{h}:$G{h},{prefixo}$T$20)"
 
@@ -269,59 +279,46 @@ def _pe_sem_vu() -> str:
             '(ISNUMBER(INDEX(historico_VU!$C$2:$G$200,0,$T$20))=FALSE)))')
 
 
-def _pe_saldo_sem_posicao(r: int) -> str:
-    """BQ: saldo de abertura do ciclo vigente (itens_RC) ao VU anterior — D32 sob PE."""
-    a, q = f"itens_RC!$A{r + 1}", f"itens_RC!$L{r + 1}"
-    return (f'=IF(OR($BI$13<>TRUE,{a}="",{a}="TOTAL"),"",IF({q}="","",'
-            f'IFERROR(ROUND({_vu_anterior(r)}*{q},2),"ERRO")))')
+def _pe_cee_cond() -> str:
+    """Condição LOCAL de CICLO_EM_EXECUCAO: efeito do ciclo da aba ($C$3) posterior ao corte.
 
-
-PE_E_CEE = "MEMORIA_RESULTADOS!$BI$13=TRUE"
+    Lê só parametros e CONTROLE, como a aba já faz — nenhuma referência à memória do
+    VTA (contrato 29c1/29c2). É a mesma condição de BI13 sem os requisitos de
+    processo; qualquer diferença entre as duas fecha o VTA por BI14 (primeira cláusula)."""
+    i = "RIGHT($C$3)+1"
+    return (f'IFERROR(AND(INDEX(parametros!$A$2:$A$6,{i})="Sim",ISNUMBER(CONTROLE!$B$3),'
+            f'N(INDEX(parametros!$H$2:$H$6,{i}))>CONTROLE!$B$3),FALSE)')
 
 
 def _pe_vu_posicao(r: int) -> str:
-    h = r - 11
-    vu = _vu_anterior(h, "MEMORIA_RESULTADOS!")
-    return f'IF(A{r}="","",IF(ISNUMBER({vu}),{vu},""))'
+    """VU vigente no corte (C_{k-1}); VU ausente é barrado por BI15/BI14."""
+    return f'IF(A{r}="","",INDEX(historico_VU!$C{r - 11}:$G{r - 11},RIGHT($C$3)+0))'
 
 
-def _pe_y(r: int) -> str:
-    vu = _vu_anterior(r)
-    ab = (f"CHOOSE($T$20+1,posicao_contratual!$G{r},posicao_contratual!$K{r},posicao_contratual!$O{r},"
-          f"posicao_contratual!$S{r},posicao_contratual!$W{r})")
-    return (f'IF(OR(posicao_contratual!$A{r}="",$T$20=""),0,IF(AND(ISNUMBER({vu}),ISNUMBER({ab})),'
-            f'ROUND(ROUND({vu},2)*{ab},2),""))')
+def _pe_y_indice(r: int) -> tuple[str, str]:
+    """Y (abertura de PCs): só o índice do VU muda sob BI13 — C_k → C_{k-1}."""
+    return (f"CHOOSE($T$20+1,historico_VU!$C{r},", f"CHOOSE($T$20+1-($BI$13=TRUE),historico_VU!$C{r},")
 
 
 # ----------------------------------------------- E6 em Financeiro e PCs
-# Pagamentos e PCs são valores agregados: não há parcela do item novo para
-# separar bases. A E6 só é resolvida, por linha de aditivos de item novo (base
-# > C0, até o corte), quando a base é demonstrável sem rateio:
-#   SEM_CONSUMO  — posição física no corte = quantidade contratada do item: não
-#                  há pagamento/PC do item novo até o corte, e o saldo é valorado
-#                  item a item pela posição (historico_VU já respeita a base).
-# Qualquer outra linha: BLOQUEIO (E6 mantida, com orientação específica). Ciclos
-# embutidos já formalizados não liberam a E6: o oráculo independente não os
-# modela, e a regra é preservar o bloqueio sem demonstração (RP-3).
-def _e6_finpc_linha(r: int) -> str:
-    a, b, d, p = (f"aditivos!${c}{r}" for c in "ABDP")
-    corte = "CONTROLE!$B$3"
-    pos = f"INDEX(CICLO_EM_EXECUCAO!$C$13:$C$211,MATCH({a},CICLO_EM_EXECUCAO!$A$13:$A$211,0))"
-    contratado = (f'SUMIFS(itens_Remanesc!$B$2:$B$200,itens_Remanesc!$A$2:$A$200,{a})+'
-                  f'SUMIFS(aditivos!$N$2:$N$200,aditivos!$A$2:$A$200,{a},aditivos!$B$2:$B$200,"<="&{corte})')
-    zero = (f'AND(ISNUMBER(CICLO_EM_EXECUCAO!$D$5),CICLO_EM_EXECUCAO!$D$5={corte},ISNUMBER({pos}),'
-            f'ABS({pos}-({contratado}))<=0.005)')
-    return (f'=IF(OR({a}="",ISERROR(SEARCH("novo",{d})),NOT(ISNUMBER({p})),N({p})<=0,NOT(ISNUMBER({b})),'
-            f'{b}>{corte}),"",IFERROR(IF({zero},"SEM_CONSUMO","BLOQUEIO"),"BLOQUEIO"))')
+# Pagamentos e PCs são valores agregados: sem subdividir PCs, não há como separar a
+# parcela do item novo. A ausência de consumo físico NÃO prova a ausência de PC ou
+# de pagamento (solicitação já feita e ainda não executada). A E6 só cede quando
+# nenhum valor de execução pode conter o item novo: para cada item novo com base >
+# C0 até o corte, nenhum PC com data entre o nascimento do item e o corte (PCs) ou
+# nenhuma competência, do mês do nascimento ao corte, com valor diferente de zero —
+# vazio conta como possível pagamento (Financeiro). Senão, bloqueio E6 com orientação.
+_E6_NOVO = ('ISNUMBER(SEARCH("novo",aditivos!$D$2:$D$200))*ISNUMBER(aditivos!$P$2:$P$200)*'
+            '(aditivos!$P$2:$P$200>0)*ISNUMBER(aditivos!$B$2:$B$200)*(aditivos!$B$2:$B$200<=CONTROLE!$B$3)')
+_E6_PC = ('COUNTIFS(itens_PC!$B$2:$B$5001,">="&aditivos!$B$2:$B$200,'
+          'itens_PC!$B$2:$B$5001,"<="&CONTROLE!$B$3)')
+_E6_FIN = ('COUNTIFS(financeiro!$A$2:$A$73,">="&(aditivos!$B$2:$B$200-DAY(aditivos!$B$2:$B$200)+1),'
+           'financeiro!$A$2:$A$73,"<="&CONTROLE!$B$3,financeiro!$C$2:$C$73,"<>0")')
+E6_FINPC = ('=IFERROR(AND(OR($B$4="Financeiro",$B$4="PCs"),' + _comuns() + ',ISNUMBER(CONTROLE!$B$3),'
+            'SUMPRODUCT(' + _E6_NOVO + ')>0,SUMPRODUCT(' + _E6_NOVO + '*(($B$4="PCs")*' + _E6_PC +
+            '+($B$4="Financeiro")*' + _E6_FIN + '))=0),FALSE)')
 
 
-E6_FINPC = ('=IFERROR(AND(OR($B$4="Financeiro",$B$4="PCs"),' + _comuns() + ','
-            'COUNTIF($BR$2:$BR$200,"BLOQUEIO")=0,'
-            'COUNTIF($BR$2:$BR$200,"SEM_CONSUMO")>0),FALSE)')
-
-
-PE_D32 = ('IF(COUNTIF(itens_Remanesc!$A$2:$A$200,"<>")=0,"",IF(COUNTIF($BQ$2:$BQ$200,"ERRO")>0,"",'
-          'ROUND(SUM($BQ$2:$BQ$200),2)))')
 PE_D33 = ('IF(OR(C33="",NOT(ISNUMBER(INDEX(parametros!$F$2:$F$6,$T$20)))),"",'
           'ROUND(C33*INDEX(parametros!$F$2:$F$6,$T$20),2))')
 
@@ -336,7 +333,7 @@ B33_1235 = ('=IF(COUNTIF(itens_Consumidos!$A$2:$A$200,"<>")=0,"",ROUND(SUMPRODUC
             '(N(itens_Consumidos!$B$2:$B$200)-N(itens_Consumidos!$O$2:$O$200)>0)*'
             '(N(itens_Consumidos!$B$2:$B$200)-N(itens_Consumidos!$O$2:$O$200))),2))')
 B33_1236 = '=IF(COUNTIF(itens_Consumidos!$A$2:$A$200,"<>")=0,"",ROUND(SUM($BO$2:$BO$200),2))'
-COLUNAS_MEMORIA = ("BI", "BJ", "BK", "BL", "BM", "BN", "BO", "BQ", "BR")
+COLUNAS_MEMORIA = ("BI", "BJ", "BK", "BL", "BM", "BN", "BO")
 
 # Selo do VTA (MEMORIA_RESULTADOS!E26), defeito anterior à 12.36: o AND do Excel (e do
 # LibreOffice) avalia todos os argumentos, e ROUND($W$51,2) gera #VALUE! quando W51 é o
@@ -361,11 +358,11 @@ def _formulas_memoria() -> dict[str, str]:
                   '&IF(AND($B$4="Itens",$BI$5>0),"E7 RECONSTRUIDA",""))'),
          "BJ1": "E3_EXECUCAO_CORRIGIDA_POSICAO", "BK1": "E3_ABERTURA_CORRIGIDA",
          "BL1": "E6_BASE_ECONOMICA_ITEM", "BM1": "E6_CONSUMO_ANTES_DA_BASE", "BN1": "E7_QTD_CONTRATADA_VIGENTE",
-         "BO1": "QTD_REMANESCENTE_ITEM", "BQ1": "PE_SALDO_ABERTURA_VU_ANTERIOR",
-         "BI13": _pe_ativo(), "BI14": _pe_risco(), "BI15": _pe_sem_vu(), "BI16": E6_FINPC,
-         "BR1": "E6_FIN_PC_BASE_DO_ITEM_NOVO"}
+         "BO1": "QTD_REMANESCENTE_ITEM",
+         "BI13": _pe_ativo(), "BI14": _pe_risco(), "BI15": _pe_sem_vu(), "BI16": E6_FINPC}
     for k in range(1, 5):
         f[f"BI{5 + k}"] = _e4_ciclo(k)
+        f[f"BI{16 + k}"] = _modo_pre_efeito(k)
     for r in range(2, 201):
         f[f"BJ{r}"] = _e3_bj(r)
         f[f"BK{r}"] = _e3_bk(r)
@@ -373,8 +370,6 @@ def _formulas_memoria() -> dict[str, str]:
         f[f"BM{r}"] = _e6_linha(r)
         f[f"BN{r}"] = _e7_vigente(r)
         f[f"BO{r}"] = _qtd_rem_item(r)
-        f[f"BQ{r}"] = _pe_saldo_sem_posicao(r)
-        f[f"BR{r}"] = _e6_finpc_linha(r)
     return f
 
 
@@ -510,11 +505,15 @@ def instalar_travas_temporais(wb) -> None:
         _trocar(m, f"AH{r}", rf"itens_Consumidos!B{r}(?!\d)", f"$BN{r}")
         _trocar(m, f"BA{r}", re.escape("itens_Consumidos!$B$2:$B$200"), "$BN$2:$BN$200")
     # Efeito posterior ao corte (BI13): VU vigente no corte nas fontes do ciclo vigente.
+    # CICLO_EM_EXECUCAO!E: condição local (parametros/CONTROLE), sem ler a memória do VTA.
     for r in range(13, 212):
-        _envolver(cee, f"E{r}", PE_E_CEE, _pe_vu_posicao(r))  # posição: F, G, A9, AS, AY, BJ
+        _envolver(cee, f"E{r}", _pe_cee_cond(), _pe_vu_posicao(r))  # posição: F, G, A9, AS, AY, BJ
     for r in range(2, 202):
-        _envolver(m, f"Y{r}", "$BI$13=TRUE", _pe_y(r))  # abertura (PCs): T23 = ΣY
-    _envolver(m, "D32", "$BI$13=TRUE", PE_D32)  # Financeiro sem posição
+        antes, depois = _pe_y_indice(r)  # abertura (PCs): T23 = ΣY
+        _trocar(m, f"Y{r}", re.escape(antes), depois, minimo=2)
+    # Financeiro sem posição (D32, itens_RC na quantidade de um ciclo fixo): sob BI13 não há
+    # saldo demonstrado nessa via — vazio, e o VTA fecha (regra da referência segura).
+    _envolver(m, "D32", "$BI$13=TRUE", '""')
     _envolver(m, "D33", "$BI$13=TRUE", PE_D33)  # Itens: saldo derivado
     m["B33"] = B33_1236  # QTD_REM_OFICIAL: todos os itens, quantidade vigente (BN)
     m["E26"] = selo.replace(SELO_W51_1235, SELO_W51_1236)  # selo: W51 vazio não gera #VALUE!
@@ -645,8 +644,8 @@ def _avaliar_e3(wb, metodo, k, corte, regs) -> dict[str, Any]:
         if not (d5 and efeito <= d5):
             out["motivo"] = "Posição do ciclo vigente anterior ao início do efeito."
             return out
-    elif any(x["data"] and x["data"] >= foto for x in regs):
-        out["motivo"] = "Aditivo a partir da abertura física: resolução E3 pela abertura não suportada."
+    elif any(x["data"] and x["data"] > corte for x in regs):
+        out["motivo"] = "Aditivo posterior à data de corte: resolução E3 pela abertura não suportada."
         return out
     for r, item in itens:
         q = _dec(ir[f"{COL_E3}{r}"].value)
@@ -715,31 +714,27 @@ def _avaliar_pe(wb, k, corte) -> dict[str, Any]:
 
 
 def _avaliar_e6_finpc(wb, metodo, corte, regs) -> dict[str, Any]:
-    """Espelho de BR/BI16: E6 em Financeiro/PCs resolvida sem rateio."""
+    """Espelho de BI16: E6 em Financeiro/PCs cede só sem PC/pagamento que possa conter o item."""
     out: dict[str, Any] = {"resolvido": False, "linhas": {}}
-    if metodo not in ("Financeiro", "PCs") or "aditivos" not in wb.sheetnames:
+    if metodo not in ("Financeiro", "PCs") or "aditivos" not in wb.sheetnames or not corte:
         return out
-    ir = wb["itens_Remanesc"]
-    cee = wb["CICLO_EM_EXECUCAO"] if "CICLO_EM_EXECUCAO" in wb.sheetnames else None
     novos = [x for x in regs if x["novo"] and x["ate_corte"] and (x["base"] or 0) > 0]
     if not novos:
         return out
-
-    def sem_consumo(item: str) -> bool:
-        if cee is None or not corte or _data(cee["D5"].value) != corte:
-            return False
-        linha = next((r for r in range(13, 212) if _id(cee.cell(r, 1).value) == item), None)
-        q = _dec(cee.cell(linha, 3).value) if linha else None
-        if q is None:
-            return False
-        original = sum((_dec(ir.cell(r, 2).value) or Decimal(0)) for r in range(2, 201)
-                       if _id(ir.cell(r, 1).value) == item)
-        contratado = original + sum((x["delta"] or Decimal(0)) for x in regs
-                                    if x["item"] == item and x["data"] and x["data"] <= corte)
-        return abs(q - contratado) <= Decimal("0.005")
-
+    if metodo == "PCs":
+        pc = wb["itens_PC"]
+        datas = [d for d in (_data(pc.cell(r, 2).value) for r in range(2, 5002)) if d]
+    else:
+        fin = wb["financeiro"]
+        competencias = [(_data(fin.cell(r, 1).value), fin.cell(r, 3).value) for r in range(2, 74)]
     for x in novos:
-        out["linhas"][x["linha"]] = "SEM_CONSUMO" if sem_consumo(x["item"]) else "BLOQUEIO"
+        nasc = x["data"]
+        if metodo == "PCs":
+            exec_ = any(nasc <= d <= corte for d in datas)
+        else:
+            mes = nasc.replace(day=1)
+            exec_ = any(a and mes <= a <= corte and (_dec(v) is None or _dec(v) != 0) for a, v in competencias)
+        out["linhas"][x["linha"]] = "BLOQUEIO" if exec_ else "SEM_EXECUCAO_POSTERIOR"
     out["resolvido"] = "BLOQUEIO" not in out["linhas"].values()
     return out
 
@@ -869,9 +864,9 @@ def avaliar_resolucoes(wb) -> dict[str, Any]:
                            f"e saldo do ciclo vigente valorizados pelos preços vigentes no corte (VU de "
                            f"C{k - 1}); o reajuste de C{k} não foi antecipado.")
         if e6_finpc["resolvido"]:
-            alertas.append("E6 resolvida (Financeiro/PCs): nenhum item novo com base posterior a C0 "
-                           "foi consumido até o corte (posição física = quantidade contratada); o "
-                           "saldo do item é valorado pela posição, na base informada, sem rateio.")
+            alertas.append("E6 resolvida (Financeiro/PCs): nenhum PC/pagamento entre o nascimento do "
+                           "item novo e o corte pode conter o item; o saldo do item é valorado pela "
+                           "base informada, sem rateio.")
         if e3["resolvido"]:
             alertas.append("E3 resolvida: o consumo do ciclo vigente anterior ao início do efeito foi "
                            "valorizado pelo VU do ciclo anterior (itens_Remanesc!BP).")

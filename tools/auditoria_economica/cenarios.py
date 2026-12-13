@@ -18,6 +18,11 @@ CENARIOS = {
     # nome: (pcts, efeitos, VU0, Q0, consumo mensal, corte)
     "S1_c4_vu_quebrado_negativo": ([.0512, .04, .0392, -.015],
         [date(2024,1,1), date(2025,1,1), date(2026,1,1), date(2027,1,1)], "10.33", 1000, lambda m: 7, date(2027,12,31)),
+    # 12.36 (E6 Financeiro/PCs): S1 com a execução encerrada em out/2026 — nenhum PC nem
+    # pagamento depois de 31/10/2026 (competências seguintes com R$ 0,00 explícito).
+    "S1Z_c4_execucao_ate_out2026": ([.0512, .04, .0392, -.015],
+        [date(2024,1,1), date(2025,1,1), date(2026,1,1), date(2027,1,1)], "10.33", 1000,
+        lambda m: 7 if m < date(2026, 11, 1) else 0, date(2027,12,31)),
     "S2_c4_precluso_intercalado_efeito_parcial": ([.05, 0, .03, .04],
         [date(2024,1,1), None, date(2026,4,1), date(2027,1,1)], "10.00", 1000, lambda m: 10, date(2027,12,31)),
     "S3_c3_corte_no_meio_efeito_parcial": ([.06, .045, .0317],
@@ -88,6 +93,17 @@ ADITIVOS = {
     # consumo até o corte (posição = contratada); só o saldo carrega o item.
     "AD_novo_item_C3_sem_consumo": _com_aditivos(
         "S1_c4_vu_quebrado_negativo", [("I2", date(2026, 3, 15), 200)], {"I2": ("20.00", 3)}),
+    # 12.36 — E3 pela abertura com aditivos no ciclo vigente (S3: abertura 01/01/2026,
+    # efeito 01/03/2026, corte 30/06/2026): acréscimo entre a abertura e o efeito e
+    # supressão depois do efeito.
+    "AD_S3_acrescimo_entre_abertura_e_efeito": _com_aditivos(
+        "S3_c3_corte_no_meio_efeito_parcial", [("I1", date(2026, 2, 10), 300)]),
+    "AD_S3_supressao_apos_efeito": _com_aditivos(
+        "S3_c3_corte_no_meio_efeito_parcial", [("I1", date(2026, 4, 15), -200)]),
+    # 12.36 — E6 demonstrável em Financeiro/PCs: o item novo (base C3) nasce em 15/11/2026,
+    # depois do último PC/pagamento; nenhum valor de execução pode contê-lo.
+    "AD_novo_item_C3_apos_ultima_execucao": _com_aditivos(
+        "S1Z_c4_execucao_ate_out2026", [("I2", date(2026, 11, 15), 200)], {"I2": ("20.00", 3)}),
     # 12.36 — novo item em preço da base C0 (fator integral correto, sem E6).
     "AD_novo_item_C0": _com_aditivos(
         "S1_c4_vu_quebrado_negativo", [("I2", date(2026, 3, 15), 200)], {"I2": ("20.00", 0)},

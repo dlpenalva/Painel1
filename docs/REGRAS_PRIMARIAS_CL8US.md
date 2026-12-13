@@ -139,15 +139,24 @@ lacunas de VU). Python: `ciclo_do_preco_no_corte`.
   último ciclo já contemplado no preço) são informações distintas. Aplicam-se
   só os reajustes não incorporados; nenhuma coluna redundante.
 * Bases distintas num valor agregado sem dado por parcela: bloqueio E6
-  específico, sem rateio. Em Financeiro/PCs a E6 cede quando o item novo não foi
-  consumido até o corte (posição na data de corte = quantidade contratada;
-  `MEMORIA_RESULTADOS!BR`/`BI16`, espelho Python `_avaliar_e6_finpc`).
+  específico, sem rateio e sem exigir subdivisão de PCs. Em Financeiro/PCs a E6
+  cede só quando nenhum valor de execução pode conter o item novo: nenhum PC com
+  data entre o nascimento do item e o corte (PCs), ou nenhuma competência com
+  valor diferente de zero do mês do nascimento ao corte (Financeiro; vazio conta
+  como possível pagamento). A ausência de consumo físico, isoladamente, não prova
+  a ausência de PC/pagamento (solicitação feita e ainda não executada)
+  (`MEMORIA_RESULTADOS!BI16`, célula única; espelho Python `_avaliar_e6_finpc`).
 
 ## RP-6 — Orientações ao fiscal
 
-Os campos de preenchimento trazem orientação em linguagem simples (mensagem de
-entrada amarela da validação de dados; caixa amarela visível com o texto
-aprovado do Financeiro), sem comentários de célula e sem alterar o leiaute.
+Os campos de preenchimento trazem orientação em linguagem simples, dentro da
+geometria homologada: mensagem de entrada (caixa amarela do Excel) só em
+validações de dados já existentes — nenhuma validação criada ou alterada
+(`itens_PC!G2:G5001`, `aditivos!G2:G200`) — e o texto aprovado do Financeiro na
+íntegra no espaço livre `financeiro!A75:L78`, ao lado das notas homologadas
+(18 colunas e 78 linhas preservadas, gate de upload). Sem comentários de célula.
+Colunas sem validação existente (por exemplo, quantidades de
+`itens_Consumidos`) não recebem mensagem: exigiria validação nova.
 Texto aprovado (Financeiro), na íntegra: “Como preencher o valor mensal?
 Informe o valor pago na competência em que o serviço ou fornecimento foi
 solicitado, independentemente da data de execução ou de pagamento. Exemplo: se

@@ -97,8 +97,10 @@ jobs:
           # cenários: 217 -> 280. Fechamento 12.36: efeito financeiro posterior ao corte
           # (Financeiro, PCs posição/abertura, Itens; negativos E4 e dois efeitos
           # pendentes) e PCs do ciclo vigente anteriores à fotografia (BP8): 280 -> 308;
-          # E6 demonstrável em Financeiro/PCs (item novo sem consumo até o corte): 308 -> 316.
-          assert len(cases) == 316, f'Cobertura inesperada: {len(cases)}'
+          # E6 em Financeiro/PCs (item novo sem consumo: fecha; sem PC/pagamento desde o
+          # nascimento do item: = oráculo): 308 -> 324. E3 pela abertura com aditivos no ciclo
+          # vigente (acréscimo antes do efeito, supressão depois): 324 -> 332.
+          assert len(cases) == 332, f'Cobertura inesperada: {len(cases)}'
           assert all(c.find('failure') is None and c.find('error') is None for c in cases)
           permitidos = {f'test_composicao_resultados_fecha_com_vta[{id}]' for id in ('AD_acr_fin','AD_sup_fin')}
           pulados = {c.get('name') for c in cases if c.find('skipped') is not None}

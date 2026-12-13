@@ -49,8 +49,10 @@ def test_ramo_homologado_preservado_quando_sem_prova(gerada):
     assert det["B36"].value.startswith("=IF(AND(MEMORIA_RESULTADOS!$BI$2=TRUE,")
     # Valor homologado do ciclo continua sendo o ramo final (sem E4/E6).
     assert it["L2"].value.endswith(',IF(OR(A2="",K2="",C2="",NOT(ISNUMBER($U$5))),"",ROUND(K2*C2*$U$5,2)))')
-    assert it["L2"].value.startswith(
-        "=IF(OR(MEMORIA_RESULTADOS!$BI$8=TRUE,MEMORIA_RESULTADOS!$BI$4=TRUE),")
+    # Fechamento 12.36 (tamanho do XML recalculado): a condição OR(E4 do ciclo, E6) é
+    # avaliada uma vez por ciclo em BI16+k; BI19 > 0 se e somente se OR($BI$8,$BI$4).
+    assert it["L2"].value.startswith("=IF(MEMORIA_RESULTADOS!$BI$19>0,")
+    assert m["BI19"].value.startswith("=IF(OR($BI$8=TRUE,$BI$4=TRUE),") and m["BI19"].value.endswith(",0)")
 
 
 def test_travas_1233_so_cedem_com_a_prova_1236(gerada):
@@ -286,7 +288,7 @@ def _declarada(aba, coord):
         return (col in ("BH", *tt.COLUNAS_MEMORIA)
                 or (col in ("BG", "AH", "BA") and 2 <= lin <= 200)
                 or (col == "L" and 54 <= lin <= 252)
-                # Efeito posterior ao corte (BI13): abertura ao VU anterior (Y), saldos D32/D33.
+                # Efeito posterior ao corte (BI13): índice do VU em Y; D32 vazio; D33 por F(k-1).
                 or (col == "Y" and 2 <= lin <= 201)
                 or coord in ("BD7", "BF3", "BF4", "BF9", "T23", "T50", "B33", "E26", "D32", "D33"))
     if aba == "CICLO_EM_EXECUCAO":
@@ -325,7 +327,13 @@ def test_camadas_1236_so_alteram_celulas_declaradas(monkeypatch):
                     and not (aba == "CICLO_EM_EXECUCAO" and _declarada(*k))], aba
     for r in range(13, 212):
         k = ("CICLO_EM_EXECUCAO", f"E{r}")
-        assert com[k] == f"=IF({tt.PE_E_CEE},{tt._pe_vu_posicao(r)},{sem[k][1:]})", k
+        assert com[k] == f"=IF({tt._pe_cee_cond()},{tt._pe_vu_posicao(r)},{sem[k][1:]})", k
+        # Contrato 29c1/29c2: a aba não lê a memória do VTA (condição local).
+        assert "RESULTADOS!" not in com[k] and "VTA" not in com[k].upper(), k
+    for r in range(2, 202):  # Y: só o índice do VU muda (C_k -> C_{k-1} sob BI13), duas vezes
+        k = ("MEMORIA_RESULTADOS", f"Y{r}")
+        antes, depois = tt._pe_y_indice(r)
+        assert com[k] == sem[k].replace(antes, depois) and sem[k].count(antes) == 2, k
     # Nenhuma célula preexistente foi apagada (só substituída nas declaradas).
     assert not [k for k in sem.keys() - com.keys()]
 
