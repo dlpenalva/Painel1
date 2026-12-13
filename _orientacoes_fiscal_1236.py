@@ -8,7 +8,7 @@ geometria homologada e sem alterar as validações de dados:
   validações JÁ existentes que não tinham mensagem, ou da coluna G de aditivos
   (alinhada ao título aprovado);
 * o texto aprovado do Financeiro, longo demais para a mensagem de entrada, vai na
-  íntegra para o espaço livre ``financeiro!A75:L78``, ao lado das notas homologadas
+  íntegra para o espaço livre ``financeiro!B75:L78`` (coluna A só de competências), ao lado das notas homologadas
   de ``M75:R78`` (mesmas linhas, sem linha nem coluna nova);
 * nenhum comentário de célula (a Coleta é homologada sem comentários).
 
@@ -30,7 +30,7 @@ TEXTO_FINANCEIRO = (
     "setembro/2025, registre o valor na competência março/2025. Para competências sem valores "
     "a informar, preencha com R$ 0,00. Não deixe campos vazios."
 )
-CAIXA_FINANCEIRO = "A75:L78"
+CAIXA_FINANCEIRO = "B75:L78"  # coluna A: exclusiva das competências
 
 # (aba, faixa de uma validação EXISTENTE, título ≤ 32, mensagem ≤ 255).
 ORIENTACOES: tuple[tuple[str, str, str, str], ...] = (

@@ -30,14 +30,15 @@ def test_titulo_da_coluna_g_e_lista_preservada(gerada):
 
 def test_texto_aprovado_do_financeiro_na_integra(gerada):
     fin = gerada["financeiro"]
-    assert fin["A75"].value == (
+    assert fin["A75"].value is None  # coluna A: exclusiva das competências
+    assert fin["B75"].value == (
         "Como preencher o valor mensal? Informe o valor pago na competência em que o serviço ou "
         "fornecimento foi solicitado, independentemente da data de execução ou de pagamento. "
         "Exemplo: se o serviço foi solicitado em março/2025, executado em agosto/2025 e pago em "
         "setembro/2025, registre o valor na competência março/2025. Para competências sem valores "
         "a informar, preencha com R$ 0,00. Não deixe campos vazios.")
-    assert "A75:L78" in {str(r) for r in fin.merged_cells.ranges}
-    assert fin["A75"].fill.fgColor.rgb.endswith("FFF2CC")
+    assert "B75:L78" in {str(r) for r in fin.merged_cells.ranges}
+    assert fin["B75"].fill.fgColor.rgb.endswith("FFF2CC")
     # Geometria homologada: nenhuma linha ou coluna nova (gate de upload).
     assert fin.max_column == 18 and fin.max_row == 78
 

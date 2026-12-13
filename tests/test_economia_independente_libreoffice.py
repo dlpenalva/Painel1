@@ -490,7 +490,9 @@ def test_e3_posicao_e_abertura_convergem(resultados):
 @pytest.mark.parametrize("cid", [c for c in CASOS if c.startswith("E3R_")])
 def test_e3_saldo_documental_converge(resultados, cid):
     """O saldo publicado (Python/documentos) é o D35 do Excel; na abertura,
-    o oráculo o recompõe do mundo: Σ VU_k·(A − q) + q·VU_anterior por item."""
+    o oráculo o recompõe do mundo: Σ VU_k·(A − q) + q·VU_anterior por item, com A =
+    abertura mais os movimentos contratuais até o corte (QTD_REM_AJUSTADA_Ck). Aditivo
+    posterior à abertura não altera a execução anterior: entra inteiro no saldo."""
     from oraculo import q2
     r, w = resultados[cid]
     assert _igual(r.get("py.saldo"), D(str(r["MEMORIA_RESULTADOS!D35"])))
@@ -502,7 +504,7 @@ def test_e3_saldo_documental_converge(resultados, cid):
     c = next(x for x in w.ciclos if x.k == k)
     esperado = D(0)
     for i in w.vu0:
-        a = w.contratado_ate(i, c.inicio) - w.consumido_antes(i, c.inicio)
+        a = w.contratado_ate(i, w.corte) - w.consumido_antes(i, c.inicio)
         q = D(str(_antes_do_efeito(w, i, k)))
         esperado += q2(w.vu(i, k) * (a - q)) + q2(q * w.vu_na_data(i, c.inicio))
     assert _igual(r["MEMORIA_RESULTADOS!D35"], esperado), (cid, r["MEMORIA_RESULTADOS!D35"], esperado)

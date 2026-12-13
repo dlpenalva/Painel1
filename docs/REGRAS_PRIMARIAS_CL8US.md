@@ -153,7 +153,7 @@ Os campos de preenchimento trazem orientação em linguagem simples, dentro da
 geometria homologada: mensagem de entrada (caixa amarela do Excel) só em
 validações de dados já existentes — nenhuma validação criada ou alterada
 (`itens_PC!G2:G5001`, `aditivos!G2:G200`) — e o texto aprovado do Financeiro na
-íntegra no espaço livre `financeiro!A75:L78`, ao lado das notas homologadas
+íntegra no espaço livre `financeiro!B75:L78` (coluna A só de competências), ao lado das notas homologadas
 (18 colunas e 78 linhas preservadas, gate de upload). Sem comentários de célula.
 Colunas sem validação existente (por exemplo, quantidades de
 `itens_Consumidos`) não recebem mensagem: exigiria validação nova.

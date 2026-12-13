@@ -539,7 +539,7 @@ oráculo não modela formalização (limitação abaixo).
 `_orientacoes_fiscal_1236.py`, última etapa da geração: título `aditivos!G1` = “O PREÇO DO ITEM
 NOVO CORRESPONDE A QUAL CICLO?” (lista C0..C4, `P` e semântica inalterados; o template mantém o
 cabeçalho homologado, conferido na geração); desenho substituído na correção pós-auditoria (abaixo): só validações existentes e caixa
-`financeiro!A75:L78`. Sem comentários de célula (exigência homologada).
+`financeiro!B75:L78`. Sem comentários de célula (exigência homologada).
 
 ### Esperado (oráculo independente) × obtido (Excel nativo)
 
@@ -604,7 +604,7 @@ Auditoria independente: REPROVADO, com base nos logs do GitHub. Causas e correç
    XML de worksheets da Coleta (openpyxl): 40.497.415 bytes, contra 40.532.487 em `5a75659`
    (que passava) e 41.257.071 em `6fe838b`.
 2. **Geometria do Financeiro 18 → 25 colunas** (caixa `T2:Y11`). O texto aprovado vai na
-   íntegra para `financeiro!A75:L78`, espaço livre ao lado das notas `M75:R78`. Ficam
+   íntegra para `financeiro!B75:L78`, espaço livre ao lado das notas `M75:R78`. Ficam
    preservadas as 18 colunas e as 78 linhas.
 3. **`CICLO_EM_EXECUCAO` lendo a memória do VTA** (contrato 29c1/29c2). `E13:E211` usa agora
    uma condição local (`parametros`/`CONTROLE`): efeito do ciclo da aba posterior ao corte. Uma
@@ -640,6 +640,20 @@ Auditoria independente: REPROVADO, com base nos logs do GitHub. Causas e correç
 | E3R_S3_pc_abertura / E4R_S3_itens / E6_AD_novo_itens | 57.143,65 / 57.143,57 / 15.343,65 | iguais | CONCILIADO |
 
 Gate econômico: 316 → 332 casos (nenhum removido).
+
+**Ajustes após o CI de `96073eb`:**
+* A caixa do Financeiro foi para `B75:L78`, porque a coluna A é exclusiva das competências
+  (`test_data_exata_adiantado`).
+* `test_e3_saldo_documental_converge` recompunha a abertura sem os movimentos posteriores
+  (`contratado_ate(início do ciclo)`). Demonstração pelo oráculo: VTA 57.143,65 sem aditivo,
+  65.876,65 com +300 e 51.321,65 com −200, isto é, +Δ × VU_C3 (29,11).
+* Como os aditivos são posteriores à abertura, a execução (VTA − saldo) é invariante:
+  12.570,53. O saldo correto é Σ VU_k·(A + Δ − q) + q·VU_{k−1}, com A + Δ =
+  `contratado_ate(corte) − consumido_antes(início)`, e dá 53.306,12 e 38.751,12, iguais ao
+  `D35` do Excel.
+* A fórmula antiga exigiria 44.573,12, o que implicaria execução de 21.303,53 / 6.748,53: um
+  aditivo posterior alterando ciclos anteriores. Sem aditivo, as duas fórmulas coincidem
+  (44.573,12).
 
 ### Limitações justificadas
 
