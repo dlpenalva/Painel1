@@ -157,7 +157,15 @@ def test_cabecalhos_e_grade_preservados():
         # Dados continuam a partir da linha 2 (nenhuma linha inserida).
         assert fin["B74"].value == "TOTAL" and fin["C74"].value == "=ROUND(SUM(C2:C73),2)"
         assert pc["AD2"].value.startswith("=IFERROR(IF(UPPER(TRIM(SUBSTITUTE(G2,")
-        assert ic["D2"].value == '=IF(OR(A2="",B2="",C2=""),"",ROUND(B2*C2,2))'
+        # Template: forma original. Coleta gerada 12.17 (Issue #218, E7): a mesma fórmula
+        # lendo a quantidade contratada vigente reconstruída (MEMORIA_RESULTADOS!BN).
+        camada_1236 = wb is _gerado()
+        if camada_1236:
+            assert wb["MEMORIA_RESULTADOS"]["BI1"].value == "TRAVAS_TEMPORAIS_1236"
+            assert ic["D2"].value == ('=IF(OR(A2="",MEMORIA_RESULTADOS!$BN2="",C2=""),"",'
+                                      'ROUND(MEMORIA_RESULTADOS!$BN2*C2,2))')
+        else:
+            assert ic["D2"].value == '=IF(OR(A2="",B2="",C2=""),"",ROUND(B2*C2,2))'
         assert ic.freeze_panes == "D2"
         assert pc.auto_filter.ref == "A1:L5001"
         esperadas={"G2:G73"}
@@ -169,7 +177,13 @@ def test_cabecalhos_e_grade_preservados():
             assert all(fin[f"{c}2"].protection.locked for c in "QR")
         assert {str(d.sqref) for d in fin.data_validations.dataValidation} == esperadas
         assert {str(d.sqref) for d in pc.data_validations.dataValidation} == {"G2:G5001"}
-        assert {str(d.sqref) for d in ic.data_validations.dataValidation} == {"Z2:Z6"}
+        # 12.17: AQ:AT (decimal >= 0, E4) e B2:B200 (só mensagem de orientação, E7).
+        esperadas_ic = {"Z2:Z6"} | ({"B2:B200", "AQ2:AQ200", "AR2:AR200", "AS2:AS200",
+                                     "AT2:AT200"} if camada_1236 else set())
+        assert {str(d.sqref) for d in ic.data_validations.dataValidation} == esperadas_ic
+        if camada_1236:
+            orientacao = [d for d in ic.data_validations.dataValidation if str(d.sqref) == "B2:B200"]
+            assert orientacao[0].type is None and not orientacao[0].showErrorMessage
         assert {str(m) for m in pc.merged_cells.ranges} >= {"M1:T1", "M31:T31", "M32:T32"}
         assert {str(m) for m in ic.merged_cells.ranges} >= {"X8:AG8", "X13:AG13"}
 
@@ -209,7 +223,10 @@ def test_geometria_cabe_no_gate_de_upload():
     wb = _gerado()
     assert wb["itens_PC"].max_column == 35
     assert _template()["itens_Consumidos"].max_column == 38
-    assert wb["itens_Consumidos"].max_column == 42  # extensão AM:AP; A:AL intacto
+    # Extensões AM:AP (12.12) e AQ:AT (12.17, E4); cabeçalhos A:AL intactos. Os limites de
+    # _seguranca_xlsx não mudam: a Coleta 12.17 cabe no mesmo orçamento.
+    assert wb["itens_Consumidos"].max_column == 46
+    assert wb["itens_Remanesc"].max_column == 68  # BP (12.17, E3)
     assert _template()["financeiro"].max_column <= 13
     assert wb["financeiro"].max_column == 18
     assert wb["financeiro"].max_row <= 78

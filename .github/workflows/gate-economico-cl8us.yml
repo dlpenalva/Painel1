@@ -90,8 +90,9 @@ jobs:
           cases = list(ET.parse('gate-oraculo.xml').getroot().iter('testcase'))
           # 12.36 (Issue #218): 23 cenários novos E3/E4/E6/E7/F1/S7/S8, testes de
           # propriedades, QTD_REM_OFICIAL multi-item e saldo E3 documental; 116 -> 217 casos
-          # (nenhum removido).
-          assert len(cases) == 217, f'Cobertura inesperada: {len(cases)}'
+          # (nenhum removido). Selo do VTA (E26) e upload oficial sem erro em todos os 63
+          # cenários: 217 -> 280.
+          assert len(cases) == 280, f'Cobertura inesperada: {len(cases)}'
           assert all(c.find('failure') is None and c.find('error') is None for c in cases)
           permitidos = {f'test_composicao_resultados_fecha_com_vta[{id}]' for id in ('AD_acr_fin','AD_sup_fin')}
           pulados = {c.get('name') for c in cases if c.find('skipped') is not None}
@@ -127,7 +128,9 @@ jobs:
           set -euo pipefail
           ls "$AUD_TMP"/runs/gate_*.xlsx > web-lista.txt
           test "$(wc -l < web-lista.txt)" -eq 63
-          # 12.36: VTA exibido = B26 = Python; VTA fechado não aparece; D35 na composição.
+          # 12.36: cada campo pelo rótulo contra a célula que o define (VTA = B26 = Python;
+          # retroativo = C9; percentual/índice/ciclos; composição parcela a parcela: execução
+          # = C17, ajustes = C18, saldo = D35, fator = parametros!F). VTA fechado não aparece.
           python tools/auditoria_economica/convergencia_web.py convergencia-web.json $(cat web-lista.txt) | tail -1
           python - <<'PY'
           import json

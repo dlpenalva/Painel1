@@ -220,9 +220,23 @@ def envolver_1236(aba: str, celula: str, base: str) -> str:
     return base
 
 
+# Coleta 12.17: substituições exatas (uma ocorrência) da camada 12.36. Selo do VTA:
+# N() evita ROUND("") = #VALUE! quando W51 é texto vazio (defeito anterior; ISNUMBER mantém
+# a exigência de número). Registrada por literal, independente do módulo de produção.
+SUBSTITUICOES_1236 = {
+    ("MEMORIA_RESULTADOS", "E26"): ("AND(ISNUMBER($W$51),ROUND($W$51,2)=0)",
+                                    "AND(ISNUMBER($W$51),ROUND(N($W$51),2)=0)"),
+}
+
+
 def formula_esperada_1233(aba: str, celula: str, legado: str) -> str:
     """Forma exata na Coleta gerada: extensão 12.14 + travas 12.33 + resolução E3 12.36."""
-    return envolver_1236(aba, celula, envolver_1233(aba, celula, formula_esperada(aba, celula, legado)))
+    base = envolver_1236(aba, celula, envolver_1233(aba, celula, formula_esperada(aba, celula, legado)))
+    if (aba, celula) in SUBSTITUICOES_1236:
+        antigo, novo = SUBSTITUICOES_1236[(aba, celula)]
+        assert base.count(antigo) == 1, (aba, celula)
+        base = base.replace(antigo, novo)
+    return base
 
 
 def assert_identica_ou_extensao_1214(aba: str, celula: str, legado, obtido) -> None:

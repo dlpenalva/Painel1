@@ -91,6 +91,11 @@ supressões até o corte, usada por **todos** os consumidores (`itens_Consumidos
 | `E6_AD_novo_itens` | fechado | oráculo | Issue #218 (E6): consumo itemizado separado por base econômica. Financeiro/PCs continuam fechados. |
 | `test_e6_retroativo_reconhecido_nao_publicado[E6_AD_novo_itens]` | BF9 BLOQUEADO | BF9 OK + BI4 | Idem; retroativo reconhecido segue não publicado (C9/E9 “—”). |
 | Workflow do gate: 116 → 217 casos; 40 → 63 planilhas | — | — | 23 cenários novos e propriedades (B33 multi-item, saldo E3 documental); nenhum caso removido. |
+| `test_coleta_pagamento_pendente::test_coleta_gerada_usa_formulas_e_protecao_do_bloco_novo`, `test_validacao_documental_pagamento_pendente::test_preserva_leiaute_coleta_1212` | `itens_Consumidos` com 42 colunas | 46 colunas, com cabeçalhos `QTD_CONS_C1..C4_ANTES_DO_EFEITO` e o mesmo padrão de entrada (largura 24, `FFF2CC`, desbloqueadas) | E4 (`AQ:AT`). AM:AP da 12.12 e todas as demais asserções preservadas. |
+| `test_coleta_121_orientacao_abas_metodo::test_cabecalhos_e_grade_preservados` | `D2 = ROUND(B2*C2,2)` e validações `{Z2:Z6}` em template **e** Coleta gerada | Template: inalterado. Coleta gerada (marcador `BI1` exigido): `D2` lê `MEMORIA_RESULTADOS!$BN2`; validações `{Z2:Z6, B2:B200, AQ2:AT200}`, sendo `B2:B200` só orientação (`type=None`, sem erro) | E7 e E4. Congelamento `D2`, filtros, mesclagens, proteção e demais validações: idênticos (comprovado também por diff produção × candidata). |
+| `test_coleta_121_orientacao_abas_metodo::test_geometria_cabe_no_gate_de_upload` | `itens_Consumidos` com 42 colunas | 46 colunas; `itens_Remanesc` com 68 (BP) | Limites de `_seguranca_xlsx.py` **inalterados** (arquivo idêntico a `b786e2d`): 68/100 colunas, área 255.048/500.000, maior aba 175.035/300.000. |
+| `test_baseline_inventario_resultados::test_inventario_dos_testes_acoplados_esta_registrado` | inventário 12.35 | regravado pelo mecanismo oficial (`RESULTADOS_BASELINE_REGRAVAR=1`) | Resumo: arquivos 104 → 106 (`test_travas_temporais_1236.py`, `test_financeiro_aditivos_1236.py`), ocorrências 779 → 837, classes A 80 → 81, B 75 → 77, C 19 → 19, D 91 → 92, E 514 → 568. Nenhum arquivo removido do inventário. |
+| Workflow do gate: 217 → 280 casos | — | — | Propriedade do selo do VTA e do upload oficial nos 63 cenários; nenhum caso removido. |
 
 ## QTD_REM_OFICIAL com vários itens (`MEMORIA_RESULTADOS!B33`) — corrigido
 
@@ -133,21 +138,37 @@ supressões até o corte, usada por **todos** os consumidores (`itens_Consumidos
     `Σ VU_k·(A − q) + q·VU_anterior`.
   - Prova contrária: com o runtime anterior, só `E3R_S3_pc_abertura` falha.
 
-## Selo do VTA `#VALUE!` em PCs pela abertura — defeito anterior, tratamento separado
+## Selo do VTA `#VALUE!` em PCs pela abertura — defeito anterior, corrigido (autorizado na retomada)
 
 - **Achado.** `MEMORIA_RESULTADOS!E26` = `#VALUE!` em `V2_pc_so_abertura` (produção 12.35,
-  idêntico) e em `E3R_S3_pc_abertura` (candidata).
-- **Causa.** Na fórmula do selo, `AND(ISNUMBER($W$51),ROUND($W$51,2)=0)`: o `AND` do Excel avalia
+  idêntico) e em `E3R_S3_pc_abertura` (candidata). Únicos 2 dos 63 cenários; em todos, `B45 = 0`.
+- **Causa.** `AND(ISNUMBER($W$51),ROUND($W$51,2)=0)`: o `AND` do Excel e do LibreOffice avalia
   todos os argumentos, e `ROUND("")` gera erro quando `W51` é texto vazio (PCs com `T49 ≠ 1`).
-- **Impacto.** Econômico: nenhum, porque `B26`, `D35` e `C23` estão corretos. Documental: o sumário
-  executivo rebaixa o VTA a **prévia** (o selo não validado é tratado como REVISE), no sentido
-  conservador.
-- **Por que não neste pacote.**
-  - É anterior à Issue #218 e afeta casos 12.35 sem relação com aditivos ou travas temporais.
-  - Corrigir mudaria um comportamento homologado da produção (prévia → calculado) fora do escopo.
-- **Proteção mantida.** O selo continua rebaixando para prévia.
-- **Correção sugerida** para PR próprio: `ROUND(N($W$51),2)=0`, com guarda estrutural e caso
-  `V2_pc_so_abertura` no gate.
+  Só o E26 tem esse padrão (`W55` é sempre numérico: `ROUND(SUM(…))`).
+- **Impacto anterior.** Econômico: nenhum (`B26`, `D35` e `C23` corretos). Documental:
+  `RESULTADOS_DETALHE!H8 = REVISE`, Sumário rebaixa o VTA a prévia e a minuta de apostilamento
+  fica desabilitada, sem nenhum requisito efetivamente faltante.
+- **Correção (camada 12.36).** `ROUND(N($W$51),2)=0`, substituição exata e única; a instalação
+  recusa um E26 fora da forma homologada (sem escrever nada). `N(número) = número`,
+  `N(erro) = erro`, `N("") = 0` — e `ISNUMBER($W$51)` continua exigindo número: **ausência não
+  vira zero**. Guarda por literal em `tests/_extensoes_coleta_1214.py` (`SUBSTITUICOES_1236`).
+- **Prova no Excel nativo.**
+  - Tabela‑verdade das fórmulas 12.35 × 12.36, lidas do gerador, em 4.123 combinações de
+    `B4, B23, F16, F36, J44, B45, T49, T26, W51 ("", 0, ±0,004, 0,006, 5,72, −80,92, erro), W55`
+    e ramos manuais/bloqueados. Resultado: 0 divergências de um esperado independente; 258 mudanças,
+    **todas** onde a 12.35 dava erro com `W51` vazio; 0 promoções com `B45 > 0` e `W51` ausente;
+    erro real em `W51` continua propagando.
+  - Cenários reais, mesma Coleta nas duas formas do E26 (versão antiga × nova):
+    - `V2_pc_so_abertura` e `E3R_S3_pc_abertura`: E26 vai para `CALCULADO — CONFERIR`; H8 e Python
+      ficam `VALIDADO`; a minuta de apostilamento é habilitada; o VTA não muda.
+    - Fronteiras `B45 > 0` (aditivo considerado, sem posição atual): vão para
+      `CÁLCULO MANUAL REQUERIDO`; H8 fica `REVISE`; a minuta continua bloqueada.
+    - Vizinhos `S1_pc`, `E3R_S3_pc_posicao`, `AD_acr_pc`, `V1_fin_so_posicao`, `S1_fin` e o
+      negativo `E3_S3_pc`: idênticos nas duas formas.
+- **Gate.** Nova propriedade `test_selo_do_vta_coerente_com_a_emissao` (63 casos): selo nunca é erro;
+  VTA emitido ⇔ selo reconhecido ⇔ `H8 = VALIDADO`; Python = Excel; nenhum erro no upload oficial.
+  Sobre as 63 planilhas já recalculadas, só os 2 casos acima violavam a propriedade. A convergência
+  documental passa a acusar selo em erro e Sumário publicando VTA com selo não validado.
 
 ## Comparação com a produção congelada (12.35 / 12.16)
 
@@ -184,6 +205,44 @@ Os 63 cenários do gate foram gerados e recalculados no Excel nativo com o códi
     - `itens_Remanesc!BP` (cabeçalho e validação decimal ≥ 0).
   - Nenhuma validação ou coluna oculta removida.
 
+## Auditoria econômica dos módulos (retomada, 13/12/2026)
+
+Módulos: `_financeiro_aditivos_1236`, `_travas_temporais_1236`, `_travas_economicas_1233`,
+`_motor_composicao_vta`, `_conferencia_vta_financeiro`, `_leitor_masterfile_v10` e
+`_coleta_reajuste_documentos`. Nenhum defeito econômico novo foi encontrado.
+
+- **Parcelas, não só o total.** O gate confere:
+  - retroativo `C9` = oráculo;
+  - `C23 = 0`;
+  - saldo da E3 = `D35` do oráculo;
+  - E4 metamórfica;
+  - conservação da E7;
+  - `B35`.
+
+  A WEB passou a conferir execução, ajustes e saldo separadamente (seção acima).
+- **Dupla contagem de aditivos.**
+  - F1 (`BH3`) exige `N263 = 0` e nenhum lançamento manual.
+  - `N263` é o “Complemento histórico” manual (`RESULTADOS_DETALHE!C46:C50` com `G = "Sim"`), e
+    não aditivo.
+  - As escapatórias E3/E4/E6/E7 não o consultam, mas não abrem caminho novo de dupla contagem: o
+    caminho de quantidade “OK” da 12.35 já admitia o mesmo.
+  - Ajustes manuais `B24`/`B25` seguem tratados pelos status do selo.
+- **Base de itens novos, temporalidade, quantidade original × vigente, consumo antes e depois do
+  efeito, abertura × posição.** Cobertos pelas travas e cenários E3/E4/E6/E7 (positivos e
+  negativos), todos iguais ao oráculo. No `_motor_composicao_vta`, a execução corrigida da E3
+  substitui a não corrigida; ramo divergente fecha.
+- **Ausência × zero.** Preservada: `ISNUMBER` no selo, cenários `*_zero`, e `BP`/`AQ:AT` vazios
+  mantêm o ramo 12.35.
+- **`A3_sem_posicao`, diferença de R$ 0,05: política homologada, não defeito.**
+  - Execução idêntica (4.685,35).
+  - Saldo: oráculo principal 580 × 11,56 = 6.704,80; saldo derivado 580 × 10,33 × 1,1190617717760
+    = 6.704,7467 → 6.704,75. O VU não é arredondado no saldo derivado (política A6 da 12.34).
+  - Produção = candidata = 11.390,10.
+  - Não se altera a política de arredondamento.
+- **Compatibilidade com Coletas anteriores.**
+  - `COLETA_VERSOES_ACEITAS` só ganhou a 12.17; as 12.0–12.16 continuam aceitas.
+  - Sem a evidência nova, as camadas 12.36 reproduzem a 12.35 célula a célula (invariante 1).
+
 ## Testes locais com Coletas reais fora do repositório — falha anterior, idêntica na produção
 
 Os testes a seguir leem Coletas reais de 25 e 26/08/2026 numa pasta local (fora do repositório; no
@@ -203,7 +262,7 @@ fail-closed. A revisão dessas expectativas fica fora do escopo.
 |---|---|---|---|
 | E6 em Financeiro | **Ausência de dado** | `financeiro` registra competência, ciclo e valor pago, sem item. A parcela paga do item novo (VU já em base Ck) não é identificável; ratear por quantidade física exigiria linha do tempo de consumo por item e competência, que o método não coleta. | Campo novo por competência (parcela do item novo ou valor por base econômica) — decisão de leiaute/negócio. |
 | E6 em PCs | **Ausência de dado** | `itens_PC` registra número, data, ciclo e valor do PC, sem item. Mesma impossibilidade de separar a parcela já reajustada. | Discriminação do PC por item ou por base econômica — decisão de leiaute/negócio. |
-| E3 com fonte temporal comum (`CONTROLE!G29 = "Sim"`) | **Insuficiência do motor** | Os dados bastam (BP + BO + posição). A execução do ciclo vigente em `MEMORIA_RESULTADOS!AY` (`(D + BO)·VU_k`) receberia a mesma correção da BJ: `ROUND((D + BO − q)·VU_k, 2) + ROUND(q·VU_{k−1}, 2)`, com espelho em `_pc_temporal_1214.apurar_execucao_pc_temporal` e condição `q ≤ D + BO` em BI2. Não há cenário G29 positivo homologado pelo oráculo no gate; liberar o ramo sem prova independente violaria a regra de evidência. | Construir o cenário G29 positivo no oráculo (posição anterior ao corte + BO + R78) e então estender AY/BI2/espelho. |
+| E3 com fonte temporal comum (`CONTROLE!G29 = "Sim"`) | **Insuficiência do motor e da prova** (reavaliada em 13/12/2026; solução **não localizada**) | Os dados bastam (BP + BO + posição). Mas a correção atravessa três camadas: (1) fórmula da execução do ciclo vigente em `MEMORIA_RESULTADOS!AY2:AY200` (`(D + BO)·VU_k` → `ROUND((D + BO − q)·VU_k, 2) + ROUND(q·VU_{k−1}, 2)`) e condição `q ≤ D + BO` em `BI2`; (2) espelho e validador do motor PC temporal 12.14 (`_pc_temporal_1214.apurar_execucao_pc_temporal`/`comprovar_pc_temporal`, que hoje exigem `AY = (consumido + intervalo)·VU_k`); (3) o oráculo independente (`tools/auditoria_economica/oraculo.py`/`cenarios.py`) **não modela** a fonte temporal comum — não há mundo, preenchimento (`G29`, posição anterior ao corte, BO, R78) nem esperado. Implementar seria uma nova metodologia no motor 12.14 sem prova independente pronta. | 1) modelo G29 no oráculo (posição na abertura + consumo do intervalo por item, com efeito no meio do ciclo); 2) cenários positivos e negativos (q > D + BO, q ausente, zero contraditório); 3) só então AY/BI2 e o espelho 12.14, com Excel nativo e LibreOffice. |
 | Efeito posterior ao corte (E3/E4) | **Decisão de regra de negócio** | Todo consumo até o corte é anterior ao efeito (valoração por VU_{k−1} é determinável), mas o saldo no corte depende de quando será executado: valorizá-lo por U_k (reajuste concedido) ou U_{k−1} (ainda não vigente no corte) não decorre dos dados nem do motor. | Definição normativa do critério de valoração do saldo quando o efeito é posterior ao corte. |
 | E3 no ramo da abertura com aditivo a partir da abertura | Insuficiência do motor (restrição conservadora) | A abertura mede a quantidade antes do aditivo; o aditivo no ciclo vigente exigiria separar sua quantidade antes/depois do efeito. | Mesma evidência de BP por movimento — não coberta. |
 
@@ -215,10 +274,64 @@ fail-closed. A revisão dessas expectativas fica fora do escopo.
 - Infraestrutura reaproveitada: `tools/auditoria_economica/{oraculo,cenarios,harness,convergencia}.py`,
   `tests/test_economia_independente_libreoffice.py`, `tools/gate_diferencial_regressao.py`.
 - Acrescentada: `tools/auditoria_economica/convergencia_web.py`. Executa `pages/03_Valor_Global.py`
-  no runtime real do Streamlit (`AppTest`), com a sessão semeada como no botão “Processar”, e exige:
-  - VTA exibido = `B26` = Python;
-  - nenhum VTA exibido quando fechado;
-  - `D35` presente na composição.
+  no runtime real do Streamlit (`AppTest`), com a sessão semeada como no botão “Processar”.
+  Ver “Convergência WEB semântica e diferencial” abaixo.
+
+## Convergência WEB semântica e diferencial (retomada, 13/12/2026)
+
+A página `pages/03_Valor_Global.py` **não foi alterada** (`git diff b786e2d -- pages/` vazio): a
+metodologia WEB está preservada integralmente. Só a ferramenta de verificação mudou.
+
+- **Associação semântica.** Cada campo é lido pelo seu rótulo e comparado à célula que o define.
+  Não basta o valor aparecer em algum lugar da página.
+  - Cartão “Valor Total Atualizado — VTA” = `RESULTADOS!B9` = `B26` = Python; com VTA fechado,
+    nenhum valor no cartão.
+  - Cartão e métrica “Retroativo reconhecido” = `RESULTADOS!C9`.
+  - “Percentual acumulado” = `F6`; “Índice” = `E6`; “Ciclos analisados” = ciclos com
+    `parametros!A = "Sim"`.
+  - Composição **parcela a parcela**:
+    - fator de cada linha Ck = `parametros!F` (fator acumulado, já com admissibilidade e preclusão),
+      na precisão exibida;
+    - execução = `C17`; ajustes ainda devidos (Financeiro) = `C18`; saldo = `D35`;
+    - fator do saldo = valor/base (VU arredondado homologado) ou = `parametros!F`;
+    - execução + ajustes + saldo = `B26`.
+
+    Parcelas compensadas com total igual viram achado (testado).
+- **Divergências anteriores, registradas e não corrigidas.** São idênticas na produção 12.35,
+  arquivo a arquivo, e ficam fora do escopo da #218. A ferramenta as registra de forma estrita em
+  `divergencias_anteriores`, sem virar achado:
+  - **Itens:** a página rotula como “Retroativo reconhecido” a decomposição
+    (`MEMORIA_RESULTADOS!B16`) quando `RESULTADOS!C9 = "—"` (por exemplo `A3_sem_posicao`,
+    R$ 103,32);
+  - **E6 bloqueado (`BF9`):** a página exibe o retroativo da fonte canônica dos PCs/Financeiro e o
+    Excel o suprime (`E6_AD_novo_pc`/`_fin`, R$ 612,09).
+
+  Recomenda-se PR próprio de apresentação.
+- **Resultado (63 candidata + 63 produção + 2 planilhas com o E26 corrigido):** **0 achados**.
+  - Parcelas conferidas também nos 11 Financeiros em apresentação consolidada.
+  - A primeira rodada acusou só falsos positivos da própria ferramenta: rótulos de saldo de PCs,
+    fator do saldo e linha de ajustes. Todos foram corrigidos na ferramenta, com teste.
+- **Diferencial produção × candidata, campo a campo** (cartões, métricas, tabelas e alertas):
+  - **45 idênticos**;
+  - **16 `liberado_vta`**: produção fechada → candidata emitida; só mudam campos ligados ao VTA,
+    enquanto percentual, índice, ciclos e retroativo ficam iguais;
+  - **2 `so_formalizacao`**, com o mesmo VTA:
+    - `A3_duplo`: “EM CONFERÊNCIA” → “AGUARDA CONFIRMAÇÃO”. Correção do B33: a produção bloqueava
+      pela divergência XLS 580 × Python 1.160 em `QTD_REM_OFICIAL`;
+    - `V2_pc_so_abertura`: “AGUARDA CONFIRMAÇÃO” → “SEM BLOQUEIO”. Correção do E26;
+  - **0 divergências não classificadas.**
+- **Dimensões cobertas:**
+  - percentuais e fatores acumulados (métrica e fator por linha);
+  - admissibilidade e preclusão intercalada (`E4R_S2_itens_precluso` e os demais preclusos do gate);
+  - índices negativos (`S6_neg_*`, `S7_neg_parcial_*`);
+  - efeitos parciais (`S7`, `S8`, `E3R`/`E4R`);
+  - ciclos C0–C4, retroativos, VTA e saldos.
+
+  Datas e janelas: o quadro `A11:F15` e `parametros` são idênticos (63/63) e o rótulo
+  “Ciclo ou marco” é idêntico na página.
+- **Testes:** `tests/test_convergencia_web_semantica.py` (12, sem Streamlit). No CI, o passo
+  “Convergência WEB” do `gate-economico-cl8us.yml` roda a ferramenta sobre as 63 planilhas
+  recalculadas no LibreOffice e falha com qualquer achado.
 
 ## Checkpoints
 - [x] Auditoria inicial: Issue #218, docs 12.33–12.35, `_travas_economicas_1233.py`, gate econômico.
@@ -242,6 +355,21 @@ fail-closed. A revisão dessas expectativas fica fora do escopo.
       0 erros de documento; A3N fechado nas duas fontes.
 - [x] Comparação com a produção congelada (63 cenários no Excel nativo com `b786e2d`).
 - [x] Versão 12.36 / Coleta 12.17; orientação ao fiscal em `itens_Consumidos!B`.
-- [ ] Regressão integral candidata × produção e gate diferencial: transferidos ao GitHub
-      Actions (`ci-pr.yml`), conforme orientação da liderança.
-- [ ] PR em rascunho.
+- [x] PR #223 em rascunho; primeira rodada do CI (`d600d7e`): gate econômico Python, evidência
+      documental e LibreOffice (oráculo, documental e WEB) aprovados. Reprovados: CI rápido e
+      gate diferencial, com as **mesmas 5 falhas** de leiaute/inventário (nova_falha 5, removido 0,
+      novo_skip 0, divergência não classificada 0).
+- [x] Retomada (13/12/2026), sobre `d600d7e`. Checkpoint local:
+      `checkpoint/218-retomada-d600d7e`.
+  - **5 falhas do CI:** legítimas. Eram efeitos declarados da E4 (`AQ:AT`), da E7 (`D2` por
+    `BN`) e da orientação em `B2`. Testes ajustados com as asserções preservadas, diff de
+    leiaute produção × candidata e inventário regravado pelo mecanismo oficial. Os 4 testes de
+    leiaute, os arquivos completos e a segurança/geometria/upload passam: 4 + 107 + 79 aprovados.
+  - **E26:** corrigido, com tabela‑verdade e cenários no Excel nativo; propriedade no gate
+    (217 → 280 casos).
+  - **G29:** solução não localizada; bloqueio mantido, com o que falta especificado.
+  - **WEB:** semântica e diferencial contra a produção: 0 achados, 0 divergências não
+    classificadas.
+  - **Versionamento:** `verificar_versionamento.py --base b786e2d` OK, sem novo incremento.
+- [ ] Regressão integral candidata × produção e gate diferencial no GitHub Actions (`ci-pr.yml`)
+      sobre o commit da retomada.

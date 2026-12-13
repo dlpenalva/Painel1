@@ -242,6 +242,14 @@ B33_1235 = ('=IF(COUNTIF(itens_Consumidos!$A$2:$A$200,"<>")=0,"",ROUND(SUMPRODUC
 B33_1236 = '=IF(COUNTIF(itens_Consumidos!$A$2:$A$200,"<>")=0,"",ROUND(SUM($BO$2:$BO$200),2))'
 COLUNAS_MEMORIA = ("BI", "BJ", "BK", "BL", "BM", "BN", "BO")
 
+# Selo do VTA (MEMORIA_RESULTADOS!E26), defeito anterior à 12.36: o AND do Excel (e do
+# LibreOffice) avalia todos os argumentos, e ROUND($W$51,2) gera #VALUE! quando W51 é o
+# texto vazio (PCs sem posição atual, T49 <> 1). O selo inteiro virava #VALUE! e o VTA
+# calculado era rebaixado a prévia. N() só altera o caso texto: número → ele mesmo,
+# erro → o mesmo erro. ISNUMBER continua exigindo número; ausência não vira zero.
+SELO_W51_1235 = "AND(ISNUMBER($W$51),ROUND($W$51,2)=0)"
+SELO_W51_1236 = "AND(ISNUMBER($W$51),ROUND(N($W$51),2)=0)"
+
 
 def _qtd_rem_item(r: int) -> str:
     return f'=IF(itens_Consumidos!$A{r}="","",MAX(N($BN{r})-N(itens_Consumidos!$O{r}),0))'
@@ -346,6 +354,10 @@ def instalar_travas_temporais(wb) -> None:
     # Validar todo o formato homologado antes de escrever qualquer célula.
     if m["B33"].value != B33_1235:
         raise ValueError("MEMORIA_RESULTADOS!B33 fora do formato homologado 12.35.")
+    selo = m["E26"].value
+    if not isinstance(selo, str) or selo.count(SELO_W51_1235) != 1 or "ROUND($W$51" in selo.replace(
+            SELO_W51_1235, ""):
+        raise ValueError("MEMORIA_RESULTADOS!E26 fora do formato homologado 12.35.")
     from _travas_economicas_1233 import _formula_e7
     for r in range(2, 201):
         if m[f"BG{r}"].value != _formula_e7(r):
@@ -386,6 +398,7 @@ def instalar_travas_temporais(wb) -> None:
         _trocar(m, f"AH{r}", rf"itens_Consumidos!B{r}(?!\d)", f"$BN{r}")
         _trocar(m, f"BA{r}", re.escape("itens_Consumidos!$B$2:$B$200"), "$BN$2:$BN$200")
     m["B33"] = B33_1236  # QTD_REM_OFICIAL: todos os itens, quantidade vigente (BN)
+    m["E26"] = selo.replace(SELO_W51_1235, SELO_W51_1236)  # selo: W51 vazio não gera #VALUE!
     for r in range(54, 253):
         v = m[f"L{r}"].value
         if isinstance(v, str) and "itens_Consumidos!$B$2:$B$200" in v:

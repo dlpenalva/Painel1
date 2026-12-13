@@ -102,6 +102,7 @@ def test_formato_homologado_divergente_nao_e_alterado():
         for r in range(1, 201):
             m[f"{col}{r}"] = None
     m["B33"] = tt.B33_1235
+    m["E26"] = m["E26"].value.replace(tt.SELO_W51_1236, tt.SELO_W51_1235)
     it = wb["itens_Consumidos"]
     for r in range(2, 201):
         m[f"BG{r}"] = tv._formula_e7(r)
@@ -281,7 +282,7 @@ def _declarada(aba, coord):
         return (col in ("BH", *tt.COLUNAS_MEMORIA)
                 or (col in ("BG", "AH", "BA") and 2 <= lin <= 200)
                 or (col == "L" and 54 <= lin <= 252)
-                or coord in ("BD7", "BF3", "BF4", "BF9", "T23", "T50", "B33"))
+                or coord in ("BD7", "BF3", "BF4", "BF9", "T23", "T50", "B33", "E26"))
     if aba == "RESULTADOS_DETALHE":
         return coord == "B36"
     if aba == "itens_Remanesc":
@@ -322,3 +323,31 @@ def test_b33_com_forma_diferente_da_homologada_nao_e_reescrito():
     with pytest.raises(ValueError, match="B33"):
         tt.instalar_travas_temporais(wb)
     assert m["B33"].value == "=1" and m["BI1"].value is None
+
+
+def test_selo_do_vta_tolera_w51_vazio_sem_tratar_ausencia_como_zero(gerada):
+    """E26: só o argumento de ROUND ganha N(); ISNUMBER segue exigindo número em W51."""
+    e26 = gerada["MEMORIA_RESULTADOS"]["E26"].value
+    assert e26.count(tt.SELO_W51_1236) == 1
+    assert "ROUND($W$51" not in e26 and tt.SELO_W51_1235 not in e26
+    # O resto do selo é exatamente o 12.35 (nenhum outro ramo ou rótulo muda).
+    assert e26.replace(tt.SELO_W51_1236, tt.SELO_W51_1235).count(tt.SELO_W51_1235) == 1
+    assert "ISNUMBER($W$55),ROUND($W$55,2)=0" in e26  # W55 é sempre numérico (ROUND(SUM))
+
+
+@pytest.mark.parametrize("selo", ["=1", '=IF(TRUE,"CALCULADO — CONFERIR","")',
+                                  "=OR(AND(ISNUMBER($W$51),ROUND($W$51,2)=0),ROUND($W$51,2)=1)"])
+def test_selo_com_forma_diferente_da_homologada_nao_e_reescrito(selo):
+    wb = load_workbook(io.BytesIO(obter_coleta_oficial_bytes()))
+    m = wb["MEMORIA_RESULTADOS"]
+    for col in tt.COLUNAS_MEMORIA:
+        for r in range(1, 201):
+            m[f"{col}{r}"] = None
+    wb["itens_Remanesc"]["BP1"] = None
+    for col in tt.COL_ANTES.values():
+        wb["itens_Consumidos"][f"{col}1"] = None
+    m["B33"] = tt.B33_1235
+    m["E26"] = selo
+    with pytest.raises(ValueError, match="E26"):
+        tt.instalar_travas_temporais(wb)
+    assert m["E26"].value == selo and m["BI1"].value is None and m["B33"].value == tt.B33_1235

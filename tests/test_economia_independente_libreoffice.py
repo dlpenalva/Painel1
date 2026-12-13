@@ -523,3 +523,24 @@ def test_qtd_remanescente_oficial_soma_todos_os_itens(resultados, cid):
     esperado = sum((w.saldo_qtd_corte(i) for i in w.vu0), D(0))  # A3_duplo: I2 já duplicado no mundo
     assert _igual(r["MEMORIA_RESULTADOS!B35"], esperado), (cid, r["MEMORIA_RESULTADOS!B35"], esperado)
     assert r.get("py.status") != "DIVERGENCIA_RELEVANTE", (cid, r.get("py.status"))
+
+
+# ------------------------------------------- 12.36 — selo do VTA e fluxo oficial de upload
+@pytest.mark.parametrize("cid", list(CASOS))
+def test_selo_do_vta_coerente_com_a_emissao(resultados, cid):
+    """Selo E26 nunca é erro; VTA emitido ⇔ selo de cálculo reconhecido (Excel e Python).
+
+    Defeito anterior corrigido na 12.36: com W51 = "" (PCs sem posição atual), o AND do
+    selo avaliava ROUND("") e E26 virava #VALUE!, rebaixando a prévia um VTA calculado
+    (V2_pc_so_abertura, E3R_S3_pc_abertura). Toda Coleta 12.17 preenchida também passa
+    pelo fluxo oficial de upload sem erro (py.erro), inclusive nos casos fechados.
+    """
+    from _sumario_executivo import _selo_vta_validado
+    r, _ = resultados[cid]
+    assert "py.erro" not in r, (cid, r.get("py.erro"))
+    selo = r["MEMORIA_RESULTADOS!E26"]
+    assert isinstance(selo, str) and selo and not selo.startswith("#"), (cid, selo)
+    emitido = r["MEMORIA_RESULTADOS!B26"] not in (None, "")
+    assert _selo_vta_validado({"vta": selo}) == emitido, (cid, selo, r["MEMORIA_RESULTADOS!B26"])
+    assert r.get("py.selo") == selo, (cid, r.get("py.selo"), selo)
+    assert (r["RESULTADOS_DETALHE!H8"] == "VALIDADO") == emitido, (cid, r["RESULTADOS_DETALHE!H8"])
