@@ -90,7 +90,7 @@ supressões até o corte, usada por **todos** os consumidores (`itens_Consumidos
 | `E7_AD_acr_itens_qtd_original`, `E7_AD_sup_itens_qtd_original` | fechado | oráculo | Issue #218 (E7) e item 4 do pedido: reconstrução da quantidade vigente quando a informada é a original e os aditivos são válidos. Contradição continua fechando (`E7N_*`). |
 | `E6_AD_novo_itens` | fechado | oráculo | Issue #218 (E6): consumo itemizado separado por base econômica. Financeiro/PCs continuam fechados. |
 | `test_e6_retroativo_reconhecido_nao_publicado[E6_AD_novo_itens]` | BF9 BLOQUEADO | BF9 OK + BI4 | Idem; retroativo reconhecido segue não publicado (C9/E9 “—”). |
-| Workflow do gate: 116 → 197 casos; 40 → 63 planilhas | — | — | 23 cenários novos; nenhum removido. |
+| Workflow do gate: 116 → 217 casos; 40 → 63 planilhas | — | — | 23 cenários novos e propriedades (B33 multi-item, saldo E3 documental); nenhum caso removido. |
 
 ## QTD_REM_OFICIAL com vários itens (`MEMORIA_RESULTADOS!B33`) — corrigido
 
@@ -113,6 +113,90 @@ supressões até o corte, usada por **todos** os consumidores (`itens_Consumidos
   propriedade no gate: `B35 = Σ saldo físico do mundo` e reconciliação sem divergência em todo Itens
   emitido (`test_qtd_remanescente_oficial_soma_todos_os_itens`).
 
+## Saldo documental da E3 pela abertura — corrigido (achado da convergência)
+
+- **Achado.** Convergência documental, `E3R_S3_pc_abertura` (PCs, `T49 ≠ 1`): VTA igual nas três
+  fontes (57.143,65), mas o saldo publicado pelo runtime (`remanescente_reajustado`: Termo, Despacho,
+  WEB) era 44.596,52, contra `D35 = 44.573,12` no Excel. A execução exibida ficava 23,40 menor; o VTA,
+  inalterado.
+- **Causa.** O runtime documental (`_coleta_reajuste_documentos.py`) lia o resíduo da memória por
+  ciclo, que reajusta a abertura inteira. A composição do VTA já usava a abertura corrigida pela E3
+  (`e3["abertura"]`: consumo anterior ao efeito ao VU do ciclo anterior).
+- **Extensão.** Só o ramo novo E3 pela abertura (PCs sem posição do ciclo vigente). Ramo pela posição,
+  E4, E6, E7, F1 e todos os casos 12.35: sem achado.
+- **Correção.** Com E3 resolvida pela abertura (Excel × Python sem divergência), o saldo publicado
+  passa a ser `e3["abertura"]`, mas só quando coincide com `D35`. Se divergir, o saldo fica
+  indisponível (fail-closed), sem voltar ao resíduo.
+- **Teste.** `test_e3_saldo_documental_converge[E3R_*]` no gate:
+  - `py.saldo = D35` e `VTA − saldo` iguais em Python e Excel;
+  - na abertura, `D35` recomposto pelo oráculo a partir do mundo:
+    `Σ VU_k·(A − q) + q·VU_anterior`.
+  - Prova contrária: com o runtime anterior, só `E3R_S3_pc_abertura` falha.
+
+## Selo do VTA `#VALUE!` em PCs pela abertura — defeito anterior, tratamento separado
+
+- **Achado.** `MEMORIA_RESULTADOS!E26` = `#VALUE!` em `V2_pc_so_abertura` (produção 12.35,
+  idêntico) e em `E3R_S3_pc_abertura` (candidata).
+- **Causa.** Na fórmula do selo, `AND(ISNUMBER($W$51),ROUND($W$51,2)=0)`: o `AND` do Excel avalia
+  todos os argumentos, e `ROUND("")` gera erro quando `W51` é texto vazio (PCs com `T49 ≠ 1`).
+- **Impacto.** Econômico: nenhum, porque `B26`, `D35` e `C23` estão corretos. Documental: o sumário
+  executivo rebaixa o VTA a **prévia** (o selo não validado é tratado como REVISE), no sentido
+  conservador.
+- **Por que não neste pacote.**
+  - É anterior à Issue #218 e afeta casos 12.35 sem relação com aditivos ou travas temporais.
+  - Corrigir mudaria um comportamento homologado da produção (prévia → calculado) fora do escopo.
+- **Proteção mantida.** O selo continua rebaixando para prévia.
+- **Correção sugerida** para PR próprio: `ROUND(N($W$51),2)=0`, com guarda estrutural e caso
+  `V2_pc_so_abertura` no gate.
+
+## Comparação com a produção congelada (12.35 / 12.16)
+
+Os 63 cenários do gate foram gerados e recalculados no Excel nativo com o código de `b786e2d`
+(`git archive`, harness com `CL8US_REPO`) e confrontados com a candidata:
+
+- **Identidade metodológica: 63/63 iguais.**
+  - `parametros!E2:E6`: percentuais;
+  - `F2:F6`: fatores;
+  - `G2:G6`: situação e admissibilidade;
+  - `A2:A6`: computa;
+  - `A11:F15`: quadro de apuração;
+  - `historico_VU!C2:G3`: VU arredondado.
+- **VTA (`B26`):** 47 idênticos; 16 liberados (produção fechada → candidata = oráculo,
+  `|B26 − oráculo| = 0,00`). Nenhum VTA mudou de valor e nenhum caso foi fechado na candidata.
+- **Demais diferenças, todas fundamentadas:**
+  - `C23 = 0` e `BF5 = OK` nos 16 liberados;
+  - `B35` em 4 casos de Itens multi-item (correção do B33):
+    - `A3_duplo`: 580 → 1.160, reconciliação `DIVERGENCIA_RELEVANTE` → `CONCILIADO`;
+    - `E6R`, `AD_novo_c0`: 580 → 675, `CONCILIADO`;
+    - `E6N`: 580 → 675, continua `DIVERGENCIA_RELEVANTE` (item novo sem posição) e fechado.
+- **Coleta em branco, célula a célula** (`_coleta_oficial.obter_coleta_oficial_bytes`, produção ×
+  candidata).
+  - **Abas idênticas:** mesmas abas, e `parametros`, `historico_VU`, `posicao_contratual`,
+    `aditivos`, `financeiro`, `itens_PC`, `CICLO_EM_EXECUCAO`, `RESULTADOS`, `GRAFICOS` e
+    `cobertura_temporal` sem nenhuma diferença.
+  - **Diferenças, todas declaradas:**
+    - `CONTROLE!B16:B17` (versão);
+    - `MEMORIA_RESULTADOS`: `B33`, `BD7`, `BF3`/`BF4`/`BF9`, `T23`, `T50`, `AH`/`BA`/`BG2:200`,
+      `L54:L252`, `BH:BO` (ocultas);
+    - `RESULTADOS_DETALHE!B36`;
+    - `itens_Consumidos`: `D/H/J/L/N/Q/V2:200`, cabeçalhos `AQ:AT` e validação sem restrição
+      em `B2:B200` (só o prompt);
+    - `itens_Remanesc!BP` (cabeçalho e validação decimal ≥ 0).
+  - Nenhuma validação ou coluna oculta removida.
+
+## Testes locais com Coletas reais fora do repositório — falha anterior, idêntica na produção
+
+Os testes a seguir leem Coletas reais de 25 e 26/08/2026 numa pasta local (fora do repositório; no
+CI são pulados):
+- `test_fail_closed_vta_retroativo_ausente.py::test_d_*` (3);
+- `test_formalizacao_compat_etapa3.py::test_caso_real_*` (2).
+
+Os 5 testes falham **igualmente** em `b786e2d` e na candidata: VTA `None`, linhagem
+`NAO_COMPATIBILIZADA`. A causa é a mesma nas duas árvores: trava C4 (“VTA Financeiro: pagamento em
+competência alcançada pela fotografia de abertura…”) e linhagem de precisão anterior. As
+expectativas desses testes antecedem a trava. Não há regressão da Issue #218, e o comportamento é
+fail-closed. A revisão dessas expectativas fica fora do escopo.
+
 ## Pendências avaliadas (item 6) — bloqueio preservado
 
 | Frente | Natureza | Fundamento | Para destravar |
@@ -130,6 +214,11 @@ supressões até o corte, usada por **todos** os consumidores (`itens_Consumidos
   `RUN_AUDITORIA_EXCEL=1` (um processo por arquivo).
 - Infraestrutura reaproveitada: `tools/auditoria_economica/{oraculo,cenarios,harness,convergencia}.py`,
   `tests/test_economia_independente_libreoffice.py`, `tools/gate_diferencial_regressao.py`.
+- Acrescentada: `tools/auditoria_economica/convergencia_web.py`. Executa `pages/03_Valor_Global.py`
+  no runtime real do Streamlit (`AppTest`), com a sessão semeada como no botão “Processar”, e exige:
+  - VTA exibido = `B26` = Python;
+  - nenhum VTA exibido quando fechado;
+  - `D35` presente na composição.
 
 ## Checkpoints
 - [x] Auditoria inicial: Issue #218, docs 12.33–12.35, `_travas_economicas_1233.py`, gate econômico.
@@ -137,16 +226,22 @@ supressões até o corte, usada por **todos** os consumidores (`itens_Consumidos
 - [x] E3/E4/E6‑Itens/E7 implementadas; medição Excel nativo = oráculo (S3 PCs 57.143,65 pela
       posição e pela abertura; S3 Itens 57.143,57; S2 Itens 10.858,06; AD_acr Itens 12.546,15;
       AD_novo Itens 15.343,65), `C23 = 0`.
-- [x] Testes dirigidos: `test_travas_temporais_1236.py` (20), `test_financeiro_aditivos_1236.py` (11),
-      `test_travas_economicas_1233.py` (34), versionamento/A3N (36) — todos aprovados.
+- [x] Testes dirigidos: `test_travas_temporais_1236.py` (22), `test_financeiro_aditivos_1236.py` (11),
+      `test_travas_economicas_1233.py` (34), versionamento/A3N (36) e *sweep* de guardas de fórmula
+      (157 + 4 guardas estruturais atualizadas por literal) — todos aprovados.
 - [x] Invariância por célula: as camadas 12.36 só escrevem nas células declaradas; nada em
       `parametros`, `historico_VU`, `CONTROLE`, `aditivos`, `financeiro`, `itens_PC`,
       `posicao_contratual`, `CICLO_EM_EXECUCAO` ou `RESULTADOS`.
 - [x] Gate econômico, lado Excel nativo: 63/63 planilhas recalculadas; B26 = oráculo (±0,01)
       em todos os positivos, fechado em todos os negativos, `C23 = 0` em todo VTA emitido.
-- [ ] Gate econômico, lado Python/retroativo/propriedades, convergência documental e WEB:
-      execução interrompida pelo ambiente (memória insuficiente) após o recálculo Excel.
-- [ ] Regressão integral candidata × produção e gate diferencial: interrompida pelo mesmo
-      motivo (≈ 11–58 % de cada fatia).
+- [x] Gate econômico completo no Excel nativo (execução sequencial, HEAD `824fd2c`, árvore
+      limpa): 213 casos, 211 aprovados e 2 skips autorizados (`AD_acr_fin`/`AD_sup_fin`), 0 falhas.
+      A propriedade posterior `test_e3_saldo_documental_converge` (4 casos) foi aprovada sobre as
+      mesmas planilhas; a prova contrária com o runtime anterior falha.
+- [x] Convergência documental (63): 0 achados após a correção do saldo E3 pela abertura;
+      0 erros de documento; A3N fechado nas duas fontes.
+- [x] Comparação com a produção congelada (63 cenários no Excel nativo com `b786e2d`).
 - [x] Versão 12.36 / Coleta 12.17; orientação ao fiscal em `itens_Consumidos!B`.
+- [ ] Regressão integral candidata × produção e gate diferencial: transferidos ao GitHub
+      Actions (`ci-pr.yml`), conforme orientação da liderança.
 - [ ] PR em rascunho.

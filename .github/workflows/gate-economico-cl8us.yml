@@ -88,9 +88,10 @@ jobs:
           python - <<'PY'
           import xml.etree.ElementTree as ET
           cases = list(ET.parse('gate-oraculo.xml').getroot().iter('testcase'))
-          # 12.36 (Issue #218): 23 cenários novos E3/E4/E6/E7/F1/S7/S8 e testes de
-          # propriedades; 116 -> 197 casos (nenhum caso anterior removido).
-          assert len(cases) == 197, f'Cobertura inesperada: {len(cases)}'
+          # 12.36 (Issue #218): 23 cenários novos E3/E4/E6/E7/F1/S7/S8, testes de
+          # propriedades, QTD_REM_OFICIAL multi-item e saldo E3 documental; 116 -> 217 casos
+          # (nenhum removido).
+          assert len(cases) == 217, f'Cobertura inesperada: {len(cases)}'
           assert all(c.find('failure') is None and c.find('error') is None for c in cases)
           permitidos = {f'test_composicao_resultados_fecha_com_vta[{id}]' for id in ('AD_acr_fin','AD_sup_fin')}
           pulados = {c.get('name') for c in cases if c.find('skipped') is not None}
@@ -121,6 +122,20 @@ jobs:
           assert len(a3n) == 3 and all(s['python']['a3n'] for s in a3n)
           # E7 pode coexistir com A3N: não impedir o bloqueio mais forte.
           PY
+      - name: Convergência WEB — página Valor Global (falha se houver achado)
+        run: |
+          set -euo pipefail
+          ls "$AUD_TMP"/runs/gate_*.xlsx > web-lista.txt
+          test "$(wc -l < web-lista.txt)" -eq 63
+          # 12.36: VTA exibido = B26 = Python; VTA fechado não aparece; D35 na composição.
+          python tools/auditoria_economica/convergencia_web.py convergencia-web.json $(cat web-lista.txt) | tail -1
+          python - <<'PY'
+          import json
+          d = json.load(open('convergencia-web.json', encoding='utf-8'))
+          assert len(d) == 63, len(d)
+          achados = [(r['arquivo'], r['achados']) for r in d if r['achados']]
+          assert not achados, achados
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -130,6 +145,7 @@ jobs:
             gate-sem-consumo.xml
             gate-guardas-1216.xml
             convergencia-economica.json
+            convergencia-web.json
 
 
   diagnostico-preclusao:
