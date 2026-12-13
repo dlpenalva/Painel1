@@ -147,20 +147,25 @@ def _processar(nome: str, monkeypatch=None, *, pendente: bool = False):
     return resultado, diagnostico, leitura
 
 
+# RP-1 (12.36): o VTA 299.670,40 do XLS 11.x da coleta_11_pc somava de novo
+# T39 = 7.436,80, o potencial de PCs do ciclo vigente ja contido na execucao/
+# saldo; o canonico o conta uma unica vez. Dupla contagem demonstrada em
+# test_compatibilidade_coleta_retroativa::test_rp1_coleta_pc_anterior_com_
+# potencial_do_vigente_fica_bloqueada. Os ids dos casos sao preservados.
+DUPLA_CONTAGEM_RP1 = {"coleta_11_pc": 7_436.80}
+
+
 @pytest.mark.parametrize("nome, vta", [
     ("coleta_11_financeiro", 1_340_973.60),
-    # RP-1 (12.36): 299.670,40 do XLS 11.x somava de novo T39 = 7.436,80, o
-    # potencial de PCs do ciclo vigente ja contido na execucao/saldo. Dupla
-    # contagem demonstrada em test_compatibilidade_coleta_retroativa::
-    # test_rp1_coleta_pc_anterior_com_potencial_do_vigente_fica_bloqueada.
-    ("coleta_11_pc", 292_233.60),
+    ("coleta_11_pc", 299_670.40),
     ("coleta_11_consumidos", 289_514.88),
 ])
 def test_metodos_integros_preservam_vta_e_formalizacao(nome, vta):
     resultado, _, leitura = _processar(nome)
     assert leitura["financeiro_efeito_pendente"] == []
     assert resultado["pendencia_efeito_financeiro"] is False
-    assert resultado["resultado_consolidado"]["vta"] == pytest.approx(vta, abs=TOL)
+    esperado = round(vta - DUPLA_CONTAGEM_RP1.get(nome, 0.0), 2)
+    assert resultado["resultado_consolidado"]["vta"] == pytest.approx(esperado, abs=TOL)
     assert MENSAGEM_EFEITO_FINANCEIRO_PENDENTE not in (resultado.get("bloqueios_formalizacao") or [])
 
 

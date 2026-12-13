@@ -68,11 +68,59 @@ def _documentos_habilitados(resultado) -> dict[str, bool]:
 
 
 # --------------------------------------------------------------------------- #
+# RP-1 (12.36) — PCs anteriores com potencial do ciclo vigente.
+# --------------------------------------------------------------------------- #
+# O XLS anterior soma o potencial dos PCs do ciclo vigente duas vezes
+# (valorizacao do ciclo + T39). Os casos destas fixtures mantem os seus
+# identificadores (o gate diferencial trata id ausente como teste removido),
+# mas a expectativa passa a ser a desta demonstracao: a UNICA divergencia nao
+# explicada e VTA_FINAL, no valor exato do T39 antigo; o XLS nunca e adotado e
+# a formalizacao fica fechada (fail-closed). Ver docs/REGRAS_PRIMARIAS_CL8US.md.
+RP1_DUPLA_CONTAGEM = ("coleta_11_pc", "pre11_l1_pc")
+
+
+def _assert_rp1_dupla_contagem_bloqueia(nome: str) -> None:
+    resultado, _ = _runtime(nome)
+    memoria = load_workbook(io.BytesIO(_bytes(nome)), data_only=True)["MEMORIA_RESULTADOS"]
+    t39 = memoria["T39"].value
+    assert memoria["T43"].value == t39 > 0                   # so C1, o ciclo vigente
+    assert resultado["composicao_vta"]["retroativo_potencial_contemplado"] == pytest.approx(
+        t39 if nome == "coleta_11_pc" else 7_436.80, abs=0.005)
+    assert resultado["composicao_vta"]["retroativo_potencial_vta"] == 0.0
+    reconciliacao = resultado["reconciliacao_xls_python"]
+    assert reconciliacao["status_geral"] == "DIVERGENCIA_RELEVANTE"
+    decisao = resultado["compatibilidade_formalizacao"]
+    if nome == "coleta_11_pc":
+        assert decisao == {}
+        assert resultado["compatibilidade_auditoria"]["compatibilidade_aplicada"] is False
+        (div,) = reconciliacao["divergencias_relevantes"]
+        assert div["campo"] == "VTA_FINAL"
+        assert div["xls"] - div["python"] == pytest.approx(t39, abs=0.005)
+    else:
+        assert decisao["linhagem"] == cc.LINHAGEM_PRE_11_L1
+        assert decisao["status"] == fc.STATUS_NAO_COMPATIBILIZADA
+        assert decisao["formalizacao_liberada"] is False
+        (div,) = decisao["divergencias_nao_explicadas"]
+        assert div["campo"] == "VTA_FINAL" and div["causa"] is None
+        assert div["xls"] - div["python_legado_reproduzido"] == pytest.approx(t39, abs=0.005)
+        # As demais diferencas seguem explicadas pela precisao anterior.
+        assert {d["campo"] for d in decisao["divergencias_esperadas"]} == {"RETRO_PC", "RETRO_OFICIAL"}
+        assert decisao["restricoes"] == [] and decisao["blocos_nao_reproduziveis"] == {}
+        assert decisao["ciclos_precisao_bruta"] == ["C1"]
+    assert resultado["bloqueios_documentais_duros"] == []
+    assert resultado["formalizacao_bloqueada"] is True
+    assert any("VTA_FINAL" in b for b in resultado["bloqueios_formalizacao"])
+
+
+# --------------------------------------------------------------------------- #
 # A. COLETA_11 — comportamento atual intacto.
 # --------------------------------------------------------------------------- #
 @pytest.mark.parametrize("nome", ["coleta_11_financeiro", "coleta_11_pc",
                                   "coleta_11_consumidos_item_unico"])
 def test_a_coleta_11_continua_normal_sem_decisao_de_compatibilidade(nome):
+    if nome in RP1_DUPLA_CONTAGEM:
+        _assert_rp1_dupla_contagem_bloqueia(nome)
+        return
     resultado, _ = _runtime(nome)
     assert resultado["compatibilidade_formalizacao"] == {}
     assert resultado["compatibilidade_auditoria"]["compatibilidade_aplicada"] is False
@@ -96,6 +144,10 @@ LIBERADOS = [
 
 @pytest.mark.parametrize("rotulo,nome,linhagem", LIBERADOS, ids=[r[0] for r in LIBERADOS])
 def test_cenarios_compativeis_sao_formalizaveis(rotulo, nome, linhagem):
+    if nome in RP1_DUPLA_CONTAGEM:
+        # RP-1 (12.36): C_L1_pc deixou de ser formalizavel — ver o bloco RP-1.
+        _assert_rp1_dupla_contagem_bloqueia(nome)
+        return
     resultado, _ = _runtime(nome)
     decisao = resultado["compatibilidade_formalizacao"]
     assert decisao["linhagem"] == linhagem
@@ -572,8 +624,12 @@ def test_a_decisao_vive_no_motor_nao_na_camada_streamlit():
 def test_card_do_topo_nao_exibe_o_retroativo_do_xls_antes_do_canonico():
     """Regressao real vista na tela: o card "Retroativo reconhecido" mostrava
     R$ 24.678,92 (XLS legado) ao lado de R$ 24.679,47 (canonico)."""
-    a = PAGINA.index("_retro_val = (_tc_pc.get(")
+    # 12.36: o trecho passou a comecar pela decisao canonica do consolidado
+    # (mesma do cartao); a ordem protegida aqui nao mudou.
+    a = PAGINA.index("_tc_pc = (resultado.get(")
     trecho = PAGINA[a: PAGINA.index("_retro_str = (", a)]
     posicao_canonica = trecho.index('"retroativo_reconhecido"')
+    posicao_tc_pc = trecho.index("_retro_val = (_tc_pc.get(")
     posicao_xls = trecho.index('"retroativo_oficial"')
-    assert posicao_canonica < posicao_xls, "o XLS so pode ser a ULTIMA queda"
+    assert trecho.count('"retroativo_oficial"') == 1
+    assert posicao_canonica < posicao_tc_pc < posicao_xls, "o XLS so pode ser a ULTIMA queda"

@@ -433,7 +433,8 @@ revista **com a demonstração da dupla contagem** (`test_rp1_coleta_pc_anterior
   (mesma parcela na precisão anterior); decisão `NAO_COMPATIBILIZADA`, sem causa atribuída.
 
 Os demais casos de compatibilidade (Financeiro, Itens, L1/L2, regerada) seguem com as mesmas
-expectativas (80 → 81 casos; nenhum removido).
+expectativas (80 → 82 casos; nenhum removido — os ids das fixtures afetadas são mantidos e a
+expectativa interna passa a ser a da demonstração).
 
 **Riscos e bloqueios remanescentes.** Ramo “posição atual sem fotografia” com potencial do vigente
 até a posição: a prova dupla diverge e o VTA não é emitido (o Python não reproduz a valorização por
@@ -469,8 +470,29 @@ Ajustes finais da bateria dirigida (1.393 testes que geram a Coleta: 3 falhas, t
   o envoltório RP-1. O teste desembrulha o envoltório exato declarado pela camada, exige
   `B4="PCs"` na condição e continua exigindo o gate na fórmula homologada (fora de PCs devolve "").
 - `test_efeito_financeiro_comprovado::test_metodos_integros_preservam_vta_e_formalizacao[coleta_11_pc]`
-  — mesma fixture 11.x da compatibilidade: 299.670,40 → 292.233,60 (diferença = T39 = 7.436,80,
-  dupla contagem demonstrada em `test_rp1_coleta_pc_anterior_com_potencial_do_vigente_fica_bloqueada`).
+  — mesma fixture 11.x da compatibilidade: o parâmetro continua sendo o VTA do XLS (299.670,40) e a
+  expectativa desconta a dupla contagem `DUPLA_CONTAGEM_RP1` = T39 = 7.436,80 → 292.233,60
+  (demonstrada em `test_rp1_coleta_pc_anterior_com_potencial_do_vigente_fica_bloqueada`).
+
+CI de `45449fa` (run 49132944843): gate econômico aprovado (LibreOffice 280 casos + homologação
+18 casos + convergências das 10 Coletas). Regressão candidata: 3 falhas em
+`test_formalizacao_compat_etapa3.py` (arquivo fora da bateria local) e gate diferencial reprovado
+por elas, por 3 ids “removidos” e por 1 skip novo. Tratamento, sem tocar no gate:
+- **Ids preservados.** O gate diferencial trata id ausente como teste removido (bloqueante, sem
+  classificação possível) — e excluir testes não é permitido. Os casos `coleta_11_pc` /
+  `pre11_l1_pc` (`C_L1_pc`) voltaram a todos os parametrizes originais
+  (`test_a_coleta_11_continua_normal…`, `test_cenarios_compativeis_sao_formalizaveis`,
+  `test_precisao_antiga_comprovada_libera…`, `test_metodos_integros…[coleta_11_pc-299670.4]`) e
+  o cenário 4 de `test_vta_potencial_pc` recuperou o nome original. Dentro de cada um, a
+  expectativa é a da demonstração RP-1 (`_assert_rp1_dupla_contagem_bloqueia`: única divergência
+  não explicada = VTA_FINAL, no valor exato do T39 antigo; demais diferenças seguem explicadas
+  pela precisão anterior; formalização fechada). Coleta dos 9 arquivos de teste alterados:
+  todos os ids de `f9c591c` presentes na candidata.
+- `test_card_do_topo_nao_exibe_o_retroativo_do_xls_antes_do_canonico`: a página passou a consultar
+  primeiro o consolidado canônico (12.36). Âncora atualizada; a ordem protegida ficou mais
+  estrita (canônico < `totais_canonicos_pc` < XLS, XLS citado uma única vez).
+- Skip novo `test_comunicacao_fluxo_real::test_fluxo_real_ciclo_unico_ipca`: a API pública
+  SGS/BCB estava indisponível no runner (skip ambiental do próprio teste), sem relação com a RP-1.
 
 ## Checkpoints
 - [x] Auditoria inicial: Issue #218, docs 12.33–12.35, `_travas_economicas_1233.py`, gate econômico.

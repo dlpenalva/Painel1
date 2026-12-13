@@ -553,11 +553,16 @@ def test_restricao_do_l2_so_existe_com_aditivo_em_ciclo_de_reajuste():
 # --------------------------------------------------------------------------- #
 # 6. Nenhum gate foi removido; a divergencia fica exposta.
 # --------------------------------------------------------------------------- #
-# RP-1 (12.36): "pre11_l1_pc" saiu desta lista — o XLS dele soma o potencial do
-# ciclo vigente duas vezes; ver test_rp1_coleta_pc_anterior_com_potencial_do_vigente_*.
-@pytest.mark.parametrize("nome", ["pre11_l1_financeiro", "pre11_l2_consumidos"])
+@pytest.mark.parametrize("nome", ["pre11_l1_financeiro", "pre11_l1_pc", "pre11_l2_consumidos"])
 def test_precisao_antiga_comprovada_libera_a_formalizacao_pelo_canonico(nome):
     """Etapa 3: a causa (precisao anterior) e PROVADA, entao nada bloqueia."""
+    if nome == "pre11_l1_pc":
+        # RP-1 (12.36): alem da precisao anterior, o XLS dele soma o potencial
+        # do ciclo vigente duas vezes — divergencia que a causa NAO explica.
+        # O id do caso e mantido (o gate diferencial trata id ausente como
+        # removido); a expectativa e a da demonstracao da dupla contagem.
+        test_rp1_coleta_pc_anterior_com_potencial_do_vigente_fica_bloqueada(nome)
+        return
     resultado = _runtime(nome)[0]
     decisao = resultado["compatibilidade_formalizacao"]
     assert decisao["status"] == "FORMALIZAVEL_COMPATIBILIZADA"

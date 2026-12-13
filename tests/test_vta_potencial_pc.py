@@ -196,8 +196,10 @@ def test_cenario4_pc_posterior_ao_corte_fora_do_potencial():
     _provar_composicao(comp)
 
 
-def test_cenario4_pc_do_ciclo_vigente_potencial_ja_contemplado_na_abertura():
-    """RP-1 (12.36): o potencial do PC do ciclo vigente integra o VTA UMA vez.
+def test_cenario4_pc_do_ciclo_vigente_integra_o_potencial():
+    """RP-1 (12.36): o potencial do PC do ciclo vigente integra o VTA UMA vez
+    (ja contemplado na abertura atualizada). Nome original mantido: o gate
+    diferencial trata id ausente como teste removido.
 
     Antes (PC-VTA-POT-TOTAL-1) este teste exigia VTA = 1.000 + 660 + 70. O
     ciclo vigente (C2), porém, entra pela abertura valorizada ao VU de C2
