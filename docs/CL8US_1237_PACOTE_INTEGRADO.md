@@ -164,6 +164,12 @@ As regras primárias ratificadas (`docs/REGRAS_PRIMARIAS_CL8US.md`, `CLAUDE.md`,
   conservador: o saldo atualizado do mesmo resultado não é comprovado).
 * Gate: propriedade nos 79 cenários (saldo comprovado ⇒ Python = D35; não comprovado ⇒
   Adequação indisponível e sem teto): 426 → 505 casos.
+* Inventário dos testes acoplados à RESULTADOS
+  (`tests/baseline_resultados/inventario_testes_resultados.json`), regravado por
+  `RESULTADOS_BASELINE_REGRAVAR=1`: 913 → 915 ocorrências, só acréscimos, ambas do teste
+  novo `test_r11_saldo_comprovado_somente_canonico_e_adequacao_sem_teto_sem_ele`:
+  a docstring cita `RESULTADOS!F9`/`D35` (classe D) e a leitura de
+  `MEMORIA_RESULTADOS!D35` (classe E). Nenhuma ocorrência anterior mudou.
 
 ## Limitação remanescente (anterior à 12.37, fora do escopo)
 * E1 (Financeiro/PCs sem fonte de saldo, cenário `E1_V3`): VTA e saldo canônico não
