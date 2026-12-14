@@ -19,7 +19,9 @@ que o define; não basta o valor aparecer em algum lugar da página):
     = ciclos com parametros!A = "Sim";
   - tabela de composição, PARCELA A PARCELA (não só o total):
       execução: fator de cada linha Ck = parametros!F (fator acumulado, já com
-      admissibilidade/preclusão, na precisão exibida) e Σ = RESULTADOS!C17;
+      admissibilidade/preclusão, na precisão exibida) do ciclo cujo preço vigora na
+      data de corte — o próprio Ck, ou o anterior quando o início do efeito de Ck
+      (parametros!H) é posterior a CONTROLE!B3 (RP-4) — e Σ = RESULTADOS!C17;
       ajustes ainda devidos (Financeiro) ou retroativo potencial adicional (PCs, RP-1)
       = RESULTADOS!C18;
       saldo ("Saldo remanescente…", "Ck quantitativo restante atual", "Ck remanescente na
@@ -137,9 +139,35 @@ def _excel(caminho: Path) -> dict:
          "B16": m["B16"].value, "metodo": m["B4"].value, "BF9": m["BF9"].value,
          "F9": r["F9"].value, "C17": r["C17"].value, "C18": r["C18"].value, "E6": r["E6"].value, "F6": r["F6"].value,
          "computa": [p.cell(k, 2).value for k in range(2, 7) if p.cell(k, 1).value == "Sim"],
-         "fator": {p.cell(k, 2).value: p.cell(k, 6).value for k in range(2, 7)}}
+         "fator": {p.cell(k, 2).value: p.cell(k, 6).value for k in range(2, 7)},
+         "efeito": {p.cell(k, 2).value: p.cell(k, 8).value for k in range(2, 7)},
+         "corte": wb["CONTROLE"]["B3"].value}
     wb.close()
     return x
+
+
+def _dia(v):
+    return v.date() if hasattr(v, "hour") else v
+
+
+def _fator_no_corte(x: dict, ciclo):
+    """parametros!F do ciclo cujo preço vigora na data de corte (RP-4).
+
+    O rótulo Ck da linha é o período da execução/saldo. Se o início do efeito
+    financeiro de Ck (parametros!H, dado de entrada) é posterior ao corte
+    (CONTROLE!B3), o reajuste de Ck ainda não vigora e o preço é o do ciclo
+    anterior — sem reajuste antecipado. Sem data de efeito, ou com efeito até o
+    corte, é o próprio parametros!F de Ck (regra anterior, inalterada)."""
+    rotulos = list(x["fator"])
+    if ciclo not in rotulos:
+        return x["fator"].get(ciclo)
+    corte, i = _dia(x.get("corte")), rotulos.index(ciclo)
+    while i > 0:
+        h = _dia((x.get("efeito") or {}).get(rotulos[i]))  # sem a data: regra anterior
+        if not (hasattr(corte, "year") and hasattr(h, "year") and h > corte):
+            break
+        i -= 1
+    return x["fator"][rotulos[i]]
 
 
 def _semantica(campos: dict, x: dict, emitido: bool, consolidado: bool, texto: str,
@@ -187,7 +215,7 @@ def _semantica(campos: dict, x: dict, emitido: bool, consolidado: bool, texto: s
             # Financeiro mostra as parcelas separadas mesmo na apresentação consolidada C4.
             financeiro = any(str(linha[0]) == "Executado apurado" for linha in linhas)
             for parcela, ciclo, base, fator, valor, *_ in linhas:
-                f_xl, f_pg, v_pg, b_pg = x["fator"].get(ciclo), _num(fator), _num(valor), _num(base)
+                f_xl, f_pg, v_pg, b_pg = _fator_no_corte(x, ciclo), _num(fator), _num(valor), _num(base)
                 casas = len(str(fator).split(",")[1]) if "," in str(fator) else 0
                 if _SALDO.search(str(parcela)):
                     # Saldo: em Itens/Financeiro o fator exibido é a razão efetiva valor/base
