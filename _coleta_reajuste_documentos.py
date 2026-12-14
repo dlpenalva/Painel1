@@ -429,6 +429,21 @@ def adaptar_coleta_reajuste_para_documentos(
                 and _numero_opcional(resultados["C35"].value) is not None):
             rem_original = _numero(resultados["C35"].value)
             rem_atualizado = saldo_pos
+    # 12.36 (E3 pela abertura, T49 <> 1): o consumo do ciclo vigente anterior
+    # ao início do efeito fica ao VU do ciclo anterior. O resíduo da memória
+    # por ciclo reajusta a abertura inteira e deslocava a diferença da execução
+    # para o saldo (E3R_S3_pc_abertura: 44.596,52 x D35 44.573,12; VTA igual).
+    # Adota-se o remanescente da resolução E3 somente quando Python e cache
+    # coincidem; divergência deixa o saldo indisponível (fail-closed).
+    t1236 = (leitura or {}).get("travas_temporais_1236") or {}
+    e3_1236 = t1236.get("e3") or {}
+    if (metodo_python == "pc" and resultados.title == "MEMORIA_RESULTADOS"
+            and t1236.get("instalado") and not t1236.get("divergencias")
+            and e3_1236.get("resolvido") and e3_1236.get("ramo") == "abertura"):
+        saldo_e3 = _numero_opcional(e3_1236.get("abertura"))
+        d35 = _numero_opcional(resultados["D35"].value)
+        rem_atualizado = (saldo_e3 if saldo_e3 is not None and d35 is not None
+                          and abs(d35 - saldo_e3) <= 0.005 else None)
     fin_pendente=(leitura or {}).get("financeiro_pendente") or {}
     if fin_pendente.get("ativo") and fin_pendente.get("disponivel"):
         rem_original=fin_pendente["saldo_base"]
@@ -570,6 +585,9 @@ def adaptar_coleta_reajuste_para_documentos(
         "valor_calculado_sem_aditivos": valor_total,
         "valor_atualizado_contrato": valor_total,
         "pendencia_efeito_financeiro": pendencia_efeito_financeiro,
+        # 12.36: trava E6 — o Excel suprime o retroativo (RESULTADOS!C9 "—");
+        # o consolidado não pode reexpô-lo por outra fonte (p.ex. PCs canônicos).
+        "retroativo_suprimido_e6": trava_e6,
         "valor_global_financeiro": valor_total,
         "total_aditivos_atualizados": total_aditivos,
         "total_aditivos_informativos": 0.0,

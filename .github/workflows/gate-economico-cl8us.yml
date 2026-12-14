@@ -28,6 +28,10 @@ jobs:
           tests/test_vta_referencia_financeiro_segura.py
           tests/test_coleta_1216_guardas.py
           tests/test_travas_economicas_1233.py
+          tests/test_travas_temporais_1236.py
+          tests/test_financeiro_aditivos_1236.py
+          tests/test_potencial_pc_cobertura_1236.py
+          tests/test_vta_potencial_pc.py
           tests/test_a3n_posicao_itens_1234.py
           tests/test_ciclo_sem_consumo_1215.py
           tests/test_oraculo_economico_independente.py
@@ -53,7 +57,8 @@ jobs:
 
   gate-economico-oraculo-libreoffice:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # 12.36: +10 Coletas da homologação operacional (recálculo e convergências).
+    timeout-minutes: 75
     env:
       RUN_AUDITORIA_LO: '1'
       RUN_EXCEL_INTEGRATION: '0'
@@ -86,7 +91,16 @@ jobs:
           python - <<'PY'
           import xml.etree.ElementTree as ET
           cases = list(ET.parse('gate-oraculo.xml').getroot().iter('testcase'))
-          assert len(cases) == 116, f'Cobertura inesperada: {len(cases)}'
+          # 12.36 (Issue #218): 23 cenários novos E3/E4/E6/E7/F1/S7/S8, testes de
+          # propriedades, QTD_REM_OFICIAL multi-item e saldo E3 documental; 116 -> 217 casos
+          # (nenhum removido). Selo do VTA (E26) e upload oficial sem erro em todos os 63
+          # cenários: 217 -> 280. Fechamento 12.36: efeito financeiro posterior ao corte
+          # (Financeiro, PCs posição/abertura, Itens; negativos E4 e dois efeitos
+          # pendentes) e PCs do ciclo vigente anteriores à fotografia (BP8): 280 -> 308;
+          # E6 em Financeiro/PCs (item novo sem consumo: fecha; sem PC/pagamento desde o
+          # nascimento do item: = oráculo): 308 -> 324. E3 pela abertura com aditivos no ciclo
+          # vigente (acréscimo antes do efeito, supressão depois): 324 -> 332.
+          assert len(cases) == 332, f'Cobertura inesperada: {len(cases)}'
           assert all(c.find('failure') is None and c.find('error') is None for c in cases)
           permitidos = {f'test_composicao_resultados_fecha_com_vta[{id}]' for id in ('AD_acr_fin','AD_sup_fin')}
           pulados = {c.get('name') for c in cases if c.find('skipped') is not None}
@@ -97,6 +111,19 @@ jobs:
         run: python -m pytest -q tests/test_ciclo_sem_consumo_1215.py -k test_lo_declarar --junitxml=gate-sem-consumo.xml
       - name: Guardas da Coleta 12.16 (vazio e fator indeterminável)
         run: python -m pytest -q tests/test_coleta_1216_guardas.py -k test_lo_guardas --junitxml=gate-guardas-1216.xml
+      - name: Inventário oficial de cenários (fonte única CASOS)
+        run: |
+          python - <<'PY'
+          import sys
+          sys.path.insert(0, 'tests')
+          from test_economia_independente_libreoffice import CASOS
+          # Uma planilha gate_<id>.xlsx por cenário de CASOS. 12.36: 40 + 23 = 63; fechamento
+          # (efeito pós-corte, BP8, E6 Financeiro/PCs) e correção pós-auditoria (E3 pela
+          # abertura com aditivos): 63 -> 77. Trava explícita: cenário removido reprova.
+          assert len(CASOS) == 77, f'Inventário de cenários inesperado: {len(CASOS)}'
+          with open('gate-casos.txt', 'w', encoding='utf-8') as f:
+              f.write(''.join(f'gate_{c}.xlsx\n' for c in sorted(CASOS)))
+          PY
       - name: Convergência documental (falha se houver achado)
         run: |
           python - <<'PY'
@@ -104,8 +131,11 @@ jobs:
           import os, sys, json
           sys.path.insert(0, 'tools/auditoria_economica')
           from convergencia import avaliar
+          esperados = set(Path('gate-casos.txt').read_text(encoding='utf-8').split())
           caminhos = sorted((Path(os.environ['AUD_TMP']) / 'runs').glob('gate_*.xlsx'))
-          assert len(caminhos) == 40, len(caminhos)
+          # Exatamente as planilhas do inventário oficial: nenhuma faltando nem sobrando.
+          assert len(esperados) == 77 and {p.name for p in caminhos} == esperados, \
+              sorted({p.name for p in caminhos} ^ esperados)
           saida = [avaliar(p) for p in caminhos]
           Path('convergencia-economica.json').write_text(json.dumps(saida, default=str, ensure_ascii=False, indent=2), encoding='utf-8')
           # A3N não tem mais exceção: exige convergência ou fechamento integral.
@@ -117,6 +147,60 @@ jobs:
           assert len(a3n) == 3 and all(s['python']['a3n'] for s in a3n)
           # E7 pode coexistir com A3N: não impedir o bloqueio mais forte.
           PY
+      - name: Convergência WEB — página Valor Global (falha se houver achado)
+        run: |
+          set -euo pipefail
+          ls "$AUD_TMP"/runs/gate_*.xlsx > web-lista.txt
+          # Mesmo conjunto do inventário oficial (gate-casos.txt, 77 cenários), nome a nome.
+          test "$(wc -l < gate-casos.txt)" -eq 77
+          diff <(xargs -n1 basename < web-lista.txt | LC_ALL=C sort) <(LC_ALL=C sort gate-casos.txt)
+          # 12.36: cada campo pelo rótulo contra a célula que o define (VTA = B26 = Python;
+          # retroativo = C9; percentual/índice/ciclos; composição parcela a parcela: execução
+          # = C17, ajustes = C18, saldo = D35, fator = parametros!F). VTA fechado não aparece.
+          python tools/auditoria_economica/convergencia_web.py convergencia-web.json $(cat web-lista.txt) | tail -1
+          python - <<'PY'
+          import json
+          d = json.load(open('convergencia-web.json', encoding='utf-8'))
+          esperados = set(open('gate-casos.txt', encoding='utf-8').read().split())
+          assert len(d) == len(esperados) == 77, (len(d), len(esperados))
+          assert {r['arquivo'] for r in d} == esperados, sorted({r['arquivo'] for r in d} ^ esperados)
+          achados = [(r['arquivo'], r['achados']) for r in d if r['achados']]
+          assert not achados, achados
+          PY
+      - name: Homologação operacional 12.36 — seis Coletas e variantes RP-1
+        run: |
+          set -euo pipefail
+          # Entradas das seis Coletas homologadas preservadas célula a célula; VTA 01/02/03 =
+          # 23.800 / 26.882 / 23.232, 04/05/06 bloqueados sem parcela intermediária exposta;
+          # variantes RP-1 (PC pago x não pago, ciclo anterior, abertura) = 26.882.
+          python -m pytest -q tests/test_homologacao_operacional_1236.py --junitxml=gate-homologacao-1236.xml
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          cases = list(ET.parse('gate-homologacao-1236.xml').getroot().iter('testcase'))
+          # 6 entradas + 1 variantes + 10 Coletas recalculadas + 1 pago x não pago.
+          assert len(cases) == 18, len(cases)
+          assert all(c.find(t) is None for c in cases for t in ('failure', 'error', 'skipped'))
+          PY
+      - name: Convergência documental e WEB — Coletas da homologação 12.36
+        run: |
+          set -euo pipefail
+          ls "$AUD_TMP"/runs/homolog_*.xlsx > homolog-lista.txt
+          test "$(wc -l < homolog-lista.txt)" -eq 10
+          python tools/auditoria_economica/convergencia_web.py convergencia-web-homolog.json $(cat homolog-lista.txt) | tail -1
+          python - <<'PY'
+          from pathlib import Path
+          import json, sys
+          sys.path.insert(0, 'tools/auditoria_economica')
+          from convergencia import avaliar
+          caminhos = [Path(l.strip()) for l in open('homolog-lista.txt', encoding='utf-8') if l.strip()]
+          saida = [avaliar(p) for p in caminhos]
+          Path('convergencia-documental-homolog.json').write_text(
+              json.dumps(saida, default=str, ensure_ascii=False, indent=2), encoding='utf-8')
+          assert not [(s['arquivo'], a) for s in saida for a in s['achados']]
+          assert not [(s['arquivo'], e) for s in saida for e in s['erros_docs']]
+          web = json.load(open('convergencia-web-homolog.json', encoding='utf-8'))
+          assert len(web) == 10 and not [(r['arquivo'], r['achados']) for r in web if r['achados']]
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -126,6 +210,10 @@ jobs:
             gate-sem-consumo.xml
             gate-guardas-1216.xml
             convergencia-economica.json
+            gate-homologacao-1236.xml
+            convergencia-web-homolog.json
+            convergencia-documental-homolog.json
+            convergencia-web.json
 
 
   diagnostico-preclusao:

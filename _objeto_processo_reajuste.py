@@ -129,8 +129,11 @@ def montar_objeto_processo_reajuste(
         leitura, resultados, pcs, assistente_base
     )
     from _itens_posicao_1214 import composicao_itens_canonica
+    from _travas_temporais_1236 import ciclo_do_preco_no_corte
+    vigente_itens = (leitura.get("controle") or {}).get("ciclo_vigente") or ""
     comp_itens = composicao_itens_canonica(memoria_por_ciclo,
-        leitura.get("composicao_vta") or {}, (leitura.get("controle") or {}).get("ciclo_vigente") or "")
+        leitura.get("composicao_vta") or {}, vigente_itens,
+        preco_corte=ciclo_do_preco_no_corte(leitura, vigente_itens))
     if comp_itens is not None:
         leitura = dict(leitura, composicao_vta=comp_itens)
         resultados["vta_composicao"] = _montar_vta_composicao(leitura)
@@ -533,6 +536,8 @@ def _montar_vta_composicao(leitura: dict[str, Any]) -> dict[str, Any]:
         "valor_sem_potencial": comp.get("vta_sem_potencial"),
         "retroativo_potencial": comp.get("retroativo_potencial_vta"),
         "retroativo_potencial_apurado": comp.get("retroativo_potencial_apurado"),
+        # RP-1: positivo apurado = ja contemplado (valorizacao do vigente) + adicional.
+        "retroativo_potencial_contemplado": comp.get("retroativo_potencial_contemplado"),
         "tem_potencial_apurado": bool(comp.get("tem_potencial_apurado")),
         "tem_parcela_potencial": bool(comp.get("tem_parcela_potencial")),
         "bloqueia_formalizacao": bool(comp.get("bloqueia_formalizacao")),
@@ -875,7 +880,9 @@ def _montar_memoria_por_ciclo(
     tem_fotografia = any(c["residuais"]["itens"] for c in ciclos.values())
     if (not tem_fotografia and posicao.get("ok")
             and not posicao.get("cache_ausente") and vigente in ciclos):
-        fator_vigente = ciclos[vigente]["fator_acumulado"]
+        from _travas_temporais_1236 import ciclo_do_preco_no_corte
+        preco_corte = ciclo_do_preco_no_corte(leitura, vigente)  # efeito pós-corte: VU anterior
+        fator_vigente = (ciclos.get(preco_corte) or ciclos[vigente])["fator_acumulado"]
         historico_por_item = {
             str(item.get("item") or "").strip().upper(): item
             for item in (leitura.get("historico_vu") or {}).get("itens") or []
@@ -887,7 +894,7 @@ def _montar_memoria_por_ciclo(
                 str(reg.get("ITEM") or "").strip().upper()
             ) or {}
             vu_vigente = _f_none(
-                (hist.get("vu_ciclos") or {}).get(f"VU_{vigente}")
+                (hist.get("vu_ciclos") or {}).get(f"VU_{preco_corte}")
             )
             if (vu is None or qtd is None or vu_vigente is None
                     or fator_vigente is None):
@@ -1217,6 +1224,10 @@ def _montar_memoria_por_ciclo(
                 "retroativo_potencial_apurado"
             ),
             "retroativo_potencial_vta": composicao.get("retroativo_potencial_vta"),
+            # RP-1: parcela ja contemplada na valorizacao do ciclo vigente.
+            "retroativo_potencial_contemplado": composicao.get(
+                "retroativo_potencial_contemplado"
+            ),
             "tem_potencial_apurado": bool(composicao.get("tem_potencial_apurado")),
             "tem_parcela_potencial": bool(composicao.get("tem_parcela_potencial")),
             "potencial_por_ciclo": list(composicao.get("potencial_por_ciclo") or []),

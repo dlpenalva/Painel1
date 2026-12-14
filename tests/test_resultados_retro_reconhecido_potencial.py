@@ -157,6 +157,15 @@ def test_soma_nao_tem_nome_nem_leitores():
         if arquivo.name=="_financeiro_pendente_1214.py":
             assert 'envolver(m,"T66",' in texto
             assert not re.search(r"""\[["']T66["']\]""", texto)
+        elif arquivo.name == "_potencial_pc_cobertura_1236.py":
+            # RP-1 (12.36): a camada ESCREVE T66 — um termo a mais na soma do
+            # card E9 (o potencial já contemplado) — e nunca o lê como fonte.
+            assert ('("MEMORIA_RESULTADOS", "T66", '
+                    '"ROUND(RESULTADOS_DETALHE!$D$22+RETROATIVO_POTENCIAL_VTA,2)",\n'
+                    '     "ROUND(RESULTADOS_DETALHE!$D$22+RETROATIVO_POTENCIAL_VTA+N($BP$4),2)")'
+                    ) in texto
+            assert len(re.findall(r"""["']T66["']""", texto)) == 1
+            assert not re.search(r"""\[["']T66["']\]""", texto)
         else:
             assert not re.search(r"""["']T66["']""", texto), arquivo.name
 
@@ -235,6 +244,17 @@ def test_descritor_bate_com_template_e_coleta_gerada():
             for (aba, k) in TRAVAS_1233:
                 if aba == "RESULTADOS" and k not in alteradas:
                     esperado_gerado[k] = envolver_1233(aba, k, esperado_gerado[k])
+            # 12.36 (RP-1): textos do potencial já contemplado, como envoltório
+            # externo exato (a fórmula homologada segue intacta por dentro).
+            import _potencial_pc_cobertura_1236 as rp1
+            for (aba, k) in rp1.ENVOLTORIOS:
+                if aba == "RESULTADOS" and k not in alteradas:
+                    esperado_gerado[k] = rp1.envolver(aba, k, esperado_gerado[k])
+            # 12.36: com o VTA fechado a composição exibe "—" (envoltório externo).
+            import _apresentacao_bloqueio_1236 as ab
+            for (_aba, k) in ab.CELULAS_DECLARADAS:
+                if k not in alteradas:
+                    esperado_gerado[k] = ab.envolver(esperado_gerado[k])
             assert set(formulas)==set(esperado_gerado)
             for k in alteradas:
                 assert esperado_gerado[k][1:] in formulas[k], k

@@ -474,6 +474,9 @@ def _montar_sintese(
         "vta_retroativo_potencial_apurado": vta.get(
             "retroativo_potencial_apurado"
         ),
+        "vta_retroativo_potencial_contemplado": vta.get(
+            "retroativo_potencial_contemplado"
+        ),
         "vta_tem_parcela_potencial": bool(vta.get("tem_parcela_potencial")),
         "vta_tem_potencial_apurado": bool(vta.get("tem_potencial_apurado")),
         "variacao_acumulada": acumulado.get("indice_acumulado"),
@@ -559,6 +562,14 @@ def _montar_composicao_vta(
         "retroativo_potencial_apurado": _num_ou_none(
             comp.get("retroativo_potencial_apurado")
         ),
+        "retroativo_potencial_contemplado": _num_ou_none(
+            comp.get("retroativo_potencial_contemplado")
+        ),
+        # RP-1: positivo apurado (= ja contemplado + adicional), pronto do motor.
+        "retroativo_potencial_positivo_apurado": _num_ou_none(
+            comp.get("retroativo_potencial_positivo_apurado")
+        ),
+        "tem_potencial_contemplado": bool(comp.get("tem_potencial_contemplado")),
         "tem_parcela_potencial": bool(comp.get("tem_parcela_potencial")),
         "tem_potencial_apurado": bool(comp.get("tem_potencial_apurado")),
     }
@@ -1543,7 +1554,27 @@ def _bloco_sintese(historia, dados, estilos) -> None:
         # VTA-POT-1: a parcela potencial nunca aparece sem a frase que diz o
         # que ela e — e o que ela NAO e.
         apurado = composicao.get("retroativo_potencial_apurado")
-        if composicao.get("tem_parcela_potencial"):
+        contemplado = composicao.get("retroativo_potencial_contemplado")
+        if composicao.get("tem_potencial_contemplado") and isinstance(
+            contemplado, (int, float)
+        ):
+            # RP-1: o potencial do ciclo vigente ja esta na execucao/saldo
+            # atualizados; permanece destacado, mas nao e somado de novo.
+            # Valores prontos do motor: o renderer nao soma nem arredonda.
+            positivo = composicao.get("retroativo_potencial_positivo_apurado")
+            historia.append(_paragrafo(
+                f"Retroativo potencial positivo apurado: {formatar_moeda(positivo)}. "
+                f"Desse valor, {formatar_moeda(contemplado)} referem-se a Pedidos "
+                "de Compra do ciclo vigente cujo consumo já integra a execução e o "
+                "saldo atualizados, e não são somados novamente; a parcela "
+                "potencial adicional incorporada ao VTA é de "
+                f"{formatar_moeda(composicao.get('retroativo_potencial') or 0.0)}. "
+                "O retroativo potencial permanece sujeito à confirmação pela área "
+                "gestora e não representa valor reconhecido nem autorizado para "
+                "pagamento.",
+                estilos["normal"],
+            ))
+        elif composicao.get("tem_parcela_potencial"):
             historia.append(_paragrafo(
                 "O Valor Total Atualizado inclui "
                 f"{formatar_moeda(composicao.get('retroativo_potencial'))} de "

@@ -903,7 +903,8 @@ _FORMULAS_BASE_ECONOMICA_VU = (
 def _aditivos_base_economica_canonica(ws) -> bool:
     """O template ja carrega a base economica do VU na geometria da 12.1?"""
     base = f"{_ADT['base_vu']}1"
-    return ws[base].value == _CABECALHO_BASE_ECONOMICA_VU and all(
+    from _orientacoes_fiscal_1236 import TITULO_ADITIVOS_G  # título 12.17 da mesma coluna
+    return ws[base].value in (_CABECALHO_BASE_ECONOMICA_VU, TITULO_ADITIVOS_G) and all(
         ws[f"{coluna}{linha}"].value == funcao(linha)
         for coluna, funcao in _FORMULAS_BASE_ECONOMICA_VU
         for linha in range(2, 201)
@@ -2260,6 +2261,22 @@ def obter_coleta_oficial_bytes() -> bytes:
     # 12.33: travas econômicas (E1 saldo sem fonte, E3/E4 efeito parcial; A2/A4).
     from _travas_economicas_1233 import instalar_travas_economicas
     instalar_travas_economicas(wb)
+    # 12.36: Financeiro com acréscimos/supressões — prova específica dos
+    # movimentos na posição física (sem a prévia gráfica que exclui aditivos).
+    from _financeiro_aditivos_1236 import instalar_financeiro_aditivos
+    instalar_financeiro_aditivos(wb)
+    # 12.36: resoluções E3 (PCs), E4/E6 (Itens) e E7 com evidência temporal e
+    # quantitativa explícita; sem ela, as travas 12.33 continuam bloqueando.
+    from _travas_temporais_1236 import instalar_travas_temporais
+    instalar_travas_temporais(wb)
+    # 12.36 (RP-1): o retroativo potencial de PCs integra o VTA uma única vez —
+    # o já contemplado na valorização atualizada do ciclo vigente não é somado
+    # de novo; o apurado continua demonstrado e destacado.
+    from _potencial_pc_cobertura_1236 import instalar_cobertura_potencial_pc
+    instalar_cobertura_potencial_pc(wb)
+    # 12.36: com o VTA fechado, a composição não exibe parcelas não comprovadas.
+    from _apresentacao_bloqueio_1236 import instalar_apresentacao_bloqueio
+    instalar_apresentacao_bloqueio(wb)
     from _guia_visual_vta import finalizar_painel_visual
     finalizar_painel_visual(wb)
     # Coleta 12.16: cabeçalho D66 ocupa duas linhas; preservar altura maior.
@@ -2267,6 +2284,10 @@ def obter_coleta_oficial_bytes() -> bytes:
     ws_resultados.row_dimensions[66].height = max(ws_resultados.row_dimensions[66].height or 0, 30)
     from _terminologia_apresentacao import padronizar_textos_coleta
     padronizar_textos_coleta(wb)
+    # 12.36: orientações ao fiscal (mensagens de entrada, caixa do Financeiro) e
+    # título de aditivos!G — última etapa, depois das conferências do template.
+    from _orientacoes_fiscal_1236 import instalar_orientacoes_fiscal
+    instalar_orientacoes_fiscal(wb)
     if wb.sheetnames != ABAS_COLETA_GERADA:
         raise ValueError("Ordem das abas da Coleta gerada inesperada.")
 

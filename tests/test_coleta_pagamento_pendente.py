@@ -68,7 +68,10 @@ def test_coleta_gerada_usa_formulas_e_protecao_do_bloco_novo():
     try:
         ws = wb["itens_Consumidos"]
         validar_geometria_workbook(wb)
-        assert ws.max_column == 42
+        # 12.12: AM:AP; 12.17 (Issue #218, E4): AQ:AT, consumo antes do efeito por ciclo.
+        assert ws.max_column == 46
+        assert [ws[f"{c}1"].value for c in ("AQ", "AR", "AS", "AT")] == [
+            f"QTD_CONS_C{k}_ANTES_DO_EFEITO" for k in range(1, 5)]
         assert all(c.comment is None for aba in wb.worksheets for row in aba.iter_rows() for c in row)
         assert ws["AM9"].value.startswith("Valor pago:")
         assert "informe em AM" in ws["AM11"].value

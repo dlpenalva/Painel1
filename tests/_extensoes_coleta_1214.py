@@ -191,6 +191,18 @@ TRAVAS_1233_INTERNAS = {
 }
 
 
+# Coleta 12.17 (Cl8us 12.36, Issue #218): E3 resolvida só com a prova BI2
+# (consumo do ciclo vigente antes do efeito informado e conferido). Sem a prova,
+# o último argumento é a fórmula 12.33 integral. Ver _travas_temporais_1236.
+TRAVAS_1236 = {
+    ("MEMORIA_RESULTADOS", "T50"): ("AND($BI$2=TRUE,$T$49=1)", "ROUND(SUM($BJ$2:$BJ$200),2)"),
+    ("MEMORIA_RESULTADOS", "T23"): ("AND($BI$2=TRUE,$T$49<>1)", "ROUND(SUM($BK$2:$BK$200),2)"),
+    ("RESULTADOS_DETALHE", "B36"): (
+        "AND(MEMORIA_RESULTADOS!$BI$2=TRUE,MEMORIA_RESULTADOS!$T$49<>1,MEMORIA_RESULTADOS!$W$49=1)",
+        "ROUND(SUM(MEMORIA_RESULTADOS!$BJ$2:$BJ$200),2)"),
+}
+
+
 def envolver_1233(aba: str, celula: str, base: str) -> str:
     """Aplica, na ordem de instalação, os envoltórios 12.33 da célula."""
     for tabela in (TRAVAS_1233_INTERNAS, TRAVAS_1233):
@@ -200,18 +212,133 @@ def envolver_1233(aba: str, celula: str, base: str) -> str:
     return base
 
 
+def envolver_1236(aba: str, celula: str, base: str) -> str:
+    """Aplica o envoltório 12.36 (E3) sobre a forma 12.33 da célula."""
+    if (aba, celula) in TRAVAS_1236:
+        cond, novo = TRAVAS_1236[(aba, celula)]
+        base = f"=IF({cond},{novo},{_corpo(base)})"
+    return base
+
+
+# Coleta 12.17: substituições exatas (uma ocorrência) da camada 12.36. Selo do VTA:
+# N() evita ROUND("") = #VALUE! quando W51 é texto vazio (defeito anterior; ISNUMBER mantém
+# a exigência de número). Registrada por literal, independente do módulo de produção.
+SUBSTITUICOES_1236 = {
+    ("MEMORIA_RESULTADOS", "E26"): ("AND(ISNUMBER($W$51),ROUND($W$51,2)=0)",
+                                    "AND(ISNUMBER($W$51),ROUND(N($W$51),2)=0)"),
+}
+
+
+# Coleta 12.17 (Cl8us 12.36, RP-1 — docs/REGRAS_PRIMARIAS_CL8US.md): o retroativo
+# potencial de PCs integra o VTA uma única vez (_potencial_pc_cobertura_1236) e, com o
+# VTA fechado, RESULTADOS não expõe parcela intermediária (_apresentacao_bloqueio_1236).
+# Envoltórios externos exatos: a forma anterior da célula segue íntegra como último
+# argumento. Condições e valores ECONÔMICOS por literal; os textos de apresentação vêm
+# da camada, mas só podem atuar com potencial JÁ CONTEMPLADO (BP4 > 0).
+_BP4 = "N(MEMORIA_RESULTADOS!$BP$4)"
+RP1_1236_ECONOMICOS = {
+    ("RESULTADOS", "D9"): (
+        'AND(METODO_RETROATIVO="PCs",NOT(N(MEMORIA_RESULTADOS!$AL$2)>0),'
+        f'ISNUMBER(RETROATIVO_POTENCIAL_VTA),{_BP4}>0)',
+        "MEMORIA_RESULTADOS!$BP$2"),   # espelho do positivo apurado; RESULTADOS não calcula
+}
+# Células da aba RESULTADOS com envoltório 12.36 (RP-1 ou apresentação de bloqueados).
+CELULAS_RESULTADOS_RP1_1236 = ("D9", "B10", "D10", "D18", "C17", "C18", "C19", "C21")
+BLOQUEIO_1236 = {
+    ("RESULTADOS", c): ("NOT(ISNUMBER(RESULTADOS_DETALHE!$B$86))", "MEMORIA_RESULTADOS!$AG$2")
+    for c in ("C17", "C18", "C19", "C21")
+}
+# Trocas exatas (uma ocorrência cada, na ordem de instalação).
+SUBSTITUICOES_RP1_1236 = (
+    ("MEMORIA_RESULTADOS", "T39", "SUM($T$42:$T$46)", "$BP$5"),
+    ("MEMORIA_RESULTADOS", "T47", "$T$41-$T$39", "$T$41-$BP$2"),
+    ("itens_PC", "S19", "N(MEMORIA_RESULTADOS!$T$39),2)",
+     f"N(MEMORIA_RESULTADOS!$T$39)+{_BP4},2)"),
+    ("RESULTADOS_DETALHE", "E8", "ROUND(N($D$22)+N(RETROATIVO_POTENCIAL_VTA),2)",
+     f"ROUND(N($D$22)+N(RETROATIVO_POTENCIAL_VTA)+{_BP4},2)"),
+    ("RESULTADOS_DETALHE", "B62", "ROUND(N($D$22)+N(RETROATIVO_POTENCIAL_VTA),2)",
+     f"ROUND(N($D$22)+N(RETROATIVO_POTENCIAL_VTA)+{_BP4},2)"),
+    ("MEMORIA_RESULTADOS", "T66", "ROUND(RESULTADOS_DETALHE!$D$22+RETROATIVO_POTENCIAL_VTA,2)",
+     "ROUND(RESULTADOS_DETALHE!$D$22+RETROATIVO_POTENCIAL_VTA+N($BP$4),2)"),
+    ("MEMORIA_RESULTADOS", "T67", '"&FIXED(RETROATIVO_POTENCIAL_VTA,2)&', '"&FIXED(N($BP$2),2)&'),
+    ("MEMORIA_RESULTADOS", "T67", "IF(RETROATIVO_POTENCIAL_VTA>0,",
+     "IF(OR(RETROATIVO_POTENCIAL_VTA>0,N($BP$2)>0),"),
+    # PCs do ciclo vigente anteriores à fotografia de referência (BP8 = base +
+    # reconhecido): consumo fora da abertura/posição valorizada, somado uma vez.
+    ("MEMORIA_RESULTADOS", "T25", "ROUND($T$21+$T$22+$T$50+$T$23+$T$39,2)",
+     "ROUND($T$21+$T$22+$BP$8+$T$50+$T$23+$T$39,2)"),
+    ("MEMORIA_RESULTADOS", "T40", "ROUND($T$21+$T$22+$T$50+$T$23,2)",
+     "ROUND($T$21+$T$22+$BP$8+$T$50+$T$23,2)"),
+    ("RESULTADOS_DETALHE", "B83", "MEMORIA_RESULTADOS!$T$21+MEMORIA_RESULTADOS!$T$22+IF(",
+     "MEMORIA_RESULTADOS!$T$21+MEMORIA_RESULTADOS!$T$22+MEMORIA_RESULTADOS!$BP$8+IF("),
+)
+ROTULOS_RP1_1236 = {
+    ("MEMORIA_RESULTADOS", "S39"): (
+        "Retroativo potencial INCORPORADO ao VTA como parcela ADICIONAL (parcelas POSITIVAS, "
+        "PC a PC, ainda nao contempladas na execucao/saldo valorizados; ver BP1:BP8)"),
+    ("MEMORIA_RESULTADOS", "S40"): "VTA-PC antes da parcela potencial adicional",
+    ("MEMORIA_RESULTADOS", "AG33"): "VTA antes da parcela potencial adicional (referência)",
+}
+
+
+def _rp1_envoltorio(aba: str, celula: str):
+    if (aba, celula) in RP1_1236_ECONOMICOS:
+        return RP1_1236_ECONOMICOS[(aba, celula)]
+    import _potencial_pc_cobertura_1236 as rp1
+    if (aba, celula) not in rp1.ENVOLTORIOS:
+        return None
+    cond, novo = rp1.ENVOLTORIOS[(aba, celula)]
+    assert f"{_BP4}>0" in cond and novo.startswith('"'), (aba, celula)  # só texto, só contemplado
+    return cond, novo
+
+
+def _corpo_qualquer(legado) -> str:
+    if isinstance(legado, str) and legado.startswith("="):
+        return legado[1:]
+    return '"' + str(legado).replace('"', '""') + '"'
+
+
+def envolver_rp1_1236(aba: str, celula: str, base):
+    """Trocas RP-1, envoltório RP-1 e apresentação de bloqueados, na ordem de instalação."""
+    if (aba, celula) == ("itens_PC", "M19"):
+        import _potencial_pc_cobertura_1236 as rp1
+        assert "MEMORIA_RESULTADOS!$T$39" in str(base)
+        assert "MEMORIA_RESULTADOS!$BP$2" in rp1._M19 and "MEMORIA_RESULTADOS!$BP$4" in rp1._M19
+        return rp1._M19
+    for aba_t, celula_t, antigo, novo in SUBSTITUICOES_RP1_1236:
+        if (aba_t, celula_t) == (aba, celula):
+            assert isinstance(base, str) and base.count(antigo) == 1, (aba, celula, antigo)
+            base = base.replace(antigo, novo)
+    envoltorio = _rp1_envoltorio(aba, celula)
+    if envoltorio:
+        base = f"=IF({envoltorio[0]},{envoltorio[1]},{_corpo_qualquer(base)})"
+    if (aba, celula) in BLOQUEIO_1236:
+        cond, novo = BLOQUEIO_1236[(aba, celula)]
+        base = f"=IF({cond},{novo},{_corpo(base)})"
+    return base
+
+
 def formula_esperada_1233(aba: str, celula: str, legado: str) -> str:
-    """Forma exata na Coleta 12.33: extensão 12.14 + travas econômicas."""
-    return envolver_1233(aba, celula, formula_esperada(aba, celula, legado))
+    """Forma exata na Coleta gerada: extensão 12.14 + travas 12.33 + resolução E3 12.36
+    + RP-1 e apresentação de bloqueados (12.36)."""
+    base = envolver_1236(aba, celula, envolver_1233(aba, celula, formula_esperada(aba, celula, legado)))
+    if (aba, celula) in SUBSTITUICOES_1236:
+        antigo, novo = SUBSTITUICOES_1236[(aba, celula)]
+        assert base.count(antigo) == 1, (aba, celula)
+        base = base.replace(antigo, novo)
+    return envolver_rp1_1236(aba, celula, base)
 
 
 def assert_identica_ou_extensao_1214(aba: str, celula: str, legado, obtido) -> None:
-    """Igualdade com o template, ou a extensão 12.14/12.33 exata desta célula."""
-    esperado = (
-        formula_esperada_1233(aba, celula, legado)
-        if isinstance(legado, str) and legado.startswith("=")
-        else legado
-    )
+    """Igualdade com o template, ou a extensão 12.14/12.33/12.36 exata desta célula."""
+    if isinstance(legado, str) and legado.startswith("="):
+        esperado = formula_esperada_1233(aba, celula, legado)
+    elif (aba, celula) in ROTULOS_RP1_1236:
+        esperado = ROTULOS_RP1_1236[(aba, celula)]
+    elif _rp1_envoltorio(aba, celula):
+        esperado = envolver_rp1_1236(aba, celula, legado)
+    else:
+        esperado = legado
     assert obtido == esperado, (
         f"{aba}!{celula} difere do template fora da extensão 12.14 aceita"
     )

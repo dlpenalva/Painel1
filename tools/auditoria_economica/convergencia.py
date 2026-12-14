@@ -48,7 +48,8 @@ def avaliar(caminho: Path) -> dict:
     wb = load_workbook(caminho, data_only=True)
     m, r = wb["MEMORIA_RESULTADOS"], wb["RESULTADOS"]
     xl = {"B26": m["B26"].value, "D35": m["D35"].value, "BF5": m["BF5"].value,
-          "BF6": m["BF6"].value, "BF11": m["BF11"].value, "C9": r["C9"].value, "F9": r["F9"].value}
+          "BF6": m["BF6"].value, "BF11": m["BF11"].value, "C9": r["C9"].value, "F9": r["F9"].value,
+          "E26": m["E26"].value}
     resultado, _ = processar_coleta_oficial_runtime(caminho.read_bytes())
     py = {"vta": resultado.get("valor_atualizado_contrato"),
           "saldo": resultado.get("remanescente_reajustado"),
@@ -89,6 +90,16 @@ def avaliar(caminho: Path) -> dict:
         if isinstance(xl["D35"], (int, float)) and py["saldo"] is not None \
                 and abs(float(py["saldo"]) - float(xl["D35"])) > 0.005:
             achados.append(f"saldo Python {py['saldo']} != D35 {xl['D35']} (A5)")
+    # Selo do VTA (E26): erro no selo é achado (rebaixava indevidamente a prévia); selo não
+    # validado nunca pode publicar VTA como calculado no Sumário. Selo validado com prévia é
+    # possível por outro motivo conservador (ex.: natureza indeterminada na referência C4).
+    selo = xl["E26"]
+    if isinstance(selo, str) and selo.startswith("#"):
+        achados.append(f"selo do VTA em erro: E26 = {selo}")
+    if b26 not in (None, "") and sumario.get("disponivel"):
+        from _sumario_executivo import _selo_vta_validado
+        if not _selo_vta_validado({"vta": selo}) and (sumario.get("sintese") or {}).get("vta") is not None:
+            achados.append(f"Sumário publica VTA com selo não validado: E26 = {selo!r}")
     if py["bloqueado_c4"]:
         sintese = sumario.get("sintese") or {}
         if sintese.get("vta") is not None or sintese.get("vta_previa") is not None:

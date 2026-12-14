@@ -96,7 +96,8 @@ def test_aba_executiva_gerada_nao_tem_motor_de_calculo(coleta_bytes):
 def test_celulas_executivas_alteradas_tem_forma_exata(coleta_bytes):
     from _coleta_oficial import TEMPLATE_COLETA_OFICIAL
     from tests._extensoes_coleta_1214 import (
-        CELULAS_RESULTADOS_1214, TRAVAS_1233, formula_esperada_1233,
+        CELULAS_RESULTADOS_1214, CELULAS_RESULTADOS_RP1_1236, TRAVAS_1233,
+        formula_esperada_1233,
     )
 
     template = load_workbook(TEMPLATE_COLETA_OFICIAL)["RESULTADOS"]
@@ -111,6 +112,7 @@ def test_celulas_executivas_alteradas_tem_forma_exata(coleta_bytes):
         esperado = (
             formula_esperada_1233("RESULTADOS", celula, formula)
             if celula in CELULAS_RESULTADOS_1214 or ("RESULTADOS", celula) in TRAVAS_1233
+            or celula in CELULAS_RESULTADOS_RP1_1236     # 12.36: RP-1 e bloqueados
             else formula
         )
         assert fg[celula] == esperado, celula

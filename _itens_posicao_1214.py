@@ -190,7 +190,8 @@ def ler_prova_posicao_itens(wb, leitura: dict) -> dict:
     return saida
 
 
-def composicao_itens_canonica(memoria: dict, anterior: dict, ciclo: str) -> dict | None:
+def composicao_itens_canonica(memoria: dict, anterior: dict, ciclo: str,
+                              preco_corte: str | None = None) -> dict | None:
     """Espelha parcelas já calculadas; não cria segundo motor de VTA.
 
     Aditivos já refletidos na quantidade contratada não entram de novo.
@@ -201,6 +202,9 @@ def composicao_itens_canonica(memoria: dict, anterior: dict, ciclo: str) -> dict
     if not saldo or vta.get("metodo") != "consumidos" or vta.get("valor_total_atualizado") is None:
         return None
     linhas = []
+    # RP-4: com efeito do ciclo vigente posterior ao corte (preco_corte = ciclo anterior),
+    # todo o consumo do vigente é valorado ao preço anterior; o fator exibido acompanha.
+    fatores = {r.get("ciclo"): r.get("fator_acumulado") for r in memoria.get("ciclos") or []}
     for reg in memoria.get("ciclos") or []:
         parcela = (reg.get("retroativo") or {}).get("consumidos") or {}
         if not parcela.get("evidencias"):
@@ -209,7 +213,9 @@ def composicao_itens_canonica(memoria: dict, anterior: dict, ciclo: str) -> dict
             descricao=reg["ciclo"]+" executado atualizado",
             valor_base=parcela["base_original"],
             valor_atualizado=parcela["valor_atualizado"],
-            fator_acumulado=reg.get("fator_acumulado"), fonte="itens_Consumidos"))
+            fator_acumulado=(fatores.get(preco_corte) if preco_corte and preco_corte != ciclo
+                             and reg["ciclo"] == ciclo else reg.get("fator_acumulado")),
+            fonte="itens_Consumidos"))
     execucao = round(sum(x["valor_atualizado"] for x in linhas), 2)
     base = round(sum(x["valor_base"] for x in linhas), 2)
     total = vta["valor_total_atualizado"]

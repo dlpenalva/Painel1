@@ -385,11 +385,19 @@ def ler_conferencia_financeira(wb):
         elif item["ciclo"]==ciclo:
             pos.append(item)
     r=selecionar_fotografia(metodo="Financeiro",corte=corte,atual=atual,aberturas=pos)
+    prova_mov=None
     if movimentos:
-        r={"disponivel":False,"valor":None,"motivo":"Aditivos e ajustes requerem validação específica da composição; a comparação das execuções permanece informativa."}
-        detalhes=[]
+        # 12.36: aditivos comprovados na posição atual (prova independente +
+        # BH3) mantêm a referência da posição; qualquer outra combinação de
+        # movimentos/ajustes continua sem conferência promovível.
+        from _financeiro_aditivos_1236 import prova_financeiro_aditivos
+        prova_mov=prova_financeiro_aditivos(wb)
+        if not (prova_mov["provado"] and r.get("disponivel") and r.get("fonte")=="CICLO_EM_EXECUCAO"):
+            r={"disponivel":False,"valor":None,"motivo":"Aditivos e ajustes requerem validação específica da composição; a comparação das execuções permanece informativa.",
+               "prova_aditivos":prova_mov}
+            detalhes=[]
     if r.get("disponivel"):
-        cache=g["G66"].value
+        cache=g["G66"].value if prova_mov is None else m["BH5"].value
         if not _num(cache) or abs(Decimal(str(cache))-r["valor"])>Decimal(".005"):
             r={"disponivel":False,"valor":None,"motivo":"Conferência Excel × Python divergente ou cache ausente."}
     r["observacao"]=observar_composicao(r)

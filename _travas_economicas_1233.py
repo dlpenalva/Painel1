@@ -52,11 +52,20 @@ MOTIVO_E4 = ("VTA Itens Consumidos não emitido: há ciclo com início do efeito
 
 MOTIVO_E6 = ("VTA e retroativo não emitidos: há novo item contratual com VU original já reajustado "
              "(base econômica posterior a C0). Pagamentos, PCs e consumos do método recebem o fator "
-             "acumulado integral e reajustariam de novo os ciclos já incorporados ao VU. Use a fonte "
-             "Último VTA formalizado ou apuração específica do novo item.")
+             "acumulado integral e reajustariam de novo os ciclos já incorporados ao VU. Em Financeiro "
+             "e PCs o bloqueio cede só quando nenhum valor de execução pode conter o item novo: nenhum "
+             "PC com data entre o nascimento do item e o corte, ou nenhuma competência com valor desde o "
+             "mês do nascimento (zeros explícitos); sem subdividir PCs. "
+             "Caso contrário, use a fonte Último VTA formalizado ou apuração específica do novo item.")
 MOTIVO_E7 = ("VTA Itens Consumidos não emitido: a QTD_CONTRATADA de itens_Consumidos não corresponde "
              "à quantidade original + acréscimos/supressões registrados em aditivos até o corte; o saldo "
              "ignoraria (ou contaria em dobro) a alteração contratual.")
+# 12.36 — efeito financeiro do ciclo vigente posterior ao corte (MEMORIA_RESULTADOS!BI13:BI15).
+MOTIVO_PE = ("VTA não emitido: o início do efeito financeiro do ciclo vigente é posterior à data de "
+             "corte e não foi possível valorizar a execução e o saldo pelos preços vigentes no corte — "
+             "há outro reajuste com efeito também posterior ao corte ou item sem VU do ciclo anterior "
+             "em historico_VU. Confira as datas de início do efeito (parametros!H) e os VUs; o "
+             "reajuste futuro não é antecipado.")
 
 # Colunas de quantidade consumida por ciclo em itens_Consumidos (C1..C4).
 _COL_ITENS = {1: "G", 2: "I", 3: "K", 4: "M"}
@@ -96,30 +105,33 @@ def _formulas() -> dict[str, str]:
               f'YEAR({efeito})*12+MONTH({efeito})>YEAR({base})*12+MONTH({base})),'
               f'OR(NOT(ISNUMBER({foto})),{pcs_pre}>0,AND($T$49=1,{consumo_pos}>0,{pcs_pos}=0)))')
     e3 = (f'=IF(AND($B$4="PCs",{fonte_hist},{sem_manual},ISNUMBER($T$20),$T$20>=1),'
-          f'IFERROR(IF({risco3},"BLOQUEADO","OK"),"BLOQUEADO"),"OK")')
+          # 12.36: efeito posterior ao corte (BI13) — todo o ciclo vigente é
+          # valorizado pelo VU anterior; não há consumo a reajustar antes do efeito.
+          f'IFERROR(IF(AND({risco3},$BI$13<>TRUE,$BI$2<>TRUE),"BLOQUEADO","OK"),"BLOQUEADO"),"OK")')
     termos = []
     for k, col in _COL_ITENS.items():
         r = k + 2
         termos.append(
             f'AND(parametros!$A${r}="Sim",ISNUMBER(parametros!$H${r}),ISNUMBER(parametros!$C${r}),'
             f'YEAR(parametros!$H${r})*12+MONTH(parametros!$H${r})>YEAR(parametros!$C${r})*12+MONTH(parametros!$C${r}),'
-            f'SUM(itens_Consumidos!${col}$2:${col}$200)>0)')
+            f'SUM(itens_Consumidos!${col}$2:${col}$200)>0,$BI${k + 5}<>TRUE)')
     e4 = (f'=IF(AND($B$4="Itens",{fonte_hist},{sem_manual}),'
           f'IFERROR(IF(OR({",".join(termos)}),"BLOQUEADO","OK"),"BLOQUEADO"),"OK")')
     corte = 'CONTROLE!$B$3'
     e6 = (f'=IF(AND(OR($B$4="Financeiro",$B$4="PCs",$B$4="Itens"),{fonte_hist},{sem_manual}),'
-          f'IFERROR(IF(COUNTIFS(aditivos!$D$2:$D$200,"*novo*",aditivos!$P$2:$P$200,">0",'
-          f'aditivos!$B$2:$B$200,"<="&{corte})>0,"BLOQUEADO","OK"),"BLOQUEADO"),"OK")')
+          f'IFERROR(IF(AND(COUNTIFS(aditivos!$D$2:$D$200,"*novo*",aditivos!$P$2:$P$200,">0",'
+          f'aditivos!$B$2:$B$200,"<="&{corte})>0,$BI$16<>TRUE,$BI$4<>TRUE),"BLOQUEADO","OK"),"BLOQUEADO"),"OK")')
     e7 = (f'=IF(AND($B$4="Itens",{fonte_hist},{sem_manual}),'
           'IFERROR(IF(COUNTIF($BG$2:$BG$200,"ERRO")>0,"BLOQUEADO","OK"),"BLOQUEADO"),"OK")')
     return {
         "BF1": MARCADOR,
         "BF2": e1, "BF3": e3, "BF4": e4,
-        "BF5": '=IF(OR(COUNTIF($BF$2:$BF$4,"BLOQUEADO")>0,$BF$9="BLOQUEADO",$BF$10="BLOQUEADO",$BF$11="BLOQUEADO"),"BLOQUEADO","OK")',
+        "BF5": ('=IF(OR(COUNTIF($BF$2:$BF$4,"BLOQUEADO")>0,$BF$9="BLOQUEADO",$BF$10="BLOQUEADO",'
+                '$BF$11="BLOQUEADO",$BI$14=TRUE),"BLOQUEADO","OK")'),
         "BF6": (f'=TRIM(IF($BF$2="BLOQUEADO","{MOTIVO_E1} ","")&IF($BF$3="BLOQUEADO","{MOTIVO_E3} ","")'
                 f'&IF($BF$4="BLOQUEADO","{MOTIVO_E4} ","")&IF($BF$9="BLOQUEADO","{MOTIVO_E6} ","")'
                 f'&IF($BF$10="BLOQUEADO","{MOTIVO_E7} ","")'
-          f'&IF($BF$11="BLOQUEADO","{MOTIVO_A3N}",""))'),
+          f'&IF($BF$11="BLOQUEADO","{MOTIVO_A3N} ","")&IF($BI$14=TRUE,"{MOTIVO_PE}",""))'),
         "BF11": formula_conflito_itens(),
         "BF9": e6, "BF10": e7,
         # A2: Itens sem modalidade de pagamento -> decomposição, não reconhecido.
@@ -163,12 +175,15 @@ def instalar_travas_economicas(wb) -> None:
     for addr, f in formulas.items():
         m[addr] = f
     m.column_dimensions["BF"].hidden = True
-    if any(m[f"BG{r}"].value not in (None, _formula_e7(r) if r > 1 else "E7_ITENS_CONTRATADO_1233")
+    from _travas_temporais_1236 import formula_e7 as _formula_e7_1236
+    if any(m[f"BG{r}"].value not in ((None, _formula_e7(r), _formula_e7_1236(r)) if r > 1
+                                     else (None, "E7_ITENS_CONTRATADO_1233"))
            for r in range(1, 201)):
         raise ValueError("Área MEMORIA_RESULTADOS!BG ocupada")
     m["BG1"] = "E7_ITENS_CONTRATADO_1233"
     for r in range(2, 201):
-        m[f"BG{r}"] = _formula_e7(r)
+        if m[f"BG{r}"].value != _formula_e7_1236(r):  # 12.36 (RECONSTRUIDO) preservada
+            m[f"BG{r}"] = _formula_e7(r)
     m.column_dimensions["BG"].hidden = True
     trava = 'MEMORIA_RESULTADOS!$BF$5="BLOQUEADO"'
     _envolver(m, "B26", '$BF$5="BLOQUEADO"', '""')
@@ -245,12 +260,19 @@ def _itens_remanesc(ir) -> list[tuple[int, str]]:
             if str(ir.cell(r, 1).value or "").strip()]
 
 
-def auditar_travas(wb, prova_itens: dict[str, Any] | None = None) -> dict[str, Any]:
+def auditar_travas(wb, prova_itens: dict[str, Any] | None = None,
+                   resolucoes: dict[str, Any] | None = None) -> dict[str, Any]:
     """Avaliação independente das travas a partir das ENTRADAS da Coleta.
 
     Também lê o resultado das travas no cache (BF2:BF5); qualquer um dos dois
     indicando bloqueio bloqueia (fail-closed, inclusive cache adulterado ou
-    divergente)."""
+    divergente).
+
+    ``resolucoes`` (12.36, ``_travas_temporais_1236.avaliar_resolucoes``): uma
+    trava E3/E4/E6/E7 só deixa de bloquear quando a evidência foi comprovada
+    pelo Python E pelo Excel; qualquer divergência entre os dois bloqueia."""
+    res = resolucoes or {}
+    res_ok = bool(res.get("instalado")) and not res.get("divergencias")
     nomes = ("CONTROLE", "parametros", "MEMORIA_RESULTADOS", "itens_Remanesc")
     vazio = {"bloqueado": False, "travas": {}, "motivos": [], "cache": None}
     if not all(n in wb.sheetnames for n in nomes):
@@ -303,6 +325,10 @@ def auditar_travas(wb, prova_itens: dict[str, Any] | None = None) -> dict[str, A
                         if a is not None and q is not None:
                             consumo += max(a - q, 0)
                 travas["E3"] = foto is None or pre > 0 or (pos_ok and consumo > 0 and pos == 0)
+                if res_ok and (res.get("e3") or {}).get("resolvido"):
+                    travas["E3"] = False  # 12.36: consumo antes do efeito informado e conferido
+                if res_ok and (res.get("pe") or {}).get("ativo"):
+                    travas["E3"] = False  # 12.36: efeito posterior ao corte — tudo ao VU anterior
         if metodo == "Itens" and "itens_Consumidos" in wb.sheetnames:
             it = wb["itens_Consumidos"]
             for kk, col in _COL_ITENS_IDX.items():
@@ -311,10 +337,18 @@ def auditar_travas(wb, prova_itens: dict[str, Any] | None = None) -> dict[str, A
                 if str(p.cell(r, 1).value or "").strip().casefold() != "sim" or not ef or not ini:
                     continue
                 consumo = sum(_num(it.cell(i, col).value) or 0 for i in range(2, 201))
-                if _mes(ef) > _mes(ini) and consumo > 0:
+                if _mes(ef) > _mes(ini) and consumo > 0 and not (
+                        res_ok and (res.get("e4") or {}).get(kk)):
                     travas["E4"] = True
         if metodo in ("Financeiro", "PCs", "Itens") and "aditivos" in wb.sheetnames:
-            _travas_aditivos(wb, metodo, corte, travas)
+            _travas_aditivos(wb, metodo, corte, travas,
+                             e6_resolvido=bool(res_ok and ((metodo == "Itens" and res.get("e6_itens")) or (
+                                 metodo in ("Financeiro", "PCs") and res.get("e6_finpc")))),
+                             reconstruidos=((res.get("e7") or {}).get("reconstruidos") or {}) if res_ok else {})
+    if res.get("instalado") and res.get("divergencias") and not incremental and not manual:
+        travas["T1236"] = True
+    if res_ok and (res.get("pe") or {}).get("risco") and not incremental and not manual:
+        travas["PE"] = True  # 12.36: efeito posterior ao corte sem valorização demonstrável
     # A3N também protege a Coleta 12.14 já distribuída, cujo cache não tem BF11.
     # Uma prova contraditória ou divergente do Excel jamais libera a formalização.
     prova = prova_itens or {}
@@ -327,8 +361,9 @@ def auditar_travas(wb, prova_itens: dict[str, Any] | None = None) -> dict[str, A
         cache = {cel: m[cel].value for cel in ("BF2", "BF3", "BF4", "BF5", "BF9", "BF10", "BF11")}
     cache_bloqueia = bool(cache) and ("BLOQUEADO" in cache.values())
     motivos = [mot for chave, mot in (("E1", MOTIVO_E1), ("E3", MOTIVO_E3), ("E4", MOTIVO_E4),
-                                      ("E6", MOTIVO_E6), ("E7", MOTIVO_E7), ("A3N", MOTIVO_A3N))
-               if travas.get(chave) or (cache and cache.get(celulas[chave]) == "BLOQUEADO")]
+                                      ("E6", MOTIVO_E6), ("E7", MOTIVO_E7), ("A3N", MOTIVO_A3N),
+                                      ("PE", MOTIVO_PE), ("T1236", _motivo_divergencia_1236()))
+               if travas.get(chave) or (cache and cache.get(celulas.get(chave, "")) == "BLOQUEADO")]
     if cache_bloqueia and not motivos:
         motivos.append("VTA bloqueado pelas travas econômicas da Coleta.")
     bloqueado = any(travas.values()) or cache_bloqueia
@@ -347,8 +382,18 @@ def _delta_aditivo(tipo: Any, qtd: Any) -> float | None:
     return None
 
 
-def _travas_aditivos(wb, metodo: str, corte: date | None, travas: dict[str, bool]) -> None:
-    """E6/E7 a partir das ENTRADAS de aditivos (independente das colunas calculadas)."""
+def _motivo_divergencia_1236() -> str:
+    from _travas_temporais_1236 import MOTIVO_DIVERGENCIA
+    return MOTIVO_DIVERGENCIA
+
+
+def _travas_aditivos(wb, metodo: str, corte: date | None, travas: dict[str, bool],
+                     e6_resolvido: bool = False, reconstruidos: dict[str, float] | None = None) -> None:
+    """E6/E7 a partir das ENTRADAS de aditivos (independente das colunas calculadas).
+
+    12.36: E6 em Itens e a quantidade original reconstruída (E7) deixam de
+    bloquear somente quando comprovadas pelo Python e pelo Excel."""
+    reconstruidos = reconstruidos or {}
     ad = wb["aditivos"]
     deltas: dict[str, float] = {}
     for r in range(2, 201):
@@ -358,7 +403,7 @@ def _travas_aditivos(wb, metodo: str, corte: date | None, travas: dict[str, bool
             continue
         tipo = ad.cell(r, 4).value
         base = str(ad.cell(r, 7).value or "").strip().upper()
-        if "NOVO" in str(tipo or "").upper() and base in ("C1", "C2", "C3", "C4"):
+        if "NOVO" in str(tipo or "").upper() and base in ("C1", "C2", "C3", "C4") and not e6_resolvido:
             travas["E6"] = True
         delta = _delta_aditivo(tipo, ad.cell(r, 5).value)
         if delta:
@@ -375,7 +420,8 @@ def _travas_aditivos(wb, metodo: str, corte: date | None, travas: dict[str, bool
         item = str(it.cell(r, 1).value or "").strip()
         if item in deltas:
             contratado = _num(it.cell(r, 2).value) or 0.0
-            if abs(contratado - original.get(item, 0.0) - deltas[item]) > 0.005:
+            if abs(contratado - original.get(item, 0.0) - deltas[item]) > 0.005 and not (
+                    item in reconstruidos and abs(contratado - original.get(item, 0.0)) <= 0.005):
                 travas["E7"] = True
 
 

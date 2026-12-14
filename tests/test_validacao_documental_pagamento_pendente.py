@@ -70,8 +70,14 @@ def test_preserva_leiaute_coleta_1212():
         assert ws["AN2"].fill.fgColor.rgb.endswith("FFEB9C")
         assert not ws["AM2"].protection.locked
         assert ws["AN2"].protection.locked
-        assert ws.max_column==42
+        # 12.17 (Issue #218, E4): AQ:AT acrescentadas à direita, no mesmo padrão visual de
+        # entrada (largura 24, FFF2CC, desbloqueadas); AM:AP da 12.12 intactas.
+        assert ws.max_column==46
         assert all(ws.column_dimensions[c].width==24 for c in ("AM","AN","AO","AP"))
+        for c in ("AQ","AR","AS","AT"):
+            assert ws.column_dimensions[c].width==24 and not ws.column_dimensions[c].hidden
+            assert ws[f"{c}2"].fill.fgColor.rgb.endswith("FFF2CC")
+            assert not ws[f"{c}2"].protection.locked
         controle=wb["CONTROLE"]
         assert controle["D5"].fill.fgColor.rgb.endswith("DCE8F0")
         assert controle["G7"].fill.fgColor.rgb.endswith("FFF4D6")

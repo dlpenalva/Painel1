@@ -310,7 +310,12 @@ def montar_resultado_consolidado(
     )
     status_resultados = status_resultados_xls.get("valores") or {}
     bloco_corte = totais_pc.get("ate_o_corte") or {}
-    if metodo_pc:
+    if resultado.get("retroativo_suprimido_e6"):
+        # 12.36: trava E6 (novo item com VU já reajustado) — o retroativo
+        # reconhecido não é confiável e o Excel o suprime (RESULTADOS!C9 "—").
+        # Nenhuma fonte alternativa o promove a resultado oficial.
+        retroativo_reconhecido = None
+    elif metodo_pc:
         retroativo_reconhecido = _primeiro_informado(
             bloco_corte.get("retroativo"),
             status_resultados.get("retroativo_oficial"),
@@ -622,6 +627,16 @@ def montar_resultado_consolidado(
     vta_sem_potencial = (
         _numero(composicao_origem.get("vta_sem_potencial")) if metodo_pc else None
     )
+    # RP-1: potencial positivo ja contemplado na execucao/saldo atualizados do
+    # ciclo vigente (integra o VTA pela valorizacao; nao e somado de novo).
+    potencial_contemplado = (
+        _numero(composicao_origem.get("retroativo_potencial_contemplado"))
+        if metodo_pc else None
+    )
+    tem_potencial_contemplado = bool(
+        medidas_potencial and potencial_contemplado is not None
+        and round(potencial_contemplado, 2) > 0
+    )
     if not metodo_pc and potencial_comum is not None and vta is not None:
         potencial_vta=potencial_comum
         potencial_apurado=_numero(retroativo_potencial)
@@ -645,6 +660,17 @@ def montar_resultado_consolidado(
         and round(potencial_negativo, 2) < 0
     )
     frases: list[str] = []
+    if tem_potencial_contemplado and vta is not None:
+        frases.append(
+            "Retroativo potencial positivo apurado: "
+            f"{_moeda_br(round(potencial_contemplado + (potencial_vta or 0.0), 2))}. "
+            f"Desse valor, {_moeda_br(potencial_contemplado)} refere-se a PCs do "
+            "ciclo vigente cujo consumo já está na execução/saldo atualizados e "
+            "não é somado de novo; parcela adicional incorporada ao VTA: "
+            f"{_moeda_br(potencial_vta or 0.0)}. O retroativo potencial permanece "
+            "sujeito à confirmação pela área gestora e não representa valor "
+            "reconhecido nem autorizado para pagamento."
+        )
     if tem_parcela_potencial and vta is not None:
         frases.append(
             f"O VTA inclui {_moeda_br(potencial_vta)} de retroativo potencial, "
@@ -683,6 +709,9 @@ def montar_resultado_consolidado(
         # que nenhum consumidor precise recalcula-la a partir da diferenca.
         "retroativo_potencial_negativo": potencial_negativo,
         "tem_parcela_potencial": tem_parcela_potencial,
+        # RP-1: positivo apurado = ja contemplado + retroativo_potencial_vta.
+        "retroativo_potencial_contemplado": potencial_contemplado,
+        "tem_potencial_contemplado": tem_potencial_contemplado,
         "potencial_negativo_nao_incorporado": potencial_negativo_nao_incorporado,
         "frase_parcela_potencial": frase_potencial,
         # Compatibilidade: o fallback pela ultima posicao de abertura deixou de

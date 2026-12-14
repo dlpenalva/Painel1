@@ -77,6 +77,10 @@ def assinatura(ws, valores_anteriores=None) -> str:
     return hashlib.sha256("\n".join(partes).encode("utf-8")).hexdigest()
 
 
+# Coleta 12.17 (fechamento 12.36): CICLO_EM_EXECUCAO gerada com o ramo local do efeito
+# posterior ao corte em E13:E211 (prova diferencial em test_ciclo_em_execucao_gerada...).
+ASSINATURA_CICLO_1236 = "ac25377aeb39b2ce798ab8f97924ac36081901d0cdfffb04ad7136ab089a242f"
+
 # Coleta 12.1 (2ae72bd). Nenhuma aba do template muda de estrutura nesta frente.
 # Coleta 12.4: as abas marcadas recebem ROUND(...,2) nas agregacoes monetarias
 # e a RESULTADOS ganha SALDO REMANESCENTE — EVOLUCAO (aplicar_coleta_124_precisao_saldo).
@@ -161,6 +165,24 @@ def _bytes_gerado() -> bytes:
     return obter_coleta_oficial_bytes()
 
 
+def _desfazer_camada_1236(ws):
+    """Desfaz SOMENTE o ramo do efeito posterior ao corte (Coleta 12.17, fechamento 12.36).
+
+    E13:E211 = IF(condicao local, VU do ciclo anterior, formula homologada): a
+    condicao le apenas parametros e CONTROLE (nenhuma referencia a memoria do VTA)
+    e o ramo padrao e a formula anterior INTEGRAL.
+    """
+    from _travas_temporais_1236 import _pe_cee_cond, _pe_vu_posicao
+
+    for l in range(13, 212):
+        prefixo = f"=IF({_pe_cee_cond()},{_pe_vu_posicao(l)},"
+        f = ws.cell(l, 5).value
+        assert f.startswith(prefixo) and f.endswith(")"), l
+        assert "RESULTADOS!" not in f and "VTA" not in f.upper(), l
+        ws.cell(l, 5).value = "=" + f[len(prefixo):-1]
+    return ws
+
+
 def _desfazer_camada_1215(ws, retirar_if):
     """Desfaz SOMENTE a declaracao "Houve consumo?" (Coleta 12.15).
 
@@ -228,8 +250,13 @@ def test_ciclo_em_execucao_gerada_tem_a_mesma_estrutura_da_121():
 
     # 12.34 / Coleta 12.15: assinatura vigente (com a declaracao D6). Depois a
     # camada 12.15 e desfeita numa copia e o teste segue identico ao anterior.
-    assert assinatura(ws) == "43ba2a4f0fe97691ae34310b79ae450a9ecf04b5bacb6685d4795de0c3606b0d"
-    ws = _desfazer_camada_1215(load_workbook(io.BytesIO(_bytes_gerado()))[ABA_CICLO], retirar_if)
+    # Coleta 12.17 (fechamento 12.36): assinatura vigente com o ramo do efeito posterior
+    # ao corte em E13:E211. Desfeito SOMENTE esse ramo numa copia, volta a assinatura 12.15.
+    assert assinatura(ws) == ASSINATURA_CICLO_1236
+    assert assinatura(_desfazer_camada_1236(load_workbook(io.BytesIO(_bytes_gerado()))[ABA_CICLO])) == (
+        "43ba2a4f0fe97691ae34310b79ae450a9ecf04b5bacb6685d4795de0c3606b0d")
+    ws = _desfazer_camada_1215(
+        _desfazer_camada_1236(load_workbook(io.BytesIO(_bytes_gerado()))[ABA_CICLO]), retirar_if)
 
     anteriores = {}
     for l in range(13, 212):

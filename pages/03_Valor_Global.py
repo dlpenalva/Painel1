@@ -5184,6 +5184,16 @@ def _nota_potencial(consolidado: dict) -> str:
     base = "Valor potencial relacionado a PCs ainda em análise. "
     incorporado = bool(consolidado.get("tem_parcela_potencial"))
     negativo = bool(consolidado.get("potencial_negativo_nao_incorporado"))
+    if consolidado.get("tem_potencial_contemplado"):
+        # RP-1: o potencial dos PCs do ciclo vigente já está na execução/saldo
+        # atualizados — integra o VTA uma única vez e continua destacado.
+        return (
+            base + _moeda_resultado(consolidado.get("retroativo_potencial_contemplado"))
+            + " já está contemplado na execução/saldo atualizados do ciclo vigente "
+            "e não é somado de novo; parcela adicional no VTA: "
+            + _moeda_resultado(consolidado.get("retroativo_potencial_vta"))
+            + ". Não é valor reconhecido nem autorizado para pagamento."
+        )
     if incorporado and negativo:
         return (
             base + "A parcela positiva integra o VTA por critério prudencial; "
@@ -5333,6 +5343,16 @@ def render_resultado_consolidado(resultado, diagnostico):
                     '<div class="resultado-potencial-inclusao">inclui '
                     f'{html.escape(_moeda_resultado(consolidado.get("retroativo_potencial_vta")))}'
                     ' de retroativo <strong>POTENCIAL</strong></div>',
+                    unsafe_allow_html=True,
+                )
+            elif consolidado.get("tem_potencial_contemplado"):
+                # RP-1: o VTA contém o potencial do ciclo vigente pela
+                # execução/saldo atualizados — destacado, sem soma adicional.
+                st.markdown(
+                    '<div class="resultado-potencial-inclusao">inclui '
+                    f'{html.escape(_moeda_resultado(consolidado.get("retroativo_potencial_contemplado")))}'
+                    ' de retroativo <strong>POTENCIAL</strong> já contemplado na execução '
+                    'atualizada (não somado de novo)</div>',
                     unsafe_allow_html=True,
                 )
             elif consolidado.get("potencial_negativo_nao_incorporado"):
@@ -5489,12 +5509,23 @@ def render_resultado_consolidado(resultado, diagnostico):
     # reduzido. Nunca "3.362 − 40 = 3.322".
     if consolidado.get("tem_parcela_potencial") or consolidado.get(
         "potencial_negativo_nao_incorporado"
-    ):
+    ) or consolidado.get("tem_potencial_contemplado"):
+        contemplado = consolidado.get("tem_potencial_contemplado")
         st.markdown(
             '<div class="resultado-potencial-quadro">'
-            '<div><span>Valor do contrato sem a parcela potencial</span>'
+            + (
+                # RP-1: informativo, não somado — o valor já está na execução
+                # e no saldo atualizados do ciclo vigente (linha abaixo).
+                '<div class="linha-potencial"><span>Retroativo potencial já contemplado na '
+                'execução/saldo atualizados do ciclo vigente — POTENCIAL, não somado de novo</span>'
+                f'<span>{html.escape(_moeda_resultado(consolidado.get("retroativo_potencial_contemplado")))}</span></div>'
+                if contemplado else ""
+            ) +
+            '<div><span>Valor do contrato sem a parcela potencial'
+            + (' adicional' if contemplado else '') + '</span>'
             f'<span>{html.escape(_moeda_resultado(consolidado.get("vta_sem_potencial")))}</span></div>'
-            '<div class="linha-potencial"><span>Parcela potencial no VTA — POTENCIAL</span>'
+            '<div class="linha-potencial"><span>Parcela potencial'
+            + (' adicional' if contemplado else '') + ' no VTA — POTENCIAL</span>'
             f'<span>{html.escape(_moeda_resultado(consolidado.get("retroativo_potencial_vta")))}</span></div>'
             + (
                 '<div class="linha-potencial">'
@@ -6381,11 +6412,17 @@ if resultado:
     # lugar do canonico). O valor do XLS e so a ultima queda, para arquivos
     # anteriores a essas medidas (sem regressao).
     _tc_pc = (resultado.get("totais_canonicos_pc") or {}) if resultado else {}
-    _retro_val = (_tc_pc.get("ate_o_corte") or {}).get("retroativo")
-    if _retro_val is None:
-        _retro_val = (resultado.get("resultado_consolidado") or {}).get("retroativo_reconhecido")
-    if _retro_val is None:
-        _retro_val = (_st_res.get("valores") or {}).get("retroativo_oficial")
+    _cons_res = resultado.get("resultado_consolidado") or {}
+    if "retroativo_reconhecido" in _cons_res:
+        # 12.36: a métrica segue a MESMA decisão canônica do cartão. Quando o
+        # consolidado declara o retroativo indisponível (Itens: decomposição;
+        # trava E6; competência sem efeito financeiro), nenhuma queda para o
+        # cache do XLS o promove a "Retroativo reconhecido".
+        _retro_val = _cons_res.get("retroativo_reconhecido")
+    else:
+        _retro_val = (_tc_pc.get("ate_o_corte") or {}).get("retroativo")
+        if _retro_val is None:
+            _retro_val = (_st_res.get("valores") or {}).get("retroativo_oficial")
     _retro_str = (
         "R$ " + f"{_retro_val:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
         if isinstance(_retro_val, (int, float)) else "—"

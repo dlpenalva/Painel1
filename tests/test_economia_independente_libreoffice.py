@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import sys
+from datetime import date
 from decimal import Decimal as D
 from pathlib import Path
 
@@ -98,6 +99,85 @@ def _posicoes_compensadas(wb):
     ws["C14"].value += 5
 
 
+# ---------------------------------------------------------------- 12.36
+# Evidências das resoluções E3/E4/E7/F1. Quantidades derivadas do MUNDO do
+# oráculo (consumo mensal declarado), nunca de células calculadas do Cl8us.
+def _com_mundo(f):
+    f.usa_mundo = True
+    return f
+
+
+def _antes_do_efeito(w, item, k):
+    c = next(x for x in w.ciclos if x.k == k)
+    if c.efeito is None:
+        return 0
+    return sum(q for (i, m), q in w.consumo.items()
+               if i == item and c.inicio <= m < c.efeito and m <= w.corte)
+
+
+@_com_mundo
+def _e3_consumo_antes_do_efeito(wb, w):
+    k = w.ciclo_da_data(w.corte)
+    for n, item in enumerate(sorted(w.vu0)):
+        wb["itens_Remanesc"].cell(2 + n, 68).value = float(_antes_do_efeito(w, item, k))
+
+
+@_com_mundo
+def _e3_consumo_antes_do_efeito_sem_posicao(wb, w):
+    _e3_consumo_antes_do_efeito(wb, w)
+    _sem_posicao(wb)
+
+
+@_com_mundo
+def _e3_consumo_excede_o_medido(wb, w):
+    _e3_consumo_antes_do_efeito(wb, w)
+    wb["itens_Remanesc"]["BP2"].value += 1000
+
+
+@_com_mundo
+def _e3_zero_contra_pc_anterior(wb, w):
+    for n, _ in enumerate(sorted(w.vu0)):
+        wb["itens_Remanesc"].cell(2 + n, 68).value = 0
+
+
+@_com_mundo
+def _e4_consumo_antes_do_efeito(wb, w):
+    for n, item in enumerate(sorted(w.vu0)):
+        for c in w.ciclos:
+            wb["itens_Consumidos"].cell(2 + n, 42 + c.k).value = float(_antes_do_efeito(w, item, c.k))
+
+
+@_com_mundo
+def _e4_antes_excede_o_ciclo(wb, w):
+    _e4_consumo_antes_do_efeito(wb, w)
+    it = wb["itens_Consumidos"]
+    it["AS2"].value = (it["K2"].value or 0) + 1
+
+
+def _itens_qtd_contraditoria(wb):
+    """E7 negativo: nem a original nem a vigente (original + aditivos)."""
+    wb["itens_Consumidos"]["B2"].value += 7
+
+
+def _confirma_movimentos(wb):
+    wb["financeiro"]["R77"] = "Sim"
+
+
+def _itens_atual_sem_posicao(wb):
+    _itens_qtd_contratada_atual(wb)
+    _sem_posicao(wb)
+
+
+@_com_mundo
+def _foto_deslocada_c4(wb, w):
+    """Abertura de C4 medida na fotografia (01/03/2027): PCs de jan/fev de 2027
+    (C4) são anteriores à fotografia e ficam fora da abertura valorizada (BP8)."""
+    foto = w.fotos[4]
+    for n, item in enumerate(sorted(w.vu0)):
+        wb["itens_Remanesc"].cell(2 + n, 11).value = float(
+            w.contratado_ate(item, date.fromordinal(foto.toordinal() - 1)) - w.consumido_antes(item, foto))
+
+
 # id: (cenário, método, ajuste, expectativa) — expectativa: "oraculo", "fechado", "oraculo_ou_fechado"
 CASOS = {
     "S1_fin": ("S1_c4_vu_quebrado_negativo", FIN, None, "oraculo"),
@@ -125,15 +205,31 @@ CASOS = {
     # Financeiro com alteração contratual: composição sem validação específica (12.14) — fecha.
     "AD_acr_fin": ("AD_acrescimo_C3", FIN, None, "oraculo_ou_fechado"),
     "AD_acr_pc": ("AD_acrescimo_C3", PC, None, "oraculo"),
-    "E7_AD_acr_itens_qtd_original": ("AD_acrescimo_C3", ITENS, None, "fechado"),
+    # 12.36 (Issue #218, E7 — "Reconstrução das quantidades e saldos"): a quantidade
+    # ORIGINAL com aditivos válidos passa a ser reconstruída (original + acréscimos −
+    # supressões até o corte) em vez de bloqueada; ids históricos preservados.
+    # A contradição real continua fechando (E7N_*). Ver docs/FINANCEIRO_ADITIVOS_TRAVAS_TEMPORAIS.md.
+    "E7_AD_acr_itens_qtd_original": ("AD_acrescimo_C3", ITENS, None, "oraculo"),
     "AD_acr_itens_qtd_atual": ("AD_acrescimo_C3", ITENS, _itens_qtd_contratada_atual, "oraculo"),
     "AD_sup_fin": ("AD_supressao_C4", FIN, None, "oraculo_ou_fechado"),
     "AD_sup_pc": ("AD_supressao_C4", PC, None, "oraculo"),
-    "E7_AD_sup_itens_qtd_original": ("AD_supressao_C4", ITENS, None, "fechado"),
+    "E7_AD_sup_itens_qtd_original": ("AD_supressao_C4", ITENS, None, "oraculo"),
     "AD_sup_itens_qtd_atual": ("AD_supressao_C4", ITENS, _itens_qtd_contratada_atual, "oraculo"),
     "E6_AD_novo_fin": ("AD_novo_item_C3", FIN, None, "fechado"),
     "E6_AD_novo_pc": ("AD_novo_item_C3", PC, None, "fechado"),
-    "E6_AD_novo_itens": ("AD_novo_item_C3", ITENS, _itens_qtd_contratada_atual, "fechado"),
+    # 12.36 (Issue #218, E6 — "separar ... consumos de novos itens por base econômica"):
+    # em Itens o consumo é itemizado e o novo item recebe só U_k/U_base; Financeiro e
+    # PCs continuam fechados (sem dado por base). Retroativo reconhecido segue não publicado.
+    "E6_AD_novo_itens": ("AD_novo_item_C3", ITENS, _itens_qtd_contratada_atual, "oraculo"),
+    # 12.36 (fechamento, auditoria): a ausência de consumo físico do item novo NÃO prova a
+    # ausência de PC/pagamento que o contenha (solicitação feita e não executada). Com PCs e
+    # pagamentos depois do nascimento do item, a base não é demonstrável sem subdividir PCs:
+    # fecha. Sem nenhum PC/pagamento desde o nascimento, a E6 cede e o VTA = oráculo.
+    "E6_AD_novo_sem_consumo_fin": ("AD_novo_item_C3_sem_consumo", FIN, _confirma_movimentos, "fechado"),
+    "E6_AD_novo_sem_consumo_pc": ("AD_novo_item_C3_sem_consumo", PC, None, "fechado"),
+    "E6_AD_novo_sem_execucao_posterior_fin": ("AD_novo_item_C3_apos_ultima_execucao", FIN,
+                                              _confirma_movimentos, "oraculo"),
+    "E6_AD_novo_sem_execucao_posterior_pc": ("AD_novo_item_C3_apos_ultima_execucao", PC, None, "oraculo"),
     # A1/A3: os VTAs válidos emitem (acima); divergência real continua fechando.
     "A1N_pago_a_maior": ("S2_c4_precluso_intercalado_efeito_parcial", FIN, _pago_a_maior_no_ciclo, "fechado"),
     "A1N_pago_a_menor": ("S2_c4_precluso_intercalado_efeito_parcial", FIN, _pago_a_menor_no_ciclo, "fechado"),
@@ -145,6 +241,55 @@ CASOS = {
     "A3_sem_posicao": ("S1_c4_vu_quebrado_negativo", ITENS, _sem_posicao, "saldo_derivado"),
     "A3_duplo": ("S1_c4_vu_quebrado_negativo", ITENS, None, "oraculo"),
     "A3_zero": ("S5_c4_saldo_zero_explicito", ITENS, None, "oraculo"),
+    # ------------------------------------------------------------ 12.36
+    # E3 (PCs): consumo do ciclo vigente antes do efeito ao VU anterior.
+    "E3R_S3_pc_posicao": ("S3_c3_corte_no_meio_efeito_parcial", PC, _e3_consumo_antes_do_efeito, "oraculo"),
+    "E3R_S3_pc_abertura": ("S3_c3_corte_no_meio_efeito_parcial", PC, _e3_consumo_antes_do_efeito_sem_posicao, "oraculo"),
+    # 12.36 (fechamento): aditivos entre a abertura e o corte já integram a abertura
+    # ajustada (QTD_REM_AJUSTADA_Ck) usada por BK/T23; a componente própria das
+    # alterações posteriores à abertura não é somada de novo.
+    "E3R_S3_pc_abertura_acrescimo_antes_do_efeito": ("AD_S3_acrescimo_entre_abertura_e_efeito", PC,
+                                                     _e3_consumo_antes_do_efeito_sem_posicao, "oraculo"),
+    "E3R_S3_pc_abertura_supressao_apos_efeito": ("AD_S3_supressao_apos_efeito", PC,
+                                                 _e3_consumo_antes_do_efeito_sem_posicao, "oraculo"),
+    "E3N_S3_pc_excede_medido": ("S3_c3_corte_no_meio_efeito_parcial", PC, _e3_consumo_excede_o_medido, "fechado"),
+    "E3N_S3_pc_zero_contraditorio": ("S3_c3_corte_no_meio_efeito_parcial", PC, _e3_zero_contra_pc_anterior, "fechado"),
+    # E4 (Itens): consumo de cada ciclo antes do efeito ao fator anterior adquirido.
+    "E4R_S3_itens": ("S3_c3_corte_no_meio_efeito_parcial", ITENS, _e4_consumo_antes_do_efeito, "oraculo"),
+    "E4R_S2_itens_precluso": ("S2_c4_precluso_intercalado_efeito_parcial", ITENS, _e4_consumo_antes_do_efeito, "oraculo"),
+    "E4N_S3_itens_antes_excede": ("S3_c3_corte_no_meio_efeito_parcial", ITENS, _e4_antes_excede_o_ciclo, "fechado"),
+    # E6 (Itens) com E7 reconstruída; sem saldo medido no corte permanece fechado.
+    "E6R_AD_novo_itens_qtd_original": ("AD_novo_item_C3", ITENS, None, "oraculo"),
+    "E6N_AD_novo_itens_sem_posicao": ("AD_novo_item_C3", ITENS, _itens_atual_sem_posicao, "fechado"),
+    # E7 negativo: quantidade contraditória.
+    "E7N_AD_acr_itens_qtd_contraditoria": ("AD_acrescimo_C3", ITENS, _itens_qtd_contraditoria, "fechado"),
+    # F1: Financeiro com acréscimo/supressão/novo item em base C0 e movimentos confirmados.
+    "F1_AD_acr_fin": ("AD_acrescimo_C3", FIN, _confirma_movimentos, "oraculo"),
+    "F1_AD_sup_fin": ("AD_supressao_C4", FIN, _confirma_movimentos, "oraculo"),
+    "F1_AD_novo_c0_fin": ("AD_novo_item_C0", FIN, _confirma_movimentos, "oraculo"),
+    "AD_novo_c0_pc": ("AD_novo_item_C0", PC, None, "oraculo"),
+    "AD_novo_c0_itens_qtd_original": ("AD_novo_item_C0", ITENS, None, "oraculo"),
+    # Índice negativo com efeito parcial (C2 vigente).
+    "S7_neg_parcial_fin": ("S7_c2_negativo_efeito_parcial", FIN, None, "oraculo"),
+    "E3_S7_pc": ("S7_c2_negativo_efeito_parcial", PC, None, "fechado"),
+    "E3R_S7_pc": ("S7_c2_negativo_efeito_parcial", PC, _e3_consumo_antes_do_efeito, "oraculo"),
+    "E4_S7_itens": ("S7_c2_negativo_efeito_parcial", ITENS, None, "fechado"),
+    "E4R_S7_itens": ("S7_c2_negativo_efeito_parcial", ITENS, _e4_consumo_antes_do_efeito, "oraculo"),
+    # Saldo zero no corte com efeito parcial.
+    "S8_zero_parcial_fin": ("S8_c2_saldo_zero_efeito_parcial", FIN, None, "oraculo"),
+    "E3R_S8_pc_zero": ("S8_c2_saldo_zero_efeito_parcial", PC, _e3_consumo_antes_do_efeito, "oraculo"),
+    "E4R_S8_itens_zero": ("S8_c2_saldo_zero_efeito_parcial", ITENS, _e4_consumo_antes_do_efeito, "oraculo"),
+    # 12.36 — efeito financeiro do ciclo vigente posterior ao corte: execução e
+    # saldo aos preços vigentes no corte (VU de C2), sem antecipar C3.
+    "PE_S9_fin": ("S9_c3_efeito_posterior_ao_corte", FIN, None, "oraculo"),
+    "PE_S9_pc": ("S9_c3_efeito_posterior_ao_corte", PC, None, "oraculo"),
+    "PE_S9_pc_abertura": ("S9_c3_efeito_posterior_ao_corte", PC, _sem_posicao, "oraculo"),
+    "PE_S9_itens": ("S9_c3_efeito_posterior_ao_corte", ITENS, _e4_consumo_antes_do_efeito, "oraculo"),
+    "E4_PE_S9_itens_sem_antes_c2": ("S9_c3_efeito_posterior_ao_corte", ITENS, None, "fechado"),
+    "EPE_N_dois_pendentes_fin": ("S9N_c2_c3_efeitos_posteriores_ao_corte", FIN, None, "fechado"),
+    "EPE_N_dois_pendentes_pc": ("S9N_c2_c3_efeitos_posteriores_ao_corte", PC, None, "fechado"),
+    # 12.36 (RP-1/BP8) — PCs do ciclo vigente anteriores à fotografia de referência.
+    "BP8_S1_pc_foto_deslocada": ("S1F_c4_fotografia_deslocada", PC, _foto_deslocada_c4, "oraculo"),
 }
 
 
@@ -166,7 +311,7 @@ def resultados():
         wb = coleta_base(dados_calculadora(w))
         preencher(wb, w, rot[idx], rot)
         if ajuste:
-            ajuste(wb)
+            ajuste(wb, w) if getattr(ajuste, "usa_mundo", False) else ajuste(wb)
         arq = RUNS / f"gate_{cid}.xlsx"
         wb.save(arq)
         arquivos[cid] = (arq, w)
@@ -240,7 +385,12 @@ def test_composicao_resultados_fecha_com_vta(resultados, cid):
 @pytest.mark.parametrize("cid", ["E6_AD_novo_fin", "E6_AD_novo_pc", "E6_AD_novo_itens"])
 def test_e6_retroativo_reconhecido_nao_publicado(resultados, cid):
     r, _ = resultados[cid]
-    assert r["MEMORIA_RESULTADOS!BF9"] == "BLOQUEADO"
+    # 12.36: em Itens a E6 é resolvida pela base econômica por item (BI4) — sem
+    # retroativo reconhecido publicado; Financeiro/PCs continuam bloqueados.
+    if cid.endswith("_itens"):
+        assert r["MEMORIA_RESULTADOS!BF9"] == "OK" and r["MEMORIA_RESULTADOS!BI4"] is True
+    else:
+        assert r["MEMORIA_RESULTADOS!BF9"] == "BLOQUEADO"
     assert r["RESULTADOS!C9"] == "—"
     assert r["RESULTADOS!E9"] == "—"
     assert r.get("py.retro") is None
@@ -297,3 +447,140 @@ def test_c4_com_reajustes_formalizados_base_pagamento(tmp_path,pago,esperado):
     from harness import recalcular
     from tests.test_vta_referencia_financeiro_segura import _executar_financeiro_ref_e_c4_isolado
     _executar_financeiro_ref_e_c4_isolado(tmp_path,pago,esperado,lambda caminho: recalcular([caminho]))
+
+
+# ------------------------------------------------- 12.36 — propriedades e metamórficos
+# Esperados calculados somente a partir do mundo do oráculo (Decimal); nenhuma
+# função do Cl8us participa do esperado.
+def _ingenuo(w, k):
+    """Mesmo mundo com o efeito de Ck antecipado para o início da janela: é o
+    valor que o sistema emitiria se reajustasse o consumo anterior ao efeito."""
+    import copy
+    from oraculo import Ciclo
+    v = copy.deepcopy(w)
+    v.ciclos = [Ciclo(c.k, c.pct, c.inicio, c.inicio if c.k == k and c.efeito else c.efeito)
+                for c in v.ciclos]
+    return v
+
+
+@pytest.mark.parametrize("cid", [c for c in CASOS if c.startswith("E3R_")])
+def test_e3_resolvida_nao_reajusta_antes_do_efeito(resultados, cid):
+    from oraculo import vta_hibrido_ciclo_vigente_fisico, q2
+    r, w = resultados[cid]
+    k = w.ciclo_da_data(w.corte)
+    assert r["MEMORIA_RESULTADOS!BF3"] == "OK" and r["MEMORIA_RESULTADOS!BI2"] is True
+    antes = {i: D(str(_antes_do_efeito(w, i, k))) for i in w.vu0}
+    # Diferença exata para o VTA ingênuo = Σ q_antes × (VU_k − VU_anterior adquirido).
+    c = next(x for x in w.ciclos if x.k == k)
+    delta = sum((q2(antes[i] * w.vu(i, k)) - q2(antes[i] * w.vu_na_data(i, c.inicio))) for i in w.vu0)
+    ingenuo = vta_hibrido_ciclo_vigente_fisico(_ingenuo(w, k))
+    emitido = D(str(r["MEMORIA_RESULTADOS!B26"]))
+    assert abs((ingenuo - emitido) - delta) <= C, (cid, ingenuo, emitido, delta)
+    assert delta != 0 or all(q == 0 for q in antes.values())
+
+
+def test_e3_posicao_e_abertura_convergem(resultados):
+    """Metamórfico: duas fontes do ciclo vigente (posição × abertura) dão o mesmo VTA."""
+    a, _ = resultados["E3R_S3_pc_posicao"]
+    b, _ = resultados["E3R_S3_pc_abertura"]
+    assert a["MEMORIA_RESULTADOS!B26"] == b["MEMORIA_RESULTADOS!B26"]
+    assert a["py.vta"] == b["py.vta"]
+
+
+@pytest.mark.parametrize("cid", [c for c in CASOS if c.startswith("E3R_")])
+def test_e3_saldo_documental_converge(resultados, cid):
+    """O saldo publicado (Python/documentos) é o D35 do Excel; na abertura,
+    o oráculo o recompõe do mundo: Σ VU_k·(A − q) + q·VU_anterior por item, com A =
+    abertura mais os movimentos contratuais até o corte (QTD_REM_AJUSTADA_Ck). Aditivo
+    posterior à abertura não altera a execução anterior: entra inteiro no saldo."""
+    from oraculo import q2
+    r, w = resultados[cid]
+    assert _igual(r.get("py.saldo"), D(str(r["MEMORIA_RESULTADOS!D35"])))
+    assert _igual(D(str(r["py.vta"])) - D(str(r["py.saldo"])),
+                  D(str(r["MEMORIA_RESULTADOS!B26"])) - D(str(r["MEMORIA_RESULTADOS!D35"])))
+    if r["MEMORIA_RESULTADOS!T49"] == 1:
+        return
+    k = w.ciclo_da_data(w.corte)
+    c = next(x for x in w.ciclos if x.k == k)
+    esperado = D(0)
+    for i in w.vu0:
+        a = w.contratado_ate(i, w.corte) - w.consumido_antes(i, c.inicio)
+        q = D(str(_antes_do_efeito(w, i, k)))
+        esperado += q2(w.vu(i, k) * (a - q)) + q2(q * w.vu_na_data(i, c.inicio))
+    assert _igual(r["MEMORIA_RESULTADOS!D35"], esperado), (cid, r["MEMORIA_RESULTADOS!D35"], esperado)
+
+
+@pytest.mark.parametrize("cid", [c for c in CASOS if c.startswith("E4R_")])
+def test_e4_resolvida_aplica_fator_anterior_antes_do_efeito(resultados, cid):
+    from oraculo import vta_fisico_vu_nao_arredondado
+    r, w = resultados[cid]
+    assert r["MEMORIA_RESULTADOS!BF4"] == "OK" and r["MEMORIA_RESULTADOS!BI3"] is True
+    riscos = [c.k for c in w.ciclos if c.efeito and c.efeito > c.inicio]
+    ingenuo = w
+    for k in riscos:
+        ingenuo = _ingenuo(ingenuo, k)
+    if any(_antes_do_efeito(w, i, k) for i in w.vu0 for k in riscos):
+        assert not _igual(r["MEMORIA_RESULTADOS!B26"], vta_fisico_vu_nao_arredondado(ingenuo))
+
+
+@pytest.mark.parametrize("cid", ["E7_AD_acr_itens_qtd_original", "E7_AD_sup_itens_qtd_original",
+                                 "E6R_AD_novo_itens_qtd_original", "AD_novo_c0_itens_qtd_original"])
+def test_e7_reconstrucao_conserva_quantidades(resultados, cid):
+    """Contratado vigente − consumido = saldo do mundo, item a item, sem dupla contagem."""
+    from oraculo import q2
+    r, w = resultados[cid]
+    assert r["MEMORIA_RESULTADOS!BI5"] >= 1 and r["MEMORIA_RESULTADOS!BF10"] == "OK"
+    assert "RECONSTRUIDO" in (r["MEMORIA_RESULTADOS!BG2"], r["MEMORIA_RESULTADOS!BG3"])
+    base = sum((q2(w.saldo_qtd_corte(i) * D(str(w.vu0[i]))) for i in w.vu0), D(0))
+    assert _igual(r["MEMORIA_RESULTADOS!C33"], base), (cid, r["MEMORIA_RESULTADOS!C33"], base)
+    assert r["MEMORIA_RESULTADOS!BA2"] in (0, 0.0)
+
+
+@pytest.mark.parametrize("cid", ["E3R_S8_pc_zero", "E4R_S8_itens_zero", "S8_zero_parcial_fin"])
+def test_saldo_zero_com_efeito_parcial_nao_e_ausencia(resultados, cid):
+    r, w = resultados[cid]
+    assert w.saldo_corte() == 0
+    assert r["MEMORIA_RESULTADOS!BF2"] == "OK" and r["MEMORIA_RESULTADOS!BF5"] == "OK"
+    assert _igual(r["MEMORIA_RESULTADOS!D35"], D(0))
+
+
+@pytest.mark.parametrize("cid", ["F1_AD_acr_fin", "F1_AD_sup_fin", "F1_AD_novo_c0_fin"])
+def test_f1_financeiro_aditivos_composicao_oficial(resultados, cid):
+    r, w = resultados[cid]
+    assert r["MEMORIA_RESULTADOS!T49"] == 1 and r["RESULTADOS!C23"] in (0, 0.0)
+    assert _igual(r["MEMORIA_RESULTADOS!D35"], w.saldo_corte())
+
+
+# ------------------------------------------- 12.36 — QTD_REM_OFICIAL com vários itens
+@pytest.mark.parametrize("cid", [c for c, v in CASOS.items() if v[1] == ITENS and v[3] != "fechado"])
+def test_qtd_remanescente_oficial_soma_todos_os_itens(resultados, cid):
+    """B35 (Itens) = Σ saldo físico do mundo, item a item; reconciliação sem falso bloqueio.
+
+    A 12.35 somava só o primeiro item (N(intervalo) em SUMPRODUCT) e bloqueava a
+    formalização de todo Itens com mais de um item (QTD_REM_OFICIAL divergente).
+    """
+    r, w = resultados[cid]
+    esperado = sum((w.saldo_qtd_corte(i) for i in w.vu0), D(0))  # A3_duplo: I2 já duplicado no mundo
+    assert _igual(r["MEMORIA_RESULTADOS!B35"], esperado), (cid, r["MEMORIA_RESULTADOS!B35"], esperado)
+    assert r.get("py.status") != "DIVERGENCIA_RELEVANTE", (cid, r.get("py.status"))
+
+
+# ------------------------------------------- 12.36 — selo do VTA e fluxo oficial de upload
+@pytest.mark.parametrize("cid", list(CASOS))
+def test_selo_do_vta_coerente_com_a_emissao(resultados, cid):
+    """Selo E26 nunca é erro; VTA emitido ⇔ selo de cálculo reconhecido (Excel e Python).
+
+    Defeito anterior corrigido na 12.36: com W51 = "" (PCs sem posição atual), o AND do
+    selo avaliava ROUND("") e E26 virava #VALUE!, rebaixando a prévia um VTA calculado
+    (V2_pc_so_abertura, E3R_S3_pc_abertura). Toda Coleta 12.17 preenchida também passa
+    pelo fluxo oficial de upload sem erro (py.erro), inclusive nos casos fechados.
+    """
+    from _sumario_executivo import _selo_vta_validado
+    r, _ = resultados[cid]
+    assert "py.erro" not in r, (cid, r.get("py.erro"))
+    selo = r["MEMORIA_RESULTADOS!E26"]
+    assert isinstance(selo, str) and selo and not selo.startswith("#"), (cid, selo)
+    emitido = r["MEMORIA_RESULTADOS!B26"] not in (None, "")
+    assert _selo_vta_validado({"vta": selo}) == emitido, (cid, selo, r["MEMORIA_RESULTADOS!B26"])
+    assert r.get("py.selo") == selo, (cid, r.get("py.selo"), selo)
+    assert (r["RESULTADOS_DETALHE!H8"] == "VALIDADO") == emitido, (cid, r["RESULTADOS_DETALHE!H8"])

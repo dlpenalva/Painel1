@@ -43,7 +43,10 @@ def recalcular(caminhos):
 
 CELULAS = {
     "MEMORIA_RESULTADOS": ["BF2", "BF3", "BF4", "BF5", "BF9", "BF10", "BF11", "B26", "B23", "B20", "B21", "B22", "B35", "C35", "D35", "T25", "T49", "AT2", "AT3", "AT4", "AT5",
-                           "B15", "B16", "C15", "D15", "D20", "F20", "D33", "BB2", "AL2", "AL9", "AL11", "BA2", "BA3"],
+                           "B15", "B16", "C15", "D15", "D20", "F20", "D33", "BB2", "AL2", "AL9", "AL11", "BA2", "BA3",
+                           "BI2", "BI3", "BI4", "BI5", "BG2", "BG3", "C33",
+                           "E26", "W51", "B45"],  # selo do VTA (12.36: W51 vazio)
+    "RESULTADOS_DETALHE": ["H8"],
     "RESULTADOS": ["B9", "C9", "D9", "E9", "F9", "C17", "C18", "C19", "C20", "C23", "C27", "C12"],
     "CICLO_EM_EXECUCAO": ["A9", "A11"],
 }
@@ -64,6 +67,7 @@ def ler(caminho):
         out["py.fonte_saldo"] = (mem.get("saldo_consumidos_oficial") or {}).get("fonte")
         out["py.composicao"] = (r.get("composicao_vta") or {}).get("vta_composicao")
         out["py.status"] = (r.get("reconciliacao_xls_python") or {}).get("status_geral")
+        out["py.selo"] = (r.get("status_resultados") or {}).get("vta")
     except Exception as e:  # bloqueio do upload é resultado válido (fail-closed)
         out["py.erro"] = f"{type(e).__name__}: {str(e)[:200]}"
     return out

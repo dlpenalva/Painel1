@@ -132,7 +132,9 @@ def test_ciclo_em_execucao_tem_fallback_por_item_e_rastreabilidade(wb_coleta_116
 def test_aditivos_separa_nascimento_fisico_da_base_economica(wb_coleta_116):
     # Coleta 12.1: base economica em G, indice oculto em P, CHECK em O.
     ws = wb_coleta_116["aditivos"]
-    assert ws["G1"].value == "Último reajuste já incorporado ao VU"
+    # Coleta 12.17: título aprovado pelo usuário (fechamento 12.36); mesma coluna,
+    # mesma lista C0..C4 e mesma semântica (o template mantém o cabeçalho homologado).
+    assert ws["G1"].value == "O PREÇO DO ITEM NOVO CORRESPONDE A QUAL CICLO?"
     assert ws["P1"].value == "INDICE_BASE_ECONOMICA_VU"
     assert ws.column_dimensions["P"].hidden
 
