@@ -58,7 +58,10 @@ jobs:
   gate-economico-oraculo-libreoffice:
     runs-on: ubuntu-latest
     # 12.36: +10 Coletas da homologação operacional (recálculo e convergências).
-    timeout-minutes: 75
+    # 12.37: na main o job já levava 73 min de 75; com 426 casos e a instalação do
+    # LibreOffice variando de 0,5 a 7 min, o limite cancelava a homologação 12.36.
+    # Só o tempo máximo muda: etapas, contagens e asserções seguem iguais.
+    timeout-minutes: 110
     env:
       RUN_AUDITORIA_LO: '1'
       RUN_EXCEL_INTEGRATION: '0'
