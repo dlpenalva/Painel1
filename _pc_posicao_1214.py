@@ -29,10 +29,14 @@ def formula_prova_pc():
     d=c+'$D$5'
     n=f'SUMPRODUCT(--({ids}<>""))'
     validos=f'SUMPRODUCT(--({ids}<>""),--ISNUMBER({f}),--({f}>=0),--ISNUMBER({g}),--({g}>=0),--({p}=CONTROLE!$B$2),--({q}={foto}))'
+    # 12.18: BD6 prova a referência por linha, inclusive a abertura zero do
+    # item nascido no ciclo. Manter F/G numéricos e não negativos em todas.
+    valores=f'SUMPRODUCT(--({ids}<>""),--ISNUMBER({f}),--({f}>=0),--ISNUMBER({g}),--({g}>=0))'
+    comum=f'OR({validos}={n},AND($BD$6={n},$BD$5={n},{valores}={n}))'
     futuros=f'COUNTIFS(aditivos!$A$2:$A$200,"<>",aditivos!$B$2:$B$200,">"&{d})'
     return (f'IFERROR(AND($W$49=1,ISNUMBER({d}),ISNUMBER({foto}),{foto}>0,'
             f'ISNUMBER(CONTROLE!$B$3),{d}>={foto},{d}<=CONTROLE!$B$3,'
-            f'{c}$C$3=CONTROLE!$B$2,{n}>0,{validos}={n},{futuros}=0),FALSE)')
+            f'{c}$C$3=CONTROLE!$B$2,{n}>0,{comum},{futuros}=0),FALSE)')
 
 
 def aplicar_prioridade_pc(wb):
@@ -89,7 +93,28 @@ def ler_prova_posicao_pc(wb):
     itens=[row for row in ws.iter_rows(min_row=13,max_row=211,min_col=1,max_col=17)
            if row[0].value not in (None,"")]
     if not itens or any(not (_numero(row[5].value) and row[5].value>=0 and _numero(row[6].value)
-            and row[6].value>=0 and row[15].value==ciclo and _data(row[16].value)==foto) for row in itens):
+            and row[6].value>=0) for row in itens):
         return out
+
+    def mesma_foto(row):
+        return row[15].value==ciclo and _data(row[16].value)==foto
+
+    if not all(mesma_foto(row) for row in itens):
+        # Repetir a prova de BD6 pelas fontes, sem aceitar o total do Excel
+        # como evidência. Preservar a regra original das Coletas anteriores.
+        if (c["B16"].value != "12.18" or "posicao_contratual" not in wb.sheetnames
+                or "itens_Remanesc" not in wb.sheetnames):
+            return out
+        from _vta_referencia_financeiro_segura import _nascido_apos_foto
+        rem = wb["itens_Remanesc"]
+        if sum(cell.value not in (None, "") for (cell,) in rem.iter_rows(
+                min_row=2, max_row=200, max_col=1)) != len(itens):
+            return out
+        for row in itens:
+            j = row[0].row
+            if row[10].value != "OK" or not (mesma_foto(row) or
+                    _nascido_apos_foto(wb, j-11, j, int(ciclo[1]), foto, d)):
+                return out
+        out["linhas_nascidas_apos_foto"] = [row[0].row for row in itens if not mesma_foto(row)]
     out.update(atual=True,data=foto.isoformat(),data_posicao=d.isoformat())
     return out

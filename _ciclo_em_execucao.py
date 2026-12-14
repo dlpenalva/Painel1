@@ -1225,6 +1225,7 @@ def validar_posicao_ciclo_lida(
     itens: list[dict[str, Any]],
     tolerancia: float = TOLERANCIA,
     sem_consumo: bool = False,
+    nascimentos_pc: frozenset[int] = frozenset(),
 ) -> dict[str, Any]:
     """Validação Python independente dos resultados materializados pelo Excel."""
     inicio, fim, posicao = _data(data_inicio), _data(data_fim), _data(data_posicao)
@@ -1278,7 +1279,9 @@ def validar_posicao_ciclo_lida(
                 f"{ident}: posição atual informada; consumo não calculável "
                 "por ausência de referência física anterior."
             )
-        elif ciclo_referencia != ciclo:
+        # O item comprovadamente inexistente na abertura não carrega
+        # consumo de ciclos anteriores. Preservar P/Q e as demais validações.
+        elif ciclo_referencia != ciclo and registro.get("origem_linha") not in nascimentos_pc:
             referencias_no_ciclo_atual = False
             alertas.append(
                 f"{ident}: referência física {ciclo_referencia or 'anterior'} "
@@ -1373,6 +1376,7 @@ def ler_ciclo_em_execucao(
     wb,
     *,
     itens_consumidos: Mapping[str, Any] | None = None,
+    nascimentos_pc: frozenset[int] = frozenset(),
 ) -> dict[str, Any]:
     """Lê o layout itemizado atual e a nomenclatura anterior compatível.
 
@@ -1506,6 +1510,7 @@ def ler_ciclo_em_execucao(
         data_fim=fim,
         data_posicao=data_posicao,
         itens=itens_lidos,
+        nascimentos_pc=nascimentos_pc,
         sem_consumo=ws[CELULA_SEM_CONSUMO].value in ("Não", "Nao"),
     )
     resultado.update({

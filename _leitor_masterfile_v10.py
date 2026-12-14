@@ -4436,13 +4436,14 @@ def ler_masterfile_v10(
 
     # 29C.1: fotografia itemizada durante o ciclo. Leitura isolada e apenas
     # diagnostica; nao substitui a posicao_contratual nem alimenta o VTA.
+    from _pc_posicao_1214 import ler_prova_posicao_pc
+    res["prova_posicao_pc_1214"] = ler_prova_posicao_pc(wb)
     from _ciclo_em_execucao import ler_ciclo_em_execucao
     res["ciclo_em_execucao"] = ler_ciclo_em_execucao(
         wb,
         itens_consumidos=res["itens_consumidos_v10"],
+        nascimentos_pc=frozenset((res["prova_posicao_pc_1214"] or {}).get("linhas_nascidas_apos_foto", ())),
     )
-    from _pc_posicao_1214 import ler_prova_posicao_pc
-    res["prova_posicao_pc_1214"] = ler_prova_posicao_pc(wb)
     # 12.36 (RP-1): cobertura do retroativo potencial pela valorização do
     # ciclo vigente — data da abertura de referência e espelho Excel (BP).
     from _potencial_pc_cobertura_1236 import ler_cobertura_excel, ler_referencia_abertura_pc
