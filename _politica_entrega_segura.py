@@ -108,24 +108,106 @@ def _mensagem_blocos_nao_reproduziveis(compat: dict[str, Any]) -> str:
     )
 
 
-def mensagens_bloqueio_documental_duro(leitura: dict[str, Any]) -> list[str]:
-    """Bloqueios que impedem a GERACAO dos documentos formalizadores.
+# ---------------------------------------------------------------------------
+# R9/R11 (12.37) — suficiencia e independencia dos resultados.
+# Cada bloqueio documental "duro" passa a declarar o seu ESCOPO:
+#   * global    -> compatibilidade/legado: nenhum valor do arquivo e adotado e
+#                  nenhum documento e gerado (RP-8), como antes;
+#   * resultado -> bloqueia somente os resultados economicos listados em
+#                  `afeta`; os demais seguem validados pela propria evidencia.
+# e a CATEGORIA da insuficiencia (ausencia, contradicao, indeterminacao...).
+# Motivo desconhecido e tratado como global (fail-closed).
+# ---------------------------------------------------------------------------
+ESCOPO_GLOBAL = "global"
+ESCOPO_RESULTADO = "resultado"
 
-    Sao os casos em que o valor que o documento publicaria seria o do XLS
-    legado ou estaria incompleto: precisao anterior NAO compatibilizada
-    (Financeiro), restricao de modelo (ex.: aditivo no L2) e bloco que nao
-    reproduz o cache. Uma unica fonte: a pagina e o runtime apenas consomem.
+CATEGORIA_AUSENTE = "ausente"
+CATEGORIA_CONTRADITORIO = "contraditorio"
+CATEGORIA_INDETERMINAVEL = "indeterminavel"
+CATEGORIA_COMPATIBILIDADE = "compatibilidade"
+CATEGORIA_HOMOLOGACAO = "homologacao"
+
+RESULTADOS_ECONOMICOS = (
+    "percentual", "precos_atualizados", "retroativo", "potencial", "saldo", "vta",
+)
+
+MENSAGEM_FINANCEIRO_PENDENTE = (
+    "Execução pendente no Financeiro: modalidade candidata em homologação; "
+    "emissão formal bloqueada."
+)
+MENSAGEM_PREVIA_INTEGRADA = (
+    "Último VTA formalizado: fonte incremental em homologação; emissão formal bloqueada."
+)
+MENSAGEM_SALDO_TEMPORAL = (
+    "Reconstrução temporal PC/Itens em homologação; emissão formal bloqueada."
+)
+MENSAGEM_COMPROMETIDO = "Saldo comprometido não demonstrado na mesma data de corte."
+MENSAGEM_AUDITORIA_C4_GENERICA = "VTA sem referência temporal ou preços comprovados."
+
+
+def _classificar_motivo_auditoria(motivo: str) -> tuple[str, tuple[str, ...], str]:
+    """Escopo das travas economicas/temporais que fecham o VTA (BF5/C4).
+
+    Mapeamento por igualdade com os textos canonicos das travas — nunca por
+    palavra-chave. O que cada trava compromete foi demonstrado nas versoes que
+    a criaram (docs/REGRAS_PRIMARIAS_CL8US.md): E3/E4/PE/T e a divergencia 12.36
+    fecham so a composicao do VTA; E1/E7/A3N fecham tambem o saldo; E6 fecha VTA
+    e retroativo (a execucao recebe o fator integral); P (C4 isolado) deixa sem
+    prova a cadeia de precos, logo tudo que depende do fator acumulado.
+    """
+    from _itens_posicao_1214 import MOTIVO_A3N
+    from _travas_economicas_1233 import (
+        MOTIVO_E1, MOTIVO_E3, MOTIVO_E4, MOTIVO_E6, MOTIVO_E7, MOTIVO_PE,
+    )
+    from _travas_temporais_1236 import MOTIVO_DIVERGENCIA
+    from _vta_referencia_financeiro_segura import MOTIVO_P, MOTIVO_T
+
+    mapa = {
+        # T: execucao e saldo na mesma referencia nao comprovados — o saldo
+        # exposto seria o da abertura, nao o da posicao aceita (12.36, caso 04).
+        MOTIVO_T: (("vta", "saldo"), CATEGORIA_INDETERMINAVEL),
+        MOTIVO_P: (("vta", "precos_atualizados", "saldo", "retroativo", "potencial"),
+                   CATEGORIA_INDETERMINAVEL),
+        MOTIVO_E1: (("vta", "saldo"), CATEGORIA_AUSENTE),
+        MOTIVO_E3: (("vta",), CATEGORIA_INDETERMINAVEL),
+        MOTIVO_E4: (("vta",), CATEGORIA_INDETERMINAVEL),
+        MOTIVO_E6: (("vta", "retroativo"), CATEGORIA_INDETERMINAVEL),
+        MOTIVO_E7: (("vta", "saldo"), CATEGORIA_CONTRADITORIO),
+        MOTIVO_A3N: (("vta", "saldo"), CATEGORIA_CONTRADITORIO),
+        MOTIVO_PE: (("vta",), CATEGORIA_INDETERMINAVEL),
+        "VTA bloqueado pelas travas econômicas da Coleta.": (("vta",), CATEGORIA_INDETERMINAVEL),
+    }
+    texto = str(motivo or "")
+    if texto in mapa:
+        afeta, categoria = mapa[texto]
+        return ESCOPO_RESULTADO, afeta, categoria
+    if texto.startswith(MOTIVO_DIVERGENCIA[:60]):
+        return ESCOPO_RESULTADO, ("vta",), CATEGORIA_CONTRADITORIO
+    return ESCOPO_GLOBAL, RESULTADOS_ECONOMICOS, CATEGORIA_INDETERMINAVEL
+
+
+def classificar_bloqueios_documentais(leitura: dict[str, Any]) -> list[dict[str, Any]]:
+    """Bloqueios documentais duros com escopo e categoria (R9/R11, 12.37).
+
+    Mesma lista, na mesma ordem, de `mensagens_bloqueio_documental_duro`.
     """
     compat = leitura.get("compatibilidade_formalizacao") or {}
-    mensagens: list[str] = []
+    itens: list[dict[str, Any]] = []
+
+    def _add(mensagem: str, escopo: str, afeta: tuple[str, ...], categoria: str) -> None:
+        itens.append({"mensagem": mensagem, "escopo": escopo,
+                      "afeta": list(afeta), "categoria": categoria})
+
     restricoes = [
         str(r.get("mensagem"))
         for r in (leitura.get("compatibilidade_restricoes") or [])
         if isinstance(r, dict) and r.get("mensagem")
     ]
     if compat.get("blocos_nao_reproduziveis"):
-        mensagens.append(_mensagem_blocos_nao_reproduziveis(compat))
-    mensagens.extend(restricoes)
+        _add(_mensagem_blocos_nao_reproduziveis(compat), ESCOPO_GLOBAL,
+             RESULTADOS_ECONOMICOS, CATEGORIA_COMPATIBILIDADE)
+    for restricao in restricoes:
+        _add(restricao, ESCOPO_GLOBAL, RESULTADOS_ECONOMICOS, CATEGORIA_COMPATIBILIDADE)
     ciclos_precisao_bruta = list(
         (leitura.get("parametros_v10") or {}).get("ciclos_precisao_bruta") or []
     )
@@ -133,24 +215,55 @@ def mensagens_bloqueio_documental_duro(leitura: dict[str, Any]) -> list[str]:
         _metodo_da_apuracao(leitura) == "financeiro"
         and ciclos_precisao_bruta
         and not compat.get("elegivel")
-        and not mensagens
+        and not itens
     ):
-        mensagens.append(MENSAGEM_COLETA_PRECISAO_ANTERIOR)
+        _add(MENSAGEM_COLETA_PRECISAO_ANTERIOR, ESCOPO_GLOBAL,
+             RESULTADOS_ECONOMICOS, CATEGORIA_COMPATIBILIDADE)
     if _metodo_da_apuracao(leitura) == "financeiro" and leitura.get("financeiro_efeito_pendente"):
-        mensagens.append(MENSAGEM_EFEITO_FINANCEIRO_PENDENTE)
+        # Competencia paga sem EFEITO FINANCEIRO: retroativo e VTA sem prova;
+        # percentual, precos e saldo nao dependem dessa coluna.
+        _add(MENSAGEM_EFEITO_FINANCEIRO_PENDENTE, ESCOPO_RESULTADO,
+             ("retroativo", "vta"), CATEGORIA_AUSENTE)
     if (leitura.get("financeiro_pendente") or {}).get("ativo"):
-        mensagens.append("Execução pendente no Financeiro: modalidade candidata em homologação; emissão formal bloqueada.")
+        _add(MENSAGEM_FINANCEIRO_PENDENTE, ESCOPO_RESULTADO,
+             ("retroativo", "potencial", "vta"), CATEGORIA_HOMOLOGACAO)
     if (leitura.get("previa_vta_formalizado") or {}).get("modo_integrado"):
-        mensagens.append("Último VTA formalizado: fonte incremental em homologação; emissão formal bloqueada.")
+        _add(MENSAGEM_PREVIA_INTEGRADA, ESCOPO_RESULTADO, ("vta",), CATEGORIA_HOMOLOGACAO)
     if (leitura.get("saldo_temporal_comum") or {}).get("ativo"):
-        mensagens.append("Reconstrução temporal PC/Itens em homologação; emissão formal bloqueada.")
+        _add(MENSAGEM_SALDO_TEMPORAL, ESCOPO_RESULTADO, ("vta", "saldo"), CATEGORIA_HOMOLOGACAO)
     classe=((leitura.get("objeto_processo") or {}).get("memoria_por_ciclo") or {}).get("classificacao_economica") or {}
     if (leitura.get("comprometido_comum") or {}).get("ativo") and not classe.get("comprometido_disponivel"):
-        mensagens.append("Saldo comprometido não demonstrado na mesma data de corte.")
+        _add(MENSAGEM_COMPROMETIDO, ESCOPO_RESULTADO, ("vta", "saldo"), CATEGORIA_AUSENTE)
     auditoria_c4 = leitura.get("auditoria_c4_referencia") or {}
     if auditoria_c4.get("bloqueado"):
-        mensagens.extend(auditoria_c4.get("motivos") or ["VTA sem referência temporal ou preços comprovados."])
-    return mensagens
+        motivos = auditoria_c4.get("motivos") or []
+        if not motivos:
+            _add(MENSAGEM_AUDITORIA_C4_GENERICA, ESCOPO_GLOBAL,
+                 RESULTADOS_ECONOMICOS, CATEGORIA_INDETERMINAVEL)
+        for motivo in motivos:
+            escopo, afeta, categoria = _classificar_motivo_auditoria(motivo)
+            _add(motivo, escopo, afeta, categoria)
+    return itens
+
+
+def mensagens_bloqueio_documental_duro(leitura: dict[str, Any]) -> list[str]:
+    """Bloqueios que impedem a GERACAO dos documentos formalizadores.
+
+    Sao os casos em que o valor que o documento publicaria seria o do XLS
+    legado ou estaria incompleto: precisao anterior NAO compatibilizada
+    (Financeiro), restricao de modelo (ex.: aditivo no L2) e bloco que nao
+    reproduz o cache. Uma unica fonte: a pagina e o runtime apenas consomem.
+    R11 (12.37): o escopo de cada um esta em `classificar_bloqueios_documentais`.
+    """
+    return [item["mensagem"] for item in classificar_bloqueios_documentais(leitura)]
+
+
+def mensagens_bloqueio_documental_global(leitura: dict[str, Any]) -> list[str]:
+    """Somente os bloqueios duros de escopo GLOBAL (compatibilidade/legado)."""
+    return [
+        item["mensagem"] for item in classificar_bloqueios_documentais(leitura)
+        if item["escopo"] == ESCOPO_GLOBAL
+    ]
 
 
 def avaliar_entrega_segura(
@@ -288,9 +401,16 @@ def avaliar_entrega_segura(
     rec_evidencias = leitura.get("reconciliacao_evidencias_sombra") or {}
     if rec_evidencias.get("divergencias_materiais"):
         bloqueios.append("Há divergência material entre evidências ainda não equalizada pela GCC.")
+    # R9 (12.37): bloqueios que comprovadamente NAO dizem respeito a execucao
+    # registrada por ciclo (fecham so o VTA ou o percentual). So eles deixam de
+    # rebaixar um zero conhecido a "sem evidencia"; qualquer outro bloqueio
+    # (contradicao de execucao, saldo, divergencia, motivo desconhecido)
+    # continua rebaixando — um zero contraditorio permanece bloqueado.
+    independentes_execucao: set[str] = set()
     composicao = leitura.get("composicao_vta") or {}
     if composicao.get("bloqueia_formalizacao"):
         bloqueios.append("A composição do valor contratual possui diferença material pendente.")
+        independentes_execucao.add("A composição do valor contratual possui diferença material pendente.")
     # REGRA PETREA — Coleta antiga (metodo Financeiro): os valores financeiros
     # gravados pelo Excel foram calculados com o percentual/fator BRUTO do
     # ciclo. O runtime nao os recalcula silenciosamente; a leitura e o
@@ -309,9 +429,12 @@ def avaliar_entrega_segura(
     # petrea continua valendo como antes.
     compat = leitura.get("compatibilidade_formalizacao") or {}
     compatibilizada = bool(compat.get("elegivel"))
-    for mensagem in mensagens_bloqueio_documental_duro(leitura):
+    for item_bloqueio in classificar_bloqueios_documentais(leitura):
+        mensagem = item_bloqueio["mensagem"]
         if mensagem not in bloqueios:
             bloqueios.append(mensagem)
+        if item_bloqueio["escopo"] == ESCOPO_RESULTADO and set(item_bloqueio["afeta"]) <= {"vta"}:
+            independentes_execucao.add(mensagem)
     if compatibilizada:
         informacoes.append(compat.get("mensagem") or "")
     posicao = leitura.get("posicao_contratual") or {}
@@ -338,15 +461,19 @@ def avaliar_entrega_segura(
             "Nenhum dos resultados é adotado automaticamente; equalizar antes de formalizar."
         )
     if ciclos_indice_incompleto:
-        bloqueios.append(
+        mensagem_indice = (
             "Índice ou fator acumulado ausente em: " + ", ".join(ciclos_indice_incompleto) + "."
         )
+        bloqueios.append(mensagem_indice)
+        independentes_execucao.add(mensagem_indice)
     if not ciclos_apuracao:
         bloqueios.append("Nenhum ciclo foi marcado para esta apuração.")
 
-    # Fail-closed: havendo bloqueio material, a execucao do ciclo volta a ser
-    # tratada como nao confirmada — zero conhecido exige apuracao integra.
-    if bloqueios and ciclos_execucao_zero:
+    # Fail-closed: havendo bloqueio material que possa envolver a execucao, o
+    # ciclo volta a ser tratado como nao confirmado. R9 (12.37): bloqueio que
+    # comprovadamente so fecha o VTA (ou o percentual) nao contradiz o zero.
+    bloqueios_dependentes_execucao = [b for b in bloqueios if b not in independentes_execucao]
+    if bloqueios_dependentes_execucao and ciclos_execucao_zero:
         indeterminados = set(ciclos_sem_evidencia) | set(ciclos_execucao_zero)
         ciclos_sem_evidencia = [c for c in ciclos_apuracao if c in indeterminados]
         ciclos_execucao_zero = []
@@ -432,6 +559,11 @@ def avaliar_entrega_segura(
             "ciclos_com_evidencia": retro_ciclos,
             "ciclos_sem_evidencia": ciclos_sem_evidencia,
             "ciclos_execucao_zero": ciclos_execucao_zero,
+            # R9 (12.37): por que um zero conhecido voltou a "sem evidencia".
+            "zero_rebaixado_por": (
+                _unicos(bloqueios_dependentes_execucao)
+                if ciclos_sem_evidencia and bloqueios_dependentes_execucao else []
+            ),
             "subtotal_evidencias_recebidas": subtotal_retroativo,
             "total_definitivo": subtotal_retroativo if pode_formalizar else None,
         },

@@ -19,8 +19,10 @@ from _contexto_coleta import ContextoColeta
 from _layout_aditivos import colunas_aditivos
 from _leitor_masterfile_v10 import ler_masterfile_v10
 from _politica_entrega_segura import (
+    ESCOPO_GLOBAL,
     MENSAGEM_COLETA_PRECISAO_ANTERIOR,
     avaliar_entrega_segura,
+    classificar_bloqueios_documentais,
     mensagens_bloqueio_documental_duro,
 )
 from _reajuste_utils import cadeia_fatores_oficiais, fechar_percentual_na_unidade
@@ -657,6 +659,7 @@ def adaptar_coleta_reajuste_para_documentos(
             "referencias_vta": leitura.get("referencias_vta") or {},
             "previa_vta_formalizado": leitura.get("previa_vta_formalizado") or {},
             "conferencia_vta_financeiro": leitura.get("conferencia_vta_financeiro") or {},
+            "fotografias_economicas": leitura.get("fotografias_economicas") or {},
             "financeiro_pendente": leitura.get("financeiro_pendente") or {},
             "saldo_temporal_comum": leitura.get("saldo_temporal_comum") or {},
             **({"prova_posicao_itens_1214": leitura.get("prova_posicao_itens_1214") or {}}
@@ -690,11 +693,18 @@ DOCS_LIBERADOS_APESAR_DIVERGENCIA = (
 )
 _PREFIXO_BLOQUEIO_DIVERGENCIA = "Divergência relevante XLS × Python"
 
+# R11 (12.37): documentos que apresentam resultados PARCIAIS quando o bloqueio
+# duro atinge apenas alguns resultados (escopo "resultado"). Nao concluem
+# aprovacao, formalizacao nem pagamento: o texto declara o que nao foi emitido.
+DOCS_RESULTADOS_PARCIAIS = ("sumario_executivo", "despacho_saneador")
+
 
 def aplicar_bloqueio_documental(
     capacidades: dict[str, Any],
     bloqueios: list[str],
     bloqueios_duros: list[str] | None = None,
+    bloqueios_globais: list[str] | None = None,
+    suficiencia: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Distingue bloqueio de formalizacao de disponibilidade documental.
 
@@ -721,6 +731,16 @@ def aplicar_bloqueio_documental(
     duros = [b for b in bloqueios if b in duros]
     precisao_anterior = bool(duros)
     motivo = duros[0] if precisao_anterior else bloqueios[0]
+    # R11 (12.37): sem a lista de globais (chamador anterior), todo bloqueio
+    # duro continua global — comportamento identico ao da 12.36.
+    if bloqueios_globais is None:
+        globais = list(duros)
+    else:
+        globais = [b for b in duros if b in bloqueios_globais]
+        if MENSAGEM_COLETA_PRECISAO_ANTERIOR in duros and MENSAGEM_COLETA_PRECISAO_ANTERIOR not in globais:
+            globais.append(MENSAGEM_COLETA_PRECISAO_ANTERIOR)
+    if duros and not globais:
+        return _aplicar_bloqueio_por_resultado(capacidades, duros, suficiencia or {})
     for chave, documento in (capacidades.get("documentos") or {}).items():
         # Documentos diagnosticos (Sumario, Saneador, Apostila) permanecem
         # DISPONIVEIS diante de QUALQUER bloqueio de FORMALIZACAO — divergencia
@@ -735,6 +755,47 @@ def aplicar_bloqueio_documental(
         documento["rotulo"] = "Bloqueado para formalização"
         documento["classificacao"] = "BLOQUEADO PARA FORMALIZAÇÃO"
         documento["motivo"] = motivo
+    return capacidades
+
+
+def _aplicar_bloqueio_por_resultado(
+    capacidades: dict[str, Any], duros: list[str], suficiencia: dict[str, Any]
+) -> dict[str, Any]:
+    """R11 (12.37): bloqueio duro que atinge so parte dos resultados.
+
+    Sumario e Despacho seguem disponiveis quando ha ao menos um resultado
+    economico valido, apresentando os demais como "não emitidos" com o motivo.
+    Termo, Minuta, DOU, Garantia e demais documentos formalizadores continuam
+    exigindo todos os resultados indispensaveis — ficam bloqueados. A
+    Adequacao depende do saldo elegivel comprovado, nunca do VTA.
+    """
+    resultados = suficiencia.get("resultados") or {}
+    parcial_ok = bool(suficiencia.get("algum_resultado_valido"))
+    adequacao_ok = bool((resultados.get("adequacao") or {}).get("valido"))
+    nao_emitidos = [
+        (resultados.get(c) or {}).get("rotulo") or c
+        for c in suficiencia.get("bloqueados") or []
+        if c != "adequacao"
+    ]
+    for chave, documento in (capacidades.get("documentos") or {}).items():
+        if chave in DOCS_RESULTADOS_PARCIAIS and parcial_ok:
+            documento["habilitado"] = True
+            documento["estado"] = "parcial"
+            documento["rotulo"] = "Disponível com resultados parciais"
+            documento["classificacao"] = "RESULTADOS PARCIAIS — SEM FORMALIZAÇÃO"
+            documento["motivo"] = (
+                "Resultados não emitidos: " + ", ".join(nao_emitidos) + ". " + duros[0]
+                if nao_emitidos else duros[0]
+            )
+            documento["resultados_parciais"] = True
+            continue
+        if chave == "adequacao_orcamentaria" and adequacao_ok:
+            continue
+        documento["habilitado"] = False
+        documento["estado"] = "bloqueado"
+        documento["rotulo"] = "Bloqueado para formalização"
+        documento["classificacao"] = "BLOQUEADO PARA FORMALIZAÇÃO"
+        documento["motivo"] = duros[0]
     return capacidades
 
 
@@ -824,8 +885,26 @@ def _processar_com_contexto(
         diagnostico["cobertura_temporal"] = {"ok": False, "erro": str(exc)}
 
     capacidades = resultado.get("capacidades") or {}
-    bloqueios_duros = mensagens_bloqueio_documental_duro(leitura)
-    aplicar_bloqueio_documental(capacidades, bloqueios, bloqueios_duros)
+    bloqueios_classificados = classificar_bloqueios_documentais(leitura)
+    bloqueios_duros = [b["mensagem"] for b in bloqueios_classificados]
+    bloqueios_globais = [b["mensagem"] for b in bloqueios_classificados
+                         if b["escopo"] == ESCOPO_GLOBAL]
+    # R9/R11 (12.37): a matriz de suficiencia precisa do consolidado; o
+    # consolidado e montado agora (como antes, ao final) e reaproveitado.
+    resultado.update({
+        "politica_entrega_segura": politica,
+        "bloqueios_formalizacao": bloqueios,
+        "formalizacao_bloqueada": bool(bloqueios),
+        "campos_nao_confiaveis_documentos": campos_nao_confiaveis,
+        "capacidades": capacidades,
+    })
+    from _capacidades_apuracao import avaliar_suficiencia_resultados
+    suficiencia = avaliar_suficiencia_resultados(
+        {**resultado, "resultado_consolidado": montar_resultado_consolidado(resultado, diagnostico)},
+        bloqueios_classificados,
+    )
+    aplicar_bloqueio_documental(capacidades, bloqueios, bloqueios_duros,
+                                bloqueios_globais, suficiencia)
     from _apresentacao_pagamento_pendente import bloquear_saidas_experimentais
     bloquear_saidas_experimentais(capacidades, (leitura.get("objeto_processo") or {}).get("memoria_por_ciclo") or {},
                                   leitura.get("liberacao_documental_pagamento_pendente"))
@@ -849,8 +928,17 @@ def _processar_com_contexto(
         "formalizacao_bloqueada": bool(bloqueios),
         "bloqueios_formalizacao": bloqueios,
         "bloqueios_documentais_duros": [b for b in bloqueios if b in bloqueios_duros],
+        # R9/R11 (12.37): escopo/categoria de cada bloqueio duro e a matriz de
+        # suficiencia por resultado (consumida por WEB e documentos).
+        "bloqueios_documentais_classificados": [
+            b for b in bloqueios_classificados if b["mensagem"] in bloqueios
+        ],
+        "bloqueios_documentais_globais": [b for b in bloqueios if b in bloqueios_globais],
     })
     resultado["resultado_consolidado"] = montar_resultado_consolidado(
         resultado, diagnostico
+    )
+    resultado["suficiencia_resultados"] = avaliar_suficiencia_resultados(
+        resultado, resultado["bloqueios_documentais_classificados"]
     )
     return resultado, diagnostico

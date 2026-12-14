@@ -1770,7 +1770,8 @@ def test_apostila_pc_apurado_zero_com_incorporado_declara_os_dois():
     item_24 = next(p.text for p in doc.paragraphs if p.text.startswith("2.4."))
     assert ("incorporado ao Valor Total Atualizado do Contrato corresponde a "
             "R$ 100,00") in item_24
-    assert "apurado, líquido e informativo, é de R$ 0,00" in item_24
+    # R8 (12.37): o apurado apresentado é o POSITIVO; o líquido técnico não o substitui.
+    assert "O retroativo potencial positivo apurado é de R$ 0,00" in item_24
 
 
 # --------------------------------------------- 16-18. fechamento em centavos

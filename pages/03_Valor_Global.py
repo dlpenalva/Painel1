@@ -5028,12 +5028,48 @@ _CSS_RESULTADO_CONSOLIDADO = """
 """
 
 
+def _render_fotografias_economicas(resultado):
+    """R2 (12.37): fotografias por referência — VTA demonstrativo, não oficial."""
+    fot = resultado.get("fotografias_economicas") or {}
+    if not fot:
+        return
+    with st.expander("Fotografias econômicas por referência — VTA demonstrativo (não oficial)"):
+        st.caption(
+            "Demonstrativo, separado do VTA oficial. Cada abertura mostra a posição na data "
+            "da fotografia, sem aditivos, consumos ou reajustes posteriores e sem a execução "
+            "da própria data; a posição atual inclui os movimentos até a data de corte.")
+        if not fot.get("disponivel"):
+            st.info(fot.get("motivo") or "Fotografias indisponíveis.")
+            return
+        def _v(valor):  # ausência nunca vira R$ 0,00
+            return moeda(valor) if valor is not None else "—"
+
+        linhas = []
+        for x in fot.get("referencias") or []:
+            if not x.get("disponivel"):
+                continue
+            data = x.get("data")
+            linhas.append({
+                "Referência": (x.get("rotulo") or "") + (" — referência oficial" if x.get("oficial") else ""),
+                "Data": "/".join(reversed(data.split("-"))) if data else "—",
+                "Qtd. remanescente": x.get("quantidade_remanescente"),
+                "Execução acumulada atualizada": _v(x.get("execucao_acumulada")),
+                "Saldo": _v(x.get("saldo")),
+                "VTA demonstrativo": _v(x.get("vta_demonstrativo")),
+            })
+        st.dataframe(linhas, hide_index=True, use_container_width=True)
+        st.caption(
+            f"A fotografia da referência oficial reproduz o VTA oficial "
+            f"({moeda(fot.get('vta_oficial'))}) ao centavo, no Excel e no Python.")
+
+
 def _render_conferencias_candidata_1214(resultado):
     """Conferências da Coleta 12.14 em homologação, após o resultado consolidado.
 
     Cada bloco só aparece com a respectiva modalidade ativa; nenhum repete os
     quatro cards de resumo nem substitui o VTA oficial ou libera documentos.
     """
+    _render_fotografias_economicas(resultado)
     conferencia_fin = resultado.get("conferencia_vta_financeiro") or {}
     if conferencia_fin:
         with st.expander("Conferência temporal do VTA Financeiro — em homologação"):
@@ -5044,7 +5080,10 @@ def _render_conferencias_candidata_1214(resultado):
             else:
                 st.warning(conferencia_fin.get("motivo") or "Base insuficiente.")
             if conferencia_fin.get("referencias"):
-                st.dataframe(conferencia_fin["referencias"], hide_index=True, use_container_width=True)
+                st.dataframe(
+                    [{"referencia": x.get("referencia"), "valor": x.get("valor")}
+                     for x in conferencia_fin["referencias"]],
+                    hide_index=True, use_container_width=True)
             comp = conferencia_fin.get("comparacao_consumo") or {}
             if comp.get("disponivel"):
                 st.write(f'{comp["ciclo"]}: {comp["data_abertura"]} a {comp["data_posicao"]}')
@@ -5155,7 +5194,7 @@ _NOTAS_SEGUNDA_LINHA = {
 }
 
 # CONSUMO-GLOSA-1: rótulo do card opcional do método Itens consumidos.
-_ROTULO_GLOSA_EXECUCAO = "Outros"
+_ROTULO_GLOSA_EXECUCAO = "Valor da dedução"  # R7 (12.37)
 
 
 def _nota_glosa_execucao(ajustes: dict) -> str:
@@ -5227,7 +5266,7 @@ def render_resultado_consolidado(resultado, diagnostico):
             if not classe.get("disponivel"):
                 st.error(classe.get("motivo") or "Base não demonstrada.")
             else:
-                for titulo,chave in (("Execução paga","pago"),("Retroativo reconhecido","retroativo_reconhecido"),("Principal não pago","principal_pendente"),("Retroativo potencial","retroativo_potencial_vta"),("Saldo comprometido (parte do saldo)","saldo_comprometido"),("Saldo disponível","saldo_disponivel"),("Glosa informativa, não somada","glosa")):
+                for titulo,chave in (("Execução paga","pago"),("Retroativo reconhecido","retroativo_reconhecido"),("Principal não pago","principal_pendente"),("Retroativo potencial","retroativo_potencial_vta"),("Saldo comprometido (parte do saldo)","saldo_comprometido"),("Saldo disponível","saldo_disponivel"),("Dedução definitiva — informativa, não somada","glosa")):
                     st.write(f"{titulo}: {_moeda_resultado(classe.get(chave))}")
                 st.caption("O saldo comprometido não é somado novamente. A diferença física/financeira é apenas informativa.")
     previa = consolidado.get("pagamento_pendente_experimental")
@@ -5249,7 +5288,7 @@ def render_resultado_consolidado(resultado, diagnostico):
                     st.caption(f"Ciclo {linha.get('ciclo')} · {linha.get('status')}")
                     campos = (
                         ("Valor pago considerado", linha.get("valor_pago_considerado"), False),
-                        ("Outros", -linha["glosa"] if isinstance(linha.get("glosa"), (int, float)) else None, False),
+                        ("Valor da dedução", -linha["glosa"] if isinstance(linha.get("glosa"), (int, float)) else None, False),
                         ("Principal pendente", linha.get("principal_pendente"), True),
                         ("Retroativo sobre valor pago", linha.get("retroativo"), False),
                         ("Retroativo potencial", linha.get("retroativo_potencial_apurado"), True),
@@ -5310,9 +5349,18 @@ def render_resultado_consolidado(resultado, diagnostico):
         # linha fica com dois cards, sem bloco vazio. A grandeza continua vindo
         # da cadeia canonica do Python; o XLS publica o mesmo numero por
         # RETROATIVO_POTENCIAL_PC, mas a web nao le o XLS para "fazer bater".
-        _potencial = consolidado.get("retroativo_potencial")
+        # R8 (12.37): o card mostra o potencial POSITIVO apurado (== RESULTADOS!D9);
+        # o liquido tecnico nunca o substitui. O negativo nao confirmado aparece
+        # em linha propria e nao compensa o positivo.
+        _potencial = (
+            consolidado.get("retroativo_potencial_positivo")
+            if consolidado.get("retroativo_potencial_positivo") is not None
+            else consolidado.get("retroativo_potencial")
+        )
+        _potencial_negativo = consolidado.get("retroativo_potencial_negativo_nao_confirmado")
+        _tem_negativo = isinstance(_potencial_negativo, (int, float)) and round(_potencial_negativo, 2) < 0
         mostra_potencial = (
-            bool(consolidado.get("medidas_pc_aplicaveis")) and bool(_potencial)
+            bool(consolidado.get("medidas_pc_aplicaveis")) and (bool(_potencial) or _tem_negativo)
         )
         if mostra_potencial:
             col_vta, col_reconhecido, col_potencial = st.columns([1.45, 1, 1])
@@ -5359,20 +5407,31 @@ def render_resultado_consolidado(resultado, diagnostico):
                 # Piso prudencial: o apurado negativo aparece, mas NUNCA como
                 # parcela aditiva — o VTA acima não foi reduzido por ele.
                 st.markdown(
-                    '<div class="resultado-potencial-inclusao">parcela potencial '
-                    f'apurada de {html.escape(_moeda_resultado(consolidado.get("retroativo_potencial_apurado")))}'
+                    '<div class="resultado-potencial-inclusao">potencial negativo '
+                    'não confirmado de '
+                    f'{html.escape(_moeda_resultado(_potencial_negativo if _tem_negativo else consolidado.get("retroativo_potencial_negativo")))}'
                     ' — <strong>POTENCIAL — NÃO INCORPORADO AO VTA</strong></div>',
                     unsafe_allow_html=True,
                 )
+        _negativo_reconhecido = consolidado.get("reajuste_negativo_reconhecido")
         with col_reconhecido:
             _celula_resultado(
                 "Retroativo reconhecido",
                 _moeda_resultado(consolidado.get("retroativo_reconhecido")),
+                nota=(
+                    "Inclui reajuste negativo efetivamente reconhecido de "
+                    + _moeda_resultado(_negativo_reconhecido)
+                    + " (PC pago com variação negativa)."
+                    if isinstance(_negativo_reconhecido, (int, float))
+                    and round(_negativo_reconhecido, 2) < 0
+                    and consolidado.get("retroativo_reconhecido") is not None
+                    else None
+                ),
             )
         if mostra_potencial:
             with col_potencial:
                 _celula_resultado(
-                    "Retroativo potencial — em análise",
+                    "Retroativo potencial positivo — em análise",
                     _moeda_resultado(_potencial),
                     potencial=True,
                     nota=(
@@ -5385,6 +5444,14 @@ def render_resultado_consolidado(resultado, diagnostico):
                         # o positivo integra o VTA E existe negativo a declarar
                         # — as duas coisas sao ditas, sem que uma anule a outra.
                         _nota_potencial(consolidado)
+                        # R8 (12.37): o negativo nao confirmado e dito a parte,
+                        # com o proprio valor; nunca e abatido do positivo.
+                        + (
+                            " Potencial negativo não confirmado: "
+                            + _moeda_resultado(_potencial_negativo)
+                            + " — não compensa o positivo nem reduz o VTA."
+                            if _tem_negativo else ""
+                        )
                     ),
                 )
 
@@ -5399,6 +5466,28 @@ def render_resultado_consolidado(resultado, diagnostico):
             "formalização, confirme os dados de entrada, os critérios "
             "aplicados e os resultados apresentados."
         )
+        # R9/R11 (12.37): cada resultado validado pela propria evidencia; os
+        # nao emitidos aparecem com a categoria (ausente, contraditorio,
+        # indeterminavel) e o motivo — sem esconder os resultados comprovados.
+        _suficiencia = resultado.get("suficiencia_resultados") or {}
+        _nao_emitidos = [
+            (_suficiencia.get("resultados") or {}).get(c) or {}
+            for c in _suficiencia.get("bloqueados") or []
+        ]
+        if _nao_emitidos:
+            with st.expander("Resultados não emitidos e motivo", expanded=False):
+                st.caption(
+                    "Os demais resultados desta página foram validados pela própria "
+                    "evidência. Os itens abaixo não foram emitidos; enquanto "
+                    "permanecerem assim, não há aprovação, formalização nem pagamento "
+                    "com base nos resultados parciais."
+                )
+                for _reg in _nao_emitidos:
+                    st.markdown(
+                        f"**{html.escape(str(_reg.get('rotulo') or ''))}** — "
+                        f"{html.escape(str(_reg.get('estado_rotulo') or ''))}. "
+                        + html.escape("; ".join(m for m in _reg.get("motivos") or [] if m))
+                    )
         colunas_segunda_linha = []
         if consolidado.get("medidas_pc_aplicaveis"):
             colunas_segunda_linha.append((
@@ -6062,9 +6151,15 @@ def _retroativo_por_ciclo_para_validacao_contratada(resultado, consolidado):
     if consolidado.get("medidas_pc_aplicaveis"):
         por_ciclo_pc = ((resultado.get("totais_canonicos_pc") or {}).get("por_ciclo")) or {}
         for ciclo, bloco in por_ciclo_pc.items():
+            # R8 (12.37): por ciclo, o potencial POSITIVO (o liquido tecnico
+            # nao substitui o positivo; payload antigo sem a parcela usa o liquido).
             saida[str(ciclo).upper()] = {
                 "retroativo_reconhecido": bloco.get("retroativo"),
-                "retroativo_potencial": bloco.get("delta_potencial"),
+                "retroativo_potencial": (
+                    bloco.get("delta_potencial_positivo")
+                    if "delta_potencial_positivo" in bloco else bloco.get("delta_potencial")
+                ),
+                "retroativo_potencial_negativo": bloco.get("delta_potencial_negativo"),
                 "quantidade_potencial": bloco.get("quantidade"),
             }
     else:
@@ -6160,7 +6255,15 @@ def gerar_texto_validacao_contratada(resultado, diagnostico):
         "",
     ]
 
-    total_potencial = consolidado.get("retroativo_potencial")
+    # R8 (12.37): total = potencial POSITIVO apurado; o negativo nao confirmado
+    # sai em linha propria e nao e abatido.
+    total_potencial = (
+        consolidado.get("retroativo_potencial_positivo")
+        if consolidado.get("retroativo_potencial_positivo") is not None
+        else consolidado.get("retroativo_potencial")
+    )
+    total_negativo = consolidado.get("retroativo_potencial_negativo_nao_confirmado")
+    tem_negativo = isinstance(total_negativo, (int, float)) and round(total_negativo, 2) < 0
     tem_potencial = bool(consolidado.get("medidas_pc_aplicaveis")) and total_potencial not in (None, 0)
     if tem_potencial:
         linhas.append("CICLO | SITUAÇÃO | RETROATIVO POTENCIAL")
@@ -6180,6 +6283,14 @@ def gerar_texto_validacao_contratada(resultado, diagnostico):
             f"TOTAL RETROATIVO POTENCIAL: {_moeda_ou_traco(total_potencial)}",
             "",
             "Os valores potenciais não integram, nesta etapa, o montante reconhecido a pagar.",
+            "",
+        ]
+    if bool(consolidado.get("medidas_pc_aplicaveis")) and tem_negativo:
+        linhas += [
+            f"POTENCIAL NEGATIVO NÃO CONFIRMADO: {_moeda_ou_traco(total_negativo)}",
+            "",
+            "Esse valor decorre de pedidos ainda sem aceite em ciclo com variação negativa; "
+            "não é abatido do potencial positivo e não reduz o valor total atualizado.",
             "",
         ]
 

@@ -249,12 +249,19 @@ def _comparacao_consumo(wb, abertura, atual):
     valores=[]
     originais=[]
     fator_pago=fator_base_pagamento(wb,abertura['ciclo'],abertura['data'])
+    # 12.37 (E6 Financeiro): item nascido após a fotografia, com abertura zero
+    # comprovada, integra o intervalo pela própria inclusão (mesma prova de BD6).
+    from _vta_referencia_financeiro_segura import _nascido_apos_foto
+    corte=_data(wb["CONTROLE"]["B3"].value)
+    k=int(str(abertura["ciclo"])[1]) if str(abertura.get("ciclo") or "")[1:2].isdigit() else None
     for row in ws.iter_rows(min_row=13,max_row=211,min_col=1,max_col=17):
         if row[0].value in (None,""):
             continue
         f, ciclo, data=row[5].value,row[15].value,_data(row[16].value)
         if (not _num(f) or ciclo!=abertura["ciclo"] or data!=abertura["data"]):
-            return {"disponivel":False,"diferenca":None}
+            if not (_num(f) and k is not None
+                    and _nascido_apos_foto(wb,row[0].row-11,row[0].row,k,abertura["data"],corte)):
+                return {"disponivel":False,"diferenca":None}
         valores.append(Decimal(str(f)))
         # A1: preço de pagamento, sem reajuste ainda em apuração.
         vu0=ir.cell(row[0].row-11,3).value if ir is not None else None
@@ -379,7 +386,8 @@ def ler_conferencia_financeira(wb):
         item=dict(data=d,ciclo=ciclo if corrente else f"C{n}",saldo=saldo,executado=execucao["pago"],
                   ajustes=execucao["atualizado"]-execucao["pago"],movimentos=0,
                   completa=True,execucao_compativel=True)
-        detalhes.append({"referencia":"atual" if corrente else f"C{n}","valor":float(execucao["atualizado"]+Decimal(str(saldo)))})
+        detalhes.append({"referencia":"atual" if corrente else f"C{n}","valor":float(execucao["atualizado"]+Decimal(str(saldo))),
+                         "execucao":float(execucao["atualizado"])})  # R2 (12.37): fotografias
         if corrente:
             atual=item
         elif item["ciclo"]==ciclo:

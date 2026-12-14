@@ -61,7 +61,8 @@ def test_coleta_gerada_tem_dropdown_com_as_duas_opcoes(coleta_gerada):
         "dataValidation existe mas a lista esta vazia — o dropdown de "
         "AJUSTE_TIPO nao chegaria ao fiscal"
     )
-    assert _opcoes(dv) == ["Valor pago", "Outros", "Pago + pendência", "Pago + outros + pendência"]
+    # R7 (12.37): rotulos visiveis de deducao; os anteriores seguem lidos pelo leitor.
+    assert _opcoes(dv) == ["Valor pago", "Dedução definitiva", "Pago + pendência", "Pago + dedução + pendência"]
 
 
 def test_opcoes_do_dropdown_sao_as_que_o_leitor_aceita(coleta_gerada):

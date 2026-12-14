@@ -339,9 +339,26 @@ def montar_resultado_consolidado(
             status_resultados.get("retroativo_oficial"),
         )
 
+    # R8 (12.37): o potencial LIQUIDO (`retroativo_potencial`) e medida tecnica;
+    # as apresentacoes oficiais usam as parcelas separadas. Fora do metodo PC
+    # o potencial (Financeiro/Itens pendentes) nao tem parcela negativa propria.
+    potencial_positivo = None
+    potencial_negativo_nao_confirmado = None
+    reajuste_negativo_reconhecido = None
     if metodo_pc:
         valor_em_analise = bloco_corte.get("valor_atualizado_em_analise")
         retroativo_potencial = bloco_corte.get("delta_potencial")
+        if "delta_potencial_positivo" in bloco_corte:
+            potencial_positivo = _numero(bloco_corte.get("delta_potencial_positivo"))
+            potencial_negativo_nao_confirmado = _numero(
+                bloco_corte.get("delta_potencial_negativo"))
+        elif _numero(retroativo_potencial) is not None:
+            # Payload anterior a 12.37 (sem as parcelas): exato quando todos os
+            # PCs tem o mesmo sinal, que e o unico caso que ele representava.
+            potencial_positivo = max(float(retroativo_potencial), 0.0)
+            potencial_negativo_nao_confirmado = min(float(retroativo_potencial), 0.0)
+        reajuste_negativo_reconhecido = _numero(
+            bloco_corte.get("retroativo_negativo_reconhecido"))
         posterior = totais_pc.get("posterior_ao_corte") or {}
         posterior_disponivel = bool(posterior)
         fora_do_corte = {
@@ -378,6 +395,8 @@ def montar_resultado_consolidado(
         potencial_comum=retroativo_potencial
         subtotal_reconhecido=_numero(comp_itens.get("retroativo_sobre_pago_novas_modalidades"))
     medidas_potencial=metodo_pc or pend_fin or pend_itens
+    if not metodo_pc:
+        potencial_positivo = _numero(retroativo_potencial)
     linhas_origem = composicao_origem.get("linhas") or []
     composicao_disponivel = bool(composicao_origem.get("disponivel")) and bool(linhas_origem)
     composicao_conciliada = (
@@ -414,8 +433,25 @@ def montar_resultado_consolidado(
     )
     ressalvas: list[Any] = list(pendencias_politica)
 
+    # R8 (12.37): no metodo PC a ressalva segue as parcelas separadas — um
+    # potencial negativo nao confirmado nunca apaga a ressalva do positivo
+    # (caso misto: as duas ressalvas coexistem).
     potencial_num = _numero(retroativo_potencial)
-    if potencial_num is not None and potencial_num > 0:
+    if metodo_pc and potencial_positivo is not None:
+        positivo_ressalva = round(potencial_positivo, 2)
+        negativo_ressalva = round(potencial_negativo_nao_confirmado or 0.0, 2)
+        if positivo_ressalva > 0:
+            ressalvas.append(
+                "Há valor potencial sujeito à aceitação pela área gestora e à condução "
+                "do eventual pagamento por essa área; ele integra o VTA por critério "
+                "prudencial e não é retroativo reconhecido a pagar."
+            )
+        if negativo_ressalva < 0:
+            ressalvas.append(
+                "Há valor potencial negativo apurado, sujeito à aceitação pela área "
+                "gestora; por critério prudencial ele não reduz o VTA."
+            )
+    elif potencial_num is not None and potencial_num > 0:
         # VTA-POT-1: a parcela potencial passou a compor o VTA por critério
         # prudencial, mas continua sendo POTENCIAL — a ressalva diz as duas
         # coisas para que ninguém a leia como valor reconhecido a pagar.
@@ -720,7 +756,21 @@ def montar_resultado_consolidado(
         "vta_usa_ultima_posicao": False,
         "retroativo_reconhecido": retroativo_reconhecido,
         "valor_atualizado_em_analise": valor_em_analise,
+        # Medida TECNICA (soma liquida dos PCs elegiveis ate o corte). Mantida
+        # por compatibilidade do contrato; nenhuma apresentacao oficial a usa
+        # no lugar do potencial positivo (R8, 12.37).
         "retroativo_potencial": retroativo_potencial,
+        "retroativo_potencial_liquido_tecnico": retroativo_potencial,
+        # R8 (12.37) — as cinco grandezas que as apresentacoes distinguem:
+        # 1. potencial POSITIVO total apurado (== MEMORIA_RESULTADOS!BP2 / RESULTADOS!D9);
+        "retroativo_potencial_positivo": potencial_positivo,
+        # 2. potencial NEGATIVO nao confirmado (PC nao pago; == T47; nunca compensa o positivo);
+        "retroativo_potencial_negativo_nao_confirmado": potencial_negativo_nao_confirmado,
+        # 3. parcela positiva ja contemplada -> `retroativo_potencial_contemplado`;
+        # 4. parcela adicional incorporada ao VTA -> `retroativo_potencial_vta`;
+        # 5. reajuste negativo EFETIVAMENTE reconhecido (PC pago, H<0), ja contido
+        #    em `retroativo_reconhecido`.
+        "reajuste_negativo_reconhecido": reajuste_negativo_reconhecido,
         "medidas_pc_aplicaveis": metodo_pc,
         "medidas_potencial_aplicaveis": medidas_potencial,
         "retroativo_reconhecido_subtotal_comprovado": subtotal_reconhecido,

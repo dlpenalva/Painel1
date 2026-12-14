@@ -230,6 +230,12 @@ CASOS = {
     "E6_AD_novo_sem_execucao_posterior_fin": ("AD_novo_item_C3_apos_ultima_execucao", FIN,
                                               _confirma_movimentos, "oraculo"),
     "E6_AD_novo_sem_execucao_posterior_pc": ("AD_novo_item_C3_apos_ultima_execucao", PC, None, "oraculo"),
+    # 12.37 (E6 Financeiro): item nascido DEPOIS da fotografia do ciclo vigente, com
+    # abertura zero comprovada (inexistente na fotografia, aditivo único, base C4) e
+    # nenhum pagamento desde o nascimento. A referência segura (BD6) aceita a linha
+    # referida à data de inclusão; sem essas provas continua fechando.
+    "E6_AD_novo_pos_fotografia_fin": ("AD_novo_item_C4_apos_fotografia", FIN, _confirma_movimentos, "oraculo"),
+    "E6_AD_novo_pos_fotografia_pc": ("AD_novo_item_C4_apos_fotografia", PC, None, "oraculo"),
     # A1/A3: os VTAs válidos emitem (acima); divergência real continua fechando.
     "A1N_pago_a_maior": ("S2_c4_precluso_intercalado_efeito_parcial", FIN, _pago_a_maior_no_ciclo, "fechado"),
     "A1N_pago_a_menor": ("S2_c4_precluso_intercalado_efeito_parcial", FIN, _pago_a_menor_no_ciclo, "fechado"),
@@ -331,6 +337,25 @@ def _fechado(r):
 
 def _igual(v, esp):
     return v not in (None, "") and abs(D(str(v)) - esp) <= C
+
+
+@pytest.mark.parametrize("cid", list(CASOS))
+def test_fotografias_demonstrativas_convergem_ou_nao_sao_apresentadas(resultados, cid):
+    """R2 (12.37): fotografias por referência são demonstrativas. Apresentadas só com
+    VTA oficial emitido; então a da referência oficial reproduz B26 ao centavo e o
+    Excel coincide com o recálculo Python em todas as referências."""
+    r, _ = resultados[cid]
+    f = r.get("py.fotografias") or {}
+    if _fechado(r):
+        assert not f.get("disponivel"), (cid, f.get("motivo"))
+        return
+    if not f.get("disponivel"):
+        return
+    assert f["converge_com_vta_oficial"] and not f["divergencias_excel_python"], (cid, f)
+    b26 = D(str(r["MEMORIA_RESULTADOS!B26"]))
+    assert abs(D(str(f["vta_oficial"])) - b26) <= C, (cid, f["vta_oficial"], b26)
+    oficiais = [x for x in f["referencias"] if x.get("oficial")]
+    assert len(oficiais) == 1 and abs(D(str(oficiais[0]["vta_demonstrativo"])) - b26) <= C, (cid, oficiais)
 
 
 @pytest.mark.parametrize("cid", list(CASOS))

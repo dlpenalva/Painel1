@@ -122,10 +122,14 @@ def test_f1_formulas_e_dropdown_na_coleta_gerada(coleta_branca, template):
         for col in ("Y", "AD", "AE", "AF"):
             assert ws_g[f"{col}{linha}"].value == ws_t[f"{col}{linha}"].value
         ab_t, ac_t, ag_t = (ws_t[f"{c}{linha}"].value for c in ("AB", "AC", "AG"))
-        assert ws_g[f"AB{linha}"].value == (
+        # R7 (12.37): a Coleta gerada aplica a migracao de rotulos de deducao
+        # (aceita os rotulos novos e os anteriores); a expectativa e a mesma
+        # formula 12.36 com a migracao aplicada — igualdade exata mantida.
+        from _terminologia_deducao import reescrever_formula
+        assert ws_g[f"AB{linha}"].value == reescrever_formula(
             f'=IF({novo},IF({ag}="AJUSTE APLICADO",ROUND({aa},2),""),{ab_t[1:]})'
         )
-        assert ws_g[f"AC{linha}"].value == (
+        assert ws_g[f"AC{linha}"].value == reescrever_formula(
             f'=IF({novo},IF({ag}="AJUSTE APLICADO",IF({misto},ROUND({am},2),0),""),{ac_t[1:]})'
         )
         historico = (
@@ -136,14 +140,14 @@ def test_f1_formulas_e_dropdown_na_coleta_gerada(coleta_branca, template):
             .replace("GLOSA MAIOR", "OUTROS MAIORES")
         )
         ag_g = ws_g[f"AG{linha}"].value
-        assert ag_g.startswith(f"=IF({novo},")
-        assert ag_g.endswith(
-            f'IF({am}<>"","REVISAR: OUTROS INFORMADOS FORA DO TIPO MISTO",{historico}))'
-        )
-    # CONSUMO-GLOSA-DV-1: a lista exibida renomeou "Glosa" para "Outros" e
-    # ganhou as modalidades pendentes (coberto em test_consumo_glosa_dv_1).
+        assert ag_g.startswith(reescrever_formula(f"=IF({novo},"))
+        assert ag_g.endswith(reescrever_formula(
+            f'=IF({am}<>"","REVISAR: OUTROS INFORMADOS FORA DO TIPO MISTO",{historico}))'
+        )[1:])
+    # CONSUMO-GLOSA-DV-1 + R7 (12.37): a lista exibida usa os rotulos de
+    # deducao (coberto em test_consumo_glosa_dv_1).
     dvs = [dv for dv in ws_g.data_validations.dataValidation if str(dv.sqref) == "Z2:Z6"]
     assert len(dvs) == 1 and dvs[0].formula1 == (
-        '"Valor pago,Outros,Pago + pendência,Pago + outros + pendência"'
+        '"Valor pago,Dedução definitiva,Pago + pendência,Pago + dedução + pendência"'
     )
 

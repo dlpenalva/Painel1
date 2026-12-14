@@ -108,8 +108,10 @@ def montar_dados_sumario_executivo(
         from _itens_posicao_1214 import CAMPOS_A3N
         campos_nc = set(campos_nc) | CAMPOS_A3N
     financeiro_sec = _montar_secao_financeira(resultados, memoria_ciclo)
-    _mascarar_financeiro_por_divergencia(financeiro_sec, campos_nc)
     metodo_xls = _metodo_retroativo_xls(leitura)
+    if financeiro_sec.get("retroativo_potencial_pc") is None and metodo_xls == "PCs":
+        financeiro_sec["retroativo_potencial_pc"] = _potencial_positivo_pc_canonico(leitura)
+    _mascarar_financeiro_por_divergencia(financeiro_sec, campos_nc)
     financeiro_sec["em_analise_nao_aplicavel"] = _em_analise_nao_aplicavel(
         financeiro_sec, metodo_xls
     )
@@ -182,6 +184,11 @@ def montar_dados_sumario_executivo(
         # Tres referencias do VTA (auditoria): posicao atual / ultima abertura /
         # integral reajustado. Espelho de RESULTADOS!Tabela 1; nunca oficial.
         "referencias_vta": leitura.get("referencias_vta") or {},
+        # R9/R11 (12.37): matriz de suficiencia por resultado — o Sumario
+        # declara o que nao foi emitido e por que, sem concluir aprovacao.
+        "suficiencia_resultados": leitura.get("suficiencia_resultados") or {},
+        # R2 (12.37): fotografias por referencia — VTA demonstrativo, nunca oficial.
+        "fotografias_economicas": leitura.get("fotografias_economicas") or {},
     }
 
 
@@ -666,6 +673,26 @@ def _meses_sem_efeito(nome: str, reg: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _potencial_positivo_composicao(comp: dict[str, Any]) -> Any:
+    """Potencial positivo apurado da composicao (payload antigo: parcela no VTA)."""
+    positivo = comp.get("retroativo_potencial_positivo_apurado")
+    return positivo if positivo is not None else comp.get("retroativo_potencial")
+
+
+def _potencial_positivo_pc_canonico(leitura: dict[str, Any]) -> Any:
+    """R8/R11 (12.37): potencial positivo dos PCs ate o corte, da fonte canonica.
+
+    Usado quando a composicao do VTA nao foi emitida (VTA bloqueado): o
+    potencial tem evidencia propria (itens_PC) e nao depende do VTA. Mesma
+    regra de MEMORIA_RESULTADOS!BP2 (soma das parcelas positivas, PC a PC).
+    """
+    totais = (leitura or {}).get("totais_canonicos_pc") or (
+        ((leitura or {}).get("itens_pc_v10") or {}).get("totais_canonicos") or {}
+    )
+    bloco = totais.get("ate_o_corte") or {}
+    return bloco.get("delta_potencial_positivo")
+
+
 def _montar_secao_financeira(
     resultados: dict[str, Any], memoria_ciclo: dict[str, Any]
 ) -> dict[str, Any]:
@@ -716,10 +743,12 @@ def _montar_secao_financeira(
         ),
         "retroativo_reconhecido_pago": retro.get("com_efeitos_financeiros"),
         "retroativo_em_analise": retro.get("sem_efeitos_financeiros"),
-        # Retroativo potencial de PCs nao pagos (RESULTADOS!D9 /
-        # RETROATIVO_POTENCIAL_VTA), do motor de composicao do VTA.
-        "retroativo_potencial_pc": (
-            (resultados.get("vta_composicao") or {}).get("retroativo_potencial")
+        # Retroativo potencial de PCs nao pagos (RESULTADOS!D9), do motor de
+        # composicao do VTA. R8 (12.37): e o POSITIVO total apurado (BP2) — nao
+        # a parcela adicional (que e zero quando o potencial ja esta contemplado)
+        # nem o liquido tecnico.
+        "retroativo_potencial_pc": _potencial_positivo_composicao(
+            resultados.get("vta_composicao") or {}
         ),
         "retroativo_por_estado": copy.deepcopy(retro.get("por_estado") or {}),
         "retroativo_total": retro.get("total"),
@@ -1191,6 +1220,7 @@ def gerar_sumario_executivo_pdf(dados: dict[str, Any]) -> bytes:
         rodape = _rodape_factory(dados)
         doc.build(historia, onFirstPage=rodape, onLaterPages=rodape)
         return buffer.getvalue()
+    _bloco_resultados_nao_emitidos(historia, dados, estilos)
     _bloco_sintese(historia, dados, estilos)
     # VTA-U2 (regra global): o Sumario apresenta UM unico VTA oficial. O
     # quadro de referencias auditaveis (posicao atual / ultima abertura /
@@ -1203,11 +1233,77 @@ def gerar_sumario_executivo_pdf(dados: dict[str, Any]) -> bytes:
     _bloco_memoria(historia, dados, estilos)
     _bloco_aditivos(historia, dados, estilos)
     _bloco_observacao_reajuste_negativo(historia, dados, estilos)
+    _bloco_fotografias_economicas(historia, dados, estilos)
     # Secao "8. Observacoes de consistencia" removida (requisito Etapa 5 v2).
 
     rodape = _rodape_factory(dados)
     doc.build(historia, onFirstPage=rodape, onLaterPages=rodape)
     return buffer.getvalue()
+
+
+TEXTO_RESULTADOS_PARCIAIS = (
+    "Este Sumário apresenta somente os resultados comprovados pela própria "
+    "evidência. Os resultados listados abaixo não foram emitidos; enquanto "
+    "permanecerem nessa situação, este documento não fundamenta aprovação, "
+    "formalização do reajuste nem pagamento."
+)
+
+
+def _bloco_resultados_nao_emitidos(historia, dados, estilos) -> None:
+    """R11 (12.37): resultados parciais declarados, com o motivo de cada um."""
+    suficiencia = dados.get("suficiencia_resultados") or {}
+    resultados = suficiencia.get("resultados") or {}
+    bloqueados = [c for c in suficiencia.get("bloqueados") or [] if c in resultados]
+    if not bloqueados:
+        return
+    largura = _largura_util()
+    historia.append(_paragrafo("Resultados parciais — sem efeito de formalização", estilos["secao"]))
+    historia.append(_paragrafo(TEXTO_RESULTADOS_PARCIAIS, estilos["normal"]))
+    linhas = [["Resultado", "Situação", "Motivo"]]
+    for chave in bloqueados:
+        reg = resultados[chave]
+        linhas.append([
+            reg.get("rotulo") or chave,
+            "Não emitido — " + str(reg.get("estado_rotulo") or "").lower(),
+            "; ".join(m for m in reg.get("motivos") or [] if m) or NAO_INFORMADO,
+        ])
+    historia.append(_tabela(linhas, [largura * .26, largura * .24, largura * .50], estilos))
+
+
+TITULO_FOTOGRAFIAS = ("Anexo — Fotografias econômicas por referência "
+                      "(VTA demonstrativo, não oficial)")
+TEXTO_FOTOGRAFIAS = (
+    "Quadro demonstrativo, separado do VTA oficial apresentado na síntese. Cada abertura "
+    "mostra a posição na data da fotografia, sem aditivos, consumos ou reajustes "
+    "posteriores e sem a execução da própria data; a posição atual inclui os movimentos "
+    "até a data de corte. A fotografia indicada como referência oficial reproduz o VTA "
+    "oficial ao centavo; as demais não substituem o VTA oficial nem produzem efeito "
+    "de formalização ou pagamento."
+)
+
+
+def _bloco_fotografias_economicas(historia, dados, estilos) -> None:
+    """R2 (12.37): só quando Excel e Python convergem e o VTA oficial foi emitido."""
+    fot = dados.get("fotografias_economicas") or {}
+    if not fot.get("disponivel"):
+        return
+    largura = _largura_util()
+    historia.append(_paragrafo(TITULO_FOTOGRAFIAS, estilos["secao"]))
+    historia.append(_paragrafo(TEXTO_FOTOGRAFIAS, estilos["normal"]))
+    linhas = [["Referência", "Data", "Execução acumulada", "Saldo", "VTA demonstrativo"]]
+    for x in fot.get("referencias") or []:
+        if not x.get("disponivel"):
+            continue
+        linhas.append([
+            (x.get("rotulo") or "") + (" (referência oficial)" if x.get("oficial") else ""),
+            _fmt_data(x.get("data")),
+            formatar_moeda(x.get("execucao_acumulada")),
+            formatar_moeda(x.get("saldo")),
+            formatar_moeda(x.get("vta_demonstrativo")),
+        ])
+    if len(linhas) > 1:
+        historia.append(_tabela(linhas, [largura * .28, largura * .14, largura * .20,
+                                         largura * .19, largura * .19], estilos))
 
 
 def _bloco_pagamento_pendente_documental(historia, dados, estilos) -> None:
@@ -1244,7 +1340,7 @@ def _bloco_pagamento_pendente_documental(historia, dados, estilos) -> None:
 CAMPOS_PAGAMENTO_PENDENTE_DOCUMENTAL = (
     ("valor_calculado_execucao", "Base do consumo antes do reajuste"),
     ("valor_pago_considerado", "Valor pago considerado"),
-    ("glosa", "Outros"),
+    ("glosa", "Valor da dedução"),
     ("principal_pendente", "Principal pendente"),
     ("retroativo", "Retroativo sobre valor pago"),
     ("retroativo_potencial_apurado", "Retroativo potencial"),
@@ -1280,7 +1376,7 @@ def _bloco_pagamento_pendente_experimental(historia, dados, estilos) -> None:
     largura = _largura_util()
     campos = (
         ("valor_pago_considerado", "Pago considerado"),
-        ("glosa", "Outros"),
+        ("glosa", "Valor da dedução"),
         ("principal_pendente", "Principal pendente"),
         ("retroativo", "Retroativo sobre valor pago"),
         ("retroativo_potencial_apurado", "Retroativo potencial apurado"),
@@ -1303,7 +1399,7 @@ def _bloco_pagamento_pendente_experimental(historia, dados, estilos) -> None:
             alinhamentos_direita={1}, celulas_negativas=reducoes,
         ))
     historia.append(_paragrafo(
-        "Outros: deduções definitivas da base do consumo, quando informadas "
+        "Valor da dedução: deduções definitivas da base do consumo, quando informadas "
         "nessa apuração. O principal pendente não é saldo físico a executar. O retroativo "
         "potencial não equivale a retroativo reconhecido a pagar. Não somar "
         "novamente valores já incorporados à execução econômica.", estilos["normal"],

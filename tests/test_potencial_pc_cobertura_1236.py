@@ -263,6 +263,10 @@ def test_todo_consumidor_de_t39_e_conhecido(coletas):
         ("RESULTADOS_DETALHE", "A6"), ("RESULTADOS_DETALHE", "C8"), ("RESULTADOS_DETALHE", "E8"),
         ("RESULTADOS_DETALHE", "B61"), ("RESULTADOS_DETALHE", "B62"), ("RESULTADOS_DETALHE", "B84"),
         ("RESULTADOS_DETALHE", "C84"), ("RESULTADOS_DETALHE", "C86"),
+        # R2 (12.37): a fotografia da referência oficial dos PCs reproduz B26 — usa a
+        # mesma composição de T25 (adicional T39, RP-1), nunca o positivo apurado.
+        ("GRAFICOS", "F60"), ("GRAFICOS", "F61"), ("GRAFICOS", "F62"),
+        ("GRAFICOS", "F63"), ("GRAFICOS", "F64"), ("GRAFICOS", "F65"),
     }, sorted(achados)
 
 
@@ -330,7 +334,8 @@ def test_termo_quadro_discrimina_adicional_contemplado_e_apurado():
         ["retroativo potencial já contemplado (ciclo vigente)", "R$ 224,00",
          "Sim, já refletido na execução/saldo atualizados", "Não",
          "Aguardando validação pela área gestora"],
-        ["retroativo potencial apurado (líquido, informativo)", "R$ 334,00",
+        # R8 (12.37): rótulo do POSITIVO apurado (mesmo valor; o líquido técnico não é apresentado).
+        ["retroativo potencial positivo apurado", "R$ 334,00",
          "Sim, uma única vez (já contemplado + adicional)", "Não",
          "Valor apurado = já contemplado + parcela adicional"],
     ]

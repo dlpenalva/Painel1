@@ -68,6 +68,7 @@ def ler(caminho):
         out["py.composicao"] = (r.get("composicao_vta") or {}).get("vta_composicao")
         out["py.status"] = (r.get("reconciliacao_xls_python") or {}).get("status_geral")
         out["py.selo"] = (r.get("status_resultados") or {}).get("vta")
+        out["py.fotografias"] = r.get("fotografias_economicas") or {}  # R2 (12.37)
     except Exception as e:  # bloqueio do upload é resultado válido (fail-closed)
         out["py.erro"] = f"{type(e).__name__}: {str(e)[:200]}"
     return out

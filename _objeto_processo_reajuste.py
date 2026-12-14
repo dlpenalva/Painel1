@@ -538,6 +538,8 @@ def _montar_vta_composicao(leitura: dict[str, Any]) -> dict[str, Any]:
         "retroativo_potencial_apurado": comp.get("retroativo_potencial_apurado"),
         # RP-1: positivo apurado = ja contemplado (valorizacao do vigente) + adicional.
         "retroativo_potencial_contemplado": comp.get("retroativo_potencial_contemplado"),
+        # R8 (12.37): potencial POSITIVO total apurado (== BP2 / RESULTADOS!D9).
+        "retroativo_potencial_positivo_apurado": comp.get("retroativo_potencial_positivo_apurado"),
         "tem_potencial_apurado": bool(comp.get("tem_potencial_apurado")),
         "tem_parcela_potencial": bool(comp.get("tem_parcela_potencial")),
         "bloqueia_formalizacao": bool(comp.get("bloqueia_formalizacao")),
@@ -1571,7 +1573,7 @@ def _aplicar_ajustes_execucao_consumidos(
             status = "REVISAR: VALOR INFORMADO NAO NUMERICO"
         elif valor < 0:
             status = (
-                "REVISAR: GLOSA NEGATIVA" if tipo == "Glosa"
+                "REVISAR: VALOR DA DEDUCAO NEGATIVO" if tipo == "Glosa"
                 else "REVISAR: VALOR PAGO NEGATIVO"
             )
         # O fator novo vem ANTES: sem ele o proprio valor calculado fica None,
@@ -1582,7 +1584,7 @@ def _aplicar_ajustes_execucao_consumidos(
             status = "REVISAR: SEM EXECUCAO CALCULADA NO CICLO"
         elif round(valor, 2) > round(valor_calculado, 2):
             status = (
-                "REVISAR: GLOSA MAIOR QUE O CALCULADO" if tipo == "Glosa"
+                "REVISAR: VALOR DA DEDUCAO MAIOR QUE O CALCULADO" if tipo == "Glosa"
                 else "REVISAR: VALOR PAGO MAIOR QUE O CALCULADO"
             )
         else:
@@ -1641,8 +1643,8 @@ def _aplicar_ajustes_execucao_consumidos(
         "motivos": motivos,
         "regra": (
             "valor pago considerado = execucao economicamente reconhecida do "
-            "ciclo apos glosa, antes do reajuste em apuracao; o reajuste "
-            "incide sobre ele, nunca sobre a parcela glosada"
+            "ciclo apos deducao definitiva, antes do reajuste em apuracao; o reajuste "
+            "incide sobre ele, nunca sobre a parcela deduzida"
         ),
     }
     if pendencias_experimentais:
