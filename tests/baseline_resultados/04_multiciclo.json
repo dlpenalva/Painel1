@@ -471,7 +471,11 @@
    "linhas_negociais": [
     "Assunto: Saneamento para formalização de atualização contratual - reajustes dos Ciclos C1, C2, C3 ([PREENCHER: Nome da empresa contratada])",
     "Para o cálculo, o percentual de reajuste de cada ciclo é considerado com duas casas decimais, sendo o fator correspondente aplicado aos valores unitários. No ciclo C3, por exemplo, o percentual de 2,89% corresponde ao fator 1,0289.",
+    "RESULTADO NÃO EMITIDO: Percentual de reajuste (informação ausente). Índice ou fator acumulado ausente em: C1, C2, C3.",
+    "RESULTADO NÃO EMITIDO: Retroativo reconhecido (informação ausente). Há competência paga na aba financeiro sem EFEITO FINANCEIRO válido (\"Sim\" com diferença calculada ou \"Não\"). Sem essa informação o retroativo e o VTA não estão comprovados. Preencha a coluna, salve no Excel e reenvie antes da formalização.",
+    "RESULTADO NÃO EMITIDO: Valor Total Atualizado (VTA) (informação ausente). Há competência paga na aba financeiro sem EFEITO FINANCEIRO válido (\"Sim\" com diferença calculada ou \"Não\"). Sem essa informação o retroativo e o VTA não estão comprovados. Preencha a coluna, salve no Excel e reenvie antes da formalização.",
     "Considerando que, no âmbito da presente atualização contratual, os efeitos financeiros relativos ao ciclo C3 são reconhecidos a partir de 01/2026, registra-se que o próximo ciclo de reajuste contratual estará apto a partir de [PREENCHER: Proxima data canonica de reajuste], observados os termos e a periodicidade previstos no contrato, desde que o instrumento jurídico ainda esteja em vigência.",
+    "Não foram emitidos, nesta apuração, resultados indispensáveis à formalização (Percentual de reajuste, Retroativo reconhecido, Valor Total Atualizado (VTA)). Os resultados parciais apresentados não fundamentam aprovação, formalização do reajuste nem pagamento; após a emissão desses resultados, deverá ser avaliado o prosseguimento da instrução.",
     "Ciclo | Data-base | Data do pedido | Situação | Efeito financeiro | Percentual",
     "C1 | 01/01/2024 | [PREENCHER: Data do pedido] | TEMPESTIVO | A partir de 01/2024 | 5,12%",
     "C2 | 01/01/2025 | [PREENCHER: Data do pedido] | TEMPESTIVO | A partir de 01/2025 | 3,74%",

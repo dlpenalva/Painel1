@@ -320,13 +320,17 @@ def envolver_rp1_1236(aba: str, celula: str, base):
 
 def formula_esperada_1233(aba: str, celula: str, legado: str) -> str:
     """Forma exata na Coleta gerada: extensão 12.14 + travas 12.33 + resolução E3 12.36
-    + RP-1 e apresentação de bloqueados (12.36)."""
+    + RP-1 e apresentação de bloqueados (12.36) + terminologia da dedução (R7, 12.37)."""
+    from _terminologia_deducao import reescrever_formula
+
     base = envolver_1236(aba, celula, envolver_1233(aba, celula, formula_esperada(aba, celula, legado)))
     if (aba, celula) in SUBSTITUICOES_1236:
         antigo, novo = SUBSTITUICOES_1236[(aba, celula)]
         assert base.count(antigo) == 1, (aba, celula)
         base = base.replace(antigo, novo)
-    return envolver_rp1_1236(aba, celula, base)
+    # R7 (12.37) é a última etapa da geração (_coleta_oficial): só altera fórmulas que
+    # leem o tipo de ajuste ou exibem as mensagens antigas da dedução.
+    return reescrever_formula(envolver_rp1_1236(aba, celula, base))
 
 
 def assert_identica_ou_extensao_1214(aba: str, celula: str, legado, obtido) -> None:
