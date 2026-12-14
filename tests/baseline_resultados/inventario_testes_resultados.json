@@ -1,12 +1,12 @@
 {
  "resumo": {
   "arquivos": 111,
-  "ocorrencias": 904,
+  "ocorrencias": 913,
   "por_classificacao": {
-   "A": 85,
-   "B": 78,
+   "A": 87,
+   "B": 82,
    "C": 19,
-   "D": 105,
+   "D": 108,
    "E": 617
   },
   "arquivos_que_tocam_a_aba_executiva": [
@@ -359,40 +359,69 @@
    "referencia": "(\"MEMORIA_RESULTADOS\", \"B26\"): ('$BF$5=\"BLOQUEADO\"', '\"\"'),",
    "coordenadas": [
     "B26",
-    "B3",
     "B35",
-    "BF6",
+    "B38",
     "C35",
-    "D35",
-    "E26"
+    "D35"
    ],
    "aba": "MEMORIA_RESULTADOS",
-   "classificacao": "E",
-   "sobrevive_ao_pr1": false,
+   "classificacao": "A",
+   "sobrevive_ao_pr1": true,
    "atualizar_no_pr2": false,
-   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+   "justificativa": "cita intervalo nomeado do contrato vivo ou API do consolidado"
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 161,
+   "linha": 162,
+   "teste": "<modulo>",
+   "referencia": "(\"RESULTADOS_DETALHE\", \"B38\"): ('MEMORIA_RESULTADOS!$BF$11=\"BLOQUEADO\"', '\"\"'),",
+   "coordenadas": [
+    "B38",
+    "C38"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "A",
+   "sobrevive_ao_pr1": true,
+   "atualizar_no_pr2": false,
+   "justificativa": "cita intervalo nomeado do contrato vivo ou API do consolidado"
+  },
+  {
+   "arquivo": "tests/_extensoes_coleta_1214.py",
+   "linha": 163,
+   "teste": "<modulo>",
+   "referencia": "(\"RESULTADOS_DETALHE\", \"C38\"): ('MEMORIA_RESULTADOS!$BF$11=\"BLOQUEADO\"',",
+   "coordenadas": [
+    "B38",
+    "BF6",
+    "C38",
+    "E26"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "B",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": true,
+   "justificativa": "verifica apresentacao (formato, cor, geometria ou visibilidade)"
+  },
+  {
+   "arquivo": "tests/_extensoes_coleta_1214.py",
+   "linha": 165,
    "teste": "<modulo>",
    "referencia": "(\"MEMORIA_RESULTADOS\", \"E26\"): ('$BF$5=\"BLOQUEADO\"', '\"REVISE - VTA BLOQUEADO (VER MEMORIA_RESULTADOS!BF6)\"'),",
    "coordenadas": [
-    "B26",
     "B3",
     "BF6",
     "D20",
     "E26"
    ],
    "aba": "MEMORIA_RESULTADOS",
-   "classificacao": "E",
+   "classificacao": "B",
    "sobrevive_ao_pr1": false,
-   "atualizar_no_pr2": false,
-   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+   "atualizar_no_pr2": true,
+   "justificativa": "verifica apresentacao (formato, cor, geometria ou visibilidade)"
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 163,
+   "linha": 167,
    "teste": "<modulo>",
    "referencia": "(\"RESULTADOS\", \"D20\"): (_T, \"MEMORIA_RESULTADOS!$BF$6\"),",
    "coordenadas": [
@@ -409,7 +438,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 164,
+   "linha": 168,
    "teste": "<modulo>",
    "referencia": "(\"RESULTADOS\", \"C9\"): (_A2, \"MEMORIA_RESULTADOS!$AG$2\"),",
    "coordenadas": [
@@ -426,7 +455,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 165,
+   "linha": 169,
    "teste": "<modulo>",
    "referencia": "(\"RESULTADOS\", \"E9\"): (_A2, \"MEMORIA_RESULTADOS!$AG$2\"),",
    "coordenadas": [
@@ -442,7 +471,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 166,
+   "linha": 170,
    "teste": "<modulo>",
    "referencia": "(\"RESULTADOS\", \"C10\"): (_A2, '\"Itens consumidos: a decomposição do reajuste por ciclo não é retroativo '",
    "coordenadas": [
@@ -458,7 +487,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 168,
+   "linha": 172,
    "teste": "<modulo>",
    "referencia": "(\"RESULTADOS\", \"E10\"): (_A2, '\"Sem retroativo reconhecido neste método sem evidência de pagamento.\"'),",
    "coordenadas": [
@@ -474,7 +503,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 179,
+   "linha": 183,
    "teste": "<modulo>",
    "referencia": "(\"RESULTADOS\", \"D17\"): (_A4, '\"Base formalizada informada em CONTROLE (G8).\"'),",
    "coordenadas": [
@@ -493,7 +522,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 180,
+   "linha": 184,
    "teste": "<modulo>",
    "referencia": "(\"RESULTADOS\", \"D18\"): (_A4, '\"Impacto elegível do reajuste; já contém o retroativo.\"'),",
    "coordenadas": [
@@ -510,7 +539,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 181,
+   "linha": 185,
    "teste": "<modulo>",
    "referencia": "(\"RESULTADOS\", \"D19\"): (_A4, '\"Movimentos líquidos ainda não incorporados ao último VTA.\"'),",
    "coordenadas": [
@@ -525,7 +554,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 187,
+   "linha": 191,
    "teste": "<modulo>",
    "referencia": "_E6 = 'MEMORIA_RESULTADOS!$BF$9=\"BLOQUEADO\"'",
    "coordenadas": [
@@ -539,7 +568,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 189,
+   "linha": 193,
    "teste": "<modulo>",
    "referencia": "(\"RESULTADOS\", \"C9\"): (_E6, '\"—\"'),",
    "coordenadas": [
@@ -554,7 +583,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 190,
+   "linha": 194,
    "teste": "<modulo>",
    "referencia": "(\"RESULTADOS\", \"E9\"): (_E6, '\"—\"'),",
    "coordenadas": [
@@ -569,7 +598,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 198,
+   "linha": 202,
    "teste": "<modulo>",
    "referencia": "(\"MEMORIA_RESULTADOS\", \"T50\"): (\"AND($BI$2=TRUE,$T$49=1)\", \"ROUND(SUM($BJ$2:$BJ$200),2)\"),",
    "coordenadas": [
@@ -585,7 +614,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 199,
+   "linha": 203,
    "teste": "<modulo>",
    "referencia": "(\"MEMORIA_RESULTADOS\", \"T23\"): (\"AND($BI$2=TRUE,$T$49<>1)\", \"ROUND(SUM($BK$2:$BK$200),2)\"),",
    "coordenadas": [
@@ -601,7 +630,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 201,
+   "linha": 205,
    "teste": "<modulo>",
    "referencia": "\"AND(MEMORIA_RESULTADOS!$BI$2=TRUE,MEMORIA_RESULTADOS!$T$49<>1,MEMORIA_RESULTADOS!$W$49=1)\",",
    "coordenadas": [
@@ -615,7 +644,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 202,
+   "linha": 206,
    "teste": "<modulo>",
    "referencia": "\"ROUND(SUM(MEMORIA_RESULTADOS!$BJ$2:$BJ$200),2)\"),",
    "coordenadas": [],
@@ -627,7 +656,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 227,
+   "linha": 231,
    "teste": "<modulo>",
    "referencia": "(\"MEMORIA_RESULTADOS\", \"E26\"): (\"AND(ISNUMBER($W$51),ROUND($W$51,2)=0)\",",
    "coordenadas": [
@@ -641,7 +670,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 234,
+   "linha": 238,
    "teste": "<modulo>",
    "referencia": "# VTA fechado, RESULTADOS não expõe parcela intermediária (_apresentacao_bloqueio_1236).",
    "coordenadas": [],
@@ -653,7 +682,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 238,
+   "linha": 242,
    "teste": "<modulo>",
    "referencia": "_BP4 = \"N(MEMORIA_RESULTADOS!$BP$4)\"",
    "coordenadas": [
@@ -668,7 +697,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 240,
+   "linha": 244,
    "teste": "<modulo>",
    "referencia": "(\"RESULTADOS\", \"D9\"): (",
    "coordenadas": [
@@ -682,7 +711,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 241,
+   "linha": 245,
    "teste": "<modulo>",
    "referencia": "'AND(METODO_RETROATIVO=\"PCs\",NOT(N(MEMORIA_RESULTADOS!$AL$2)>0),'",
    "coordenadas": [
@@ -696,7 +725,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 243,
+   "linha": 247,
    "teste": "<modulo>",
    "referencia": "\"MEMORIA_RESULTADOS!$BP$2\"),   # espelho do positivo apurado; RESULTADOS não calcula",
    "coordenadas": [],
@@ -708,7 +737,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 245,
+   "linha": 249,
    "teste": "<modulo>",
    "referencia": "# Células da aba RESULTADOS com envoltório 12.36 (RP-1 ou apresentação de bloqueados).",
    "coordenadas": [
@@ -729,7 +758,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 248,
+   "linha": 252,
    "teste": "<modulo>",
    "referencia": "(\"RESULTADOS\", c): (\"NOT(ISNUMBER(RESULTADOS_DETALHE!$B$86))\", \"MEMORIA_RESULTADOS!$AG$2\")",
    "coordenadas": [
@@ -746,7 +775,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 253,
+   "linha": 257,
    "teste": "<modulo>",
    "referencia": "(\"MEMORIA_RESULTADOS\", \"T39\", \"SUM($T$42:$T$46)\", \"$BP$5\"),",
    "coordenadas": [
@@ -762,7 +791,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 254,
+   "linha": 258,
    "teste": "<modulo>",
    "referencia": "(\"MEMORIA_RESULTADOS\", \"T47\", \"$T$41-$T$39\", \"$T$41-$BP$2\"),",
    "coordenadas": [
@@ -778,7 +807,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 255,
+   "linha": 259,
    "teste": "<modulo>",
    "referencia": "(\"itens_PC\", \"S19\", \"N(MEMORIA_RESULTADOS!$T$39),2)\",",
    "coordenadas": [
@@ -794,7 +823,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 256,
+   "linha": 260,
    "teste": "<modulo>",
    "referencia": "f\"N(MEMORIA_RESULTADOS!$T$39)+{_BP4},2)\"),",
    "coordenadas": [
@@ -809,7 +838,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 261,
+   "linha": 265,
    "teste": "<modulo>",
    "referencia": "(\"MEMORIA_RESULTADOS\", \"T66\", \"ROUND(RESULTADOS_DETALHE!$D$22+RETROATIVO_POTENCIAL_VTA,2)\",",
    "coordenadas": [
@@ -824,7 +853,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 263,
+   "linha": 267,
    "teste": "<modulo>",
    "referencia": "(\"MEMORIA_RESULTADOS\", \"T67\", '\"&FIXED(RETROATIVO_POTENCIAL_VTA,2)&', '\"&FIXED(N($BP$2),2)&'),",
    "coordenadas": [
@@ -838,7 +867,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 264,
+   "linha": 268,
    "teste": "<modulo>",
    "referencia": "(\"MEMORIA_RESULTADOS\", \"T67\", \"IF(RETROATIVO_POTENCIAL_VTA>0,\",",
    "coordenadas": [
@@ -853,7 +882,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 268,
+   "linha": 272,
    "teste": "<modulo>",
    "referencia": "(\"MEMORIA_RESULTADOS\", \"T25\", \"ROUND($T$21+$T$22+$T$50+$T$23+$T$39,2)\",",
    "coordenadas": [
@@ -868,7 +897,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 270,
+   "linha": 274,
    "teste": "<modulo>",
    "referencia": "(\"MEMORIA_RESULTADOS\", \"T40\", \"ROUND($T$21+$T$22+$T$50+$T$23,2)\",",
    "coordenadas": [
@@ -883,7 +912,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 272,
+   "linha": 276,
    "teste": "<modulo>",
    "referencia": "(\"RESULTADOS_DETALHE\", \"B83\", \"MEMORIA_RESULTADOS!$T$21+MEMORIA_RESULTADOS!$T$22+IF(\",",
    "coordenadas": [
@@ -897,7 +926,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 273,
+   "linha": 277,
    "teste": "<modulo>",
    "referencia": "\"MEMORIA_RESULTADOS!$T$21+MEMORIA_RESULTADOS!$T$22+MEMORIA_RESULTADOS!$BP$8+IF(\"),",
    "coordenadas": [
@@ -911,7 +940,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 276,
+   "linha": 280,
    "teste": "<modulo>",
    "referencia": "(\"MEMORIA_RESULTADOS\", \"S39\"): (",
    "coordenadas": [
@@ -927,7 +956,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 279,
+   "linha": 283,
    "teste": "<modulo>",
    "referencia": "(\"MEMORIA_RESULTADOS\", \"S40\"): \"VTA-PC antes da parcela potencial adicional\",",
    "coordenadas": [
@@ -944,7 +973,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 280,
+   "linha": 284,
    "teste": "<modulo>",
    "referencia": "(\"MEMORIA_RESULTADOS\", \"AG33\"): \"VTA antes da parcela potencial adicional (referência)\",",
    "coordenadas": [
@@ -959,7 +988,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 305,
+   "linha": 309,
    "teste": "envolver_rp1_1236",
    "referencia": "assert \"MEMORIA_RESULTADOS!$T$39\" in str(base)",
    "coordenadas": [],
@@ -971,7 +1000,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 306,
+   "linha": 310,
    "teste": "envolver_rp1_1236",
    "referencia": "assert \"MEMORIA_RESULTADOS!$BP$2\" in rp1._M19 and \"MEMORIA_RESULTADOS!$BP$4\" in rp1._M19",
    "coordenadas": [],
@@ -5557,17 +5586,32 @@
    "coordenadas": [
     "B35",
     "C35",
-    "D35"
+    "D35",
+    "F9"
    ],
    "aba": "MEMORIA_RESULTADOS",
-   "classificacao": "E",
+   "classificacao": "B",
    "sobrevive_ao_pr1": false,
-   "atualizar_no_pr2": false,
-   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+   "atualizar_no_pr2": true,
+   "justificativa": "verifica apresentacao (formato, cor, geometria ou visibilidade)"
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 443,
+   "linha": 442,
+   "teste": "_assert_a3n",
+   "referencia": "assert r[\"RESULTADOS!F9\"] == \"—\", r[\"RESULTADOS!F9\"]",
+   "coordenadas": [
+    "F9"
+   ],
+   "aba": "RESULTADOS",
+   "classificacao": "B",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": true,
+   "justificativa": "verifica apresentacao (formato, cor, geometria ou visibilidade)"
+  },
+  {
+   "arquivo": "tests/test_economia_independente_libreoffice.py",
+   "linha": 445,
    "teste": "_assert_a3n",
    "referencia": "assert isinstance(r[\"MEMORIA_RESULTADOS!D33\"], (int,float))",
    "coordenadas": [
@@ -5582,7 +5626,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 444,
+   "linha": 446,
    "teste": "_assert_a3n",
    "referencia": "assert isinstance(r[\"MEMORIA_RESULTADOS!AL11\"], (int,float))",
    "coordenadas": [
@@ -5598,7 +5642,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 446,
+   "linha": 448,
    "teste": "_assert_a3n",
    "referencia": "assert r[\"MEMORIA_RESULTADOS!BA2\"] == -5",
    "coordenadas": [
@@ -5613,7 +5657,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 447,
+   "linha": 449,
    "teste": "_assert_a3n",
    "referencia": "assert r[\"MEMORIA_RESULTADOS!BA3\"] == 5",
    "coordenadas": [
@@ -5628,7 +5672,103 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
+   "linha": 458,
+   "teste": "test_a3n_saldo_executivo_f9_nao_publicado",
+   "referencia": "assert r[\"MEMORIA_RESULTADOS!BF11\"] == \"BLOQUEADO\"",
+   "coordenadas": [
+    "BF11",
+    "D35",
+    "F9"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_economia_independente_libreoffice.py",
    "linha": 459,
+   "teste": "test_a3n_saldo_executivo_f9_nao_publicado",
+   "referencia": "assert r[\"MEMORIA_RESULTADOS!D35\"] in (None, \"\")",
+   "coordenadas": [
+    "BF11",
+    "D35",
+    "F9"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_economia_independente_libreoffice.py",
+   "linha": 460,
+   "teste": "test_a3n_saldo_executivo_f9_nao_publicado",
+   "referencia": "assert not isinstance(r[\"RESULTADOS!F9\"], (int, float)), r[\"RESULTADOS!F9\"]",
+   "coordenadas": [
+    "D35",
+    "F9"
+   ],
+   "aba": "RESULTADOS",
+   "classificacao": "D",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": true,
+   "justificativa": "endereca celula do leiaute atual que nao e contrato vivo nem verificacao de apresentacao"
+  },
+  {
+   "arquivo": "tests/test_economia_independente_libreoffice.py",
+   "linha": 468,
+   "teste": "test_saldo_legitimo_com_vta_indisponivel_segue_em_f9",
+   "referencia": "assert r[\"MEMORIA_RESULTADOS!BF11\"] == \"OK\" and r[\"MEMORIA_RESULTADOS!B26\"] in (None, \"\")",
+   "coordenadas": [
+    "B26",
+    "BF11",
+    "D35",
+    "F9"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_economia_independente_libreoffice.py",
+   "linha": 469,
+   "teste": "test_saldo_legitimo_com_vta_indisponivel_segue_em_f9",
+   "referencia": "assert isinstance(r[\"RESULTADOS!F9\"], (int, float))",
+   "coordenadas": [
+    "B26",
+    "BF11",
+    "D35",
+    "F9"
+   ],
+   "aba": "RESULTADOS",
+   "classificacao": "D",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": true,
+   "justificativa": "endereca celula do leiaute atual que nao e contrato vivo nem verificacao de apresentacao"
+  },
+  {
+   "arquivo": "tests/test_economia_independente_libreoffice.py",
+   "linha": 470,
+   "teste": "test_saldo_legitimo_com_vta_indisponivel_segue_em_f9",
+   "referencia": "assert abs(r[\"RESULTADOS!F9\"] - r[\"MEMORIA_RESULTADOS!D35\"]) <= 0.005",
+   "coordenadas": [
+    "D35",
+    "F9"
+   ],
+   "aba": "ambas",
+   "classificacao": "D",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": true,
+   "justificativa": "endereca celula do leiaute atual que nao e contrato vivo nem verificacao de apresentacao"
+  },
+  {
+   "arquivo": "tests/test_economia_independente_libreoffice.py",
+   "linha": 482,
    "teste": "test_a3_fontes_validas_convergem_sem_bloqueio_a3n",
    "referencia": "assert r[\"MEMORIA_RESULTADOS!BB2\"] == (0 if derivado else 1)",
    "coordenadas": [
@@ -5644,7 +5784,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 460,
+   "linha": 483,
    "teste": "test_a3_fontes_validas_convergem_sem_bloqueio_a3n",
    "referencia": "assert r[\"MEMORIA_RESULTADOS!BF11\"] == \"OK\" and not r.get(\"py.a3n\")",
    "coordenadas": [
@@ -5660,7 +5800,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 461,
+   "linha": 484,
    "teste": "test_a3_fontes_validas_convergem_sem_bloqueio_a3n",
    "referencia": "assert _igual(r[\"MEMORIA_RESULTADOS!D35\"],esperado)",
    "coordenadas": [
@@ -5675,7 +5815,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 496,
+   "linha": 519,
    "teste": "test_e3_resolvida_nao_reajusta_antes_do_efeito",
    "referencia": "assert r[\"MEMORIA_RESULTADOS!BF3\"] == \"OK\" and r[\"MEMORIA_RESULTADOS!BI2\"] is True",
    "coordenadas": [
@@ -5690,7 +5830,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 502,
+   "linha": 525,
    "teste": "test_e3_resolvida_nao_reajusta_antes_do_efeito",
    "referencia": "emitido = D(str(r[\"MEMORIA_RESULTADOS!B26\"]))",
    "coordenadas": [
@@ -5704,7 +5844,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 511,
+   "linha": 534,
    "teste": "test_e3_posicao_e_abertura_convergem",
    "referencia": "assert a[\"MEMORIA_RESULTADOS!B26\"] == b[\"MEMORIA_RESULTADOS!B26\"]",
    "coordenadas": [
@@ -5718,7 +5858,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 523,
+   "linha": 546,
    "teste": "test_e3_saldo_documental_converge",
    "referencia": "assert _igual(r.get(\"py.saldo\"), D(str(r[\"MEMORIA_RESULTADOS!D35\"])))",
    "coordenadas": [
@@ -5733,7 +5873,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 525,
+   "linha": 548,
    "teste": "test_e3_saldo_documental_converge",
    "referencia": "D(str(r[\"MEMORIA_RESULTADOS!B26\"])) - D(str(r[\"MEMORIA_RESULTADOS!D35\"])))",
    "coordenadas": [
@@ -5749,7 +5889,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 526,
+   "linha": 549,
    "teste": "test_e3_saldo_documental_converge",
    "referencia": "if r[\"MEMORIA_RESULTADOS!T49\"] == 1:",
    "coordenadas": [
@@ -5765,7 +5905,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 535,
+   "linha": 558,
    "teste": "test_e3_saldo_documental_converge",
    "referencia": "assert _igual(r[\"MEMORIA_RESULTADOS!D35\"], esperado), (cid, r[\"MEMORIA_RESULTADOS!D35\"], esperado)",
    "coordenadas": [
@@ -5779,7 +5919,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 542,
+   "linha": 565,
    "teste": "test_e4_resolvida_aplica_fator_anterior_antes_do_efeito",
    "referencia": "assert r[\"MEMORIA_RESULTADOS!BF4\"] == \"OK\" and r[\"MEMORIA_RESULTADOS!BI3\"] is True",
    "coordenadas": [
@@ -5794,7 +5934,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 548,
+   "linha": 571,
    "teste": "test_e4_resolvida_aplica_fator_anterior_antes_do_efeito",
    "referencia": "assert not _igual(r[\"MEMORIA_RESULTADOS!B26\"], vta_fisico_vu_nao_arredondado(ingenuo))",
    "coordenadas": [
@@ -5808,7 +5948,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 557,
+   "linha": 580,
    "teste": "test_e7_reconstrucao_conserva_quantidades",
    "referencia": "assert r[\"MEMORIA_RESULTADOS!BI5\"] >= 1 and r[\"MEMORIA_RESULTADOS!BF10\"] == \"OK\"",
    "coordenadas": [
@@ -5825,7 +5965,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 558,
+   "linha": 581,
    "teste": "test_e7_reconstrucao_conserva_quantidades",
    "referencia": "assert \"RECONSTRUIDO\" in (r[\"MEMORIA_RESULTADOS!BG2\"], r[\"MEMORIA_RESULTADOS!BG3\"])",
    "coordenadas": [
@@ -5843,7 +5983,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 560,
+   "linha": 583,
    "teste": "test_e7_reconstrucao_conserva_quantidades",
    "referencia": "assert _igual(r[\"MEMORIA_RESULTADOS!C33\"], base), (cid, r[\"MEMORIA_RESULTADOS!C33\"], base)",
    "coordenadas": [
@@ -5858,7 +5998,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 561,
+   "linha": 584,
    "teste": "test_e7_reconstrucao_conserva_quantidades",
    "referencia": "assert r[\"MEMORIA_RESULTADOS!BA2\"] in (0, 0.0)",
    "coordenadas": [
@@ -5873,7 +6013,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 568,
+   "linha": 591,
    "teste": "test_saldo_zero_com_efeito_parcial_nao_e_ausencia",
    "referencia": "assert r[\"MEMORIA_RESULTADOS!BF2\"] == \"OK\" and r[\"MEMORIA_RESULTADOS!BF5\"] == \"OK\"",
    "coordenadas": [
@@ -5889,7 +6029,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 569,
+   "linha": 592,
    "teste": "test_saldo_zero_com_efeito_parcial_nao_e_ausencia",
    "referencia": "assert _igual(r[\"MEMORIA_RESULTADOS!D35\"], D(0))",
    "coordenadas": [
@@ -5905,7 +6045,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 575,
+   "linha": 598,
    "teste": "test_f1_financeiro_aditivos_composicao_oficial",
    "referencia": "assert r[\"MEMORIA_RESULTADOS!T49\"] == 1 and r[\"RESULTADOS!C23\"] in (0, 0.0)",
    "coordenadas": [
@@ -5921,7 +6061,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 576,
+   "linha": 599,
    "teste": "test_f1_financeiro_aditivos_composicao_oficial",
    "referencia": "assert _igual(r[\"MEMORIA_RESULTADOS!D35\"], w.saldo_corte())",
    "coordenadas": [
@@ -5937,7 +6077,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 589,
+   "linha": 612,
    "teste": "test_qtd_remanescente_oficial_soma_todos_os_itens",
    "referencia": "assert _igual(r[\"MEMORIA_RESULTADOS!B35\"], esperado), (cid, r[\"MEMORIA_RESULTADOS!B35\"], esperado)",
    "coordenadas": [
@@ -5952,7 +6092,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 606,
+   "linha": 629,
    "teste": "test_selo_do_vta_coerente_com_a_emissao",
    "referencia": "selo = r[\"MEMORIA_RESULTADOS!E26\"]",
    "coordenadas": [
@@ -5967,7 +6107,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 608,
+   "linha": 631,
    "teste": "test_selo_do_vta_coerente_com_a_emissao",
    "referencia": "emitido = r[\"MEMORIA_RESULTADOS!B26\"] not in (None, \"\")",
    "coordenadas": [
@@ -5981,7 +6121,7 @@
   },
   {
    "arquivo": "tests/test_economia_independente_libreoffice.py",
-   "linha": 609,
+   "linha": 632,
    "teste": "test_selo_do_vta_coerente_com_a_emissao",
    "referencia": "assert _selo_vta_validado({\"vta\": selo}) == emitido, (cid, selo, r[\"MEMORIA_RESULTADOS!B26\"])",
    "coordenadas": [

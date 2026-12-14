@@ -158,6 +158,10 @@ TRAVAS_1233 = {
     **{("MEMORIA_RESULTADOS", cel): ('$BF$11="BLOQUEADO"', '""')
        for cel in ("B35", "C35", "D35")},
     ("MEMORIA_RESULTADOS", "B26"): ('$BF$5="BLOQUEADO"', '""'),
+    # 12.37: saldo executivo (SALDO_REMANESCENTE_ATUAL) com o mesmo bloqueio A3N.
+    ("RESULTADOS_DETALHE", "B38"): ('MEMORIA_RESULTADOS!$BF$11="BLOQUEADO"', '""'),
+    ("RESULTADOS_DETALHE", "C38"): ('MEMORIA_RESULTADOS!$BF$11="BLOQUEADO"',
+                                    '"Saldo nao emitido: fontes de posicao contraditorias (A3N)"'),
     ("MEMORIA_RESULTADOS", "E26"): ('$BF$5="BLOQUEADO"', '"REVISE - VTA BLOQUEADO (VER MEMORIA_RESULTADOS!BF6)"'),
     ("RESULTADOS_DETALHE", "B3"): (_T, '"REVISE"'),
     ("RESULTADOS", "D20"): (_T, "MEMORIA_RESULTADOS!$BF$6"),

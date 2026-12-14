@@ -438,6 +438,8 @@ def _assert_a3n(resultados, cid):
     assert r["MEMORIA_RESULTADOS!BF5"] == "BLOQUEADO"
     assert _fechado(r)
     assert all(r["MEMORIA_RESULTADOS!"+a] in (None,"") for a in ("B35","C35","D35"))
+    # 12.37: nem a aba executiva apresenta saldo de fonte contraditória.
+    assert r["RESULTADOS!F9"] == "—", r["RESULTADOS!F9"]
     assert r.get("py.a3n") is True and r.get("py.bloq") is True
     assert r.get("py.saldo") is None and r.get("py.composicao") is None
     assert isinstance(r["MEMORIA_RESULTADOS!D33"], (int,float))
@@ -445,6 +447,27 @@ def _assert_a3n(resultados, cid):
     if cid == "A3N_compensacao_entre_itens":
         assert r["MEMORIA_RESULTADOS!BA2"] == -5
         assert r["MEMORIA_RESULTADOS!BA3"] == 5
+
+
+@pytest.mark.parametrize("cid", ["A3N_posicao_itens_divergente", "A3N_posicao_itens_divergente_mais",
+                                 "A3N_compensacao_entre_itens", "E7N_AD_acr_itens_qtd_contraditoria"])
+def test_a3n_saldo_executivo_f9_nao_publicado(resultados, cid):
+    """12.37: com A3N (inclusive combinada com E7) o saldo canônico está bloqueado; F9 não
+    pode apresentar o saldo de uma das fontes contraditórias."""
+    r, _ = resultados[cid]
+    assert r["MEMORIA_RESULTADOS!BF11"] == "BLOQUEADO"
+    assert r["MEMORIA_RESULTADOS!D35"] in (None, "")
+    assert not isinstance(r["RESULTADOS!F9"], (int, float)), r["RESULTADOS!F9"]
+    assert r.get("py.saldo") is None
+
+
+@pytest.mark.parametrize("cid", ["E3_S3_pc", "E4_S2_itens", "E6_AD_novo_pc"])
+def test_saldo_legitimo_com_vta_indisponivel_segue_em_f9(resultados, cid):
+    """Contraprova: VTA fechado por trava que não contradiz o saldo — F9 = D35 continua."""
+    r, _ = resultados[cid]
+    assert r["MEMORIA_RESULTADOS!BF11"] == "OK" and r["MEMORIA_RESULTADOS!B26"] in (None, "")
+    assert isinstance(r["RESULTADOS!F9"], (int, float))
+    assert abs(r["RESULTADOS!F9"] - r["MEMORIA_RESULTADOS!D35"]) <= 0.005
 
 
 @pytest.mark.parametrize("cid", ["S1_itens","A3_sem_posicao","A3_duplo","A3_zero"])

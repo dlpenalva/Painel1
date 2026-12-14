@@ -112,3 +112,30 @@ As regras primárias ratificadas (`docs/REGRAS_PRIMARIAS_CL8US.md`, `CLAUDE.md`,
 * `GRAFICOS!J59` é mesclagem de célula única desde a 12.36; a 12.37 não cria nenhuma.
 * Dois testes de `test_formalizacao_compat_etapa3.py` (caso real golden_26) falham
   também na base 12.36, por arquivo externo fora do CI.
+
+## PCs — item nascido após a fotografia e aditivo posterior à abertura (commit 0da0941)
+* Cenário `E6_AD_novo_pos_fotografia_pc` (posição atual válida): execução atualizada
+  R$ 3.876,08 (inclui R$ 161,84 de execução efetiva de C4), saldo atualizado R$ 11.514,00
+  (inclui os R$ 4.000,00 do item novo), VTA R$ 15.390,08; saldo elegível a preços
+  originais R$ 10.714,50.
+* A prova da posição de PCs (`_pc_posicao_1214`) aceita a linha do item nascido após a
+  fotografia só com a mesma prova de BD6 (`_nascido_apos_foto`), refeita pelas fontes; a
+  composição Python valoriza o aditivo como quantidade disponível (saldo), nunca como
+  execução.
+
+## A3N — saldo executivo (RESULTADOS!F9)
+* Origem: `RESULTADOS_DETALHE!B38` (`SALDO_REMANESCENTE_ATUAL`, lido por RESULTADOS!F9,
+  G5 e B64) não seguia o bloqueio A3N que já esvaziava `MEMORIA_RESULTADOS!B35:D35`.
+* Correção: B38 e C38 envolvidos pela mesma condição (`BF11 = "BLOQUEADO"`); B36/B37
+  (executado e abertura) seguem disponíveis para conferência. Nenhuma outra situação de
+  VTA indisponível foi alterada (contraprova no gate: E3_S3_pc, E4_S2_itens,
+  E6_AD_novo_pc mantêm F9 = D35).
+* Documentos (R11): com A3N, Sumário e Despacho podem sair com os resultados parciais
+  comprovados, declarando o VTA não emitido e o motivo; Minuta e Termo seguem bloqueados.
+  A convergência documental verifica as duas condições e acusa F9 numérico.
+
+## Limitação remanescente (anterior à 12.37, fora do escopo)
+* E1 (Financeiro/PCs sem fonte de saldo, cenário `E1_V3`): VTA e saldo canônico não
+  emitidos (D35 = 0 pela regra E1), mas RESULTADOS!F9 exibe B37 − B36 = −971,04. Não
+  corrigido para não generalizar o bloqueio de F9 além da A3N; recomendada avaliação
+  específica.
