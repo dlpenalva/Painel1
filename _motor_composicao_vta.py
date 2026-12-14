@@ -839,6 +839,7 @@ def _composicao_vta_financeiro(
     (``D20 + B21 + D35``) — sem ler B26 e sem copiar o XLS. O detalhamento por
     ciclo segue como camada de auditoria e NAO produz um segundo total.
     """
+    from _travas_temporais_1236 import ciclo_do_preco_no_corte
     controle = leitura.get("controle") or {}
     vigente = str(controle.get("ciclo_vigente") or "").strip().upper()
     agregado = _parcelas_financeiro_por_ciclo(leitura)
@@ -908,7 +909,9 @@ def _composicao_vta_financeiro(
         "ciclo": vigente,
         "descricao": "Remanescente atualizado",
         "valor_base": rem_base,
-        "fator_acumulado": _fator_do_ciclo(por_ciclo, vigente),
+        # RP-4: o saldo é valorado ao preço vigente no corte (o do ciclo anterior quando o
+        # efeito do vigente é posterior ao corte); o fator exibido acompanha o valor.
+        "fator_acumulado": _fator_do_ciclo(por_ciclo, ciclo_do_preco_no_corte(leitura, vigente)),
         "valor_atualizado": rem_atualizado,
         "fonte": origem_rem or "remanescente",
         "explicacao": "Saldo que ainda falta executar, ja atualizado.",

@@ -129,8 +129,11 @@ def montar_objeto_processo_reajuste(
         leitura, resultados, pcs, assistente_base
     )
     from _itens_posicao_1214 import composicao_itens_canonica
+    from _travas_temporais_1236 import ciclo_do_preco_no_corte
+    vigente_itens = (leitura.get("controle") or {}).get("ciclo_vigente") or ""
     comp_itens = composicao_itens_canonica(memoria_por_ciclo,
-        leitura.get("composicao_vta") or {}, (leitura.get("controle") or {}).get("ciclo_vigente") or "")
+        leitura.get("composicao_vta") or {}, vigente_itens,
+        preco_corte=ciclo_do_preco_no_corte(leitura, vigente_itens))
     if comp_itens is not None:
         leitura = dict(leitura, composicao_vta=comp_itens)
         resultados["vta_composicao"] = _montar_vta_composicao(leitura)
