@@ -107,8 +107,10 @@ jobs:
           # testes) e propriedade das fotografias econômicas R2 em todos os 79 cenários:
           # 332 -> 419 (nenhum removido). A3N: saldo executivo RESULTADOS!F9 não publicado
           # nos quatro cenários contraditórios (inclusive E7N) e contraprova de saldo legítimo
-          # com VTA indisponível (3): 419 -> 426.
-          assert len(cases) == 426, f'Cobertura inesperada: {len(cases)}'
+          # com VTA indisponível (3): 419 -> 426. Fechamento 12.37: saldo dado por comprovado
+          # pela R11 só quando Python = D35, e Adequação sem teto sem ele, nos 79 cenários
+          # (E6N_AD_novo_itens_sem_posicao e EPE_N_dois_pendentes_pc): 426 -> 505.
+          assert len(cases) == 505, f'Cobertura inesperada: {len(cases)}'
           assert all(c.find('failure') is None and c.find('error') is None for c in cases)
           permitidos = {f'test_composicao_resultados_fecha_com_vta[{id}]' for id in ('AD_acr_fin','AD_sup_fin')}
           pulados = {c.get('name') for c in cases if c.find('skipped') is not None}

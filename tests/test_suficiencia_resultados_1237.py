@@ -6,7 +6,11 @@ from __future__ import annotations
 
 import copy
 
+import pandas as pd
+import pytest
+
 from _capacidades_apuracao import (
+    MENSAGEM_SALDO_DIVERGENTE_XLS_PYTHON,
     SUFICIENCIA_AUSENTE, SUFICIENCIA_CONTRADITORIO, SUFICIENCIA_DISPONIVEL,
     SUFICIENCIA_NAO_APLICAVEL, SUFICIENCIA_ZERO_DECLARADO, avaliar_suficiencia_resultados,
 )
@@ -131,3 +135,64 @@ def test_r11_textos_parciais_nao_concluem_aprovacao():
     assert "não" in texto
     for conclusao in ("aprovado", "autorizo", "defiro"):
         assert conclusao not in texto
+
+
+# ------------------------------------------- fechamento 12.37 — saldo publicado pela R11
+
+def test_r11_motivo_pe_compromete_o_saldo():
+    """O próprio PE declara que execução e saldo não puderam ser valorizados pelos preços
+    vigentes no corte; o saldo exposto anteciparia o reajuste com efeito posterior
+    (EPE_N_dois_pendentes_pc: 41.017,34 x oráculo 39.258,00)."""
+    from _politica_entrega_segura import _classificar_motivo_auditoria
+    from _travas_economicas_1233 import MOTIVO_PE
+    escopo, afeta, _ = _classificar_motivo_auditoria(MOTIVO_PE)
+    assert escopo == "resultado"
+    assert "vta" in afeta and "saldo" in afeta
+    assert "o saldo pelos preços vigentes no corte" in MOTIVO_PE
+
+
+def _com_conciliacao(campo):
+    r = _resultado(saldo=10729.34)
+    r["reconciliacao_xls_python"] = {"divergencias_relevantes": [
+        {"campo": campo, "xls": 8830.96, "python": 10729.34, "status": "DIVERGENCIA_RELEVANTE"}]}
+    return r
+
+
+@pytest.mark.parametrize("campo", ["REM_ATUALIZADO_OFICIAL", "REM_BASE_OFICIAL", "QTD_REM_OFICIAL"])
+def test_r11_saldo_divergente_xls_python_nao_e_comprovado(campo):
+    """E6N_AD_novo_itens_sem_posicao: Python 10.729,34 (abertura) x D35 8.830,96."""
+    s = avaliar_suficiencia_resultados(_com_conciliacao(campo))
+    assert _estado(s, "saldo") == SUFICIENCIA_CONTRADITORIO
+    assert s["resultados"]["saldo"]["valor"] is None
+    assert not s["resultados"]["adequacao"]["valido"]
+    assert MENSAGEM_SALDO_DIVERGENTE_XLS_PYTHON in s["resultados"]["adequacao"]["motivos"]
+
+
+def test_r11_divergencia_so_no_vta_preserva_o_saldo():
+    s = avaliar_suficiencia_resultados(_com_conciliacao("VTA_FINAL"))
+    assert _estado(s, "saldo") == SUFICIENCIA_DISPONIVEL
+    assert s["resultados"]["saldo"]["valor"] == 10729.34
+    assert s["resultados"]["adequacao"]["valido"]
+
+
+def test_r11_adequacao_sem_saldo_comprovado_nao_tem_teto_e_exibe_o_motivo_do_saldo():
+    from _adequacao_ui import saldo_elegivel_da_apuracao
+    motivo = "VTA e retroativo não determináveis: E6."
+    e6 = {"mensagem": motivo, "escopo": "resultado", "afeta": ["vta", "retroativo"],
+          "categoria": "indeterminavel"}
+    r = _com_conciliacao("REM_ATUALIZADO_OFICIAL")
+    s = avaliar_suficiencia_resultados(r, [e6])
+    cap = aplicar_bloqueio_documental(copy.deepcopy(_capacidades()), [motivo],
+                                      bloqueios_duros=[motivo], bloqueios_globais=[], suficiencia=s)
+    adequacao = cap["documentos"]["adequacao_orcamentaria"]
+    assert not adequacao["habilitado"] and adequacao["estado"] == "bloqueado"
+    assert MENSAGEM_SALDO_DIVERGENTE_XLS_PYTHON in adequacao["motivo"]
+    # Página de Adequação: sem saldo comprovado, nenhum teto (nem a abertura de 9.959,12).
+    r.update(suficiencia_resultados=s, remanescente_original=9959.12,
+             df_remanescentes=pd.DataFrame([{"Ciclo": "C4"}]))
+    info = saldo_elegivel_da_apuracao(r)
+    assert info["valor"] is None and info["atualizado"] is None
+    assert "não comprovado" in info["origem"]
+    # Saldo comprovado: a regra 12.20 (preço original, posição) segue igual.
+    r["suficiencia_resultados"] = avaliar_suficiencia_resultados(_resultado(saldo=10729.34))
+    assert saldo_elegivel_da_apuracao(r)["valor"] == 9959.12

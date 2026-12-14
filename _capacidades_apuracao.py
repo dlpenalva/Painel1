@@ -705,6 +705,16 @@ SUFICIENCIA_NAO_APLICAVEL = "nao_aplicavel"
 
 ESTADOS_SUFICIENCIA_VALIDOS = (SUFICIENCIA_DISPONIVEL, SUFICIENCIA_ZERO_DECLARADO)
 
+# Fechamento 12.37 (R11): campos de saldo da conciliacao XLS x Python existente
+# (`_reconciliacao_xls_python`). Divergencia relevante em qualquer um deles
+# significa que Excel e Python apuraram saldos diferentes: nenhum e comprovado.
+CAMPOS_SALDO_CONCILIACAO = frozenset({"QTD_REM_OFICIAL", "REM_BASE_OFICIAL", "REM_ATUALIZADO_OFICIAL"})
+MENSAGEM_SALDO_DIVERGENTE_XLS_PYTHON = (
+    "Saldo remanescente não emitido: a conciliação XLS × Python registra divergência "
+    "relevante no saldo remanescente (quantidade, valor original ou valor atualizado); "
+    "nenhum dos dois valores é publicado nem serve de base à Adequação."
+)
+
 ROTULOS_SUFICIENCIA = {
     SUFICIENCIA_DISPONIVEL: "Disponível",
     SUFICIENCIA_ZERO_DECLARADO: "Zero comprovado",
@@ -851,6 +861,19 @@ def avaliar_suficiencia_resultados(
         zero_comprovado=True,
         motivo_ausente="Remanescentes não demonstrados na data de corte.",
     )
+    # Fechamento 12.37: o saldo so e comprovado quando o Python reproduz o saldo
+    # canonico da Coleta (MEMORIA_RESULTADOS!D35 e pares). Divergencia relevante na
+    # conciliacao existente = fontes contraditorias (E6N_AD_novo_itens_sem_posicao:
+    # Python 10.729,34 = abertura x D35 8.830,96; oraculo no corte 8.576,30).
+    conciliacao = resultado.get("reconciliacao_xls_python") or {}
+    saldo_divergente = any(
+        isinstance(c, dict) and c.get("campo") in CAMPOS_SALDO_CONCILIACAO
+        for c in conciliacao.get("divergencias_relevantes") or []
+    )
+    if saldo_divergente and matriz["saldo"]["valido"]:
+        matriz["saldo"] = _entrada("saldo", "Saldo remanescente atualizado",
+                                   SUFICIENCIA_CONTRADITORIO,
+                                   motivos=[MENSAGEM_SALDO_DIVERGENTE_XLS_PYTHON])
     matriz["vta"] = _avaliar(
         "vta", "Valor Total Atualizado (VTA)", consolidado.get("vta"),
         motivo_ausente="Falta base para o cálculo do VTA pelo método selecionado.",

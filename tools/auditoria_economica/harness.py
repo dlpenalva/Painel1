@@ -69,6 +69,14 @@ def ler(caminho):
         out["py.status"] = (r.get("reconciliacao_xls_python") or {}).get("status_geral")
         out["py.selo"] = (r.get("status_resultados") or {}).get("vta")
         out["py.fotografias"] = r.get("fotografias_economicas") or {}  # R2 (12.37)
+        # Fechamento 12.37 (R11): estado do saldo na matriz de suficiência, teto da
+        # Adequação e habilitação do documento — leitura do motor, sem cálculo.
+        from _adequacao_ui import saldo_elegivel_da_apuracao
+        suf = ((r.get("suficiencia_resultados") or {}).get("resultados") or {}).get("saldo") or {}
+        out["py.saldo_r11"] = suf.get("estado")
+        out["py.saldo_elegivel"] = saldo_elegivel_da_apuracao(r).get("valor")
+        docs = (r.get("capacidades") or {}).get("documentos") or {}
+        out["py.adequacao_habilitada"] = bool((docs.get("adequacao_orcamentaria") or {}).get("habilitado"))
     except Exception as e:  # bloqueio do upload é resultado válido (fail-closed)
         out["py.erro"] = f"{type(e).__name__}: {str(e)[:200]}"
     return out

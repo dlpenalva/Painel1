@@ -150,10 +150,14 @@ def _classificar_motivo_auditoria(motivo: str) -> tuple[str, tuple[str, ...], st
 
     Mapeamento por igualdade com os textos canonicos das travas — nunca por
     palavra-chave. O que cada trava compromete foi demonstrado nas versoes que
-    a criaram (docs/REGRAS_PRIMARIAS_CL8US.md): E3/E4/PE/T e a divergencia 12.36
-    fecham so a composicao do VTA; E1/E7/A3N fecham tambem o saldo; E6 fecha VTA
+    a criaram (docs/REGRAS_PRIMARIAS_CL8US.md): E3/E4 e a divergencia 12.36
+    fecham so a composicao do VTA; E1/E7/A3N/T fecham tambem o saldo; E6 fecha VTA
     e retroativo (a execucao recebe o fator integral); P (C4 isolado) deixa sem
     prova a cadeia de precos, logo tudo que depende do fator acumulado.
+    PE (fechamento 12.37): o proprio motivo declara que execucao E saldo nao
+    puderam ser valorizados pelos precos vigentes no corte — o saldo exposto
+    anteciparia o reajuste com efeito posterior (EPE_N_dois_pendentes_pc:
+    41.017,34 x 39.258,00 no corte), logo fecha tambem o saldo.
     """
     from _itens_posicao_1214 import MOTIVO_A3N
     from _travas_economicas_1233 import (
@@ -174,7 +178,7 @@ def _classificar_motivo_auditoria(motivo: str) -> tuple[str, tuple[str, ...], st
         MOTIVO_E6: (("vta", "retroativo"), CATEGORIA_INDETERMINAVEL),
         MOTIVO_E7: (("vta", "saldo"), CATEGORIA_CONTRADITORIO),
         MOTIVO_A3N: (("vta", "saldo"), CATEGORIA_CONTRADITORIO),
-        MOTIVO_PE: (("vta",), CATEGORIA_INDETERMINAVEL),
+        MOTIVO_PE: (("vta", "saldo"), CATEGORIA_INDETERMINAVEL),
         "VTA bloqueado pelas travas econômicas da Coleta.": (("vta",), CATEGORIA_INDETERMINAVEL),
     }
     texto = str(motivo or "")

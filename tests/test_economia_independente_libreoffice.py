@@ -632,3 +632,27 @@ def test_selo_do_vta_coerente_com_a_emissao(resultados, cid):
     assert _selo_vta_validado({"vta": selo}) == emitido, (cid, selo, r["MEMORIA_RESULTADOS!B26"])
     assert r.get("py.selo") == selo, (cid, r.get("py.selo"), selo)
     assert (r["RESULTADOS_DETALHE!H8"] == "VALIDADO") == emitido, (cid, r["RESULTADOS_DETALHE!H8"])
+
+
+# ------------------------------------------- 12.37 — fechamento: saldo comprovado pela R11
+@pytest.mark.parametrize("cid", list(CASOS))
+def test_r11_saldo_comprovado_somente_canonico_e_adequacao_sem_teto_sem_ele(resultados, cid):
+    """Fechamento 12.37 (auditoria de RESULTADOS!F9). A R11 só dá o saldo por comprovado
+    (Sumário/Despacho parciais e teto da Adequação) quando o Python reproduz o saldo
+    canônico da Coleta (D35); sem saldo comprovado, a Adequação fica indisponível e sem
+    teto. Antes da correção eram dados por comprovados: E6N_AD_novo_itens_sem_posicao
+    (Python 10.729,34 = abertura x D35 8.830,96; oráculo no corte 8.576,30) e
+    EPE_N_dois_pendentes_pc (PE: 41.017,34 antecipa C2; oráculo 39.258,00)."""
+    from _capacidades_apuracao import ESTADOS_SUFICIENCIA_VALIDOS
+    r, _ = resultados[cid]
+    assert "py.erro" not in r, (cid, r.get("py.erro"))
+    estado = r.get("py.saldo_r11")
+    if estado in ESTADOS_SUFICIENCIA_VALIDOS:
+        d35 = r["MEMORIA_RESULTADOS!D35"]
+        assert isinstance(d35, (int, float)), (cid, d35)
+        assert abs(d35 - r["py.saldo"]) <= 0.005, (cid, d35, r["py.saldo"])
+    else:
+        assert r.get("py.saldo_elegivel") is None, (cid, estado, r.get("py.saldo_elegivel"))
+        assert r.get("py.adequacao_habilitada") is False, (cid, estado)
+    if cid in ("E6N_AD_novo_itens_sem_posicao", "EPE_N_dois_pendentes_pc"):
+        assert estado not in ESTADOS_SUFICIENCIA_VALIDOS, (cid, estado)

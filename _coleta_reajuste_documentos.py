@@ -796,6 +796,11 @@ def _aplicar_bloqueio_por_resultado(
         documento["rotulo"] = "Bloqueado para formalização"
         documento["classificacao"] = "BLOQUEADO PARA FORMALIZAÇÃO"
         documento["motivo"] = duros[0]
+        # Fechamento 12.37: a Adequacao fecha pelo saldo, nao pelo VTA; o motivo
+        # exibido e o do saldo (p.ex. divergencia XLS x Python, fora de `duros`).
+        motivos_adequacao = [m for m in (resultados.get("adequacao") or {}).get("motivos") or [] if m]
+        if chave == "adequacao_orcamentaria" and motivos_adequacao:
+            documento["motivo"] = " ".join(motivos_adequacao)
     return capacidades
 
 
@@ -897,6 +902,8 @@ def _processar_com_contexto(
         "formalizacao_bloqueada": bool(bloqueios),
         "campos_nao_confiaveis_documentos": campos_nao_confiaveis,
         "capacidades": capacidades,
+        # Fechamento 12.37: a matriz so valida o saldo sem divergencia XLS x Python.
+        "reconciliacao_xls_python": reconciliacao,
     })
     from _capacidades_apuracao import avaliar_suficiencia_resultados
     suficiencia = avaliar_suficiencia_resultados(

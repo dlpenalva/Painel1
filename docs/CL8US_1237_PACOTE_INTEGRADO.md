@@ -134,6 +134,37 @@ As regras primárias ratificadas (`docs/REGRAS_PRIMARIAS_CL8US.md`, `CLAUDE.md`,
   comprovados, declarando o VTA não emitido e o motivo; Minuta e Termo seguem bloqueados.
   A convergência documental verifica as duas condições e acusa F9 numérico.
 
+## Fechamento pré-publicação — saldo comprovado pela R11
+* Auditoria de RESULTADOS!F9 nos 79 cenários e nas 10 Coletas da homologação: a R11
+  dava por comprovado (Sumário/Despacho parciais e Adequação) o saldo de dois cenários
+  em que ele não é o saldo no corte:
+  * `E6N_AD_novo_itens_sem_posicao`: Python 10.729,34 (abertura de C4, inclui o consumo
+    do ciclo) × D35 8.830,96; oráculo no corte 8.576,30. A conciliação XLS × Python já
+    registrava divergência relevante em `REM_ATUALIZADO_OFICIAL`.
+  * `EPE_N_dois_pendentes_pc`: 41.017,34 antecipa o reajuste C2 (efeito posterior ao
+    corte); oráculo 39.258,00. O próprio motivo PE declara que o saldo não pôde ser
+    valorizado pelos preços vigentes no corte, mas era classificado só para o VTA.
+* Correção (sem segundo motor, sem alterar o Excel):
+  * PE passa a comprometer também o saldo (`_classificar_motivo_auditoria`).
+  * A matriz só dá o saldo por comprovado sem divergência relevante da conciliação
+    XLS × Python existente nos campos de saldo (`QTD_REM_OFICIAL`, `REM_BASE_OFICIAL`,
+    `REM_ATUALIZADO_OFICIAL`); com ela, o saldo é “informações contraditórias”.
+  * A página de Adequação lê o teto da projeção da matriz: saldo não comprovado →
+    saldo elegível indisponível (antes a página usava a abertura ou preço sem efeito
+    mesmo com o documento bloqueado). O motivo exibido para a Adequação bloqueada é o
+    do saldo.
+* Alcance medido: dos 89 arquivos, só os dois cenários acima mudam de matriz e de
+  documentos; os demais ficam idênticos. O teto da página de Adequação muda em 12 dos 89:
+  além dos dois cenários, onde o documento já estava bloqueado (E1_V3 ×2, A1N ×2,
+  AD_acr_fin, AD_sup_fin, E6_AD_novo_fin, E6_AD_novo_sem_consumo_fin,
+  EPE_N_dois_pendentes_fin, homologação 04). Em 10 o teto anterior divergia do oráculo
+  (E1: 0 × 5.991,40; A1N: 5.200 × 4.000; E6/E6N: 9.959,12 × 7.891,40); na homologação 04
+  era a abertura (18.000). Em EPE_N_dois_pendentes_pc o saldo a preço original
+  (37.033,38) estava correto; fica indisponível por coerência com a matriz (bloqueio
+  conservador: o saldo atualizado do mesmo resultado não é comprovado).
+* Gate: propriedade nos 79 cenários (saldo comprovado ⇒ Python = D35; não comprovado ⇒
+  Adequação indisponível e sem teto): 426 → 505 casos.
+
 ## Limitação remanescente (anterior à 12.37, fora do escopo)
 * E1 (Financeiro/PCs sem fonte de saldo, cenário `E1_V3`): VTA e saldo canônico não
   emitidos (D35 = 0 pela regra E1), mas RESULTADOS!F9 exibe B37 − B36 = −971,04. Não
