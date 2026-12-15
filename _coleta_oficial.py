@@ -2242,6 +2242,8 @@ def obter_coleta_oficial_bytes() -> bytes:
     aplicar_previa_base_formalizada(wb)
     from _conferencia_vta_financeiro import aplicar_conferencia_financeira
     aplicar_conferencia_financeira(wb)
+    from _fotografias_economicas import aplicar_fotografias_economicas
+    aplicar_fotografias_economicas(wb)
     from _pc_posicao_1214 import aplicar_prioridade_pc
     aplicar_prioridade_pc(wb)
     from _financeiro_pendente_1214 import aplicar_financeiro_pendente
@@ -2288,6 +2290,12 @@ def obter_coleta_oficial_bytes() -> bytes:
     # título de aditivos!G — última etapa, depois das conferências do template.
     from _orientacoes_fiscal_1236 import instalar_orientacoes_fiscal
     instalar_orientacoes_fiscal(wb)
+    # 12.37 (R7): rótulos de dedução nas superfícies visíveis; as fórmulas
+    # continuam aceitando os rótulos anteriores. Última etapa textual.
+    from _terminologia_deducao import aplicar_terminologia_deducao
+    aplicar_terminologia_deducao(wb)
+    from _apresentacao_bloqueio_1236 import instalar_referencias_saldo
+    instalar_referencias_saldo(wb)
     if wb.sheetnames != ABAS_COLETA_GERADA:
         raise ValueError("Ordem das abas da Coleta gerada inesperada.")
 

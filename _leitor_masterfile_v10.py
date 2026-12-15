@@ -682,6 +682,9 @@ def _ler_itens_consumidos_v10(wb) -> dict[str, Any]:
 # CONSUMO-GLOSA-1: rotulos aceitos em itens_Consumidos!AJUSTE_TIPO.
 _TIPOS_AJUSTE_EXECUCAO = {
     "valor pago": "Valor pago",
+    # R7 (12.37): rotulo visivel novo; "Glosa"/"Outros" seguem lidos (Coletas anteriores).
+    "dedução definitiva": "Glosa",
+    "deducao definitiva": "Glosa",
     "glosa": "Glosa",
     "outros": "Glosa",
 }
@@ -692,7 +695,7 @@ _TIPOS_AJUSTE_EXECUCAO = {
 # divergir.
 from _consumo_pagamento_pendente import OPCOES_PENDENCIA_VISIVEIS, normalizar_tipo_pendencia
 
-OPCOES_AJUSTE_TIPO = ("Valor pago", "Outros", *OPCOES_PENDENCIA_VISIVEIS)
+OPCOES_AJUSTE_TIPO = ("Valor pago", "Dedução definitiva", *OPCOES_PENDENCIA_VISIVEIS)
 
 
 def _ler_ajustes_execucao_consumidos(ws, mapa: dict[str, int]) -> dict[str, Any]:
@@ -2357,6 +2360,14 @@ def _totais_canonicos_pc(
             "retroativo": 0.0,
             "valor_atualizado_em_analise": 0.0,
             "delta_potencial": 0.0,
+            # R8 (12.37): o potencial liquido acima e medida TECNICA. As
+            # apresentacoes oficiais usam as parcelas separadas, PC a PC — a
+            # mesma regra de MEMORIA_RESULTADOS!BP2 (SUMIFS J>0) e T47.
+            "delta_potencial_positivo": 0.0,
+            "delta_potencial_negativo": 0.0,
+            # Reajuste negativo EFETIVAMENTE reconhecido (PC pago, itens_PC!H<0):
+            # ja integra `retroativo`; publicado a parte para ser rotulado.
+            "retroativo_negativo_reconhecido": 0.0,
         }
 
     chaves = (
@@ -2387,6 +2398,12 @@ def _totais_canonicos_pc(
         bloco["retroativo"] += retro
         bloco["valor_atualizado_em_analise"] += em_analise
         bloco["delta_potencial"] += potencial
+        if potencial > 0:
+            bloco["delta_potencial_positivo"] += potencial
+        elif potencial < 0:
+            bloco["delta_potencial_negativo"] += potencial
+        if retro < 0:
+            bloco["retroativo_negativo_reconhecido"] += retro
 
     for item in itens:
         if str(item.get("entra_no_calculo") or "Sim").strip().lower() not in (
@@ -2504,6 +2521,9 @@ def _totais_canonicos_pc(
             "retroativo",
             "valor_atualizado_em_analise",
             "delta_potencial",
+            "delta_potencial_positivo",
+            "delta_potencial_negativo",
+            "retroativo_negativo_reconhecido",
         ):
             bloco[campo] = round(bloco[campo], 2)
 
@@ -4309,6 +4329,9 @@ def ler_masterfile_v10(
     res["previa_vta_formalizado"] = ler_previa_base_formalizada(wb)
     from _conferencia_vta_financeiro import ler_conferencia_financeira
     res["conferencia_vta_financeiro"] = ler_conferencia_financeira(wb)
+    # R2 (12.37): fotografias demonstrativas dos três métodos, separadas do VTA oficial.
+    from _fotografias_economicas import ler_fotografias_economicas
+    res["fotografias_economicas"] = ler_fotografias_economicas(wb, res["conferencia_vta_financeiro"])
 
     # Cadastro visivel de itens do contrato (fallback de VU/QTD_CONTRATADA
     # quando as abas ocultas nao vierem populadas pela Calculadora).
@@ -4413,13 +4436,14 @@ def ler_masterfile_v10(
 
     # 29C.1: fotografia itemizada durante o ciclo. Leitura isolada e apenas
     # diagnostica; nao substitui a posicao_contratual nem alimenta o VTA.
+    from _pc_posicao_1214 import ler_prova_posicao_pc
+    res["prova_posicao_pc_1214"] = ler_prova_posicao_pc(wb)
     from _ciclo_em_execucao import ler_ciclo_em_execucao
     res["ciclo_em_execucao"] = ler_ciclo_em_execucao(
         wb,
         itens_consumidos=res["itens_consumidos_v10"],
+        nascimentos_pc=frozenset((res["prova_posicao_pc_1214"] or {}).get("linhas_nascidas_apos_foto", ())),
     )
-    from _pc_posicao_1214 import ler_prova_posicao_pc
-    res["prova_posicao_pc_1214"] = ler_prova_posicao_pc(wb)
     # 12.36 (RP-1): cobertura do retroativo potencial pela valorização do
     # ciclo vigente — data da abertura de referência e espelho Excel (BP).
     from _potencial_pc_cobertura_1236 import ler_cobertura_excel, ler_referencia_abertura_pc

@@ -678,3 +678,237 @@ def avaliar_capacidades_apuracao(
         "lacunas_apuracao": lacunas,
         "rastreabilidade": rastreabilidade,
     }
+
+
+# ---------------------------------------------------------------------------
+# R9/R11 (12.37) — matriz de suficiencia por resultado economico.
+#
+# Cada resultado e validado pela PROPRIA evidencia: um bloqueio so atinge os
+# resultados que ele declara afetar (`afeta`, em _politica_entrega_segura). A
+# matriz nao calcula nenhuma grandeza: classifica valores ja publicados pela
+# cadeia canonica (resultado consolidado, politica de entrega, leitor).
+#
+# Estados (distintos, nunca confundidos):
+#   disponivel      -> valor comprovado (inclui zero apurado);
+#   zero_declarado  -> zero comprovado pela fonte do metodo (informacao valida);
+#   ausente         -> falta informacao obrigatoria;
+#   contraditorio   -> informacoes incompativeis entre si;
+#   indeterminavel  -> o modelo nao demonstra o valor com as provas existentes;
+#   nao_aplicavel   -> o resultado nao existe no metodo/caso.
+# ---------------------------------------------------------------------------
+SUFICIENCIA_DISPONIVEL = "disponivel"
+SUFICIENCIA_ZERO_DECLARADO = "zero_declarado"
+SUFICIENCIA_AUSENTE = "ausente"
+SUFICIENCIA_CONTRADITORIO = "contraditorio"
+SUFICIENCIA_INDETERMINAVEL = "indeterminavel"
+SUFICIENCIA_NAO_APLICAVEL = "nao_aplicavel"
+
+ESTADOS_SUFICIENCIA_VALIDOS = (SUFICIENCIA_DISPONIVEL, SUFICIENCIA_ZERO_DECLARADO)
+
+# Fechamento 12.37 (R11): campos de saldo da conciliacao XLS x Python existente
+# (`_reconciliacao_xls_python`). Divergencia relevante em qualquer um deles
+# significa que Excel e Python apuraram saldos diferentes: nenhum e comprovado.
+CAMPOS_SALDO_CONCILIACAO = frozenset({"QTD_REM_OFICIAL", "REM_BASE_OFICIAL", "REM_ATUALIZADO_OFICIAL"})
+MENSAGEM_SALDO_DIVERGENTE_XLS_PYTHON = (
+    "Saldo remanescente não emitido: a conciliação XLS × Python registra divergência "
+    "relevante no saldo remanescente (quantidade, valor original ou valor atualizado); "
+    "nenhum dos dois valores é publicado nem serve de base à Adequação."
+)
+
+ROTULOS_SUFICIENCIA = {
+    SUFICIENCIA_DISPONIVEL: "Disponível",
+    SUFICIENCIA_ZERO_DECLARADO: "Zero comprovado",
+    SUFICIENCIA_AUSENTE: "Informação ausente",
+    SUFICIENCIA_CONTRADITORIO: "Informações contraditórias",
+    SUFICIENCIA_INDETERMINAVEL: "Não determinável com as provas existentes",
+    SUFICIENCIA_NAO_APLICAVEL: "Não aplicável",
+}
+
+RESULTADOS_SUFICIENCIA: tuple[tuple[str, str], ...] = (
+    ("percentual", "Percentual de reajuste"),
+    ("precos_atualizados", "Preços unitários atualizados"),
+    ("retroativo", "Retroativo reconhecido"),
+    ("potencial", "Retroativo potencial"),
+    ("saldo", "Saldo remanescente atualizado"),
+    ("vta", "Valor Total Atualizado (VTA)"),
+    ("adequacao", "Adequação orçamentária"),
+)
+
+# Resultados sem os quais o documento formalizador nao conclui (Termo, Minuta,
+# DOU, Garantia): aprovacao, formalizacao ou pagamento dependem deles.
+RESULTADOS_INDISPENSAVEIS_FORMALIZACAO = ("percentual", "retroativo", "vta")
+
+_CATEGORIA_PARA_ESTADO = {
+    "ausente": SUFICIENCIA_AUSENTE,
+    "contraditorio": SUFICIENCIA_CONTRADITORIO,
+    "indeterminavel": SUFICIENCIA_INDETERMINAVEL,
+    "compatibilidade": SUFICIENCIA_INDETERMINAVEL,
+    "homologacao": SUFICIENCIA_INDETERMINAVEL,
+}
+
+
+def _real(valor: Any) -> float | None:
+    if isinstance(valor, bool) or not isinstance(valor, (int, float)):
+        return None
+    return float(valor)
+
+
+def avaliar_suficiencia_resultados(
+    resultado: dict[str, Any] | None,
+    bloqueios_classificados: Iterable[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Matriz de suficiencia por resultado (R9/R11, 12.37). Nao calcula valores."""
+    resultado = resultado or {}
+    consolidado = resultado.get("resultado_consolidado") or {}
+    politica = resultado.get("politica_entrega_segura") or {}
+    classificados = [b for b in (bloqueios_classificados or []) if isinstance(b, dict)]
+    globais = [b for b in classificados if b.get("escopo") == "global"]
+    metodo = str((consolidado.get("metodo") or {}).get("codigo") or "").lower()
+
+    def _bloqueio_do(resultado_chave: str) -> dict[str, Any] | None:
+        if globais:
+            return globais[0]
+        return next((b for b in classificados if resultado_chave in (b.get("afeta") or [])), None)
+
+    def _entrada(chave: str, rotulo: str, estado: str, valor: Any = None,
+                 motivos: list[str] | None = None) -> dict[str, Any]:
+        return {
+            "resultado": chave,
+            "rotulo": rotulo,
+            "estado": estado,
+            "estado_rotulo": ROTULOS_SUFICIENCIA[estado],
+            "valido": estado in ESTADOS_SUFICIENCIA_VALIDOS,
+            "valor": valor,
+            "motivos": list(motivos or []),
+        }
+
+    def _avaliar(chave: str, rotulo: str, valor: Any, *, aplicavel: bool = True,
+                 zero_comprovado: bool = False, motivo_ausente: str = "") -> dict[str, Any]:
+        if not aplicavel:
+            return _entrada(chave, rotulo, SUFICIENCIA_NAO_APLICAVEL)
+        bloqueio = _bloqueio_do(chave)
+        if bloqueio is not None:
+            estado = _CATEGORIA_PARA_ESTADO.get(str(bloqueio.get("categoria")), SUFICIENCIA_INDETERMINAVEL)
+            return _entrada(chave, rotulo, estado, None, [str(bloqueio.get("mensagem") or "")])
+        numero = _real(valor)
+        if numero is None:
+            return _entrada(chave, rotulo, SUFICIENCIA_AUSENTE, None,
+                            [motivo_ausente] if motivo_ausente else [])
+        if round(numero, 2) == 0 and zero_comprovado:
+            return _entrada(chave, rotulo, SUFICIENCIA_ZERO_DECLARADO, 0.0)
+        return _entrada(chave, rotulo, SUFICIENCIA_DISPONIVEL, numero)
+
+    matriz: dict[str, dict[str, Any]] = {}
+
+    # Percentual: indices de todos os ciclos computados nesta apuracao.
+    indices = list(politica.get("indices") or [])
+    ciclos = list(politica.get("ciclos_apuracao") or [])
+    incompletos = [i.get("ciclo") for i in indices if not i.get("completo")]
+    if not ciclos:
+        matriz["percentual"] = _entrada("percentual", "Percentual de reajuste", SUFICIENCIA_AUSENTE,
+                                        motivos=["Nenhum ciclo foi marcado para esta apuração."])
+    elif incompletos:
+        matriz["percentual"] = _entrada(
+            "percentual", "Percentual de reajuste", SUFICIENCIA_AUSENTE,
+            motivos=["Índice ou fator acumulado ausente em: " + ", ".join(map(str, incompletos)) + "."])
+    else:
+        bloqueio = _bloqueio_do("percentual")
+        if bloqueio is not None:
+            matriz["percentual"] = _entrada(
+                "percentual", "Percentual de reajuste",
+                _CATEGORIA_PARA_ESTADO.get(str(bloqueio.get("categoria")), SUFICIENCIA_INDETERMINAVEL),
+                motivos=[str(bloqueio.get("mensagem") or "")])
+        else:
+            ultimo = indices[-1] if indices else {}
+            matriz["percentual"] = _entrada(
+                "percentual", "Percentual de reajuste", SUFICIENCIA_DISPONIVEL,
+                ultimo.get("indice_acumulado"))
+
+    calculos = ((resultado.get("capacidades") or {}).get("calculos") or {})
+    vu = calculos.get("valores_unitarios") or {}
+    matriz["precos_atualizados"] = _avaliar(
+        "precos_atualizados", "Preços unitários atualizados",
+        1.0 if vu.get("disponivel") else None,
+        motivo_ausente=str(vu.get("detalhe") or ""),
+    )
+    if matriz["precos_atualizados"]["valido"]:
+        matriz["precos_atualizados"]["valor"] = None  # quadro de VUs, nao um numero
+
+    retro_politica = politica.get("retroativo") or {}
+    zero_integral = bool(ciclos) and bool(retro_politica.get("ciclos_execucao_zero")) and not (
+        retro_politica.get("ciclos_sem_evidencia"))
+    itens_sem_fonte = metodo == "consumidos"
+    matriz["retroativo"] = _avaliar(
+        "retroativo", "Retroativo reconhecido", consolidado.get("retroativo_reconhecido"),
+        aplicavel=not itens_sem_fonte, zero_comprovado=zero_integral,
+        motivo_ausente="Sem evidência de execução paga suficiente para o retroativo reconhecido.",
+    )
+    if resultado.get("retroativo_suprimido_e6") and matriz["retroativo"]["valido"]:
+        matriz["retroativo"] = _entrada("retroativo", "Retroativo reconhecido",
+                                        SUFICIENCIA_INDETERMINAVEL,
+                                        motivos=["Novo item com VU original já reajustado (E6)."])
+
+    potencial_aplicavel = bool(consolidado.get("medidas_potencial_aplicaveis"))
+    matriz["potencial"] = _avaliar(
+        "potencial", "Retroativo potencial",
+        consolidado.get("retroativo_potencial_positivo"),
+        aplicavel=potencial_aplicavel, zero_comprovado=True,
+    )
+
+    saldo_valor = resultado.get("remanescente_reajustado")
+    matriz["saldo"] = _avaliar(
+        "saldo", "Saldo remanescente atualizado", saldo_valor,
+        zero_comprovado=True,
+        motivo_ausente="Remanescentes não demonstrados na data de corte.",
+    )
+    # Fechamento 12.37: o saldo so e comprovado quando o Python reproduz o saldo
+    # canonico da Coleta (MEMORIA_RESULTADOS!D35 e pares). Divergencia relevante na
+    # conciliacao existente = fontes contraditorias (E6N_AD_novo_itens_sem_posicao:
+    # Python 10.729,34 = abertura x D35 8.830,96; oraculo no corte 8.576,30).
+    conciliacao = resultado.get("reconciliacao_xls_python") or {}
+    saldo_divergente = any(
+        isinstance(c, dict) and c.get("campo") in CAMPOS_SALDO_CONCILIACAO
+        for c in conciliacao.get("divergencias_relevantes") or []
+    )
+    if saldo_divergente and matriz["saldo"]["valido"]:
+        matriz["saldo"] = _entrada("saldo", "Saldo remanescente atualizado",
+                                   SUFICIENCIA_CONTRADITORIO,
+                                   motivos=[MENSAGEM_SALDO_DIVERGENTE_XLS_PYTHON])
+    matriz["vta"] = _avaliar(
+        "vta", "Valor Total Atualizado (VTA)", consolidado.get("vta"),
+        motivo_ausente="Falta base para o cálculo do VTA pelo método selecionado.",
+    )
+    # Adequacao: depende do saldo elegivel comprovado (nunca do VTA).
+    saldo_estado = matriz["saldo"]["estado"]
+    matriz["adequacao"] = _entrada(
+        "adequacao", "Adequação orçamentária",
+        SUFICIENCIA_DISPONIVEL if matriz["saldo"]["valido"] else saldo_estado,
+        motivos=([] if matriz["saldo"]["valido"] else
+                 ["A estimativa automática depende do saldo elegível comprovado."]
+                 + matriz["saldo"]["motivos"]),
+    )
+
+    teto_pc = resultado.get("teto_pc_corte")
+    if teto_pc and teto_pc["valor"] is None and matriz["adequacao"]["valido"]:
+        matriz["adequacao"] = _entrada("adequacao", "Adequação orçamentária",
+                                        SUFICIENCIA_INDETERMINAVEL, motivos=[teto_pc["origem"]])
+    validos = [c for c, _r in RESULTADOS_SUFICIENCIA if matriz[c]["valido"]]
+    bloqueados = [
+        c for c, _r in RESULTADOS_SUFICIENCIA
+        if matriz[c]["estado"] in (SUFICIENCIA_AUSENTE, SUFICIENCIA_CONTRADITORIO,
+                                   SUFICIENCIA_INDETERMINAVEL)
+    ]
+    indispensaveis_bloqueados = [
+        c for c in RESULTADOS_INDISPENSAVEIS_FORMALIZACAO
+        if matriz[c]["estado"] not in (*ESTADOS_SUFICIENCIA_VALIDOS, SUFICIENCIA_NAO_APLICAVEL)
+    ]
+    return {
+        "resultados": matriz,
+        "ordem": [c for c, _r in RESULTADOS_SUFICIENCIA],
+        "validos": validos,
+        "bloqueados": bloqueados,
+        "indispensaveis_bloqueados": indispensaveis_bloqueados,
+        "bloqueio_global": bool(globais),
+        "algum_resultado_valido": bool(validos) and not globais,
+        "formalizacao_possivel": not indispensaveis_bloqueados and not globais,
+    }

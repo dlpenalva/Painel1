@@ -194,7 +194,16 @@ def test_financeiro_com_efeito_pendente_nao_libera_retro_vta_nem_formalizacao(mo
     assert resultado["formalizacao_bloqueada"] is True
     assert MENSAGEM_EFEITO_FINANCEIRO_PENDENTE in resultado["bloqueios_documentais_duros"]
     documentos = resultado["capacidades"]["documentos"]
-    assert not any(documentos[d]["habilitado"] for d in DOCS_FORMALIZADORES)
+    # R11 (12.37): o Termo continua bloqueado; Sumário e Despacho só podem
+    # sair como resultados parciais, sem efeito de formalização.
+    assert not documentos["termo_apostila"]["habilitado"]
+    for d in DOCS_FORMALIZADORES:
+        if documentos[d]["habilitado"]:
+            assert d in ("sumario_executivo", "despacho_saneador")
+            assert documentos[d]["estado"] == "parcial" and documentos[d]["resultados_parciais"] is True
+    suficiencia = resultado["suficiencia_resultados"]
+    assert suficiencia["formalizacao_possivel"] is False
+    assert {"retroativo", "vta"} <= set(suficiencia["indispensaveis_bloqueados"])
 
 
 # --------------------------------------------------------------------------- #

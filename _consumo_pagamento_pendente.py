@@ -3,13 +3,16 @@ from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 from numbers import Real
 
 OPCOES_PENDENCIA = ("Pago + pendência", "Pago + glosa + pendência")
-OPCOES_PENDENCIA_VISIVEIS = ("Pago + pendência", "Pago + outros + pendência")
+# R7 (12.37): rotulo visivel "Pago + dedução + pendência"; os anteriores
+# ("Pago + outros + pendência" e o canonico interno) continuam aceitos.
+OPCOES_PENDENCIA_VISIVEIS = ("Pago + pendência", "Pago + dedução + pendência")
+OPCOES_PENDENCIA_LEGADAS = ((), ("Pago + outros + pendência",))
 
 
 def normalizar_tipo_pendencia(tipo):
     texto = str(tipo or "").strip().casefold()
-    for canonico, visivel in zip(OPCOES_PENDENCIA, OPCOES_PENDENCIA_VISIVEIS):
-        if texto in (canonico.casefold(), visivel.casefold()):
+    for canonico, visivel, legadas in zip(OPCOES_PENDENCIA, OPCOES_PENDENCIA_VISIVEIS, OPCOES_PENDENCIA_LEGADAS):
+        if texto in (canonico.casefold(), visivel.casefold(), *(l.casefold() for l in legadas)):
             return canonico
     return None
 CENTAVO = Decimal("0.01")

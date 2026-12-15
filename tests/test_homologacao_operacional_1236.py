@@ -88,6 +88,9 @@ NOMES = [
 @pytest.mark.parametrize("nome", NOMES)
 def test_coleta_homologada(hm, lidos, nome):
     r, esp = lidos[nome], hm.ESPERADOS[nome]
+    if nome.startswith(("02_", "V2_")):
+        # Mesma posição e teto nas duas rotas: 45 × 100 + 35 × 200.
+        assert _igual(r["py.saldo_elegivel"], 11500), r["py.saldo_elegivel"]
     erros = [k for k, v in r.items() if isinstance(v, str) and v.startswith("#")]
     assert not erros, erros
     assert "py.erro" not in r and "py.erro2" not in r, r.get("py.erro") or r.get("py.erro2")

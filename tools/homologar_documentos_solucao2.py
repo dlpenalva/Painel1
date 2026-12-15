@@ -50,11 +50,13 @@ def main():
         if nome == "invalido":
             assert not re.search(r"R\$\s*-?\d", texto), nome
         else:
-            assert "Outros" in texto and not re.search(r"\bGlosa\b", texto), nome
+            # R7 (12.37): rótulo visível "Valor da dedução"; o antigo não reaparece.
+            assert "Valor da dedução" in texto and not re.search(r"\bGlosa\b", texto), nome
+            assert not re.search(r"Outros\s+R\$", texto), nome
         if nome == "misto":
-            assert re.search(r"Outros\s+R\$ -5\.000,00", texto), texto
+            assert re.search(r"Valor da dedução\s+R\$ -5\.000,00", texto), texto
         if nome == "pago_parcial":
-            assert re.search(r"Outros\s+R\$ 0,00", texto), texto
+            assert re.search(r"Valor da dedução\s+R\$ 0,00", texto), texto
         if nome == "potencial_negativo":
             assert "R$ -500,00" in texto, texto
         for gerador in (gerar_termo_apostila, gerar_despacho_saneador):

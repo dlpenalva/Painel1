@@ -474,20 +474,23 @@ def _composicao_vta_pc(
 
     rem = 0.0
     rem_base = 0.0
-    posterior_valor = 0.0
+    tem_movimento = False
     for p in posc:
         item = p.get("ITEM")
         vu = round(_tofl((vu_por_item.get(item) or {}).get(vu_key)), 2)
         vu_orig = round(_tofl(p.get("VU_ORIGINAL")), 2)
+        # Espelho de Y/T23: o aditivo altera a quantidade disponível, não
+        # comprova consumo. Valorar a quantidade ajustada uma vez por item.
         qtd = _tofl(_abertura(p, n_vig))
+        delta = _tofl(p.get(f"ALTERACAO_POSTERIOR_ABERTURA_C{n_vig}"))
+        if delta:
+            tem_movimento = True
+            ajustada = p.get(f"QTD_REM_AJUSTADA_C{n_vig}")
+            qtd = _tofl(ajustada) if ajustada not in (None, "") else qtd + delta
         rem += round(vu * qtd, 2)
         rem_base += round(vu_orig * qtd, 2)
-        posterior_valor += round(
-            vu * _tofl(p.get(f"ALTERACAO_POSTERIOR_ABERTURA_C{n_vig}")), 2
-        )
     rem = round(rem, 2)
     rem_base = round(rem_base, 2)
-    posterior_valor = round(posterior_valor, 2)
 
     presente = None
     saldo = None
@@ -502,10 +505,6 @@ def _composicao_vta_pc(
                 "motivo": "E3: a fonte do ciclo vigente diverge entre Excel e Python; VTA não emitido."}
     if e3_ok and not fisico_ok:
         rem = round(float(e3["abertura"]), 2)
-        # A abertura E3 (BK/T23) é medida em QTD_REM_AJUSTADA_Ck, que já contém as
-        # alterações contratuais posteriores à abertura: a componente própria
-        # dessas alterações não é somada de novo (trava anti-dupla-contagem).
-        posterior_valor = 0.0
     if fisico_ok:
         consumido = round(_tofl(fisico.get("total_valor_consumido")), 2)
         if e3_ok:
@@ -538,22 +537,10 @@ def _composicao_vta_pc(
             "completa e valida; ela PREVALECE sobre a estimativa por PCs "
             "(nenhuma projecao por dias, media de consumo ou subtracao de PCs)."
         )
-    elif rem or prova.get("abertura_completa"):
-        if posterior_valor:
-            # Alteracoes com efeito posterior a abertura entram por componente
-            # proprio, uma unica vez (trava anti-dupla-contagem).
-            execucao.append({
-                "ciclo": vigente,
-                "descricao": (
-                    f"{vigente} alteracoes contratuais posteriores a abertura"
-                ),
-                "valor_base": posterior_valor,
-                "fator_acumulado": fator_vig,
-                "valor_atualizado": posterior_valor,
-                "fonte": "aditivo_posterior_abertura",
-            })
+    elif rem or tem_movimento or prova.get("abertura_completa"):
         saldo = {
-            "descricao": f"{vigente} remanescente na abertura (por item)",
+            "descricao": (f"{vigente} remanescente na abertura ajustado por aditivos (por item)"
+                          if tem_movimento else f"{vigente} remanescente na abertura (por item)"),
             "valor_base": rem_base,
             "fator_acumulado": fator_vig,
             "valor_atualizado": rem,

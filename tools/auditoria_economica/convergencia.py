@@ -109,8 +109,20 @@ def avaliar(caminho: Path) -> dict:
             achados.append("A3N: prova Excel × Python não coincide")
         if b26 not in (None,"") or xl["D35"] not in (None,"") or py["vta"] is not None or py["saldo"] is not None:
             achados.append("A3N: saldo/VTA oficial indevidamente emitido")
-        if not py["formal_bloqueada"] or any(habil.values()):
+        if isinstance(xl["F9"], (int, float)):
+            achados.append(f"A3N: saldo executivo RESULTADOS!F9 = {xl['F9']} com fontes contraditórias")
+        # R11 (12.37): Sumário e Despacho podem sair com resultados parciais; Minuta e
+        # Termo continuam bloqueados, e o Despacho declara o VTA não emitido, sem concluir
+        # aprovação, formalização ou pagamento.
+        formalizacao = {d: v for d, v in habil.items()
+                        if d not in ("sumario_executivo", "despacho_saneador")}
+        if not py["formal_bloqueada"] or any(formalizacao.values()):
             achados.append("A3N: documento liberado apesar do conflito")
+        despacho = textos.get("despacho") or ""
+        if habil.get("despacho_saneador") and not (
+                "RESULTADO NÃO EMITIDO: Valor Total Atualizado (VTA)" in despacho
+                and "não fundamentam aprovação" in despacho):
+            achados.append("A3N: Despacho parcial sem declarar o VTA não emitido")
         sintese = sumario.get("sintese") or {}
         if not sumario.get("disponivel") or any(sintese.get(k) is not None for k in
                 ("vta","vta_previa","vta_saldo_remanescente_atualizado")):

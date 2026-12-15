@@ -230,6 +230,12 @@ CASOS = {
     "E6_AD_novo_sem_execucao_posterior_fin": ("AD_novo_item_C3_apos_ultima_execucao", FIN,
                                               _confirma_movimentos, "oraculo"),
     "E6_AD_novo_sem_execucao_posterior_pc": ("AD_novo_item_C3_apos_ultima_execucao", PC, None, "oraculo"),
+    # 12.37 (E6 Financeiro): item nascido DEPOIS da fotografia do ciclo vigente, com
+    # abertura zero comprovada (inexistente na fotografia, aditivo único, base C4) e
+    # nenhum pagamento desde o nascimento. A referência segura (BD6) aceita a linha
+    # referida à data de inclusão; sem essas provas continua fechando.
+    "E6_AD_novo_pos_fotografia_fin": ("AD_novo_item_C4_apos_fotografia", FIN, _confirma_movimentos, "oraculo"),
+    "E6_AD_novo_pos_fotografia_pc": ("AD_novo_item_C4_apos_fotografia", PC, None, "oraculo"),
     # A1/A3: os VTAs válidos emitem (acima); divergência real continua fechando.
     "A1N_pago_a_maior": ("S2_c4_precluso_intercalado_efeito_parcial", FIN, _pago_a_maior_no_ciclo, "fechado"),
     "A1N_pago_a_menor": ("S2_c4_precluso_intercalado_efeito_parcial", FIN, _pago_a_menor_no_ciclo, "fechado"),
@@ -334,6 +340,25 @@ def _igual(v, esp):
 
 
 @pytest.mark.parametrize("cid", list(CASOS))
+def test_fotografias_demonstrativas_convergem_ou_nao_sao_apresentadas(resultados, cid):
+    """R2 (12.37): fotografias por referência são demonstrativas. Apresentadas só com
+    VTA oficial emitido; então a da referência oficial reproduz B26 ao centavo e o
+    Excel coincide com o recálculo Python em todas as referências."""
+    r, _ = resultados[cid]
+    f = r.get("py.fotografias") or {}
+    if _fechado(r):
+        assert not f.get("disponivel"), (cid, f.get("motivo"))
+        return
+    if not f.get("disponivel"):
+        return
+    assert f["converge_com_vta_oficial"] and not f["divergencias_excel_python"], (cid, f)
+    b26 = D(str(r["MEMORIA_RESULTADOS!B26"]))
+    assert abs(D(str(f["vta_oficial"])) - b26) <= C, (cid, f["vta_oficial"], b26)
+    oficiais = [x for x in f["referencias"] if x.get("oficial")]
+    assert len(oficiais) == 1 and abs(D(str(oficiais[0]["vta_demonstrativo"])) - b26) <= C, (cid, oficiais)
+
+
+@pytest.mark.parametrize("cid", list(CASOS))
 def test_vta_oraculo_ou_falha_fechada(resultados, cid):
     nome, idx, _, expectativa = CASOS[cid]
     r, w = resultados[cid]
@@ -413,6 +438,8 @@ def _assert_a3n(resultados, cid):
     assert r["MEMORIA_RESULTADOS!BF5"] == "BLOQUEADO"
     assert _fechado(r)
     assert all(r["MEMORIA_RESULTADOS!"+a] in (None,"") for a in ("B35","C35","D35"))
+    # 12.37: nem a aba executiva apresenta saldo de fonte contraditória.
+    assert r["RESULTADOS!F9"] == "—", r["RESULTADOS!F9"]
     assert r.get("py.a3n") is True and r.get("py.bloq") is True
     assert r.get("py.saldo") is None and r.get("py.composicao") is None
     assert isinstance(r["MEMORIA_RESULTADOS!D33"], (int,float))
@@ -420,6 +447,27 @@ def _assert_a3n(resultados, cid):
     if cid == "A3N_compensacao_entre_itens":
         assert r["MEMORIA_RESULTADOS!BA2"] == -5
         assert r["MEMORIA_RESULTADOS!BA3"] == 5
+
+
+@pytest.mark.parametrize("cid", ["A3N_posicao_itens_divergente", "A3N_posicao_itens_divergente_mais",
+                                 "A3N_compensacao_entre_itens", "E7N_AD_acr_itens_qtd_contraditoria"])
+def test_a3n_saldo_executivo_f9_nao_publicado(resultados, cid):
+    """12.37: com A3N (inclusive combinada com E7) o saldo canônico está bloqueado; F9 não
+    pode apresentar o saldo de uma das fontes contraditórias."""
+    r, _ = resultados[cid]
+    assert r["MEMORIA_RESULTADOS!BF11"] == "BLOQUEADO"
+    assert r["MEMORIA_RESULTADOS!D35"] in (None, "")
+    assert not isinstance(r["RESULTADOS!F9"], (int, float)), r["RESULTADOS!F9"]
+    assert r.get("py.saldo") is None
+
+
+@pytest.mark.parametrize("cid", ["E3_S3_pc", "E4_S2_itens", "E6_AD_novo_pc"])
+def test_saldo_legitimo_com_vta_indisponivel_segue_em_f9(resultados, cid):
+    """Contraprova: VTA fechado por trava que não contradiz o saldo — F9 = D35 continua."""
+    r, _ = resultados[cid]
+    assert r["MEMORIA_RESULTADOS!BF11"] == "OK" and r["MEMORIA_RESULTADOS!B26"] in (None, "")
+    assert isinstance(r["RESULTADOS!F9"], (int, float))
+    assert abs(r["RESULTADOS!F9"] - r["MEMORIA_RESULTADOS!D35"]) <= 0.005
 
 
 @pytest.mark.parametrize("cid", ["S1_itens","A3_sem_posicao","A3_duplo","A3_zero"])
@@ -584,3 +632,93 @@ def test_selo_do_vta_coerente_com_a_emissao(resultados, cid):
     assert _selo_vta_validado({"vta": selo}) == emitido, (cid, selo, r["MEMORIA_RESULTADOS!B26"])
     assert r.get("py.selo") == selo, (cid, r.get("py.selo"), selo)
     assert (r["RESULTADOS_DETALHE!H8"] == "VALIDADO") == emitido, (cid, r["RESULTADOS_DETALHE!H8"])
+
+
+# ------------------------------------------- 12.37 — fechamento: saldo comprovado pela R11
+@pytest.mark.parametrize("cid", list(CASOS))
+def test_r11_saldo_comprovado_somente_canonico_e_adequacao_sem_teto_sem_ele(resultados, cid):
+    """Fechamento 12.37 (auditoria de RESULTADOS!F9). A R11 só dá o saldo por comprovado
+    (Sumário/Despacho parciais e teto da Adequação) quando o Python reproduz o saldo
+    canônico da Coleta (D35); sem saldo comprovado, a Adequação fica indisponível e sem
+    teto. Antes da correção eram dados por comprovados: E6N_AD_novo_itens_sem_posicao
+    (Python 10.729,34 = abertura x D35 8.830,96; oráculo no corte 8.576,30) e
+    EPE_N_dois_pendentes_pc (PE: 41.017,34 antecipa C2; oráculo 39.258,00)."""
+    from _capacidades_apuracao import ESTADOS_SUFICIENCIA_VALIDOS
+    r, _ = resultados[cid]
+    assert "py.erro" not in r, (cid, r.get("py.erro"))
+    estado = r.get("py.saldo_r11")
+    if estado in ESTADOS_SUFICIENCIA_VALIDOS:
+        d35 = r["MEMORIA_RESULTADOS!D35"]
+        assert isinstance(d35, (int, float)), (cid, d35)
+        assert abs(d35 - r["py.saldo"]) <= 0.005, (cid, d35, r["py.saldo"])
+    else:
+        assert r.get("py.saldo_elegivel") is None, (cid, estado, r.get("py.saldo_elegivel"))
+        assert r.get("py.adequacao_habilitada") is False, (cid, estado)
+    if cid in ("E6N_AD_novo_itens_sem_posicao", "EPE_N_dois_pendentes_pc"):
+        assert estado not in ESTADOS_SUFICIENCIA_VALIDOS, (cid, estado)
+    if cid in ("E1_V3_pc", "E1_V3_fin", "EPE_N_dois_pendentes_pc", "EPE_N_dois_pendentes_fin"):
+        assert not isinstance(r["RESULTADOS!F9"], (int, float)), cid
+    if cid in ("PE_S9_itens", "E4_PE_S9_itens_sem_antes_c2"):
+        assert r["RESULTADOS!F9"] == r["MEMORIA_RESULTADOS!D35"] == 41017.34, cid
+    if cid.startswith("E3R_S3_pc_abertura") or cid in ("V2_pc_so_abertura", "PE_S9_pc_abertura"):
+        # Prova independente pela quantidade física, sem ler o saldo do motor.
+        from oraculo import q2
+        mundo = resultados[cid][1]
+        esperado = sum(q2(mundo.saldo_qtd_corte(i) * D(str(v))) for i, v in mundo.vu0.items())
+        assert r["py.saldo_elegivel"] == float(esperado), (cid, r["py.saldo_elegivel"], esperado)
+    if cid == "PE_S9_pc_abertura":
+        # Abertura em 01/01/2026, 1532 unidades ao VU vigente de 28,21.
+        # O oráculo no corte tem 1454 unidades (78 já consumidas).
+        w = resultados[cid][1]
+        inicio = w.ciclos[-1].inicio
+        esperado = sum((w.contratado_ate(i, w.corte) - w.consumido_antes(i, inicio))
+                       * w.vu_na_data(i, w.corte) for i in w.vu0)
+        assert r["RESULTADOS!F9"] == r["MEMORIA_RESULTADOS!D35"] == float(esperado)
+        assert w.saldo_corte() == D("41017.34")
+
+
+# --------------------------------- 12.37 — fechamento: data do rótulo do saldo (F8)
+_ROTULOS_SALDO = {
+    # cid: (rótulo esperado, data esperada pelo oráculo: "corte" | "inicio" | None)
+    "A3_sem_posicao": ("Saldo estimado", "corte"),                  # antes: abertura 01/01/2027
+    "E6N_AD_novo_itens_sem_posicao": ("Saldo estimado", "corte"),   # antes: abertura 01/01/2027
+    "E4_S2_itens": ("Saldo estimado", "corte"),                     # Itens com posição no corte
+    "E6_AD_novo_sem_execucao_posterior_fin": ("Saldo estimado", "corte"),  # posição; antes 01/12
+    "S1_fin": ("Saldo físico", "corte"),
+    "S1_pc": ("Saldo físico", "corte"),
+    "PE_S9_itens": ("Saldo no corte", "corte"),
+    "PE_S9_pc_abertura": ("Saldo na abertura", "inicio"),
+    "V2_pc_so_abertura": ("Saldo estimado", None),   # PCs sem posição: cobertura dos PCs (B35)
+    "E1_V3_pc": ("Sem abertura ou posição", None),
+    "EPE_N_dois_pendentes_pc": ("Preço indeterminado", None),
+}
+
+
+@pytest.mark.parametrize("cid", list(_ROTULOS_SALDO))
+def test_rotulo_do_saldo_datado_pelo_horizonte_do_valor(resultados, cid):
+    """Fechamento 12.37. A data de RESULTADOS!F8 é o horizonte do valor de F9, não a data
+    da posição de referência: em Itens sem posição, F9 (abertura menos o consumo declarado
+    do ciclo) é o saldo no corte e era datado pela abertura do ciclo (01/01/2027).
+    Valores monetários não mudam: F9 é conferido com o oráculo nos casos derivados."""
+    from openpyxl import load_workbook
+    from harness import RUNS
+
+    r, w = resultados[cid]
+    wb = load_workbook(RUNS / f"gate_{cid}.xlsx", data_only=True, read_only=True)
+    try:
+        f8 = wb["RESULTADOS"]["F8"].value
+        det_b35 = wb["RESULTADOS_DETALHE"]["B35"].value
+    finally:
+        wb.close()
+    titulo, base = _ROTULOS_SALDO[cid]
+    datas = {"corte": w.corte, "inicio": w.ciclos[-1].inicio}
+    if base is not None:
+        assert f8 == f"{titulo} {datas[base].strftime('%d/%m/%Y')}", (cid, f8)
+    elif titulo == "Saldo estimado":
+        # PCs sem posição: execução filtrada até B35 (cobertura dos PCs informados).
+        assert f8 == f"{titulo} {det_b35.strftime('%d/%m/%Y')}", (cid, f8, det_b35)
+    else:
+        assert f8 == titulo, (cid, f8)
+    if cid in ("A3_sem_posicao", "E6N_AD_novo_itens_sem_posicao"):
+        assert det_b35.date() == w.ciclos[-1].inicio < w.corte, (cid, det_b35)  # B35 intacta
+        assert r["RESULTADOS!F9"] == float(w.saldo_corte()), (cid, r["RESULTADOS!F9"])

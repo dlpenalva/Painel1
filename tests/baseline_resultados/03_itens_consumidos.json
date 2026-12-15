@@ -472,7 +472,10 @@
     "Assunto: Saneamento para formalização de atualização contratual - reajuste do Ciclo C1 ([PREENCHER: Nome da empresa contratada])",
     "A CONTRATADA apresentou pedido de atualização contratual em [PREENCHER: Data do pedido], conforme [PREENCHER: Referencia do pedido]. A análise considerou a data-base 01/01/2024, a referência econômica IST (Anatel) e classificou o pedido como TEMPESTIVO, com efeitos financeiros a partir de 01/2024.",
     "Para o cálculo, o percentual de reajuste de cada ciclo é considerado com duas casas decimais, sendo o fator correspondente aplicado aos valores unitários. No ciclo C1, por exemplo, o percentual de 5,12% corresponde ao fator 1,0512.",
+    "RESULTADO NÃO EMITIDO: Percentual de reajuste (informação ausente). Índice ou fator acumulado ausente em: C1.",
+    "RESULTADO NÃO EMITIDO: Valor Total Atualizado (VTA) (informação ausente). Falta base para o cálculo do VTA pelo método selecionado.",
     "Considerando que, no âmbito da presente atualização contratual, os efeitos financeiros relativos ao ciclo C1 são reconhecidos a partir de 01/2024, registra-se que o próximo ciclo de reajuste contratual estará apto a partir de [PREENCHER: Proxima data canonica de reajuste], observados os termos e a periodicidade previstos no contrato, desde que o instrumento jurídico ainda esteja em vigência.",
+    "Não foram emitidos, nesta apuração, resultados indispensáveis à formalização (Percentual de reajuste, Valor Total Atualizado (VTA)). Os resultados parciais apresentados não fundamentam aprovação, formalização do reajuste nem pagamento; após a emissão desses resultados, deverá ser avaliado o prosseguimento da instrução.",
     "Ciclo | Data-base | Data do pedido | Situação | Efeito financeiro | Percentual",
     "C1 | 01/01/2024 | [PREENCHER: Data do pedido] | TEMPESTIVO | A partir de 01/2024 | 5,12%",
     "Retroativo a pagar | [PREENCHER: Valor retroativo a pagar]"

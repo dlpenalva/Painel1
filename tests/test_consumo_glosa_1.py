@@ -249,9 +249,13 @@ def test_4b_vazio_nao_e_zero():
     ("bruto", "esperado"),
     [
         (_ajuste("Valor pago", 105000.0), "REVISAR: VALOR PAGO MAIOR QUE O CALCULADO"),
-        (_ajuste("Glosa", 110000.0), "REVISAR: GLOSA MAIOR QUE O CALCULADO"),
+        # R7 (12.37): mensagem visivel em "valor da deducao"; tipo legado "Glosa" segue lido.
+        # IDs 12.36 preservados (o gate diferencial trata ID ausente como remocao).
+        pytest.param(_ajuste("Glosa", 110000.0), "REVISAR: VALOR DA DEDUCAO MAIOR QUE O CALCULADO",
+                     id="bruto1-REVISAR: GLOSA MAIOR QUE O CALCULADO"),
         (_ajuste("Valor pago", -1.0), "REVISAR: VALOR PAGO NEGATIVO"),
-        (_ajuste("Glosa", -1.0), "REVISAR: GLOSA NEGATIVA"),
+        pytest.param(_ajuste("Glosa", -1.0), "REVISAR: VALOR DA DEDUCAO NEGATIVO",
+                     id="bruto3-REVISAR: GLOSA NEGATIVA"),
         (_ajuste("Valor pago", None), "REVISAR: TIPO DE AJUSTE SEM VALOR"),
         (_ajuste("", 90000.0), "REVISAR: VALOR INFORMADO SEM TIPO DE AJUSTE"),
         (_ajuste("Desconto", 90000.0), "REVISAR: TIPO DE AJUSTE INVALIDO"),

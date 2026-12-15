@@ -42,6 +42,7 @@ MODO_INCREMENTAL = "Último VTA formalizado"
 MOTIVO_E1 = ("VTA não emitido (Financeiro/PCs): saldo remanescente sem fonte — falta a fotografia "
              "completa do ciclo vigente (itens_Remanesc) e não há posição atual válida "
              "(CICLO_EM_EXECUCAO) na data de corte. Ausência de informação não é saldo zero.")
+ROTULO_SALDO_A3N = "Saldo nao emitido: fontes de posicao contraditorias (A3N)"
 MOTIVO_E3 = ("VTA PCs não emitido: há consumo entre a fotografia do ciclo vigente e o início do "
              "efeito financeiro do próprio ciclo; a posição física aplicaria a esse consumo um "
              "reajuste ainda não devido. Informe a fotografia na data do início do efeito ou use "
@@ -193,6 +194,12 @@ def instalar_travas_economicas(wb) -> None:
     for addr in ("B35", "C35", "D35"):
         _envolver(m, addr, '$BF$11="BLOQUEADO"', '""')
     det = wb["RESULTADOS_DETALHE"]
+    # 12.37 (Coleta 12.18): o saldo da aba executiva (RESULTADOS!F9, G5 e B64 leem
+    # SALDO_REMANESCENTE_ATUAL = B38) segue o mesmo bloqueio A3N do saldo canônico.
+    # B36/B37 (executado e abertura) permanecem para conferência.
+    a3n = 'MEMORIA_RESULTADOS!$BF$11="BLOQUEADO"'
+    _envolver(det, "B38", a3n, '""')
+    _envolver(det, "C38", a3n, f'"{ROTULO_SALDO_A3N}"')
     _envolver(det, "B3", trava, '"REVISE"')
     res = wb["RESULTADOS"]
     _envolver(res, "D20", trava, "MEMORIA_RESULTADOS!$BF$6")

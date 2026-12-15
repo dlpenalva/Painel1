@@ -23,6 +23,12 @@ CENARIOS = {
     "S1Z_c4_execucao_ate_out2026": ([.0512, .04, .0392, -.015],
         [date(2024,1,1), date(2025,1,1), date(2026,1,1), date(2027,1,1)], "10.33", 1000,
         lambda m: 7 if m < date(2026, 11, 1) else 0, date(2027,12,31)),
+    # 12.37 (E6 Financeiro, item nascido após a fotografia do ciclo vigente): S1 com a
+    # execução encerrada em fev/2027 — pagamentos no ciclo vigente (C4, fotografia
+    # 01/01/2027) até fev/2027 e R$ 0,00 explícito nas competências seguintes.
+    "S1Y_c4_execucao_ate_fev2027": ([.0512, .04, .0392, -.015],
+        [date(2024,1,1), date(2025,1,1), date(2026,1,1), date(2027,1,1)], "10.33", 1000,
+        lambda m: 7 if m < date(2027, 3, 1) else 0, date(2027,12,31)),
     "S2_c4_precluso_intercalado_efeito_parcial": ([.05, 0, .03, .04],
         [date(2024,1,1), None, date(2026,4,1), date(2027,1,1)], "10.00", 1000, lambda m: 10, date(2027,12,31)),
     "S3_c3_corte_no_meio_efeito_parcial": ([.06, .045, .0317],
@@ -104,6 +110,11 @@ ADITIVOS = {
     # depois do último PC/pagamento; nenhum valor de execução pode contê-lo.
     "AD_novo_item_C3_apos_ultima_execucao": _com_aditivos(
         "S1Z_c4_execucao_ate_out2026", [("I2", date(2026, 11, 15), 200)], {"I2": ("20.00", 3)}),
+    # 12.37 — E6 Financeiro/PCs: o item novo (base C4) nasce em 15/03/2027, DEPOIS da
+    # fotografia do ciclo vigente (01/01/2027) e depois do último pagamento (fev/2027).
+    # Abertura zero comprovada: o item não existia na fotografia (q0 = 0, aditivo único).
+    "AD_novo_item_C4_apos_fotografia": _com_aditivos(
+        "S1Y_c4_execucao_ate_fev2027", [("I2", date(2027, 3, 15), 200)], {"I2": ("20.00", 4)}),
     # 12.36 — novo item em preço da base C0 (fator integral correto, sem E6).
     "AD_novo_item_C0": _com_aditivos(
         "S1_c4_vu_quebrado_negativo", [("I2", date(2026, 3, 15), 200)], {"I2": ("20.00", 0)},

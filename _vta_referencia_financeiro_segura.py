@@ -87,6 +87,26 @@ def _preco_c4(wb):
     return {'status':'BLOQUEADO' if falhas else 'OK','motivo':MOTIVO_P if falhas else '',
             'percentuais':valores,'fator_historico':float(fatores[-1]),'itens':itens,'falhas':falhas}
 
+def _nascido_apos_foto(wb, r, j, k, foto, corte):
+    """12.37 (E6 Financeiro): abertura zero comprovada de item incluído após a fotografia.
+
+    Mesma prova de BD6, a partir das fontes: o item não existia na fotografia
+    do ciclo vigente, nasceu nele por aditivo com data efetiva entre a
+    fotografia e o corte, e os movimentos do período são esses aditivos.
+    """
+    pos=wb['posicao_contratual']; w=wb['CICLO_EM_EXECUCAO']
+    try:
+        inclusao=_data(pos.cell(r,27).value)
+        return (_id(pos.cell(r,1).value)==_id(w.cell(j,1).value)
+                and _n(w.cell(j,2).value) and _d(w.cell(j,2).value)==0
+                and _n(pos.cell(r,25).value) and int(pos.cell(r,25).value)==k
+                and _n(pos.cell(r,33+k).value) and _d(pos.cell(r,33+k).value)==0
+                and inclusao is not None and foto is not None and corte is not None and foto<inclusao<=corte
+                and _n(w.cell(j,9).value) and _n(pos.cell(r,28+k).value)
+                and _d(w.cell(j,9).value)==_d(pos.cell(r,28+k).value))
+    except (ValueError,InvalidOperation,TypeError):
+        return False
+
 def auditar_referencia(wb, conferencia=None):
     # Somente estrutura oficial reconhecível; outros leitores têm seus gates.
     if not all(x in wb.sheetnames for x in ('CONTROLE','parametros','MEMORIA_RESULTADOS','financeiro','itens_Remanesc','historico_VU','posicao_contratual','aditivos')):
@@ -117,7 +137,8 @@ def auditar_referencia(wb, conferencia=None):
                 i=ir.cell(r,1).value
                 if i in (None,''): continue
                 j=r+11; ident=_id(i)
-                if ident in vistos or _id(w.cell(j,1).value)!=ident or _id(h.cell(r,1).value)!=ident or w.cell(j,11).value!='OK' or w.cell(j,16).value!=c['B2'].value or _data(w.cell(j,17).value)!=foto:
+                na_foto=w.cell(j,16).value==c['B2'].value and _data(w.cell(j,17).value)==foto
+                if ident in vistos or _id(w.cell(j,1).value)!=ident or _id(h.cell(r,1).value)!=ident or w.cell(j,11).value!='OK' or not (na_foto or _nascido_apos_foto(wb,r,j,int(c['B2'].value[1]),foto,corte)):
                     raise ValueError('item ou referência divergente')
                 vistos.add(ident); n+=1
                 q,vu,original=(_d(v) for v in (w.cell(j,3).value,w.cell(j,5).value,ir.cell(r,3).value))
@@ -154,7 +175,21 @@ def instalar_referencia_segura(wb):
     # T20 pode retornar texto vazio antes de definir o ciclo. Não executar
     # INDEX nessa condição; a ausência não é prova de referência.
     sem_ciclo = 'AND(NOT(ISNUMBER($T$20)),$T$20="")'
-    m['BD6']=f'=IF({sem_ciclo},"",SUMPRODUCT(--({ids}<>""),--ISNUMBER({fs}),--({ps}=CONTROLE!$B$2),--({qs}={foto}),--({ks}="OK")))'
+    # 12.37 (E6 Financeiro): item nascido DEPOIS da fotografia do ciclo vigente.
+    # Abertura zero só com prova: sem quantidade na referência (B=0), nascimento
+    # no ciclo vigente (Y), inexistente na abertura (QTD_CONTRATUAL_ABERTURA=0),
+    # inclusão efetiva entre a fotografia e o corte (AA) e movimentos do período
+    # (I) iguais aos aditivos posteriores à abertura. Sem isso, continua fechando.
+    pcx='posicao_contratual!'
+    bs=c+'$B$13:$B$211'; is_=c+'$I$13:$I$211'
+    abertura_pc=f'INDEX({pcx}$AG$2:$AK$200,0,$T$20+1)'
+    posterior_pc=f'INDEX({pcx}$AB$2:$AF$200,0,$T$20+1)'
+    inclusao=f'{pcx}$AA$2:$AA$200'
+    nasc=(f'ISNUMBER({bs})*({bs}=0)*({pcx}$A$2:$A$200={ids})*({pcx}$Y$2:$Y$200=$T$20)'
+          f'*ISNUMBER({abertura_pc})*({abertura_pc}=0)*ISNUMBER({inclusao})*({inclusao}>{foto})'
+          f'*({inclusao}<={corte})*ISNUMBER({is_})*ISNUMBER({posterior_pc})*({is_}={posterior_pc})')
+    m['BD6']=(f'=IF({sem_ciclo},"",SUMPRODUCT(--({ids}<>""),--ISNUMBER({fs}),--({ks}="OK"),'
+              f'--((({ps}=CONTROLE!$B$2)*({qs}={foto})+{nasc})>0)))')
     # A1: comparar na base econômica efetivamente paga, sem o reajuste
     # em apuração. Ciclos anteriormente formalizados (COMPUTA=Não)
     # já integram C da aba financeiro. Não presumir fator de ciclo

@@ -37,7 +37,7 @@ def projetar_parcelas_documentais(objeto,leitura=None,campos_nc=()):
         ("saldo_remanescente","Saldo remanescente atualizado"),
         ("saldo_comprometido","Saldo comprometido — incluído no remanescente"),
         ("saldo_disponivel","Saldo disponível — incluído no remanescente"),
-        ("glosa","Glosa/dedução definitiva — informativa"),
+        ("glosa","Dedução definitiva — informativa"),
         ("parcela_nao_elegivel","Parcela não elegível — informativa"),
         ("movimentos_liquidos","Movimentos líquidos adicionais"),
     )

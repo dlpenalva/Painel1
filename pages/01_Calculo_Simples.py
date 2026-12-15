@@ -564,7 +564,7 @@ def gerar_modelo_consumo_itens_ciclo_excel(dados_admissibilidade):
             ('Método de apuração', 'Consumo por Itens/Ciclo'),
             ('Índice apurado na Etapa 1', indice_etapa_1),
             ('Premissa de equivalência fiscal', 'Confirmada pela fiscalização: o consumo por item/ciclo corresponde à execução demandada, medida/aprovada e faturável.'),
-            ('Ressalvas sobre divergências financeiras', 'Sem ressalvas informadas quanto a glosas, multas, descontos, retenções, notas substituídas ou divergências entre consumo, medição, faturamento e pagamento.'),
+            ('Ressalvas sobre divergências financeiras', 'Sem ressalvas informadas quanto a deduções definitivas, multas, descontos, retenções, notas substituídas ou divergências entre consumo, medição, faturamento e pagamento.'),
             ('Observação do cl8us', 'Planilha destinada à apuração itemizada por consumo/ciclo, sem base financeira mensal por competência. Os efeitos financeiros constam de forma destacada na aba CICLOS_APURADOS.'),
         ]
         ws.write(4, 0, 'Campo', fmt_header)

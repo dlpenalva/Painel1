@@ -158,8 +158,13 @@ from pathlib import Path
 # 12.36 / Coleta 12.17: Financeiro com aditivos (posicao + confirmacao
 # financeiro!R77) e resolucao das travas E3/E4/E6 (Itens)/E7 por evidencia
 # temporal e de base economica; sem evidencia, travas 12.33 intactas.
-CL8US_VERSION = "12.36"
-COLETA_VERSION = "12.17"
+# 12.37 / Coleta 12.18: pacote integrado R2 (fotografias economicas por
+# referencia, demonstrativas), R7 (terminologia de deducoes), R8 (potencial
+# positivo x liquido tecnico), R9/R11 (suficiencia por resultado e documentos
+# parciais), R10 (natureza dos valores da adequacao) e E6 Financeiro (item
+# nascido apos a fotografia com abertura zero comprovada).
+CL8US_VERSION = "12.37"
+COLETA_VERSION = "12.18"
 # Modelos de Coleta da familia 11.x aceitos SEM adaptacao: o 11.1 so acrescentou
 # um quadro informativo na RESULTADOS/MEMORIA_RESULTADOS (formulas); a Coleta 11.0
 # nao o possui e continua valida. A 11.2 so separa a apresentacao (RESULTADOS
@@ -193,7 +198,7 @@ COLETA_VERSION = "12.17"
 # opcional de C13:C211; as coordenadas de leitura sao as mesmas.
 COLETA_VERSOES_ACEITAS = (
     "11.0", "11.1", "11.2", "11.3", "11.4", "11.5", "11.6", "11.7", "11.8", "11.9",
-    "12.0", "12.1", "12.2", "12.3", "12.4", "12.5", "12.6", "12.7", "12.8", "12.9", "12.10", "12.11", "12.12", "12.13", "12.14", "12.15", "12.16", "12.17",
+    "12.0", "12.1", "12.2", "12.3", "12.4", "12.5", "12.6", "12.7", "12.8", "12.9", "12.10", "12.11", "12.12", "12.13", "12.14", "12.15", "12.16", "12.17", "12.18",
 )
 # Coletas que carregam o motor da 12.14 (posicao PC/Itens, saldo temporal
 # comum e GUIA_VISUAL). A 12.15 acrescenta A3N e a declaracao de consumo;
@@ -201,7 +206,9 @@ COLETA_VERSOES_ACEITAS = (
 # marcador literal "12.14" passam a aceitar exatamente este conjunto.
 # 12.16 preserva o motor e as coordenadas da linhagem 12.14/12.15.
 # 12.17 acrescenta colunas fora das coordenadas de leitura (BH:BN, BP, AQ:AT).
-COLETA_VERSOES_MOTOR_1214 = ("12.14", "12.15", "12.16", "12.17")
+# 12.18 so muda formulas/rotulos (GRAFICOS bloco 8, BD6, terminologia R7):
+# mesmas coordenadas de leitura.
+COLETA_VERSOES_MOTOR_1214 = ("12.14", "12.15", "12.16", "12.17", "12.18")
 # Marcadores publicos ANTERIORES a camada tecnica RESULTADOS_DETALHE: so neles
 # a RESULTADOS ainda e a aba tecnica. Qualquer outro marcador (11.2 ou
 # posterior) exige RESULTADOS_DETALHE (fail-closed). Arquivos PRE_11 nao tem
@@ -215,7 +222,7 @@ COLETA_COMPATIBILIDADE_ANTERIORES = 2
 
 # Fallback conservador da ultima publicacao confirmada antes deste hotfix.
 # Quando o Git esta disponivel, este valor nunca prevalece sobre o commit real.
-ATUALIZADO_EM_FALLBACK = "12/12/2026 18:00"
+ATUALIZADO_EM_FALLBACK = "14/12/2026 18:00"
 
 
 def _data_ultimo_commit() -> str | None:

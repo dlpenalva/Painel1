@@ -58,7 +58,10 @@ jobs:
   gate-economico-oraculo-libreoffice:
     runs-on: ubuntu-latest
     # 12.36: +10 Coletas da homologação operacional (recálculo e convergências).
-    timeout-minutes: 75
+    # 12.37: na main o job já levava 73 min de 75; com 426 casos e a instalação do
+    # LibreOffice variando de 0,5 a 7 min, o limite cancelava a homologação 12.36.
+    # Só o tempo máximo muda: etapas, contagens e asserções seguem iguais.
+    timeout-minutes: 110
     env:
       RUN_AUDITORIA_LO: '1'
       RUN_EXCEL_INTEGRATION: '0'
@@ -100,7 +103,16 @@ jobs:
           # E6 em Financeiro/PCs (item novo sem consumo: fecha; sem PC/pagamento desde o
           # nascimento do item: = oráculo): 308 -> 324. E3 pela abertura com aditivos no ciclo
           # vigente (acréscimo antes do efeito, supressão depois): 324 -> 332.
-          assert len(cases) == 332, f'Cobertura inesperada: {len(cases)}'
+          # 12.37: E6 Financeiro/PCs com item nascido após a fotografia (2 cenários x 4
+          # testes) e propriedade das fotografias econômicas R2 em todos os 79 cenários:
+          # 332 -> 419 (nenhum removido). A3N: saldo executivo RESULTADOS!F9 não publicado
+          # nos quatro cenários contraditórios (inclusive E7N) e contraprova de saldo legítimo
+          # com VTA indisponível (3): 419 -> 426. Fechamento 12.37: saldo dado por comprovado
+          # pela R11 só quando Python = D35, e Adequação sem teto sem ele, nos 79 cenários
+          # (E6N_AD_novo_itens_sem_posicao e EPE_N_dois_pendentes_pc): 426 -> 505.
+          # Fechamento definitivo 12.37: data do rótulo do saldo (RESULTADOS!F8) pelo
+          # horizonte do valor em 11 cenários (Itens sem posição e controles): 505 -> 516.
+          assert len(cases) == 516, f'Cobertura inesperada: {len(cases)}'
           assert all(c.find('failure') is None and c.find('error') is None for c in cases)
           permitidos = {f'test_composicao_resultados_fecha_com_vta[{id}]' for id in ('AD_acr_fin','AD_sup_fin')}
           pulados = {c.get('name') for c in cases if c.find('skipped') is not None}
@@ -119,8 +131,9 @@ jobs:
           from test_economia_independente_libreoffice import CASOS
           # Uma planilha gate_<id>.xlsx por cenário de CASOS. 12.36: 40 + 23 = 63; fechamento
           # (efeito pós-corte, BP8, E6 Financeiro/PCs) e correção pós-auditoria (E3 pela
-          # abertura com aditivos): 63 -> 77. Trava explícita: cenário removido reprova.
-          assert len(CASOS) == 77, f'Inventário de cenários inesperado: {len(CASOS)}'
+          # abertura com aditivos): 63 -> 77; 12.37 (E6 item nascido após a fotografia,
+          # Financeiro e PCs): 77 -> 79. Trava explícita: cenário removido reprova.
+          assert len(CASOS) == 79, f'Inventário de cenários inesperado: {len(CASOS)}'
           with open('gate-casos.txt', 'w', encoding='utf-8') as f:
               f.write(''.join(f'gate_{c}.xlsx\n' for c in sorted(CASOS)))
           PY
@@ -134,7 +147,7 @@ jobs:
           esperados = set(Path('gate-casos.txt').read_text(encoding='utf-8').split())
           caminhos = sorted((Path(os.environ['AUD_TMP']) / 'runs').glob('gate_*.xlsx'))
           # Exatamente as planilhas do inventário oficial: nenhuma faltando nem sobrando.
-          assert len(esperados) == 77 and {p.name for p in caminhos} == esperados, \
+          assert len(esperados) == 79 and {p.name for p in caminhos} == esperados, \
               sorted({p.name for p in caminhos} ^ esperados)
           saida = [avaliar(p) for p in caminhos]
           Path('convergencia-economica.json').write_text(json.dumps(saida, default=str, ensure_ascii=False, indent=2), encoding='utf-8')
@@ -151,8 +164,8 @@ jobs:
         run: |
           set -euo pipefail
           ls "$AUD_TMP"/runs/gate_*.xlsx > web-lista.txt
-          # Mesmo conjunto do inventário oficial (gate-casos.txt, 77 cenários), nome a nome.
-          test "$(wc -l < gate-casos.txt)" -eq 77
+          # Mesmo conjunto do inventário oficial (gate-casos.txt, 79 cenários), nome a nome.
+          test "$(wc -l < gate-casos.txt)" -eq 79
           diff <(xargs -n1 basename < web-lista.txt | LC_ALL=C sort) <(LC_ALL=C sort gate-casos.txt)
           # 12.36: cada campo pelo rótulo contra a célula que o define (VTA = B26 = Python;
           # retroativo = C9; percentual/índice/ciclos; composição parcela a parcela: execução
@@ -162,7 +175,7 @@ jobs:
           import json
           d = json.load(open('convergencia-web.json', encoding='utf-8'))
           esperados = set(open('gate-casos.txt', encoding='utf-8').read().split())
-          assert len(d) == len(esperados) == 77, (len(d), len(esperados))
+          assert len(d) == len(esperados) == 79, (len(d), len(esperados))
           assert {r['arquivo'] for r in d} == esperados, sorted({r['arquivo'] for r in d} ^ esperados)
           achados = [(r['arquivo'], r['achados']) for r in d if r['achados']]
           assert not achados, achados

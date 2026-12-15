@@ -26,6 +26,15 @@ import pandas as pd
 import streamlit as st
 
 from _ui_utils import render_cabecalho_pagina
+# R10 (12.37): natureza dos valores (obrigação, estimativa, simulação, limite, potencial).
+from _impacto_futuro_1237 import (
+    avaliar_evidencia,
+    classificar_impacto_futuro,
+    cobertura_financeiro,
+    cobertura_pcs,
+    linhas_texto,
+    texto_cobertura,
+)
 # A matematica vive no motor de dominio. Os adaptadores de view-model (formatacao
 # e preparacao de dados, delegando ao motor) vivem em _adequacao_ui.
 from _adequacao_orcamentaria import (
@@ -226,7 +235,14 @@ medidas_pc = bool(consolidado_ad.get("medidas_pc_aplicaveis"))
 data_corte_canonica = _as_date((consolidado_ad.get("fora_do_corte") or {}).get("data_corte"))
 medidas_potencial = bool(medidas_pc or consolidado_ad.get("medidas_potencial_aplicaveis"))
 classe_economica=consolidado_ad.get("classificacao_economica") or {}
-retroativo_potencial = consolidado_ad.get("retroativo_potencial") if medidas_potencial else None
+# R8 (12.37): o cenario com potencial usa o potencial POSITIVO apurado; o
+# liquido tecnico (que abateria negativos nao confirmados) nao o substitui.
+retroativo_potencial = (
+    (consolidado_ad.get("retroativo_potencial_positivo")
+     if consolidado_ad.get("retroativo_potencial_positivo") is not None
+     else consolidado_ad.get("retroativo_potencial"))
+    if medidas_potencial else None
+)
 valor_em_analise_pc = consolidado_ad.get("valor_atualizado_em_analise") if medidas_pc else None
 # Saldo contratual elegivel (Cl8us 12.20): limita a projecao futura, na mesma
 # base economica dela (sem o reajuste). Nunca derivado do VTA; ausencia != zero.
@@ -714,6 +730,15 @@ with tab_proj:
         pares_hist = pares_de_financeiro(fin_por_comp)
     _ultima_comp_data_cad = ultima_comp.to_timestamp().date() if ultima_comp is not None else None
     cadencia = inferir_cadencia(pares_hist, ciclos_cad, _ultima_comp_data_cad)
+    # R10 (12.37): a mesma régua de evidência (quatro critérios de 12.23) vale
+    # para PCs e Financeiro. Zero declarado ≠ mês sem informação.
+    if origem_pc:
+        cobertura_hist = cobertura_pcs(base_pc_cenario)
+    else:
+        cobertura_hist = cobertura_financeiro(
+            zip(fin_por_comp["_periodo"], fin_por_comp["valor"]) if not fin_por_comp.empty else [])
+    evidencia_media = avaliar_evidencia("PCs" if origem_pc else "Financeiro", cobertura_hist,
+                                        cadencia, saldo_elegivel, len(periodos))
 
     OPCOES_PREMISSA = ["Automática (cadência histórica)", "Mensal (média)", "Por ciclo", "Manual"]
     premissa_proj = st.radio("Premissa de projeção", OPCOES_PREMISSA, horizontal=True,
@@ -759,12 +784,10 @@ with tab_proj:
             usar_media = True
             premissa_rotulo = f"Automática — {cadencia['rotulo']}"
         elif cadencia["padrao"] == CADENCIA_IRREGULAR:
-            evidencia_media = avaliar_evidencia_media_irregular_pc(
-                base_pc_cenario if origem_pc else None, cadencia,
-                saldo_elegivel, len(periodos))
-            # A via automatica sem cadencia e restrita a PCs. A avaliacao
-            # nunca presume mensalidade apenas porque ha saldo elevado.
-            if origem_pc and evidencia_media["apta"] and not erro_vigencia:
+            # R10 (12.37): PCs e Financeiro pela mesma régua (evidencia_media
+            # acima). A avaliacao nunca presume mensalidade por saldo elevado.
+            unidade_hist = "PCs" if origem_pc else "competências com pagamento"
+            if evidencia_media["apta"] and not erro_vigencia:
                 base_por_mes = base_prudencial_irregular(
                     media_ref, len(periodos), saldo_elegivel)
                 if base_por_mes is not None:
@@ -772,13 +795,15 @@ with tab_proj:
                         p.to_timestamp().date(): base_por_mes for p in periodos}
                     media_irregular = True
                     premissa_rotulo = (
-                        "Automática — cenário pela média de PCs; baixa confiabilidade")
+                        "Automática — cenário pela média de "
+                        + ("PCs" if origem_pc else "competências financeiras")
+                        + "; baixa confiabilidade")
                     st.error(
                         "**HISTÓRICO IRREGULAR: PROJEÇÃO POR MÉDIA PARA PLANEJAMENTO.**\n\n"
                         f"{explicar_meses_de_movimento_por_ciclo(cadencia, origem_pc)}\n\n"
-                        f"A amostra reúne {evidencia_media['quantidade_pcs']} PCs em "
-                        f"{evidencia_media['meses_historico']} meses de histórico, "
-                        f"com compras em {evidencia_media['meses_com_pc']} meses. "
+                        f"A amostra reúne {evidencia_media['quantidade_pcs']} {unidade_hist} em "
+                        f"{evidencia_media['meses_historico']} meses de histórico conhecido, "
+                        f"com execução em {evidencia_media['meses_com_pc']} meses. "
                         "Como há dados suficientes para uma estimativa agregada, "
                         "o sistema utiliza a média histórica, respeitando o saldo "
                         "elegível. O rateio pelos meses futuros é apenas um cenário "
@@ -788,8 +813,7 @@ with tab_proj:
                 base_cadencia = {}
                 irregular_sem_projecao = True
                 premissa_rotulo = "Automática — histórico irregular; futuro não determinado"
-                motivos = ("; ".join(evidencia_media["motivos"])
-                           if origem_pc else "a origem financeira não atende à regra de PCs")
+                motivos = "; ".join(evidencia_media["motivos"]) or "projeção não determinada"
                 st.error(
                     "**HISTÓRICO SEM PERIODICIDADE SUFICIENTE PARA PROJEÇÃO AUTOMÁTICA.**\n\n"
                     f"{explicar_meses_de_movimento_por_ciclo(cadencia, origem_pc)}\n\n"
@@ -1101,6 +1125,25 @@ with tab_result:
     elif medidas_potencial:
         st.caption("Retroativo potencial não localizado nesta apuração.")
 
+    # R10 (12.37): cada valor com a sua natureza; simulação e limite nunca
+    # integram o total a readequar nem recomendam execução recorrente.
+    classificacao_r10 = classificar_impacto_futuro(
+        origem="PCs" if origem_pc else "Financeiro", evidencia=evidencia_media,
+        cobertura=cobertura_hist, saldo_elegivel=saldo_elegivel,
+        qtd_meses_futuros=len(periodos), fator_reajuste=fator_reajuste,
+        retroativo_reconhecido=retroativo,
+        potencial_positivo=(retroativo_potencial if medidas_potencial else None),
+        futuro_determinado=futuro_determinado,
+        diferenca_futura=resultado_adequacao.get("diferenca_futura"),
+        base_futuro=str(premissa_rotulo).lower(), vigencia_valida=not erro_vigencia)
+    with st.expander("Natureza dos valores — obrigação, estimativa, simulação e limite",
+                     expanded=False):
+        for _it in classificacao_r10["itens"]:
+            _v = (moeda(_it["valor"]) if _it["disponivel"] and _it["valor"] is not None
+                  else "não apresentado")
+            st.markdown(f"**{_it['rotulo']}:** {_v} — {_it['observacao']}")
+        st.caption(texto_cobertura(classificacao_r10["cobertura"], classificacao_r10["origem"]))
+
     st.markdown("**Programação por exercício**")
     if medidas_potencial:
         st.caption(f"A programação representa a {ROTULO_COMPLEMENTACAO.upper()}. O retroativo "
@@ -1269,7 +1312,10 @@ with tab_siga:
         f"prudencial): {potencial_txt}\n\n"
         f"Diferença futura projetada para {qtd_meses} meses: {diferenca_txt}\n\n"
         "Cenário de planejamento considerando eventual reconhecimento do retroativo potencial: "
-        f"{cenario_txt}\n"
+        f"{cenario_txt}\n\n"
+        "5. Natureza dos valores (somente a obrigação reconhecida e a estimativa compõem o total):\n\n"
+        + "\n".join(linhas_texto(classificacao_r10, moeda)) + "\n"
+        + texto_cobertura(classificacao_r10["cobertura"], classificacao_r10["origem"]) + "\n"
     )
 
     # SINCRONIZACAO FORCADA (bug reproduzido em producao no PR #83): um
@@ -1291,6 +1337,7 @@ with tab_siga:
         contrato_txt, contratada_txt, clausula_txt, vigencia_txt,
         retroativo_txt, qtd_meses, diferenca_txt, complementacao_txt,
         potencial_txt, cenario_txt, programacao_txt, media_irregular,
+        tuple(linhas_texto(classificacao_r10, moeda)),
     )
     if st.session_state.get("adequacao_v3_siga_assinatura") != assinatura_siga:
         st.session_state["adequacao_v3_siga_texto_area"] = texto_siga

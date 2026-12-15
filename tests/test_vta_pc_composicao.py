@@ -210,3 +210,68 @@ def test_pc_temporal_mantem_historico_sem_duplicar_execucao():
     assert comp["saldo_remanescente"]["valor_atualizado"]==GOLDEN["C4_REM"]-1000
     leitura["saldo_temporal_comum"]["pc_aplicavel"]=False
     assert not C.montar_composicao_vta(leitura)["disponivel"]
+
+
+def test_pc_1218_item_novo_exige_prova_e_preserva_composicao():
+    from datetime import date
+    from _pc_posicao_1214 import ler_prova_posicao_pc, formula_prova_pc
+
+    wb = _wb_prova_pc()
+    wb["CONTROLE"]["B16"] = "12.18"
+    rem = wb.create_sheet("itens_Remanesc")
+    rem["A2"], rem["A3"] = "1", "2"
+    pos = wb.create_sheet("posicao_contratual")
+    pos["A3"], pos["Y3"], pos["AA3"] = "2", 4, date(2026, 9, 1)
+    pos["AK3"], pos["AF3"] = 0, 200
+    ce = wb["CICLO_EM_EXECUCAO"]
+    ce["K13"], ce["K14"] = "OK", "OK"
+    ce["A14"], ce["B14"], ce["I14"] = "2", 0, 200
+    ce["F14"], ce["G14"] = 0, 4000
+    ce["P14"], ce["Q14"] = "C3", date(2025, 8, 1)
+    wb["aditivos"]["A2"], wb["aditivos"]["B2"] = "2", pos["AA3"].value
+    assert "$BD$6=" in formula_prova_pc()
+    prova = ler_prova_posicao_pc(wb)
+    assert prova["atual"] and prova["linhas_nascidas_apos_foto"] == [14]
+    from _ciclo_em_execucao import validar_posicao_ciclo_lida
+    item = dict(item="2", origem_linha=14, remanescente_inicio=0,
+                alteracoes_liquidas_periodo=200, remanescente_atual=200,
+                ciclo_referencia="C3", data_referencia=ce["Q14"].value,
+                quantidade_consumida=0, vu_atualizado=20, check_fisico=0)
+    dados = dict(ciclo="C4", data_inicio=date(2026, 1, 1), data_fim=date(2026, 12, 31),
+                 data_posicao=ce["D5"].value, itens=[item])
+    assert not validar_posicao_ciclo_lida(**dados)["valido"]
+    linhas = frozenset(prova["linhas_nascidas_apos_foto"])
+    validacao = validar_posicao_ciclo_lida(**dados, nascimentos_pc=linhas)
+    assert validacao["valido"] and validacao["total_valor_remanescente"] == 4000
+    assert validacao["total_valor_consumido"] == 0
+    item["remanescente_atual"] = 201
+    assert not validar_posicao_ciclo_lida(**dados, nascimentos_pc=linhas)["valido"]
+    for ws, key, invalido in ((ce, "I14", 199), (pos, "AK3", None),
+                              (ce, "G14", None), (ce, "K14", "ERRO"),
+                              (wb["CONTROLE"], "B16", "12.17"),
+                              (ce, "D5", date(2026, 8, 31))):
+        original = ws[key].value
+        ws[key] = invalido
+        assert not ler_prova_posicao_pc(wb)["atual"], key
+        ws[key] = original
+
+
+def test_pc_aditivo_apos_foto_nao_e_execucao():
+    leitura = _leitura(pcs={"C3": 3714.24})
+    leitura["posicao_contratual"]["itens"] = [
+        {"ITEM": 1, "VU_ORIGINAL": 10.33, "QTD_REM_ABERTURA_C4": 664},
+        {"ITEM": 2, "VU_ORIGINAL": 20, "QTD_REM_ABERTURA_C4": 0,
+         "ALTERACAO_POSTERIOR_ABERTURA_C4": 200, "QTD_REM_AJUSTADA_C4": 200},
+    ]
+    leitura["historico_vu"]["itens"] = [
+        {"item": 1, "vu_ciclos": {"VU_C4": 11.56}},
+        {"item": 2, "vu_ciclos": {"VU_C4": 20}},
+    ]
+    leitura["ciclo_em_execucao"] = dict(disponivel=True, valido=True, completo=True,
+        total_valor_consumido=14*11.56, total_valor_remanescente=650*11.56+200*20)
+    for atual, execucao, saldo in ((False, 3714.24, 11675.84), (True, 3876.08, 11514)):
+        leitura["prova_posicao_pc_1214"] = dict(abertura_completa=True, atual=atual)
+        comp = C.montar_composicao_vta(leitura)
+        assert comp["total_execucao_atualizada"] == execucao
+        assert comp["saldo_remanescente"]["valor_atualizado"] == saldo
+        assert comp["vta_composicao"] == 15390.08

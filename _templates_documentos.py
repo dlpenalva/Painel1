@@ -317,28 +317,20 @@ def _adicionar_box_retroativos(doc: Document, dados: dict, *, saneador: bool) ->
         return
     reconhecido = _num_ou_none(situacao.get("reconhecido"))
     em_analise = _num_ou_none(situacao.get("em_analise"))
-    potencial = _num_ou_none(situacao.get("potencial"))
-    # PC-VTA-POT-TOTAL-1: o apurado LIQUIDO (`potencial`) e o INCORPORADO ao
-    # VTA sao medidas diferentes quando ha parcela potencial negativa.
-    # Publicar as duas sob o mesmo rotulo produziria dois numeros distintos
-    # chamados "retroativo potencial" no mesmo documento.
+    # R8 (12.37): o quadro publica o potencial POSITIVO apurado e, em linha
+    # propria, o NEGATIVO nao confirmado. O liquido tecnico nao e apresentado
+    # no lugar do positivo; o negativo nao compensa o positivo nem reduz o VTA.
+    potencial, potencial_negativo, _liquido = _potencial_partes(situacao)
+    ha_negativo = potencial_negativo is not None and round(potencial_negativo, 2) < 0
+    reconhecido_negativo = _num_ou_none(situacao.get("reconhecido_negativo"))
     incorporado = _num_ou_none(dados.get("vta_retroativo_potencial"))
     # RP-1: parcela do potencial ja contemplada na execucao/saldo atualizados
     # do ciclo vigente (nao somada de novo). Entra na discriminacao.
     contemplado = _contemplado(dados) or 0.0
-    discriminar = (
-        incorporado is not None and potencial is not None
-        and round(incorporado + contemplado, 2) != round(potencial, 2)
-    ) or bool(contemplado)
-    # Parcela negativa so existe quando o apurado liquido fica abaixo do
-    # positivo (contemplado + adicional).
-    ha_negativo = (
-        incorporado is not None and potencial is not None
-        and round(potencial, 2) < round(incorporado + contemplado, 2)
-    )
+    discriminar = bool(contemplado)
     valores_exibidos = (
-        (reconhecido, em_analise, potencial, incorporado)
-        if saneador else (reconhecido, potencial, incorporado)
+        (reconhecido, em_analise, potencial, incorporado, potencial_negativo)
+        if saneador else (reconhecido, potencial, incorporado, potencial_negativo)
     )
     if not any(
         valor is not None and abs(valor) > 0.004
@@ -352,6 +344,14 @@ def _adicionar_box_retroativos(doc: Document, dados: dict, *, saneador: bool) ->
     _adicionar_run(p, "SITUAÇÃO DOS VALORES RETROATIVOS", negrito=True, tamanho=10)
     p.add_run().add_break()
     _adicionar_run(p, f"Retroativo reconhecido: {formatar_moeda(reconhecido)}", tamanho=10)
+    if reconhecido is not None and reconhecido_negativo is not None and round(reconhecido_negativo, 2) < 0:
+        p.add_run().add_break()
+        _adicionar_run(
+            p,
+            "Dos quais reajuste negativo efetivamente reconhecido (PC pago): "
+            + formatar_moeda(reconhecido_negativo),
+            tamanho=10,
+        )
     if saneador:
         p.add_run().add_break()
         _adicionar_run(
@@ -363,7 +363,7 @@ def _adicionar_box_retroativos(doc: Document, dados: dict, *, saneador: bool) ->
     if discriminar and contemplado:
         _adicionar_run(
             p,
-            "Retroativo potencial apurado: " + formatar_moeda(potencial),
+            "Retroativo potencial positivo apurado: " + formatar_moeda(potencial),
             tamanho=10,
         )
         p.add_run().add_break()
@@ -380,23 +380,17 @@ def _adicionar_box_retroativos(doc: Document, dados: dict, *, saneador: bool) ->
             + formatar_moeda(incorporado),
             tamanho=10,
         )
-    elif discriminar:
-        _adicionar_run(
-            p,
-            "Retroativo potencial incorporado ao VTA: "
-            + formatar_moeda(incorporado),
-            tamanho=10,
-        )
-        p.add_run().add_break()
-        _adicionar_run(
-            p,
-            "Retroativo potencial apurado (líquido, informativo): "
-            + formatar_moeda(potencial),
-            tamanho=10,
-        )
     else:
         _adicionar_run(
             p, f"Retroativo potencial: {formatar_moeda(potencial)}", tamanho=10
+        )
+    if ha_negativo:
+        p.add_run().add_break()
+        _adicionar_run(
+            p,
+            "Potencial negativo não confirmado (não compensa o positivo nem "
+            "reduz o VTA): " + formatar_moeda(potencial_negativo),
+            tamanho=10,
         )
     p.add_run().add_break()
     p.add_run().add_break()
@@ -759,6 +753,11 @@ def _situacao_retroativos_pc(dados_operacionais: dict) -> dict[str, Any] | None:
         "reconhecido": _valor("retroativo"),
         "em_analise": _valor("valor_atualizado_em_analise"),
         "potencial": _valor("delta_potencial"),
+        # R8 (12.37): parcela NEGATIVA nao confirmada (PC nao pago) e reajuste
+        # negativo EFETIVAMENTE reconhecido (PC pago), publicados a parte. O
+        # positivo apurado e `potencial - potencial_negativo` (BP2).
+        "potencial_negativo": _valor("delta_potencial_negativo"),
+        "reconhecido_negativo": _valor("retroativo_negativo_reconhecido"),
         "por_ciclo": totais_pc.get("por_ciclo") or {},
         "intervalo_precluso": totais_pc.get("intervalo_precluso") or {},
         "indeterminado": totais_pc.get("indeterminado") or {},
@@ -1133,6 +1132,23 @@ def _texto_parcela_potencial(dados: dict) -> str:
     return ""
 
 
+def _potencial_partes(situacao: dict) -> tuple[float | None, float | None, float | None]:
+    """R8 (12.37): (positivo apurado, negativo nao confirmado, liquido tecnico).
+
+    `potencial` e o liquido da cadeia canonica; `potencial_negativo` a parcela
+    negativa PC a PC. Payload sem a parcela (anterior a 12.37) representa um
+    unico sinal: o negativo e o proprio liquido quando < 0. Nada e recalculado
+    alem da separacao das duas parcelas ja somadas na origem.
+    """
+    liquido = _num_ou_none((situacao or {}).get("potencial"))
+    if liquido is None:
+        return None, None, None
+    negativo = _num_ou_none((situacao or {}).get("potencial_negativo"))
+    if negativo is None:
+        negativo = min(liquido, 0.0)
+    return round(liquido - negativo, 2), round(negativo, 2) + 0.0, liquido
+
+
 def _contemplado(dados: dict) -> float | None:
     """RP-1: potencial positivo ja contemplado na valorizacao do vigente."""
     valor = _num_ou_none(dados.get("vta_retroativo_potencial_contemplado"))
@@ -1333,7 +1349,10 @@ def gerar_modelo_branco_termo() -> bytes:
 # baixa: a natureza ("nao integra o valor reconhecido a pagar") e explicada no
 # texto, nunca incorporada ao nome da parcela.
 ROTULO_POTENCIAL_TERMO = "retroativo potencial"
-ROTULO_POTENCIAL_APURADO_TERMO = "retroativo potencial apurado (líquido, informativo)"
+# R8 (12.37): o apurado apresentado e o POSITIVO total; o liquido tecnico nao o
+# substitui. O negativo nao confirmado tem linha e rotulo proprios.
+ROTULO_POTENCIAL_APURADO_TERMO = "retroativo potencial positivo apurado"
+ROTULO_POTENCIAL_NEGATIVO_TERMO = "potencial negativo não confirmado"
 # RP-1 (12.36): com potencial do ciclo vigente ja contemplado na execucao/saldo.
 ROTULO_POTENCIAL_ADICIONAL_TERMO = "retroativo potencial adicional"
 ROTULO_POTENCIAL_CONTEMPLADO_TERMO = "retroativo potencial já contemplado (ciclo vigente)"
@@ -1450,7 +1469,11 @@ def _ta_origem_potencial(
     origens: list[tuple[str, float, float | None]] = []
     for ciclo in sorted(por_ciclo, key=_ta_ordem_ciclo):
         bloco = por_ciclo.get(ciclo) or {}
-        potencial = _num_ou_none(bloco.get("delta_potencial"))
+        # R8 (12.37): a origem explica o POSITIVO apurado, ciclo a ciclo.
+        potencial = _num_ou_none(
+            bloco.get("delta_potencial_positivo")
+            if "delta_potencial_positivo" in bloco else bloco.get("delta_potencial")
+        )
         if potencial is None or not round(potencial, 2):
             continue
         em_analise = _num_ou_none(bloco.get("valor_atualizado_em_analise"))
@@ -2140,15 +2163,23 @@ def _ta_secao2_pc(doc: Document, dados: dict) -> None:
     )
     doc.add_paragraph()
 
-    incorporado, apurado, diferentes = _ta_potenciais(dados)
+    incorporado, apurado_liquido, _diferentes_liquido = _ta_potenciais(dados)
     if not _ta_tem_potencial(dados):
         # Sem parcela potencial MATERIAL: nao ha 2.4-2.7 nem Quadro 3. Zero
         # apurado isolado nao vira paragrafo so para preencher espaco.
         return
 
-    # A frase do piso prudencial so cabe quando a parcela apurada e de fato
-    # negativa. Potencial positivo sem VTA disponivel nao e "parcela negativa".
-    negativo = apurado is not None and round(apurado, 2) < 0
+    # R8 (12.37): o apurado apresentado e o POSITIVO; o negativo nao confirmado
+    # tem frase e linha proprias e nunca e abatido do positivo.
+    apurado, valor_negativo, _liquido = _potencial_partes({
+        "potencial": apurado_liquido,
+        "potencial_negativo": (dados.get("situacao_retroativos_pc") or {}).get("potencial_negativo"),
+    })
+    negativo = valor_negativo is not None and round(valor_negativo, 2) < 0
+    diferentes = (
+        incorporado is not None and apurado is not None
+        and round(incorporado, 2) != round(apurado, 2)
+    )
     # ORIGEM da parcela: decomposicao canonica por ciclo, quando confiavel.
     # Explica o APURADO, que e a grandeza que decorre dos deltas dos PCs.
     texto_origem = _ta_texto_origem_potencial(dados, apurado)
@@ -2162,7 +2193,7 @@ def _ta_secao2_pc(doc: Document, dados: dict) -> None:
             f"Contrato corresponde a {formatar_moeda(incorporado)}.")
         if diferentes and not texto_origem:
             _adicionar_run(p,
-                " O retroativo potencial apurado, líquido e informativo, é de "
+                " O retroativo potencial positivo apurado é de "
                 f"{formatar_moeda(apurado)}.")
     elif apurado is not None and not texto_origem:
         _adicionar_run(p,
@@ -2181,9 +2212,10 @@ def _ta_secao2_pc(doc: Document, dados: dict) -> None:
             f"incorporada é de {formatar_moeda(incorporado or 0.0)}.")
     if negativo:
         _adicionar_run(p,
-            " Por critério prudencial, parcela potencial negativa permanece "
-            "visível, não reduz o Valor Total Atualizado do Contrato e não "
-            "compensa parcela potencial positiva.")
+            f" Há também {formatar_moeda(valor_negativo)} de potencial negativo "
+            "não confirmado. Por critério prudencial, parcela potencial negativa "
+            "permanece visível, não reduz o Valor Total Atualizado do Contrato e "
+            "não compensa parcela potencial positiva.")
 
     p = _ta_par(doc, "2.5")
     _adicionar_run(p,
@@ -2226,29 +2258,35 @@ def _ta_secao2_pc(doc: Document, dados: dict) -> None:
                 ROTULO_POTENCIAL_APURADO_TERMO,
                 formatar_moeda(apurado),
                 # RP-1: o positivo apurado integra o VTA uma unica vez (ja
-                # contemplado + adicional); so o negativo fica fora.
+                # contemplado + adicional).
                 "Sim, uma única vez (já contemplado + adicional)"
-                if contemplado and not negativo else "Não",
+                if contemplado else "Não",
                 "Não",
-                "Parcela potencial negativa não reduz o Valor Total Atualizado"
-                if negativo else
                 "Valor apurado = já contemplado + parcela adicional"
                 if contemplado else
                 "Valor apurado, distinto da parcela incorporada",
             ])
-    elif apurado is not None:
+    elif apurado is not None and (round(apurado, 2) or not negativo):
         destaque.add(len(linhas_q3))
         linhas_q3.append([
-            ROTULO_POTENCIAL_APURADO_TERMO if negativo else ROTULO_POTENCIAL_TERMO,
+            ROTULO_POTENCIAL_TERMO,
             formatar_moeda(apurado),
-            "Não" if negativo else (
-                # RP-1: sem parcela adicional, o potencial positivo do ciclo
-                # vigente esta no VTA pela execucao/saldo atualizados.
-                "Sim, já refletido na execução/saldo atualizados"
-                if contemplado else NAO_INFORMADO),
+            # RP-1: sem parcela adicional, o potencial positivo do ciclo
+            # vigente esta no VTA pela execucao/saldo atualizados.
+            "Sim, já refletido na execução/saldo atualizados"
+            if contemplado else NAO_INFORMADO,
             "Não",
-            "Parcela potencial negativa não reduz o Valor Total Atualizado"
-            if negativo else "Aguardando validação pela área gestora",
+            "Aguardando validação pela área gestora",
+        ])
+    if negativo:
+        # R8 (12.37): linha propria; nunca abatida do positivo.
+        destaque.add(len(linhas_q3))
+        linhas_q3.append([
+            ROTULO_POTENCIAL_NEGATIVO_TERMO,
+            formatar_moeda(valor_negativo),
+            "Não",
+            "Não",
+            "Parcela potencial negativa não reduz o Valor Total Atualizado",
         ])
     _adicionar_tabela(
         doc,
@@ -2851,6 +2889,16 @@ def gerar_despacho_saneador(
     if campos_manuais is None:
         campos_manuais = {}
     dados = _extrair_dados(leitura_ou_objeto, identificacao)
+    # R11 (12.37): resultados parciais — o Despacho lista o que nao foi emitido.
+    dados["suficiencia_resultados"] = (
+        (leitura_ou_objeto or {}).get("suficiencia_resultados") or {}
+        if isinstance(leitura_ou_objeto, dict) and not modo_modelo_em_branco else {}
+    )
+    # R2 (12.37): fotografias por referencia — so a remissao, sem segundo VTA.
+    dados["fotografias_economicas"] = (
+        (leitura_ou_objeto or {}).get("fotografias_economicas") or {}
+        if isinstance(leitura_ou_objeto, dict) and not modo_modelo_em_branco else {}
+    )
     if dados.get("parcelas_candidatas") and not modo_modelo_em_branco:
         raise ValueError("Emissão bloqueada: novas parcelas da candidata aguardam homologação documental.")
     if dados.get("pagamento_pendente_experimental"):
@@ -3263,6 +3311,14 @@ def _ds_total_presente(dados: dict, chave: str) -> float | None:
     return round(sum(valores), 2)
 
 
+TEXTO_FOTOGRAFIAS_DESPACHO = (
+    "As fotografias econômicas por referência (aberturas dos ciclos e posição atual) "
+    "constam do anexo do Sumário Executivo como VTA demonstrativo, não oficial. Não "
+    "substituem o Valor Total Atualizado do Contrato indicado acima nem produzem efeito "
+    "de formalização ou pagamento."
+)
+
+
 def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
     _ds_titulo(doc, 3, "Resultado")
     p = doc.add_paragraph()
@@ -3389,6 +3445,10 @@ def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
         p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         _adicionar_run(p, comparacao)
     _paragrafo_parcela_potencial(doc, dados)
+    if (dados.get("fotografias_economicas") or {}).get("disponivel"):
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        _adicionar_run(p, TEXTO_FOTOGRAFIAS_DESPACHO)
     doc.add_paragraph()
     _adicionar_box_retroativos(doc, dados, saneador=True)
 
@@ -3596,6 +3656,13 @@ def _ds_secao6_pendencias(doc: Document, dados: dict, cm: dict) -> None:
         _adicionar_run(p, "PENDÊNCIA TÉCNICA: ", negrito=True)
         _adicionar_run(p, "O Valor Total Atualizado do Contrato ainda precisa ser apurado e validado.")
 
+    # R11 (12.37): cada resultado nao emitido, com o motivo especifico.
+    for rotulo, estado, motivo in _ds_resultados_nao_emitidos(dados):
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        _adicionar_run(p, "RESULTADO NÃO EMITIDO: ", negrito=True)
+        _adicionar_run(p, f"{rotulo} ({estado}). {motivo}".strip())
+
     if ha_providencia:
         potencial = _num_ou_none(
             (dados.get("situacao_retroativos_pc") or {}).get("potencial")
@@ -3614,6 +3681,32 @@ def _ds_secao6_pendencias(doc: Document, dados: dict, cm: dict) -> None:
                 f"{formatar_moeda(potencial)} e não integra o retroativo "
                 "reconhecido nesta apuração.",
             )
+
+
+def _ds_resultados_nao_emitidos(dados: dict) -> list[tuple[str, str, str]]:
+    """R11 (12.37): (rotulo, situacao, motivo) dos resultados nao emitidos."""
+    suficiencia = dados.get("suficiencia_resultados") or {}
+    resultados = suficiencia.get("resultados") or {}
+    saida = []
+    for chave in suficiencia.get("bloqueados") or []:
+        reg = resultados.get(chave) or {}
+        if not reg:
+            continue
+        saida.append((
+            str(reg.get("rotulo") or chave),
+            str(reg.get("estado_rotulo") or "").lower(),
+            "; ".join(m for m in reg.get("motivos") or [] if m),
+        ))
+    return saida
+
+
+def _ds_indispensaveis_nao_emitidos(dados: dict) -> list[str]:
+    suficiencia = dados.get("suficiencia_resultados") or {}
+    resultados = suficiencia.get("resultados") or {}
+    return [
+        str((resultados.get(c) or {}).get("rotulo") or c)
+        for c in suficiencia.get("indispensaveis_bloqueados") or []
+    ]
 
 
 def _ds_ha_pendencia_documental(dados: dict, cm: dict) -> bool:
@@ -3743,6 +3836,17 @@ def _ds_secao7_conclusao(doc: Document, dados: dict, cm: dict) -> None:
             "Após o preenchimento e a conferência das informações, deverá ser "
             "avaliado se a instrução reúne condições para prosseguir à "
             "formalização.",
+        )
+    elif _ds_indispensaveis_nao_emitidos(dados):
+        # R11 (12.37): resultados parciais nunca concluem saneamento,
+        # aprovacao, formalizacao ou pagamento.
+        _adicionar_run(
+            p,
+            "Não foram emitidos, nesta apuração, resultados indispensáveis à "
+            "formalização (" + ", ".join(_ds_indispensaveis_nao_emitidos(dados))
+            + "). Os resultados parciais apresentados não fundamentam aprovação, "
+            "formalização do reajuste nem pagamento; após a emissão desses "
+            "resultados, deverá ser avaliado o prosseguimento da instrução.",
         )
     elif _ds_tem_pendencia_impeditiva(dados, cm):
         _adicionar_run(
