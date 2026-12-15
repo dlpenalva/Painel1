@@ -334,13 +334,16 @@ def formula_esperada_1233(aba: str, celula: str, legado: str) -> str:
         base = base.replace(antigo, novo)
     # R7 (12.37) é a última etapa da geração (_coleta_oficial): só altera fórmulas que
     # leem o tipo de ajuste ou exibem as mensagens antigas da dedução.
-    return reescrever_formula(envolver_rp1_1236(aba, celula, base))
+    base = reescrever_formula(envolver_rp1_1236(aba, celula, base))
+    return _referencia_1237(celula, base) if aba == "RESULTADOS" else base
 
 
 def assert_identica_ou_extensao_1214(aba: str, celula: str, legado, obtido) -> None:
     """Igualdade com o template, ou a extensão 12.14/12.33/12.36 exata desta célula."""
     if isinstance(legado, str) and legado.startswith("="):
         esperado = formula_esperada_1233(aba, celula, legado)
+    elif (aba, celula) == ("RESULTADOS", "F8"):
+        esperado = _referencia_1237(celula, legado)
     elif (aba, celula) in ROTULOS_RP1_1236:
         esperado = ROTULOS_RP1_1236[(aba, celula)]
     elif _rp1_envoltorio(aba, celula):
@@ -350,3 +353,34 @@ def assert_identica_ou_extensao_1214(aba: str, celula: str, legado, obtido) -> N
     assert obtido == esperado, (
         f"{aba}!{celula} difere do template fora da extensão 12.14 aceita"
     )
+
+
+def _referencia_1237(celula, anterior):
+    """Contrato literal. Só os quatro endereços de apresentação podem mudar."""
+    m = "MEMORIA_RESULTADOS!"
+    por_pc = f'AND({m}$B$4="PCs",{m}$T$49<>1)'
+    fisica = f'{m}$T$49=1'
+    historico = f'{m}$BF$8<>"INCREMENTAL"'
+    def rotulo(titulo, ref):
+        return (f'"{titulo}"&IF(AND(ISNUMBER({ref}),{ref}>0),'
+                f'" "&RIGHT("0"&DAY({ref}),2)&"/"&RIGHT("0"&MONTH({ref}),2)&"/"&YEAR({ref}),"")')
+    abertura = rotulo("Saldo na abertura", m+"$BP$7")
+    pos = rotulo("Saldo físico", m+"$W$70")
+    if celula == "B19":
+        return f'=IF(AND({historico},OR({por_pc},{fisica})),IF({por_pc},{abertura},{pos}),{_corpo(anterior)})'
+    if celula == "D19":
+        return (f'=IF(AND({historico},{por_pc}),"Abertura ajustada usada no VTA. O consumo posterior '
+                f'reduz o saldo elegível para a projeção.",{_corpo(anterior)})')
+    if celula == "F9":
+        return (f'=IF(OR({m}$BF$2="BLOQUEADO",{m}$BI$14=TRUE,{m}$BF$11="BLOQUEADO"),{m}$AG$2,'
+                f'IF({m}$BI$13=TRUE,IF(ISNUMBER({m}$D$35),{m}$D$35,{m}$AG$2),{_corpo(anterior)}))')
+    if celula == "F8":
+        estimado = rotulo("Saldo estimado", "RESULTADOS_DETALHE!$B$35")
+        atual = rotulo("Saldo no corte", "CONTROLE!$B$3")
+        isolado = rotulo("Físico fora do VTA", m+"$W$70")
+        return (f'=IF({m}$BF$11="BLOQUEADO","Saldos divergentes",IF({m}$BF$2="BLOQUEADO",'
+                f'"Sem abertura ou posição",IF({m}$BI$14=TRUE,"Preço indeterminado",IF(NOT(ISNUMBER(F9)),'
+                f'"Saldo indisponível",IF(AND({m}$BI$13=TRUE,{por_pc}),{abertura},IF({m}$BI$13=TRUE,{atual},'
+                f'IF(AND({m}$W$49=1,{m}$B$4="Financeiro",NOT(ISNUMBER({m}$B$26)),ISNUMBER({m}$W$69),'
+                f'F9={m}$W$69),{isolado},IF({fisica},{pos},{estimado}))))))))')
+    return anterior

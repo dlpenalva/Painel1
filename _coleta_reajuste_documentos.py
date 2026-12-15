@@ -638,6 +638,12 @@ def adaptar_coleta_reajuste_para_documentos(
         },
         "_resultado_lido_do_excel": True,
     }
+    if (metodo_python == "pc" and resultados.title == "MEMORIA_RESULTADOS"
+            and not incremental and not pc_temporal):
+        from _saldo_corte_pc import saldo_pc_no_corte
+        teto_pc = saldo_pc_no_corte(wb, ciclo_vigente, rem_original)
+        if teto_pc is not None:
+            resultado_documental["teto_pc_corte"] = teto_pc
     if leitura:
         resultado_documental.update({
             "origem_coleta": "COLETA_REAJUSTE_OFICIAL.xlsx",
@@ -910,6 +916,11 @@ def _processar_com_contexto(
         {**resultado, "resultado_consolidado": montar_resultado_consolidado(resultado, diagnostico)},
         bloqueios_classificados,
     )
+    teto_pc = resultado.get("teto_pc_corte")
+    if teto_pc and teto_pc["valor"] is None:
+        doc = (capacidades.get("documentos") or {}).get("adequacao_orcamentaria")
+        if doc:
+            doc.update(habilitado=False, estado="bloqueado", motivo=teto_pc["origem"])
     aplicar_bloqueio_documental(capacidades, bloqueios, bloqueios_duros,
                                 bloqueios_globais, suficiencia)
     from _apresentacao_pagamento_pendente import bloquear_saidas_experimentais

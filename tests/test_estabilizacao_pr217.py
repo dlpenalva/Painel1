@@ -107,11 +107,16 @@ def test_celulas_executivas_alteradas_tem_forma_exata(coleta_bytes):
         if isinstance(c.value, str) and c.value.startswith("=")
     }
     ft, fg = formulas(template), formulas(gerada)
-    assert set(ft) == set(fg)
+    # F8 passou de título fixo a rótulo condicionado à referência.
+    from tests._extensoes_coleta_1214 import _referencia_1237
+    assert template["F8"].value == "SALDO REMANESCENTE"
+    assert set(ft) | {"F8"} == set(fg)
+    assert fg["F8"] == _referencia_1237("F8", template["F8"].value)
     for celula, formula in ft.items():
         esperado = (
             formula_esperada_1233("RESULTADOS", celula, formula)
             if celula in CELULAS_RESULTADOS_1214 or ("RESULTADOS", celula) in TRAVAS_1233
+            or celula in ("F9", "B19", "D19")
             or celula in CELULAS_RESULTADOS_RP1_1236     # 12.36: RP-1 e bloqueados
             else formula
         )

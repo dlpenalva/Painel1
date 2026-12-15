@@ -1,13 +1,13 @@
 {
  "resumo": {
-  "arquivos": 111,
-  "ocorrencias": 915,
+  "arquivos": 112,
+  "ocorrencias": 922,
   "por_classificacao": {
    "A": 87,
    "B": 82,
    "C": 19,
-   "D": 109,
-   "E": 618
+   "D": 115,
+   "E": 619
   },
   "arquivos_que_tocam_a_aba_executiva": [
    "tests/_extensoes_coleta_1214.py",
@@ -116,6 +116,7 @@
    "tests/test_pc_ux_1.py",
    "tests/test_posicao_referencia_template.py",
    "tests/test_previa_vta_formalizado.py",
+   "tests/test_saldo_corte_pc.py",
    "tests/test_solucao2_excel_real.py",
    "tests/test_temporalidade_aditivos_data_efeito.py",
    "tests/test_ux_pos174_parametros.py",
@@ -1003,6 +1004,44 @@
    "linha": 310,
    "teste": "envolver_rp1_1236",
    "referencia": "assert \"MEMORIA_RESULTADOS!$BP$2\" in rp1._M19 and \"MEMORIA_RESULTADOS!$BP$4\" in rp1._M19",
+   "coordenadas": [],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/_extensoes_coleta_1214.py",
+   "linha": 338,
+   "teste": "formula_esperada_1233",
+   "referencia": "return _referencia_1237(celula, base) if aba == \"RESULTADOS\" else base",
+   "coordenadas": [],
+   "aba": "RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "cita a aba em texto, sem endereco"
+  },
+  {
+   "arquivo": "tests/_extensoes_coleta_1214.py",
+   "linha": 345,
+   "teste": "assert_identica_ou_extensao_1214",
+   "referencia": "elif (aba, celula) == (\"RESULTADOS\", \"F8\"):",
+   "coordenadas": [
+    "F8"
+   ],
+   "aba": "RESULTADOS",
+   "classificacao": "D",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": true,
+   "justificativa": "endereca celula do leiaute atual que nao e contrato vivo nem verificacao de apresentacao"
+  },
+  {
+   "arquivo": "tests/_extensoes_coleta_1214.py",
+   "linha": 360,
+   "teste": "_referencia_1237",
+   "referencia": "m = \"MEMORIA_RESULTADOS!\"",
    "coordenadas": [],
    "aba": "MEMORIA_RESULTADOS",
    "classificacao": "E",
@@ -6165,6 +6204,51 @@
    "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
   },
   {
+   "arquivo": "tests/test_economia_independente_libreoffice.py",
+   "linha": 660,
+   "teste": "test_r11_saldo_comprovado_somente_canonico_e_adequacao_sem_teto_sem_ele",
+   "referencia": "assert not isinstance(r[\"RESULTADOS!F9\"], (int, float)), cid",
+   "coordenadas": [
+    "D35",
+    "F9"
+   ],
+   "aba": "RESULTADOS",
+   "classificacao": "D",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": true,
+   "justificativa": "endereca celula do leiaute atual que nao e contrato vivo nem verificacao de apresentacao"
+  },
+  {
+   "arquivo": "tests/test_economia_independente_libreoffice.py",
+   "linha": 662,
+   "teste": "test_r11_saldo_comprovado_somente_canonico_e_adequacao_sem_teto_sem_ele",
+   "referencia": "assert r[\"RESULTADOS!F9\"] == r[\"MEMORIA_RESULTADOS!D35\"] == 41017.34, cid",
+   "coordenadas": [
+    "D35",
+    "F9"
+   ],
+   "aba": "ambas",
+   "classificacao": "D",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": true,
+   "justificativa": "endereca celula do leiaute atual que nao e contrato vivo nem verificacao de apresentacao"
+  },
+  {
+   "arquivo": "tests/test_economia_independente_libreoffice.py",
+   "linha": 676,
+   "teste": "test_r11_saldo_comprovado_somente_canonico_e_adequacao_sem_teto_sem_ele",
+   "referencia": "assert r[\"RESULTADOS!F9\"] == r[\"MEMORIA_RESULTADOS!D35\"] == float(esperado)",
+   "coordenadas": [
+    "D35",
+    "F9"
+   ],
+   "aba": "ambas",
+   "classificacao": "D",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": true,
+   "justificativa": "endereca celula do leiaute atual que nao e contrato vivo nem verificacao de apresentacao"
+  },
+  {
    "arquivo": "tests/test_efeito_financeiro_comprovado.py",
    "linha": 53,
    "teste": "test_formulas_exigem_efeito_comprovado",
@@ -6511,31 +6595,39 @@
   },
   {
    "arquivo": "tests/test_estabilizacao_pr217.py",
-   "linha": 113,
+   "linha": 117,
    "teste": "test_celulas_executivas_alteradas_tem_forma_exata",
    "referencia": "formula_esperada_1233(\"RESULTADOS\", celula, formula)",
-   "coordenadas": [],
+   "coordenadas": [
+    "B19",
+    "D19",
+    "F9"
+   ],
    "aba": "RESULTADOS",
-   "classificacao": "E",
+   "classificacao": "D",
    "sobrevive_ao_pr1": false,
-   "atualizar_no_pr2": false,
-   "justificativa": "cita a aba em texto, sem endereco"
+   "atualizar_no_pr2": true,
+   "justificativa": "endereca celula do leiaute atual que nao e contrato vivo nem verificacao de apresentacao"
   },
   {
    "arquivo": "tests/test_estabilizacao_pr217.py",
-   "linha": 114,
+   "linha": 118,
    "teste": "test_celulas_executivas_alteradas_tem_forma_exata",
    "referencia": "if celula in CELULAS_RESULTADOS_1214 or (\"RESULTADOS\", celula) in TRAVAS_1233",
-   "coordenadas": [],
+   "coordenadas": [
+    "B19",
+    "D19",
+    "F9"
+   ],
    "aba": "RESULTADOS",
-   "classificacao": "E",
+   "classificacao": "D",
    "sobrevive_ao_pr1": false,
-   "atualizar_no_pr2": false,
-   "justificativa": "cita a aba em texto, sem endereco"
+   "atualizar_no_pr2": true,
+   "justificativa": "endereca celula do leiaute atual que nao e contrato vivo nem verificacao de apresentacao"
   },
   {
    "arquivo": "tests/test_estabilizacao_pr217.py",
-   "linha": 222,
+   "linha": 227,
    "teste": "test_ramos_novos_sem_prova_devolvem_vazio_no_xls",
    "referencia": "mem = load_workbook(io.BytesIO(coleta_bytes))[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [
@@ -7381,7 +7473,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 95,
+   "linha": 98,
    "teste": "test_coleta_homologada",
    "referencia": "indisponivel = r[\"MEMORIA_RESULTADOS!AG2\"]",
    "coordenadas": [
@@ -7395,7 +7487,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 98,
+   "linha": 101,
    "teste": "test_coleta_homologada",
    "referencia": "assert r[\"MEMORIA_RESULTADOS!B26\"] in (None, \"\")",
    "coordenadas": [
@@ -7414,7 +7506,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 101,
+   "linha": 104,
    "teste": "test_coleta_homologada",
    "referencia": "assert r[f\"RESULTADOS!{c}\"] == indisponivel, c",
    "coordenadas": [
@@ -7434,7 +7526,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 103,
+   "linha": 106,
    "teste": "test_coleta_homologada",
    "referencia": "for chave in (\"MEMORIA_RESULTADOS!B26\", \"RESULTADOS!B9\", \"RESULTADOS!C20\", \"py.vta\",",
    "coordenadas": [
@@ -7450,7 +7542,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 108,
+   "linha": 111,
    "teste": "test_coleta_homologada",
    "referencia": "assert _igual(r[\"py.retro\"], esp[\"retro\"]) and _igual(r[\"RESULTADOS!C9\"], esp[\"retro\"])",
    "coordenadas": [
@@ -7464,7 +7556,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 111,
+   "linha": 114,
    "teste": "test_coleta_homologada",
    "referencia": "assert _igual(r[\"MEMORIA_RESULTADOS!BP2\"], positivo)",
    "coordenadas": [
@@ -7479,7 +7571,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 113,
+   "linha": 116,
    "teste": "test_coleta_homologada",
    "referencia": "assert _igual(r[\"RESULTADOS!D9\"], positivo)",
    "coordenadas": [
@@ -7494,7 +7586,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 115,
+   "linha": 118,
    "teste": "test_coleta_homologada",
    "referencia": "assert _igual(r[\"MEMORIA_RESULTADOS!BP4\"], contemplado)",
    "coordenadas": [
@@ -7510,7 +7602,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 116,
+   "linha": 119,
    "teste": "test_coleta_homologada",
    "referencia": "assert _igual(r[\"MEMORIA_RESULTADOS!BP5\"], adicional)",
    "coordenadas": [
@@ -7526,7 +7618,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 117,
+   "linha": 120,
    "teste": "test_coleta_homologada",
    "referencia": "assert _igual(r[\"MEMORIA_RESULTADOS!T39\"], adicional)",
    "coordenadas": [
@@ -7541,7 +7633,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 122,
+   "linha": 125,
    "teste": "test_coleta_homologada",
    "referencia": "t = {k: r[f\"MEMORIA_RESULTADOS!{k}\"] for k in (\"T21\", \"T22\", \"T50\", \"T23\", \"T39\")}",
    "coordenadas": [
@@ -7560,7 +7652,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 127,
+   "linha": 130,
    "teste": "test_pago_e_nao_pago_mesmo_vta",
    "referencia": "vtas = {n: lidos[n][\"MEMORIA_RESULTADOS!B26\"] for n in NOMES if n[:2] in (\"02\", \"V1\", \"V2\", \"V3\", \"V4\")}",
    "coordenadas": [
@@ -10551,6 +10643,21 @@
    "sobrevive_ao_pr1": false,
    "atualizar_no_pr2": true,
    "justificativa": "endereca celula do leiaute atual que nao e contrato vivo nem verificacao de apresentacao"
+  },
+  {
+   "arquivo": "tests/test_saldo_corte_pc.py",
+   "linha": 37,
+   "teste": "test_posicao_oficial_nao_desconta_pc_novamente",
+   "referencia": "wb.active.title = \"MEMORIA_RESULTADOS\"",
+   "coordenadas": [
+    "C4",
+    "T49"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
   },
   {
    "arquivo": "tests/test_solucao2_excel_real.py",

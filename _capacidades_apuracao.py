@@ -888,6 +888,10 @@ def avaliar_suficiencia_resultados(
                  + matriz["saldo"]["motivos"]),
     )
 
+    teto_pc = resultado.get("teto_pc_corte")
+    if teto_pc and teto_pc["valor"] is None and matriz["adequacao"]["valido"]:
+        matriz["adequacao"] = _entrada("adequacao", "Adequação orçamentária",
+                                        SUFICIENCIA_INDETERMINAVEL, motivos=[teto_pc["origem"]])
     validos = [c for c, _r in RESULTADOS_SUFICIENCIA if matriz[c]["valido"]]
     bloqueados = [
         c for c, _r in RESULTADOS_SUFICIENCIA

@@ -2294,6 +2294,8 @@ def obter_coleta_oficial_bytes() -> bytes:
     # continuam aceitando os rótulos anteriores. Última etapa textual.
     from _terminologia_deducao import aplicar_terminologia_deducao
     aplicar_terminologia_deducao(wb)
+    from _apresentacao_bloqueio_1236 import instalar_referencias_saldo
+    instalar_referencias_saldo(wb)
     if wb.sheetnames != ABAS_COLETA_GERADA:
         raise ValueError("Ordem das abas da Coleta gerada inesperada.")
 

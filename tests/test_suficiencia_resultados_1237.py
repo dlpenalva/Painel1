@@ -196,3 +196,12 @@ def test_r11_adequacao_sem_saldo_comprovado_nao_tem_teto_e_exibe_o_motivo_do_sal
     # Saldo comprovado: a regra 12.20 (preço original, posição) segue igual.
     r["suficiencia_resultados"] = avaliar_suficiencia_resultados(_resultado(saldo=10729.34))
     assert saldo_elegivel_da_apuracao(r)["valor"] == 9959.12
+
+
+def test_teto_pc_incompleto_bloqueia_so_adequacao():
+    r = _resultado(saldo=123.45, metodo="pc")
+    r["teto_pc_corte"] = {"valor": None, "origem": "Pedido com data inválida."}
+    matriz = avaliar_suficiencia_resultados(r)["resultados"]
+    assert matriz["vta"]["valido"] and matriz["saldo"]["valido"]
+    assert not matriz["adequacao"]["valido"]
+    assert matriz["adequacao"]["motivos"] == ["Pedido com data inválida."]

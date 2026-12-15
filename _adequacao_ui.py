@@ -293,6 +293,8 @@ def saldo_elegivel_da_apuracao(res):
                 "vta": _numero_ou_none(res.get("valor_atualizado_contrato")),
                 "origem": "Saldo não comprovado na apuração ("
                           + str(saldo_r11.get("estado_rotulo") or "não determinável") + ")"}
+    if res.get("teto_pc_corte") is not None:
+        return {**res["teto_pc_corte"], "vta": _numero_ou_none(res.get("valor_atualizado_contrato"))}
     df_rem = res.get("df_remanescentes")
     tem_posicao = ((isinstance(df_rem, pd.DataFrame) and not df_rem.empty)
                    or bool(res.get("remanescente_recalculado_por_corte_operacional")))

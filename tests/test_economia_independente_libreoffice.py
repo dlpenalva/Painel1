@@ -656,3 +656,22 @@ def test_r11_saldo_comprovado_somente_canonico_e_adequacao_sem_teto_sem_ele(resu
         assert r.get("py.adequacao_habilitada") is False, (cid, estado)
     if cid in ("E6N_AD_novo_itens_sem_posicao", "EPE_N_dois_pendentes_pc"):
         assert estado not in ESTADOS_SUFICIENCIA_VALIDOS, (cid, estado)
+    if cid in ("E1_V3_pc", "E1_V3_fin", "EPE_N_dois_pendentes_pc", "EPE_N_dois_pendentes_fin"):
+        assert not isinstance(r["RESULTADOS!F9"], (int, float)), cid
+    if cid in ("PE_S9_itens", "E4_PE_S9_itens_sem_antes_c2"):
+        assert r["RESULTADOS!F9"] == r["MEMORIA_RESULTADOS!D35"] == 41017.34, cid
+    if cid.startswith("E3R_S3_pc_abertura") or cid in ("V2_pc_so_abertura", "PE_S9_pc_abertura"):
+        # Prova independente pela quantidade física, sem ler o saldo do motor.
+        from oraculo import q2
+        mundo = resultados[cid][1]
+        esperado = sum(q2(mundo.saldo_qtd_corte(i) * D(str(v))) for i, v in mundo.vu0.items())
+        assert r["py.saldo_elegivel"] == float(esperado), (cid, r["py.saldo_elegivel"], esperado)
+    if cid == "PE_S9_pc_abertura":
+        # Abertura em 01/01/2026, 1532 unidades ao VU vigente de 28,21.
+        # O oráculo no corte tem 1454 unidades (78 já consumidas).
+        w = resultados[cid][1]
+        inicio = w.ciclos[-1].inicio
+        esperado = sum((w.contratado_ate(i, w.corte) - w.consumido_antes(i, inicio))
+                       * w.vu_na_data(i, w.corte) for i in w.vu0)
+        assert r["RESULTADOS!F9"] == r["MEMORIA_RESULTADOS!D35"] == float(esperado)
+        assert w.saldo_corte() == D("41017.34")

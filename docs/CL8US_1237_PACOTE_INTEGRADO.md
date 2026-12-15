@@ -171,8 +171,48 @@ As regras primárias ratificadas (`docs/REGRAS_PRIMARIAS_CL8US.md`, `CLAUDE.md`,
   a docstring cita `RESULTADOS!F9`/`D35` (classe D) e a leitura de
   `MEMORIA_RESULTADOS!D35` (classe E). Nenhuma ocorrência anterior mudou.
 
-## Limitação remanescente (anterior à 12.37, fora do escopo)
-* E1 (Financeiro/PCs sem fonte de saldo, cenário `E1_V3`): VTA e saldo canônico não
-  emitidos (D35 = 0 pela regra E1), mas RESULTADOS!F9 exibe B37 − B36 = −971,04. Não
-  corrigido para não generalizar o bloqueio de F9 além da A3N; recomendada avaliação
-  específica.
+## Conferência dos saldos após a revisão de 7177422
+
+A composição oficial do VTA mantém a referência que a apuração comprovou.
+Na rota de PCs pela abertura, a Adequação usa uma base própria a preços
+originais. Da abertura já ajustada pelos aditivos, desconta os pedidos
+solicitados entre a data da fotografia e o corte, incluindo as duas datas.
+O pagamento de um pedido não muda o consumo da base. Um pedido anterior à
+fotografia já está refletido na quantidade de abertura. A composição por
+posição oficial e a reconstrução temporal continuam com seus próprios saldos.
+
+A tela e a exportação da Adequação usam a mesma origem, com as duas datas.
+Sem prova do valor, com pedido repetido, data inválida ou consumo superior à
+base, a parcela futura fica indisponível. Os bloqueios da R11 continuam a
+prevalecer. O retroativo e o VTA não usam a nova base.
+
+| Caso | Abertura ajustada | Pedidos no período | Teto a preços originais |
+|---|---:|---:|---:|
+| V2 do oráculo | 6.859,12 | 867,72 | 5.991,40 |
+| E3R S3 pela abertura | 39.020,04 | 1.986,66 | 37.033,38 |
+| PE S9 pela abertura | 39.020,04 | 1.986,66 | 37.033,38 |
+| V2 da homologação | 14.000,00 | 2.500,00 | 11.500,00 |
+
+Na V2 da homologação, 900 + 900 + 700 = 2.500, incluindo o PC-011 ainda
+não pago. A conferência física independente dá 45 × 100 + 35 × 200 = 11.500.
+O VTA continua em 26.882. O saldo atualizado da abertura usado no VTA é
+18.282 e o saldo estimado atualizado é 15.180.
+
+Na Coleta gerada, o cartão F9 omite o resultado para E1, A3N e preço
+indeterminável (BI14). O motivo aparece em F8. A memória auxiliar B38
+continua auditável e não determina o teto. Com efeito futuro único (BI13),
+o cartão usa D35 com sua referência identificada. No PE S9 pela abertura
+são 1.532 unidades a 28,21 = 43.217,72. A posição no corte no cenário por
+itens é 1.454 × 28,21 = 41.017,34. A diferença de 78 unidades corresponde
+aos pedidos do período. Os valores não são intercambiáveis.
+
+A suíte econômica preserva os 505 casos e acrescenta verificações dentro
+dos cenários existentes. A comparação independente usa quantidades e VUs
+originais do oráculo. O inventário passou de 915 para 922 referências em 112 arquivos.
+As sete novas ocorrências cobrem a apresentação, a memória e a verificação
+econômica. Duas referências do teste estrutural passaram da classe E para D
+porque o mesmo teste agora também verifica o título dinâmico da aba executiva.
+As classes A, B e C permanecem iguais. A comparação literal cobre F8, F9, B19
+e D19, preservando o ramo incremental dos movimentos líquidos.
+O modelo binário permanece intacto. Os novos rótulos aparecem nas Coletas
+geradas pela versão candidata.
