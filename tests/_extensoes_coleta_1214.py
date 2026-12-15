@@ -375,7 +375,12 @@ def _referencia_1237(celula, anterior):
         return (f'=IF(OR({m}$BF$2="BLOQUEADO",{m}$BI$14=TRUE,{m}$BF$11="BLOQUEADO"),{m}$AG$2,'
                 f'IF({m}$BI$13=TRUE,IF(ISNUMBER({m}$D$35),{m}$D$35,{m}$AG$2),{_corpo(anterior)}))')
     if celula == "F8":
-        estimado = rotulo("Saldo estimado", "RESULTADOS_DETALHE!$B$35")
+        # Fechamento 12.37: o saldo estimado é datado pelo horizonte da execução deduzida
+        # (posição W70 com W49 = 1; corte em Itens sem ela; senão RESULTADOS_DETALHE!B35).
+        estimado = rotulo("Saldo estimado",
+                          f'IF(AND({m}$W$49=1,ISNUMBER({m}$W$70)),{m}$W$70,'
+                          f'IF(AND({m}$B$4="Itens",ISNUMBER(CONTROLE!$B$3)),CONTROLE!$B$3,'
+                          f'RESULTADOS_DETALHE!$B$35))')
         atual = rotulo("Saldo no corte", "CONTROLE!$B$3")
         isolado = rotulo("Físico fora do VTA", m+"$W$70")
         return (f'=IF({m}$BF$11="BLOQUEADO","Saldos divergentes",IF({m}$BF$2="BLOQUEADO",'

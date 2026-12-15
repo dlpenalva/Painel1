@@ -216,3 +216,67 @@ As classes A, B e C permanecem iguais. A comparação literal cobre F8, F9, B19
 e D19, preservando o ramo incremental dos movimentos líquidos.
 O modelo binário permanece intacto. Os novos rótulos aparecem nas Coletas
 geradas pela versão candidata.
+
+## Fechamento definitivo: data do rótulo do saldo (F8)
+
+Na rota de Itens sem posição física, o cartão F9 mostrava o saldo no corte
+(abertura menos o consumo declarado do ciclo em `itens_Consumidos`), mas o
+rótulo F8 o datava pela fotografia de abertura do ciclo. Exemplos:
+A3_sem_posicao (6.704,80) e E6N_AD_novo_itens_sem_posicao (8.576,30), ambos com
+"Saldo estimado 01/01/2027" em vez de 31/12/2027. Os valores já eram iguais
+ao oráculo no corte.
+
+Causa: o rótulo usava `RESULTADOS_DETALHE!B35`, a data da posição de
+referência (`posicao_referencia!I5`, que sem posição informada recai na
+abertura). B35 e I5 têm consumidores canônicos próprios (C31, H33, C35, o
+filtro de data de B36 em Financeiro e PCs, `cobertura_temporal`, as colunas
+C e M da posição de referência e a memória B268) e não mudam. A correção fica
+só na apresentação. O rótulo "Saldo estimado" passa a ser datado pelo
+horizonte da execução deduzida em B36:
+
+* com posição no ciclo vigente (W49 = 1), a data da posição (W70);
+* em Itens sem posição, o corte (`CONTROLE!B3`);
+* nos demais casos, B35, como antes. Nos PCs sem posição, essa é a cobertura
+  dos PCs, que filtra B36.
+
+Alcance medido nas 89 Coletas recalculadas no Excel nativo para o 6e39be7:
+uma avaliação independente reproduziu os 89 rótulos atuais sem divergência,
+e só três rótulos mudam:
+
+| Cenário | F9 | Antes | Depois |
+|---|---:|---|---|
+| A3_sem_posicao | 6.704,80 | Saldo estimado 01/01/2027 | Saldo estimado 31/12/2027 |
+| E6N_AD_novo_itens_sem_posicao | 8.576,30 | Saldo estimado 01/01/2027 | Saldo estimado 31/12/2027 |
+| E6_AD_novo_sem_execucao_posterior_fin | 11.777,68 | Saldo estimado 01/12/2027 | Saldo estimado 31/12/2027 |
+
+No terceiro, Financeiro com posição, B36 é a execução medida na posição de
+31/12/2027, não a competência de 01/12/2027. Nenhum valor, fórmula de
+cálculo, documento ou tela muda. A WEB e os documentos não leem F8.
+
+Conferências complementares:
+
+* Financeiro sem posição (B35 = competência, dia 01): nenhuma das 89 Coletas
+  usa esse ramo para o rótulo. Sem inconsistência comprovada, nada mudou.
+* PE_S9_pc_abertura: o cartão traz "Saldo na abertura 01/01/2026" (1.532 ×
+  28,21 = 43.217,72), e D19 explica que o consumo posterior reduz o saldo
+  elegível. O oráculo, no corte, dá 1.454 × 28,21 = 41.017,34. São conceitos
+  diferentes, e cada um vem identificado.
+* E3R_S3_pc_abertura (F9 42.326,12 × oráculo 42.325,94): a diferença vem da
+  ordem de arredondamento e já existia antes (igual em 1c3baac). A Coleta
+  deduz os PCs pelo valor atualizado de cada pedido: 6 × 378,40, sendo 378,40 =
+  331,11 × 1,14281409 arredondado, num total de 2.270,40. O oráculo valora as
+  78 unidades pelo VU arredondado: 78 × 29,11 = 2.270,58. Por pedido, 13 ×
+  29,11 = 378,43 × 378,40. O saldo elegível da Adequação (quantidade × VU) é
+  exato.
+* C31 ("Data de referência do ciclo em execução") continua sendo a data da
+  posição usada para medir o ciclo, como descreve D31. Em Itens sem posição,
+  é a fotografia de abertura.
+
+Gate: novo `test_rotulo_do_saldo_datado_pelo_horizonte_do_valor`, com 11
+cenários: os dois corrigidos (B35 intacta e F9 = oráculo no corte); Itens com
+posição; Financeiro com posição; físico em Financeiro e PCs; saldo no corte;
+saldo na abertura; PCs sem posição; ausência de fonte; e preço indeterminado.
+São 505 → 516 casos. O contrato literal de F8 (`tests/_extensoes_coleta_1214.py`)
+acompanha a fórmula. O inventário foi regravado por
+`RESULTADOS_BASELINE_REGRAVAR=1` e passou de 922 para 925 ocorrências, só com
+acréscimos do teste novo (classe D: 115 → 118).

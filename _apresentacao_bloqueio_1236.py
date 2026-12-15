@@ -75,7 +75,15 @@ def instalar_referencias_saldo(wb):
     fisico_informativo = datar("Físico fora do VTA", f"{m}$W$70")
     posicao_isolada = (f'AND({m}$W$49=1,{m}$B$4="Financeiro",NOT(ISNUMBER({m}$B$26)),'
                        f'ISNUMBER({m}$W$69),F9={m}$W$69)')
-    estimado = datar("Saldo estimado", "RESULTADOS_DETALHE!$B$35")
+    # A data do saldo estimado é o horizonte da execução deduzida (RESULTADOS_DETALHE!B36),
+    # não a data da posição de referência (B35/posicao_referencia!I5, canônicas e intactas):
+    # com posição no ciclo vigente (W49 = 1) a execução é medida na posição (W70); em Itens
+    # sem ela, B36 é o consumo declarado do ciclo em itens_Consumidos até o corte.
+    ref_det = "RESULTADOS_DETALHE!$B$35"
+    corte = "CONTROLE!$B$3"
+    horizonte = (f'IF(AND({m}$W$49=1,ISNUMBER({m}$W$70)),{m}$W$70,'
+                 f'IF(AND({m}$B$4="Itens",ISNUMBER({corte})),{corte},{ref_det}))')
+    estimado = datar("Saldo estimado", horizonte)
     inicial = datar("Saldo na abertura", abertura)
     atual = datar("Saldo no corte", "CONTROLE!$B$3")
     res["F8"] = (

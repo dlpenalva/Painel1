@@ -1,12 +1,12 @@
 {
  "resumo": {
   "arquivos": 112,
-  "ocorrencias": 922,
+  "ocorrencias": 925,
   "por_classificacao": {
    "A": 87,
    "B": 82,
    "C": 19,
-   "D": 115,
+   "D": 118,
    "E": 619
   },
   "arquivos_que_tocam_a_aba_executiva": [
@@ -6243,6 +6243,51 @@
     "F9"
    ],
    "aba": "ambas",
+   "classificacao": "D",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": true,
+   "justificativa": "endereca celula do leiaute atual que nao e contrato vivo nem verificacao de apresentacao"
+  },
+  {
+   "arquivo": "tests/test_economia_independente_libreoffice.py",
+   "linha": 699,
+   "teste": "test_rotulo_do_saldo_datado_pelo_horizonte_do_valor",
+   "referencia": "\"\"\"Fechamento 12.37. A data de RESULTADOS!F8 é o horizonte do valor de F9, não a data",
+   "coordenadas": [
+    "F8",
+    "F9"
+   ],
+   "aba": "RESULTADOS",
+   "classificacao": "D",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": true,
+   "justificativa": "endereca celula do leiaute atual que nao e contrato vivo nem verificacao de apresentacao"
+  },
+  {
+   "arquivo": "tests/test_economia_independente_libreoffice.py",
+   "linha": 709,
+   "teste": "test_rotulo_do_saldo_datado_pelo_horizonte_do_valor",
+   "referencia": "f8 = wb[\"RESULTADOS\"][\"F8\"].value",
+   "coordenadas": [
+    "B35",
+    "F8"
+   ],
+   "aba": "RESULTADOS",
+   "classificacao": "D",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": true,
+   "justificativa": "endereca celula do leiaute atual que nao e contrato vivo nem verificacao de apresentacao"
+  },
+  {
+   "arquivo": "tests/test_economia_independente_libreoffice.py",
+   "linha": 724,
+   "teste": "test_rotulo_do_saldo_datado_pelo_horizonte_do_valor",
+   "referencia": "assert r[\"RESULTADOS!F9\"] == float(w.saldo_corte()), (cid, r[\"RESULTADOS!F9\"])",
+   "coordenadas": [
+    "B35",
+    "F9"
+   ],
+   "aba": "RESULTADOS",
    "classificacao": "D",
    "sobrevive_ao_pr1": false,
    "atualizar_no_pr2": true,

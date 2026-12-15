@@ -675,3 +675,50 @@ def test_r11_saldo_comprovado_somente_canonico_e_adequacao_sem_teto_sem_ele(resu
                        * w.vu_na_data(i, w.corte) for i in w.vu0)
         assert r["RESULTADOS!F9"] == r["MEMORIA_RESULTADOS!D35"] == float(esperado)
         assert w.saldo_corte() == D("41017.34")
+
+
+# --------------------------------- 12.37 — fechamento: data do rótulo do saldo (F8)
+_ROTULOS_SALDO = {
+    # cid: (rótulo esperado, data esperada pelo oráculo: "corte" | "inicio" | None)
+    "A3_sem_posicao": ("Saldo estimado", "corte"),                  # antes: abertura 01/01/2027
+    "E6N_AD_novo_itens_sem_posicao": ("Saldo estimado", "corte"),   # antes: abertura 01/01/2027
+    "E4_S2_itens": ("Saldo estimado", "corte"),                     # Itens com posição no corte
+    "E6_AD_novo_sem_execucao_posterior_fin": ("Saldo estimado", "corte"),  # posição; antes 01/12
+    "S1_fin": ("Saldo físico", "corte"),
+    "S1_pc": ("Saldo físico", "corte"),
+    "PE_S9_itens": ("Saldo no corte", "corte"),
+    "PE_S9_pc_abertura": ("Saldo na abertura", "inicio"),
+    "V2_pc_so_abertura": ("Saldo estimado", None),   # PCs sem posição: cobertura dos PCs (B35)
+    "E1_V3_pc": ("Sem abertura ou posição", None),
+    "EPE_N_dois_pendentes_pc": ("Preço indeterminado", None),
+}
+
+
+@pytest.mark.parametrize("cid", list(_ROTULOS_SALDO))
+def test_rotulo_do_saldo_datado_pelo_horizonte_do_valor(resultados, cid):
+    """Fechamento 12.37. A data de RESULTADOS!F8 é o horizonte do valor de F9, não a data
+    da posição de referência: em Itens sem posição, F9 (abertura menos o consumo declarado
+    do ciclo) é o saldo no corte e era datado pela abertura do ciclo (01/01/2027).
+    Valores monetários não mudam: F9 é conferido com o oráculo nos casos derivados."""
+    from openpyxl import load_workbook
+    from harness import RUNS
+
+    r, w = resultados[cid]
+    wb = load_workbook(RUNS / f"gate_{cid}.xlsx", data_only=True, read_only=True)
+    try:
+        f8 = wb["RESULTADOS"]["F8"].value
+        det_b35 = wb["RESULTADOS_DETALHE"]["B35"].value
+    finally:
+        wb.close()
+    titulo, base = _ROTULOS_SALDO[cid]
+    datas = {"corte": w.corte, "inicio": w.ciclos[-1].inicio}
+    if base is not None:
+        assert f8 == f"{titulo} {datas[base].strftime('%d/%m/%Y')}", (cid, f8)
+    elif titulo == "Saldo estimado":
+        # PCs sem posição: execução filtrada até B35 (cobertura dos PCs informados).
+        assert f8 == f"{titulo} {det_b35.strftime('%d/%m/%Y')}", (cid, f8, det_b35)
+    else:
+        assert f8 == titulo, (cid, f8)
+    if cid in ("A3_sem_posicao", "E6N_AD_novo_itens_sem_posicao"):
+        assert det_b35.date() == w.ciclos[-1].inicio < w.corte, (cid, det_b35)  # B35 intacta
+        assert r["RESULTADOS!F9"] == float(w.saldo_corte()), (cid, r["RESULTADOS!F9"])
