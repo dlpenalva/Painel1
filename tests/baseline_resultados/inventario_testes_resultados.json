@@ -9917,7 +9917,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 100,
+   "linha": 102,
    "teste": "test_cards_existentes_mantem_as_mesmas_fontes",
    "referencia": "assert ws[\"B9\"].value == \"=IF(ISNUMBER(VTA_FINAL),VTA_FINAL,MEMORIA_RESULTADOS!$AG$2)\"",
    "coordenadas": [
@@ -9932,7 +9932,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 103,
+   "linha": 105,
    "teste": "test_cards_existentes_mantem_as_mesmas_fontes",
    "referencia": "\"MEMORIA_RESULTADOS!$AG$2)\"",
    "coordenadas": [
@@ -9946,7 +9946,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 106,
+   "linha": 108,
    "teste": "test_cards_existentes_mantem_as_mesmas_fontes",
    "referencia": "'=IF(NOT(METODO_RETROATIVO=\"PCs\"),MEMORIA_RESULTADOS!$AG$2,'",
    "coordenadas": [
@@ -9960,7 +9960,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 108,
+   "linha": 110,
    "teste": "test_cards_existentes_mantem_as_mesmas_fontes",
    "referencia": "\"MEMORIA_RESULTADOS!$AG$2))\"",
    "coordenadas": [
@@ -9974,7 +9974,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 117,
+   "linha": 119,
    "teste": "test_card_novo_espelha_a_soma_da_camada_tecnica",
    "referencia": "\"=IF(ISNUMBER(MEMORIA_RESULTADOS!$T$66),MEMORIA_RESULTADOS!$T$66,\"",
    "coordenadas": [
@@ -9988,7 +9988,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 118,
+   "linha": 120,
    "teste": "test_card_novo_espelha_a_soma_da_camada_tecnica",
    "referencia": "\"MEMORIA_RESULTADOS!$AG$2)\"",
    "coordenadas": [],
@@ -10000,7 +10000,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 120,
+   "linha": 122,
    "teste": "test_card_novo_espelha_a_soma_da_camada_tecnica",
    "referencia": "mem = _template()[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [
@@ -10015,7 +10015,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 127,
+   "linha": 129,
    "teste": "test_soma_usa_somente_as_fontes_dos_dois_cards",
    "referencia": "t66 = _template()[\"MEMORIA_RESULTADOS\"][\"T66\"].value",
    "coordenadas": [
@@ -10029,7 +10029,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 150,
+   "linha": 152,
    "teste": "test_soma_nao_tem_nome_nem_leitores",
    "referencia": "or (ws.title == \"MEMORIA_RESULTADOS\" and re.search(r\"\\$?T\\$?66\\b\", c.value)))",
    "coordenadas": [
@@ -10043,7 +10043,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 163,
+   "linha": 165,
    "teste": "test_soma_nao_tem_nome_nem_leitores",
    "referencia": "assert ('(\"MEMORIA_RESULTADOS\", \"T66\", '",
    "coordenadas": [
@@ -10058,7 +10058,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 178,
+   "linha": 180,
    "teste": "test_faixa_da_situacao_tem_tres_estados",
    "referencia": "\"MEMORIA_RESULTADOS!$AG$67)\"",
    "coordenadas": [
@@ -10072,7 +10072,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 184,
+   "linha": 186,
    "teste": "test_faixa_da_situacao_tem_tres_estados",
    "referencia": "assert ws[\"C13\"].value.endswith(\",MEMORIA_RESULTADOS!$T$67)\")",
    "coordenadas": [
@@ -10087,7 +10087,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 185,
+   "linha": 187,
    "teste": "test_faixa_da_situacao_tem_tres_estados",
    "referencia": "mem = _template()[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [
@@ -10103,7 +10103,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 245,
+   "linha": 247,
    "teste": "test_descritor_bate_com_template_e_coleta_gerada",
    "referencia": "if aba == \"RESULTADOS\" and k not in alteradas:",
    "coordenadas": [],
@@ -10115,7 +10115,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 251,
+   "linha": 253,
    "teste": "test_descritor_bate_com_template_e_coleta_gerada",
    "referencia": "if aba == \"RESULTADOS\" and k not in alteradas:",
    "coordenadas": [],
@@ -10127,7 +10127,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 282,
+   "linha": 289,
    "teste": "test_formatos_cor_e_area_de_impressao",
    "referencia": "assert str(ws.print_area).replace(\"'\", \"\").endswith(\"RESULTADOS!$B$1:$G$83\")",
    "coordenadas": [
@@ -10144,7 +10144,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 364,
+   "linha": 371,
    "teste": "_ler",
    "referencia": "mem = livro.Worksheets(\"MEMORIA_RESULTADOS\")",
    "coordenadas": [],
@@ -10156,7 +10156,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 366,
+   "linha": 373,
    "teste": "_ler",
    "referencia": "exe = livro.Worksheets(\"RESULTADOS\")",
    "coordenadas": [
@@ -10179,7 +10179,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 374,
+   "linha": 381,
    "teste": "_ler",
    "referencia": "for aba in (\"MEMORIA_RESULTADOS\", \"RESULTADOS_DETALHE\")",
    "coordenadas": [
@@ -10194,7 +10194,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 500,
+   "linha": 507,
    "teste": "test_aviso_vta_literal_e_o_da_formula",
    "referencia": "\"\"\"CI: a formula de RESULTADOS!C13 da Coleta GERADA (o aviso e aplicado na",
    "coordenadas": [
@@ -10210,7 +10210,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 506,
+   "linha": 513,
    "teste": "test_aviso_vta_literal_e_o_da_formula",
    "referencia": "formula = wb[\"RESULTADOS\"][\"C13\"].value",
    "coordenadas": [
@@ -10224,7 +10224,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 508,
+   "linha": 515,
    "teste": "test_aviso_vta_literal_e_o_da_formula",
    "referencia": "assert \"ISNUMBER(MEMORIA_RESULTADOS!$W$51)\" in formula",
    "coordenadas": [
@@ -10238,7 +10238,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 509,
+   "linha": 516,
    "teste": "test_aviso_vta_literal_e_o_da_formula",
    "referencia": "assert \"ABS(MEMORIA_RESULTADOS!$W$51)>MEMORIA_RESULTADOS!$D$4\" in formula",
    "coordenadas": [
@@ -10252,7 +10252,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 510,
+   "linha": 517,
    "teste": "test_aviso_vta_literal_e_o_da_formula",
    "referencia": "assert wb[\"MEMORIA_RESULTADOS\"][\"D4\"].value == TOLERANCIA_D4",
    "coordenadas": [
@@ -10266,7 +10266,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 533,
+   "linha": 540,
    "teste": "_no_excel_w51",
    "referencia": "mem = livro.Worksheets(\"MEMORIA_RESULTADOS\")",
    "coordenadas": [
@@ -10280,7 +10280,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 534,
+   "linha": 541,
    "teste": "_no_excel_w51",
    "referencia": "exe = livro.Worksheets(\"RESULTADOS\")",
    "coordenadas": [
@@ -10294,7 +10294,7 @@
   },
   {
    "arquivo": "tests/test_resultados_retro_reconhecido_potencial.py",
-   "linha": 563,
+   "linha": 570,
    "teste": "test_card_financeiro_total_coincide_com_reconhecido",
    "referencia": "\"\"\"Cobertura que o A/B antigo (caso \"fin\") dava aos cards da RESULTADOS no",
    "coordenadas": [],

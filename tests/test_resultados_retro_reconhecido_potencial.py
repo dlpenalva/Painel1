@@ -83,6 +83,8 @@ def _gerado():
 # ESTRUTURA
 # =========================================================================== #
 def test_cards_na_ordem_pedida():
+    from tests._extensoes_coleta_1214 import _referencia_1237
+    saldo = "SALDO REMANESCENTE"
     for wb in (_template(), _gerado()):
         ws = wb[ABA_RESULTADOS]
         assert [ws[f"{c}8"].value for c in "BCDEFG"] == [
@@ -90,7 +92,7 @@ def test_cards_na_ordem_pedida():
             "RETROATIVO RECONHECIDO",
             "RETROATIVO POTENCIAL",
             "RETRO. RECONHECIDO + POTENCIAL",
-            "SALDO REMANESCENTE",
+            _referencia_1237("F8", saldo) if "GRAFICOS" in wb.sheetnames else saldo,
             "ÍNDICE ACUMULADO",
         ]
 
@@ -255,6 +257,11 @@ def test_descritor_bate_com_template_e_coleta_gerada():
             for (_aba, k) in ab.CELULAS_DECLARADAS:
                 if k not in alteradas:
                     esperado_gerado[k] = ab.envolver(esperado_gerado[k])
+            # 12.37 identifica a referência do saldo apenas na Coleta gerada.
+            from tests._extensoes_coleta_1214 import _referencia_1237, formula_esperada_1233
+            esperado_gerado["F8"] = _referencia_1237("F8", "SALDO REMANESCENTE")
+            for k in ("F9", "B19", "D19"):
+                esperado_gerado[k] = formula_esperada_1233(ABA_RESULTADOS, k, esperado[k])
             assert set(formulas)==set(esperado_gerado)
             for k in alteradas:
                 assert esperado_gerado[k][1:] in formulas[k], k
