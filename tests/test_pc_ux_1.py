@@ -240,9 +240,11 @@ def test_pipeline_real_entrega_os_tres_blocos_pc_ux_sem_cabecalho_legado():
         "PCs CONSIDERADOS NA APURAÇÃO ATÉ A DATA DE CORTE",
         "COMO OS PCs SÃO TRATADOS",
     )
+    # Cl8us 12.38 / Coleta 12.19: P2 passa a ser o valor atualizado
+    # considerado (PC sem efeito financeiro fica com o valor original).
     assert [ws.cell(2, coluna).value for coluna in range(13, 21)] == [
         "CICLO", "QTD. DE PCs", "VALOR ORIGINAL TOTAL",
-        "VALOR DOS PCs COM FATOR DO CICLO", "RETROATIVO RECONHECIDO",
+        "VALOR ATUALIZADO CONSIDERADO", "RETROATIVO RECONHECIDO",
         "VALOR EM ANÁLISE - NÃO PAGOS (ÁREA GEST.)", "RETROATIVO POTENCIAL",
         "QTD. COM ALERTA",
     ]

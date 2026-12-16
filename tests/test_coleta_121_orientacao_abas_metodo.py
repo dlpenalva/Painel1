@@ -189,7 +189,7 @@ def test_cabecalhos_e_grade_preservados():
 
 
 def test_regras_condicionais_existentes_preservadas():
-    for wb in _livros():
+    for wb, gerado in zip(_livros(), (False, True)):
         regras = {
             aba: sorted(
                 (str(b.sqref), r.formula[0]) for b in wb[aba].conditional_formatting
@@ -204,7 +204,10 @@ def test_regras_condicionais_existentes_preservadas():
         assert ("S3:S9", "N($S3)<>0") in regras["itens_PC"]
         assert ("S12:S18", "N($S12)<>0") in regras["itens_PC"]
         assert len(regras["financeiro"]) == 2 + 4
-        assert len(regras["itens_PC"]) == 6 + 4
+        # Coleta 12.19: na Coleta gerada, o valor atualizado (F) de PC sem
+        # efeito financeiro fica esmaecido (cálculo auxiliar, não considerado).
+        assert (("F2:F5001", '$L2="Nao"') in regras["itens_PC"]) is gerado
+        assert len(regras["itens_PC"]) == 6 + 4 + gerado
         assert len(regras["itens_Consumidos"]) == 0 + 4
 
 

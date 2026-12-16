@@ -5251,6 +5251,28 @@ def _nota_potencial(consolidado: dict) -> str:
     )
 
 
+def _render_conferencia_economica(conferencia):
+    """12.38: alerta da conferência econômica, junto ao VTA e antes da composição.
+
+    Só apresenta o que o motor apurou (consumo físico x PCs/Financeiro na
+    fotografia do ciclo vigente); não calcula nem compensa diferenças.
+    """
+    c = conferencia if isinstance(conferencia, dict) else {}
+    estado = c.get("status")
+    if not c.get("aplicavel") or estado in (None, "NAO_APLICAVEL"):
+        return
+    texto = " ".join(p for p in (c.get("mensagem"), c.get("orientacao")) if p)
+    if estado in ("PENDENTE", "BLOQUEADO"):
+        st.error(f"**{c.get('titulo') or 'ATENÇÃO! Conferência econômica pendente.'}**\n\n{texto}")
+    elif estado == "VALIDADO_COM_RESSALVA":
+        st.warning(f"**Conferência econômica: validado com ressalva.** {texto}")
+    elif estado == "VALIDADO":
+        st.caption(f"Conferência econômica: valores correspondentes. {texto}")
+    else:
+        st.info("Conferência econômica: não foi possível conferir — "
+                + (c.get("motivo") or "fontes insuficientes") + ".")
+
+
 def render_resultado_consolidado(resultado, diagnostico):
     """Apresenta somente o contrato consolidado; não calcula grandezas."""
     consolidado = resultado.get("resultado_consolidado")
@@ -5455,6 +5477,8 @@ def render_resultado_consolidado(resultado, diagnostico):
                     ),
                 )
 
+        _render_conferencia_economica(consolidado.get("conferencia_economica")
+                                      or resultado.get("conferencia_economica"))
         st.markdown('<div class="resultado-divisor"></div>', unsafe_allow_html=True)
         # (RESULTADOS-UX2) Aviso de revisao, espelhando o texto da aba
         # RESULTADOS. Informativo puro: sem aceite, trava ou registro de
@@ -5475,12 +5499,13 @@ def render_resultado_consolidado(resultado, diagnostico):
             for c in _suficiencia.get("bloqueados") or []
         ]
         if _nao_emitidos:
-            with st.expander("Resultados não emitidos e motivo", expanded=False):
+            with st.expander("Resultados não emitidos ou pendentes e motivo", expanded=False):
                 st.caption(
                     "Os demais resultados desta página foram validados pela própria "
-                    "evidência. Os itens abaixo não foram emitidos; enquanto "
+                    "evidência. Os itens abaixo não foram emitidos ou estão pendentes "
+                    "de confirmação (valor disponível só para análise); enquanto "
                     "permanecerem assim, não há aprovação, formalização nem pagamento "
-                    "com base nos resultados parciais."
+                    "com base neles."
                 )
                 for _reg in _nao_emitidos:
                     st.markdown(

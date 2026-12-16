@@ -702,6 +702,9 @@ SUFICIENCIA_AUSENTE = "ausente"
 SUFICIENCIA_CONTRADITORIO = "contraditorio"
 SUFICIENCIA_INDETERMINAVEL = "indeterminavel"
 SUFICIENCIA_NAO_APLICAVEL = "nao_aplicavel"
+# 12.38: valor calculado e disponível só para análise; a conferência econômica
+# (consumo físico x PCs/Financeiro) apontou diferença não esclarecida.
+SUFICIENCIA_PENDENTE = "pendente_confirmacao"
 
 ESTADOS_SUFICIENCIA_VALIDOS = (SUFICIENCIA_DISPONIVEL, SUFICIENCIA_ZERO_DECLARADO)
 
@@ -710,7 +713,7 @@ ESTADOS_SUFICIENCIA_VALIDOS = (SUFICIENCIA_DISPONIVEL, SUFICIENCIA_ZERO_DECLARAD
 # significa que Excel e Python apuraram saldos diferentes: nenhum e comprovado.
 CAMPOS_SALDO_CONCILIACAO = frozenset({"QTD_REM_OFICIAL", "REM_BASE_OFICIAL", "REM_ATUALIZADO_OFICIAL"})
 MENSAGEM_SALDO_DIVERGENTE_XLS_PYTHON = (
-    "Saldo remanescente não emitido: a conciliação XLS × Python registra divergência "
+    "Saldo remanescente não emitido: a conferência XLS × Python registra divergência "
     "relevante no saldo remanescente (quantidade, valor original ou valor atualizado); "
     "nenhum dos dois valores é publicado nem serve de base à Adequação."
 )
@@ -722,6 +725,7 @@ ROTULOS_SUFICIENCIA = {
     SUFICIENCIA_CONTRADITORIO: "Informações contraditórias",
     SUFICIENCIA_INDETERMINAVEL: "Não determinável com as provas existentes",
     SUFICIENCIA_NAO_APLICAVEL: "Não aplicável",
+    SUFICIENCIA_PENDENTE: "Pendente de confirmação",
 }
 
 RESULTADOS_SUFICIENCIA: tuple[tuple[str, str], ...] = (
@@ -744,6 +748,7 @@ _CATEGORIA_PARA_ESTADO = {
     "indeterminavel": SUFICIENCIA_INDETERMINAVEL,
     "compatibilidade": SUFICIENCIA_INDETERMINAVEL,
     "homologacao": SUFICIENCIA_INDETERMINAVEL,
+    "pendente_confirmacao": SUFICIENCIA_PENDENTE,
 }
 
 
@@ -789,7 +794,11 @@ def avaliar_suficiencia_resultados(
         bloqueio = _bloqueio_do(chave)
         if bloqueio is not None:
             estado = _CATEGORIA_PARA_ESTADO.get(str(bloqueio.get("categoria")), SUFICIENCIA_INDETERMINAVEL)
-            return _entrada(chave, rotulo, estado, None, [str(bloqueio.get("mensagem") or "")])
+            valor_analise = _real(valor) if estado == SUFICIENCIA_PENDENTE else None
+            if estado == SUFICIENCIA_PENDENTE and valor_analise is None:
+                estado = SUFICIENCIA_AUSENTE
+            # Pendente: o valor segue visível para análise, nunca como validado.
+            return _entrada(chave, rotulo, estado, valor_analise, [str(bloqueio.get("mensagem") or "")])
         numero = _real(valor)
         if numero is None:
             return _entrada(chave, rotulo, SUFICIENCIA_AUSENTE, None,
@@ -896,7 +905,7 @@ def avaliar_suficiencia_resultados(
     bloqueados = [
         c for c, _r in RESULTADOS_SUFICIENCIA
         if matriz[c]["estado"] in (SUFICIENCIA_AUSENTE, SUFICIENCIA_CONTRADITORIO,
-                                   SUFICIENCIA_INDETERMINAVEL)
+                                   SUFICIENCIA_INDETERMINAVEL, SUFICIENCIA_PENDENTE)
     ]
     indispensaveis_bloqueados = [
         c for c in RESULTADOS_INDISPENSAVEIS_FORMALIZACAO

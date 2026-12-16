@@ -63,11 +63,19 @@ def _coleta_gerada():
 def test_geracao_nao_conserta_os_grupos_promovidos() -> None:
     """A prova principal: template e Coleta entregue coincidem nesses pontos."""
     tpl, gerada = _template(), _coleta_gerada()
+    # Cl8us 12.38 / Coleta 12.19: camada de apresentação declarada, não
+    # migração de compatibilidade. H8 recebe a conferência econômica sobre a
+    # fórmula canônica do template; a linha 12 (contrato integralmente
+    # reajustado, valor hipotético) deixa de ser apresentada.
+    from _conferencias_execucao import formula_h8_conferencia
+    from _apresentacao_1238 import LINHA_COMPARATIVO_INTEGRAL
+    camada_1238 = {("RESULTADOS_DETALHE", "H8"): formula_h8_conferencia,
+                   **{("RESULTADOS_DETALHE", c): (lambda _v: None) for c in LINHA_COMPARATIVO_INTEGRAL}}
     divergentes = [
         f"{aba}!{cel}"
         for aba, celulas in GRUPOS_PROMOVIDOS.items()
         for cel in celulas
-        if tpl[aba][cel].value != gerada[aba][cel].value
+        if camada_1238.get((aba, cel), lambda v: v)(tpl[aba][cel].value) != gerada[aba][cel].value
     ]
     assert divergentes == [], (
         "o runtime ainda esta reescrevendo pontos que deveriam ja estar "

@@ -851,6 +851,9 @@ def _processar_com_contexto(
             "O arquivo enviado não é um XLSX válido ou está corrompido."
         ) from exc
     reconciliacao = leitura.get("reconciliacao_xls_python") or {}
+    # 12.38: conferência econômica obrigatória (consumo físico x execução
+    # financeira), consumida pelo consolidado, pela WEB e pelos documentos.
+    resultado["conferencia_economica"] = leitura.get("conferencia_economica") or {}
     politica = avaliar_entrega_segura(leitura)
     bloqueios = list(politica.get("bloqueios") or [])
 

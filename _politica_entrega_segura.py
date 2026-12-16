@@ -126,6 +126,9 @@ CATEGORIA_CONTRADITORIO = "contraditorio"
 CATEGORIA_INDETERMINAVEL = "indeterminavel"
 CATEGORIA_COMPATIBILIDADE = "compatibilidade"
 CATEGORIA_HOMOLOGACAO = "homologacao"
+# 12.38: diferença econômica não esclarecida — o valor fica disponível só
+# para análise, identificado como pendente; a formalização é bloqueada.
+CATEGORIA_PENDENTE_CONFIRMACAO = "pendente_confirmacao"
 
 RESULTADOS_ECONOMICOS = (
     "percentual", "precos_atualizados", "retroativo", "potencial", "saldo", "vta",
@@ -238,6 +241,13 @@ def classificar_bloqueios_documentais(leitura: dict[str, Any]) -> list[dict[str,
     classe=((leitura.get("objeto_processo") or {}).get("memoria_por_ciclo") or {}).get("classificacao_economica") or {}
     if (leitura.get("comprometido_comum") or {}).get("ativo") and not classe.get("comprometido_disponivel"):
         _add(MENSAGEM_COMPROMETIDO, ESCOPO_RESULTADO, ("vta", "saldo"), CATEGORIA_AUSENTE)
+    # 12.38: conferência econômica (consumo físico x PCs/Financeiro). Só o VTA
+    # fica pendente (R11): percentual, preços, retroativo, potencial e saldo
+    # seguem avaliados pela própria evidência.
+    from _conferencias_execucao import mensagem_bloqueio_conferencia
+    mensagem_conf = mensagem_bloqueio_conferencia(leitura.get("conferencia_economica"))
+    if mensagem_conf:
+        _add(mensagem_conf, ESCOPO_RESULTADO, ("vta",), CATEGORIA_PENDENTE_CONFIRMACAO)
     auditoria_c4 = leitura.get("auditoria_c4_referencia") or {}
     if auditoria_c4.get("bloqueado"):
         motivos = auditoria_c4.get("motivos") or []

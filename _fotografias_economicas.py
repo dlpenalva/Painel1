@@ -343,8 +343,18 @@ def _valor_python(wb, m, metodo, r, d, saldo):
     return None if e is None else _dec(e + _dec(saldo))
 
 
-def _rotulo(r):
-    return "Posição atual" if r == LINHA_POSICAO else f"Abertura C{r - 60}"
+def _rotulo(r, wb=None):
+    """12.38: fotografia física deslocada do início do ciclo não é abertura
+    contratual (mesmo critério de GRAFICOS!A61:A64: parametros I <> C)."""
+    if r == LINHA_POSICAO:
+        return "Posição atual"
+    k = r - 60
+    if wb is not None and "parametros" in wb.sheetnames:
+        foto = _data(wb["parametros"].cell(2 + k, 9).value)
+        inicio = _data(wb["parametros"].cell(2 + k, 3).value)
+        if foto is not None and inicio is not None and foto != inicio:
+            return f"Fotografia física C{k}"
+    return f"Abertura C{k}"
 
 
 def ler_fotografias_economicas(wb, conferencia_financeira=None):
@@ -393,9 +403,9 @@ def ler_fotografias_economicas(wb, conferencia_financeira=None):
         # Financeiro: a conferência 12.36 pode recusar o que a fórmula exibe;
         # a ausência no Python não é divergência, apenas indisponibilidade.
         if not confere and (cache is not None or py is not None) and not (metodo == "Financeiro" and py is None):
-            divergencias.append(_rotulo(r))
+            divergencias.append(_rotulo(r, wb))
         referencias.append({
-            "referencia": chave, "rotulo": _rotulo(r),
+            "referencia": chave, "rotulo": _rotulo(r, wb),
             "data": d.isoformat() if d else None,
             "inclui_movimentos_da_data": r == LINHA_POSICAO,
             "quantidade_remanescente": float(qtd) if _num(qtd) and confere else None,

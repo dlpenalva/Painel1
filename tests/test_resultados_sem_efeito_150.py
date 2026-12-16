@@ -244,7 +244,11 @@ def test_coleta_gerada_pelo_app_carrega_o_quadro_e_o_marcador_11_1():
     # Versao literal nao e mais congelada; o marcador publico da Coleta
     # (CONTROLE!A16:B17 desde a Coleta 12.2) tem de carregar a versao vigente.
     from _compatibilidade_coleta import _marcador_publico
+    from _apresentacao_1238 import FORMULAS_DETALHE_SEM_HIPOTETICOS
     esperadas = ap.formulas_resultados()
+    # Cl8us 12.38 / Coleta 12.19: G17:H20 sem o valor hipotético "com o
+    # reajuste" nem a diferença sem efeito (cálculos auxiliares internos).
+    esperadas.update(FORMULAS_DETALHE_SEM_HIPOTETICOS)
     for conteudo in (obter_coleta_oficial_bytes(),
                      gerar_coleta_oficial_preenchida(_dados_calculadora())):
         wb = load_workbook(io.BytesIO(conteudo), data_only=False)

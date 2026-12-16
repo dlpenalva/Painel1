@@ -878,7 +878,7 @@ def _compatibilidade_125_vta_c1(wb, deteccao: dict[str, Any]) -> dict[str, Any] 
     w51 = _r2(w50 - w48)
     tolerancia = _num(mem["D4"].value)
     if tolerancia is None or abs(w51) > tolerancia:
-        return _auditoria_vazia("Coleta 12.5 nao reconciliada apos recomposicao", deteccao)
+        return _auditoria_vazia("Coleta 12.5 com decomposicoes divergentes apos recomposicao", deteccao)
 
     ativos = [i for i in range(5) if str(par.cell(i + 2, 1).value or "").lower() == "sim"]
     if any(_num(det[f"B{16 + i}"].value) is None for i in ativos):

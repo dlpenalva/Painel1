@@ -14,8 +14,11 @@ from _classificacao_economica import moeda, compor_financeiro_por_competencia
 from _conferencia_vta_financeiro import valor_financeiro_comprovado, execucao_na_referencia, _formula_execucao
 from _fator_anterior_preservado import expressao_fator_anterior
 
-HEADERS=("PRINCIPAL_PENDENTE","EFEITO_PENDENTE","GLOSA_DEFINITIVA",
+HEADERS=("PRINCIPAL_PENDENTE","EFEITO_PENDENTE","DEDUCAO_DEFINITIVA",
          "SALDO_COMPROMETIDO_ATUALIZADO","RETROATIVO_POTENCIAL","STATUS_PENDENTE")
+# 12.38: cabeçalho visível sem a família "glosa"; Coletas anteriores (12.14 a
+# 12.37) seguem lidas pelo cabeçalho antigo, idêntico nas demais colunas.
+HEADERS_ANTERIORES=(HEADERS[:2]+("GLOSA_DEFINITIVA",)+HEADERS[3:],)
 FMT='"R$" #,##0.00;[Red]-"R$" #,##0.00'
 
 
@@ -204,7 +207,7 @@ def ler_financeiro_pendente(wb, leitura):
     if "financeiro" not in wb.sheetnames:
         return {}
     ws=wb["financeiro"]
-    if tuple(ws.cell(1,k).value for k in range(13,19))!=HEADERS:
+    if tuple(ws.cell(1,k).value for k in range(13,19)) not in (HEADERS,*HEADERS_ANTERIORES):
         return {}
     preenchidas=[r for r in range(2,74) if any(not _vazio(ws.cell(r,k).value) for k in range(13,17))]
     if not preenchidas:

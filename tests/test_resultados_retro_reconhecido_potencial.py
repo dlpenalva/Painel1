@@ -262,6 +262,15 @@ def test_descritor_bate_com_template_e_coleta_gerada():
             esperado_gerado["F8"] = _referencia_1237("F8", "SALDO REMANESCENTE")
             for k in ("F9", "B19", "D19"):
                 esperado_gerado[k] = formula_esperada_1233(ABA_RESULTADOS, k, esperado[k])
+            # 12.38: fotografia física x abertura (B68:B71, E68:E71), alerta da
+            # conferência econômica (C13) e datas independentes do idioma (D20).
+            import _apresentacao_1238 as a1238
+            from _conferencias_execucao import PREFIXO_ALERTA_C13
+            for ciclo in range(1, 5):
+                esperado_gerado[f"B{67 + ciclo}"] = a1238.formula_rotulo_referencia(ciclo)
+                esperado_gerado[f"E{67 + ciclo}"] = a1238.formula_situacao_referencia(ciclo)
+            esperado_gerado["C13"] = PREFIXO_ALERTA_C13 + esperado_gerado["C13"][1:]
+            esperado_gerado["D20"] = a1238.formula_data_neutra(esperado_gerado["D20"])
             assert set(formulas)==set(esperado_gerado)
             for k in alteradas:
                 assert esperado_gerado[k][1:] in formulas[k], k

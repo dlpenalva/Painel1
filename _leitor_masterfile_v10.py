@@ -2839,7 +2839,7 @@ def _ler_itens_pc_v10(
             valor_pago_num = valor_pc_num
         if status_pagamento == "PAGO_COM_GLOSA" and valor_pago_num is None:
             resultado["alertas"].append(
-                f"PC '{ident}' linha {r}: Pago com glosa exige "
+                f"PC '{ident}' linha {r}: Pago com dedução exige "
                 "VALOR_EFETIVAMENTE_PAGO; PC excluido do retroativo."
             )
         if status_pagamento not in {"PAGO_INTEGRAL", "PAGO_COM_GLOSA"} and (
@@ -3314,6 +3314,12 @@ def _ler_itens_pc_v10(
             analise_lida = vatual
         if delta_lido is None and not pago_confirmado_fb and valor not in (None, ""):
             delta_lido = incremento_retroativo
+        # 12.38: PC sem efeito financeiro próprio não recebe o fator do ciclo;
+        # o valor em análise (não pago) é o do PC com o fator anterior
+        # preservado, nunca o valor hipotético VALOR_PC x fator do ciclo.
+        if (efeito_pc == "Nao" and not pago_confirmado_fb and analise_lida is not None
+                and valor_num is not None and incremento_nao is not None):
+            analise_lida = round(valor_num + incremento_nao, 2)
 
         # Medida canonica do valor historico EFETIVAMENTE considerado. Nao
         # substitui VALOR_ATUALIZADO (que segue sendo o valor-base x fator
@@ -4552,9 +4558,12 @@ def ler_masterfile_v10(
     res["estado_contratual_sombra"] = estado_contratual_para_dict(estado)
     res["posicao_contratual_sombra"] = montar_posicao_contratual_sombra(res)
 
-    from _conferencias_execucao import conferir_workbook
+    from _conferencias_execucao import conferir_workbook, conferir_consumo_execucao
     if all(a in wb.sheetnames for a in ("RESULTADOS_DETALHE", "MEMORIA_RESULTADOS", "itens_Remanesc", "parametros", "financeiro", "CONTROLE")):
         res["conferencias_execucao"] = conferir_workbook(wb)
+        # 12.38: consumo físico valorizado x PCs/Financeiro na fotografia do
+        # ciclo vigente (também para Coletas anteriores: lê só as fontes).
+        res["conferencia_economica"] = conferir_consumo_execucao(wb)
 
     # RFC Motor de Reconciliacao: camada paralela por ciclo, com decisoes
     # manuais vigentes carregadas do log apartado (JSONL por hash da entrada).

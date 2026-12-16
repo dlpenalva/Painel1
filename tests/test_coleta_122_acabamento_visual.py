@@ -508,12 +508,16 @@ def _formula_orientador(wb, formula):
 
 def test_orientador_formulas_batem_com_o_descritor_e_sao_ascii():
     orc.validar_ascii_e_parenteses()
-    for wb in (_template(), _gerado()):
+    # Coleta 12.19: a Coleta gerada sai sem a terminologia de "reconciliação"
+    # (K93); o modelo-base segue com o texto do descritor.
+    from _apresentacao_1238 import texto_sem_termos
+    for wb, gerado in ((_template(), False), (_gerado(), True)):
         ws = wb["CONTROLE"]
         for celula, formula in orc.formulas().items():
             assert ws[_coord_orientador(wb, celula)].value == _formula_orientador(wb, formula), celula
         for linha, (chave, texto) in orc.CONSTANTES.items():
-            assert (ws[f"J{linha}"].value, ws[f"K{linha}"].value) == (chave, texto), linha
+            esperado = texto_sem_termos(texto) if gerado else texto
+            assert (ws[f"J{linha}"].value, ws[f"K{linha}"].value) == (chave, esperado), linha
 
 
 def test_orientador_le_somente_o_metodo_fora_da_controle():

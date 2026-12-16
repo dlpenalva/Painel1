@@ -335,7 +335,7 @@ with tab_base:
     render_leitura(linhas_base)
     st.caption(f"Saldo elegível: {saldo_info['origem']}. Limita apenas a projeção futura "
                "(base sem reajuste); o retroativo reconhecido não é limitado pelo saldo."
-               + (f" Saldo remanescente atualizado (conciliação): {moeda(saldo_info['atualizado'])}."
+               + (f" Saldo remanescente atualizado (conferência): {moeda(saldo_info['atualizado'])}."
                   if saldo_info.get("atualizado") is not None else ""))
     if medidas_potencial:
         # VTA-POT-1: a adequação NÃO parte do VTA — ela soma retroativo

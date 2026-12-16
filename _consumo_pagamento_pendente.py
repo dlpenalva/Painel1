@@ -47,13 +47,13 @@ def conciliar_consumo_pendente(*, base, pago, fator_novo, tipo, glosa=None):
             g = _decimal(glosa)
         else:
             if glosa is not None and glosa != "":
-                raise ValueError("Glosa adicional informada fora do tipo misto.")
+                raise ValueError("Dedução definitiva informada fora do tipo misto.")
             g = Decimal(0)
         if min(b, p, g) < 0 or f <= 0:
-            raise ValueError("Base, pago e glosa nao negativos; fator positivo.")
+            raise ValueError("Base, pago e dedução definitiva nao negativos; fator positivo.")
         b, p, g = map(_moeda, (b, p, g))
         if p + g > b:
-            raise ValueError("Pago mais glosa supera a base de consumo.")
+            raise ValueError("Pago mais dedução definitiva supera a base de consumo.")
         n = b - p - g
         pa, na = _moeda(p * f), _moeda(n * f)
         rr, rp = pa - p, na - n

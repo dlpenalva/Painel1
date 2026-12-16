@@ -508,7 +508,7 @@ def montar_cobertura_temporal(res_leitor: dict[str, Any]) -> ResultadoCoberturaT
         "observacao": (
             "Fallback: fotografia = abertura do ciclo; execucao desde o corte = 0."
             if not completa else
-            "Posicao atual completa: reconcilia contra a fotografia informada."
+            "Posicao atual completa: conferida contra a fotografia informada."
         ),
     }
 

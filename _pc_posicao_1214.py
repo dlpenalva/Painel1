@@ -102,7 +102,8 @@ def ler_prova_posicao_pc(wb):
     if not all(mesma_foto(row) for row in itens):
         # Repetir a prova de BD6 pelas fontes, sem aceitar o total do Excel
         # como evidência. Preservar a regra original das Coletas anteriores.
-        if (c["B16"].value != "12.18" or "posicao_contratual" not in wb.sheetnames
+        from _versao import COLETA_VERSOES_E6_POS_FOTOGRAFIA
+        if (c["B16"].value not in COLETA_VERSOES_E6_POS_FOTOGRAFIA or "posicao_contratual" not in wb.sheetnames
                 or "itens_Remanesc" not in wb.sheetnames):
             return out
         from _vta_referencia_financeiro_segura import _nascido_apos_foto

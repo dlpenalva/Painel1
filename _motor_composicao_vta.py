@@ -1124,7 +1124,7 @@ def montar_composicao_vta(leitura: dict[str, Any]) -> dict[str, Any]:
 
     if not execucao and saldo is None and not aditivos:
         saida["motivo"] = (
-            "Sem execucao reconciliada, saldo remanescente ou aditivos; "
+            "Sem execucao conferida, saldo remanescente ou aditivos; "
             "nada a compor."
         )
         return saida

@@ -2296,6 +2296,10 @@ def obter_coleta_oficial_bytes() -> bytes:
     aplicar_terminologia_deducao(wb)
     from _apresentacao_bloqueio_1236 import instalar_referencias_saldo
     instalar_referencias_saldo(wb)
+    # 12.38 / Coleta 12.19: conferência econômica, referências temporais,
+    # valores hipotéticos fora da apresentação e terminologia. Última camada.
+    from _apresentacao_1238 import aplicar_apresentacao_1238
+    aplicar_apresentacao_1238(wb)
     if wb.sheetnames != ABAS_COLETA_GERADA:
         raise ValueError("Ordem das abas da Coleta gerada inesperada.")
 
