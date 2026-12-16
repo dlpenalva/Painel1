@@ -63,7 +63,9 @@ def test_estrutura_integrada_coleta():
     validar_geometria_workbook(wb)
     guia=wb["GRAFICOS"]
     assert guia["A60"].value=="Abertura C0"
-    assert guia["A64"].value=="Abertura C4"
+    # 12.38: fotografia deslocada do início do ciclo não é "Abertura".
+    from _apresentacao_1238 import formula_rotulo_referencia
+    assert guia["A64"].value==formula_rotulo_referencia(4)
     assert guia["A65"].value=="Posição atual"
     assert "MEMORIA_RESULTADOS!$W$49" in guia["J65"].value
     assert "MEMORIA_RESULTADOS!$W$45" in guia["J64"].value

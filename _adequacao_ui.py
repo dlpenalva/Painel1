@@ -320,9 +320,9 @@ def saldo_elegivel_da_apuracao(res):
         # (ex.: aditivos nao refletidos). Nao mascarar o excesso como saldo zero.
         if executado > contrato + 0.01:
             return {"valor": None, "atualizado": None, "vta": vta,
-                    "origem": "Saldo financeiro inconciliável: execução original superior ao valor original do contrato"}
+                    "origem": "Saldo financeiro não comparável: execução original superior ao valor original do contrato"}
         return {"valor": _round2(max(0.0, contrato - executado)), "atualizado": None, "vta": vta,
-                "origem": "Saldo financeiro reconciliado (valor original do contrato − execução original)"}
+                "origem": "Saldo financeiro conferido (valor original do contrato − execução original)"}
     return {"valor": None, "atualizado": None, "vta": vta,
             "origem": "Não disponível na apuração"}
 
@@ -941,7 +941,7 @@ def linhas_resumo_resultado(cons, mostrar_potencial=False):
         ("Origem do saldo elegível", cons["saldo_origem"]),
     ]
     if cons.get("saldo_atualizado") is not None:
-        linhas.append(("Saldo remanescente atualizado (conciliação)", cons["saldo_atualizado"]))
+        linhas.append(("Saldo remanescente atualizado (conferência)", cons["saldo_atualizado"]))
     linhas.append(("Diferença média mensal projetada", _v(cons["diferenca_media_mensal"])))
     if cons["fatura_media_reajustada"] is not None:
         linhas.append(("Fatura média reajustada", cons["fatura_media_reajustada"]))

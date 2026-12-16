@@ -97,8 +97,12 @@ def test_guia_sem_comentarios_e_mensagens_idempotentes(wb):
     assert anterior==(wb["RESULTADOS"]["C13"].value,wb["RESULTADOS"]["D20"].value)
     from tests._extensoes_coleta_1214 import TRAVAS_1233
     cond,novo=TRAVAS_1233[("RESULTADOS","D20")]  # 12.33: trava econômica externa
-    assert anterior==(formula_alerta_vta(FORMULAS_MENSAGENS_RESULTADOS["C13"]),
-                      f"=IF({cond},{novo},{formula_observacao_vta()[1:]})")
+    # 12.38: alerta da conferência econômica antes de C13; datas de D20 no
+    # formato independente do idioma do Excel.
+    from _apresentacao_1238 import formula_data_neutra
+    from _conferencias_execucao import PREFIXO_ALERTA_C13
+    assert anterior==(PREFIXO_ALERTA_C13+formula_alerta_vta(FORMULAS_MENSAGENS_RESULTADOS["C13"])[1:],
+                      formula_data_neutra(f"=IF({cond},{novo},{formula_observacao_vta()[1:]})"))
 
 
 def test_terminologia_conferencia_preserva_chaves_e_formulas(wb):

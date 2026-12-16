@@ -335,7 +335,18 @@ def formula_esperada_1233(aba: str, celula: str, legado: str) -> str:
     # R7 (12.37) é a última etapa da geração (_coleta_oficial): só altera fórmulas que
     # leem o tipo de ajuste ou exibem as mensagens antigas da dedução.
     base = reescrever_formula(envolver_rp1_1236(aba, celula, base))
-    return _referencia_1237(celula, base) if aba == "RESULTADOS" else base
+    if aba == "RESULTADOS":
+        return _referencia_1237(celula, base)
+    if aba == "MEMORIA_RESULTADOS":
+        if celula == "W48":
+            assert base.endswith("$W$54,2))")
+            return base[:-4] + '+IF(AND($B$4="PCs",$W$46=$T$20),N($BP$8),0),2))'
+        if celula == "W50":
+            assert base.endswith(",2))")
+            return base[:-4] + '+IF(AND($B$4="PCs",$T$49=1),N($BP$8),0),2))'
+        if celula == "W52":
+            return base.replace('"RECONCILIADO"', '"VALORES CORRESPONDENTES"')
+    return base
 
 
 def assert_identica_ou_extensao_1214(aba: str, celula: str, legado, obtido) -> None:

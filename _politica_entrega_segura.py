@@ -126,6 +126,9 @@ CATEGORIA_CONTRADITORIO = "contraditorio"
 CATEGORIA_INDETERMINAVEL = "indeterminavel"
 CATEGORIA_COMPATIBILIDADE = "compatibilidade"
 CATEGORIA_HOMOLOGACAO = "homologacao"
+# 12.38: diferença econômica não esclarecida — o valor fica disponível só
+# para análise, identificado como pendente; a formalização é bloqueada.
+CATEGORIA_PENDENTE_CONFIRMACAO = "pendente_confirmacao"
 
 RESULTADOS_ECONOMICOS = (
     "percentual", "precos_atualizados", "retroativo", "potencial", "saldo", "vta",
@@ -247,6 +250,12 @@ def classificar_bloqueios_documentais(leitura: dict[str, Any]) -> list[dict[str,
         for motivo in motivos:
             escopo, afeta, categoria = _classificar_motivo_auditoria(motivo)
             _add(motivo, escopo, afeta, categoria)
+    # A diferença econômica limita apenas o VTA e não substitui uma trava
+    # que já impedia a apuração. Os demais resultados mantêm sua evidência.
+    from _conferencias_execucao import mensagem_bloqueio_conferencia
+    mensagem_conf = mensagem_bloqueio_conferencia(leitura.get("conferencia_economica"))
+    if mensagem_conf:
+        _add(mensagem_conf, ESCOPO_RESULTADO, ("vta",), CATEGORIA_PENDENTE_CONFIRMACAO)
     return itens
 
 

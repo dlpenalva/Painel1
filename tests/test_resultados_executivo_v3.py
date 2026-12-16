@@ -336,9 +336,15 @@ def test_gerado_preserva_aba_executiva_no_roundtrip_openpyxl():
     # Coleta 12.8 reescreve C13 (status CONFERIR/BASE INSUFICIENTE); a
     # Coleta gerada ainda recebe as extensoes 12.14 e as travas 12.33
     # (E6/A2/A4), descritas por literal em tests/_extensoes_coleta_1214.py.
+    # Coleta 12.19: alerta da conferência econômica antes de C13 e datas
+    # independentes do idioma do Excel (D20).
+    from _apresentacao_1238 import formula_data_neutra
+    from _conferencias_execucao import PREFIXO_ALERTA_C13
     for endereco, formula in c125.formulas_executivo().items():
         base = FORMULAS_MENSAGENS_RESULTADOS.get(endereco, formula)
-        esperado = formula_esperada_1233(ABA_RESULTADOS, endereco, base)
+        esperado = formula_data_neutra(formula_esperada_1233(ABA_RESULTADOS, endereco, base))
+        if endereco == "C13":
+            esperado = PREFIXO_ALERTA_C13 + esperado[1:]
         assert ws[endereco].value == esperado, endereco
     assert len(ws.merged_cells.ranges) >= 30
     assert len(ws.conditional_formatting) >= 10

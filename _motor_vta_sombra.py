@@ -176,14 +176,14 @@ def triangular_vta_por_fonte(vta_sombra: dict[str, Any]) -> dict[str, Any]:
         if divergencia > LIMIAR_DIVERGENCIA_TRIANGULACAO:
             saida["alertas"].append(
                 f"Triangulacao: VTA por PC diverge {divergencia:.1%} do VTA "
-                f"financeiro (delta {delta:+.2f}); conciliar fontes antes de "
+                f"financeiro (delta {delta:+.2f}); conferir as fontes antes de "
                 "formalizar."
             )
     elif tem_financeiro or tem_pc:
         metodo = "financeiro" if tem_financeiro else "PC"
         saida["alertas"].append(
             f"Triangulacao: apenas o metodo {metodo} tem evidencia computada; "
-            "sem segunda fonte para conciliacao."
+            "sem segunda fonte para conferencia."
         )
 
     return saida

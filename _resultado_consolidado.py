@@ -50,6 +50,8 @@ _STATUS_OFICIAL_PARA_PAINEL = {
     "REVISE": STATUS_PENDENTE,
     "CONFERIR": STATUS_CONFERIR,
     "BASE INSUFICIENTE": STATUS_BASE_INSUFICIENTE,
+    # 12.38: conferência econômica com diferença não esclarecida.
+    "PENDENTE DE CONFIRMAÇÃO": STATUS_PENDENTE,
 }
 # Conclusoes de RESULTADOS que encerram a apuracao. "REVISE" e o proprio XLS
 # pedindo revisao — nao e conclusao. CONFERIR e BASE INSUFICIENTE encerram o
@@ -609,6 +611,17 @@ def montar_resultado_consolidado(
         else:
             mensagem_status = "Conclusão reproduzida da aba RESULTADOS do XLS."
 
+    # 12.38: a conferência econômica (consumo físico x PCs/Financeiro) é
+    # reproduzida pelo Python a partir das fontes — vale também para Coletas
+    # anteriores. Pendente/bloqueada: o VTA segue visível só para análise,
+    # nunca como validado; o valor não é alterado nem compensado.
+    conferencia = resultado.get("conferencia_economica") or {}
+    if conferencia.get("impede_formalizacao"):
+        status = STATUS_PENDENTE
+        mensagem_status = (
+            (conferencia.get("titulo") or "Conferência econômica pendente.")
+            + " " + (conferencia.get("mensagem") or "")
+        ).strip()
     status_conclusivo = status not in (STATUS_PENDENTE,)
     if status in _RESSALVA_STATUS_CONFERENCIA:
         ressalvas = _unicos(ressalvas + [_RESSALVA_STATUS_CONFERENCIA[status]])
@@ -812,4 +825,6 @@ def montar_resultado_consolidado(
         # mostrar. `aplicavel` fica False sem ajuste, e o painel entao nao
         # abre card algum (sem espaco vazio).
         "ajustes_execucao": ajustes_execucao,
+        # 12.38: conferência econômica (consumo físico x PCs/Financeiro).
+        "conferencia_economica": dict(resultado.get("conferencia_economica") or {}),
     }

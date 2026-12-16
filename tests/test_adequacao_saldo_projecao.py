@@ -167,7 +167,7 @@ def test_4_saldo_financeiro_inconciliavel_nao_vira_zero():
         "valor_executado_original": 10_100_000.0,
     })
     assert info["valor"] is None
-    assert "inconciliável" in info["origem"]
+    assert "não comparável" in info["origem"]
 
 
 def test_4_mensal_sem_saldo_preserva_retroativo_e_nao_projeta_no_xlsx():

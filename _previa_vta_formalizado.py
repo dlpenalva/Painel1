@@ -19,7 +19,8 @@ MODO = "Último VTA formalizado"
 HISTORICO = "Reconstrução histórica"
 MOV_ATUAL = "Movimentos atual"
 MOV_ABERTURA = "Movimentos abertura"
-ROTULO = "VTA A PARTIR DO ÚLTIMO VALOR OFICIAL — OPCIONAL, EM TESTE (COMECE PELA LINHA 17)"
+# 12.38: sem "EM TESTE"; preservados "opcional" e "comece pela linha 17".
+ROTULO = "VTA A PARTIR DO ÚLTIMO VALOR OFICIAL — OPCIONAL (COMECE PELA LINHA 17)"
 # Coleta 12.15: perguntas reescritas em linguagem simples. Os VALORES das listas
 # (G15:G18) nao mudam: Excel e Python comparam esses textos literalmente,
 # inclusive nas travas E1-E7. Cada opcao e explicada na mensagem de entrada.
@@ -35,7 +36,7 @@ PROMPTS_PREVIA = {
     "G14": ("Último valor oficial", "Data do último termo aditivo ou apostila que fixou o valor do contrato."),
     "G15": ("Valor oficial completo?", "Sim: o último valor oficial já tem todos os reajustes anteriores e os preços vigentes. Não: falta algum reajuste ou preço; o cálculo fica bloqueado."),
     "G16": ("Conferência feita?", "Sim: você conferiu quais itens entram no reajuste e os acréscimos/supressões, sem contar nada duas vezes. Não: o cálculo fica bloqueado."),
-    "G17": ("Como calcular o VTA", "Reconstrução histórica (padrão): o Cl8us refaz a conta desde o início do contrato. Último VTA formalizado (em teste): parte do último valor oficial e soma só o reajuste novo."),
+    "G17": ("Como calcular o VTA", "Reconstrução histórica (padrão): o Cl8us refaz a conta desde o início do contrato. Último VTA formalizado: parte do último valor oficial e soma só o reajuste novo."),
     "G18": ("Qual contagem usar", "Abertura: contagem do início do ciclo, nada mudou até o reajuste. Atual: contagem atual, nada mudou desde o reajuste. Movimentos: use a contagem e informe consumo/alterações em itens_Remanesc BM:BN. Não: nenhuma (bloqueia)."),
 }
 

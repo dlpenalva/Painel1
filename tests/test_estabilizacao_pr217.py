@@ -94,7 +94,11 @@ def test_aba_executiva_gerada_nao_tem_motor_de_calculo(coleta_bytes):
 
 
 def test_celulas_executivas_alteradas_tem_forma_exata(coleta_bytes):
+    from _apresentacao_1238 import (
+        formula_data_neutra, formula_rotulo_referencia, formula_situacao_referencia,
+    )
     from _coleta_oficial import TEMPLATE_COLETA_OFICIAL
+    from _conferencias_execucao import PREFIXO_ALERTA_C13
     from tests._extensoes_coleta_1214 import (
         CELULAS_RESULTADOS_1214, CELULAS_RESULTADOS_RP1_1236, TRAVAS_1233,
         formula_esperada_1233,
@@ -107,11 +111,15 @@ def test_celulas_executivas_alteradas_tem_forma_exata(coleta_bytes):
         if isinstance(c.value, str) and c.value.startswith("=")
     }
     ft, fg = formulas(template), formulas(gerada)
-    # F8 passou de título fixo a rótulo condicionado à referência.
+    # F8 e os quatro títulos de fotografia passaram de rótulos fixos a fórmulas.
     from tests._extensoes_coleta_1214 import _referencia_1237
     assert template["F8"].value == "SALDO REMANESCENTE"
-    assert set(ft) | {"F8"} == set(fg)
-    assert fg["F8"] == _referencia_1237("F8", template["F8"].value)
+    novos = {"F8": _referencia_1237("F8", template["F8"].value)}
+    novos.update({f"B{67 + k}": formula_rotulo_referencia(k) for k in range(1, 5)})
+    assert set(ft) | set(novos) == set(fg)
+    for celula, esperado in novos.items():
+        assert fg[celula] == esperado, celula
+    situacoes = {f"E{67 + k}": formula_situacao_referencia(k) for k in range(1, 5)}
     for celula, formula in ft.items():
         esperado = (
             formula_esperada_1233("RESULTADOS", celula, formula)
@@ -120,6 +128,12 @@ def test_celulas_executivas_alteradas_tem_forma_exata(coleta_bytes):
             or celula in CELULAS_RESULTADOS_RP1_1236     # 12.36: RP-1 e bloqueados
             else formula
         )
+        if celula in situacoes:
+            esperado = situacoes[celula]
+        elif celula == "D20":
+            esperado = formula_data_neutra(esperado)
+        elif celula == "C13":
+            esperado = PREFIXO_ALERTA_C13 + esperado[1:]
         assert fg[celula] == esperado, celula
         assert fg[celula].count("(") == fg[celula].count(")"), celula
 
