@@ -260,7 +260,8 @@ def _textos_conferencia(status, metodo, d, ciclo, fisico, execucao, dif, pct, pe
     """Título, mensagem e orientação (mesmo conteúdo do alerta de RESULTADOS)."""
     pcs = metodo == "PCs"
     fonte = "Pedidos de Compra" if pcs else "Valores financeiros (pago + dedução + pendência)"
-    pct_txt = f"{abs(pct) * 100:.2f}".replace(".", ",") + "%"
+    pct_txt = (f"{abs(pct) * 100:.2f}".replace(".", ",") + "%" if pct is not None
+               else "percentual não determinável: consumo físico valorizado igual a zero")
     base = (f"Data de referência: {_data_br(d)} (fotografia física de {ciclo}). "
             f"Consumo físico valorizado pelos preços contratuais: {_moeda_br(fisico)}. "
             f"{fonte} anteriores à fotografia: {_moeda_br(execucao)}. "
@@ -388,6 +389,8 @@ def conferir_consumo_execucao(wb):
         if q > b:
             negativo = True
         fisico += _round2((b - q) * vu)
+    if not n_itens:
+        return fechar(CE_NAO_CONFERIVEL, "ITENS")
     fisico = round(fisico, 2)
     pago = pendente = deducao = 0.0
     registros = 0
@@ -430,8 +433,8 @@ def conferir_consumo_execucao(wb):
     if registros == 0:
         return fechar(CE_NAO_CONFERIVEL, "SEM_REGISTROS")
     dif = round(execucao - fisico, 2)
-    tol = max(0.01, round(0.005 * n_itens, 2))
-    pct = round(dif / fisico, 6) if fisico else 0.0
+    tol = max(0.01, _round2(n_itens / 200))
+    pct = round(dif / fisico, 6) if fisico else None
     out.update(fisico=fisico, execucao=execucao, pago=pago, pendente=pendente,
                deducao=deducao, diferenca=dif, percentual=pct, tolerancia=tol,
                itens=n_itens, registros=registros)
@@ -454,8 +457,8 @@ def conferir_consumo_execucao(wb):
 
 # Fórmulas Excel equivalentes (MEMORIA_RESULTADOS!BQ, oculta). Códigos ASCII.
 def _formulas_conferencia_economica():
-    M = "MEMORIA_RESULTADOS!"
     ids = "itens_Remanesc!$A$2:$A$200"
+    ad_ids, ad_datas = "aditivos!$A$2:$A$200", "aditivos!$B$2:$B$200"
     pa, pb, pd = "itens_PC!$A$2:$A$5001", "itens_PC!$B$2:$B$5001", "itens_PC!$D$2:$D$5001"
     fa = "financeiro!$A$2:$A$73"
     fc, fm, fo = "financeiro!$C$2:$C$73", "financeiro!$M$2:$M$73", "financeiro!$O$2:$O$73"
@@ -466,13 +469,14 @@ def _formulas_conferencia_economica():
         # aplicável: método PCs/Financeiro e ciclo vigente C1..C4
         "BQ2": '=IF(AND(OR($B$4="PCs",$B$4="Financeiro"),N($BQ$3)>=1),1,0)',
         "BQ3": '=IFERROR(MATCH(CONTROLE!$B$2,{"C0","C1","C2","C3","C4"},0)-1,"")',
-        "BQ4": '=IFERROR(IF(N($BQ$3)<1,"",IF(ISNUMBER(INDEX(parametros!$I$2:$I$6,$BQ$3+1)),INDEX(parametros!$I$2:$I$6,$BQ$3+1),"")),"")',
+        "BQ4": ('=IFERROR(IF(N($BQ$3)<1,"",IF(N(INDEX(parametros!$I$2:$I$6,$BQ$3+1))>0,'
+                'INDEX(parametros!$I$2:$I$6,$BQ$3+1),"")),"")'),
         "BQ5": f'=COUNTIF({ids},"<>")',
         # consumo físico valorizado (VU original) até a véspera da fotografia
-        "BQ6": '=IF(OR(N($BQ$2)=0,N($BQ$13)>0),"",ROUND(SUM($BR$2:$BR$200),2))',
+        "BQ6": '=IF(OR(N($BQ$2)=0,$BQ$5=0,N($BQ$13)>0),"",ROUND(SUM($BR$2:$BR$200),2))',
         # movimentos anteriores à fotografia (ou sem data)
-        "BQ7": ('=IF(NOT(ISNUMBER($BQ$4)),0,COUNTIFS(aditivos!$A$2:$A$200,"<>",aditivos!$B$2:$B$200,"<"&$BQ$4)'
-                '+COUNTIFS(aditivos!$A$2:$A$200,"<>",aditivos!$B$2:$B$200,""))'),
+        "BQ7": (f'=IF(NOT(ISNUMBER($BQ$4)),0,SUMPRODUCT(--({ad_ids}<>""),'
+                f'--((NOT(ISNUMBER({ad_datas}))+({ad_datas}<$BQ$4))>0)))'),
         # reajuste já formalizado (fora da apuração) com percentual diferente de zero
         "BQ8": ('=IF(N($BQ$3)<1,0,SUMPRODUCT(--(ROW(parametros!$A$3:$A$6)-2<=$BQ$3),'
                 '--(parametros!$A$3:$A$6<>"Sim"),--ISNUMBER(parametros!$E$3:$E$6),--(parametros!$E$3:$E$6<>0)))'),
@@ -508,13 +512,14 @@ def _formulas_conferencia_economica():
         "BQ19": '=IF(N($BQ$2)=0,0,SUM($BS$2:$BS$200))',
         "BQ20": '=IF(AND(ISNUMBER($BQ$9),ISNUMBER($BQ$6)),ROUND($BQ$9-$BQ$6,2),"")',
         "BQ21": '=MAX(0.01,ROUND(0.005*$BQ$5,2))',
+        # E/G/I/K dentro de E:K. A escolha do ciclo é feita uma vez.
+        "BQ23": '=2*MAX(1,N($BQ$3))-1',
     }
     # Por item (linhas 2 a 200 de itens_Remanesc): valor físico consumido até
     # a fotografia (BR; "X" = dado incompleto) e excesso da remanescente (BS).
     # Linha sem item usa "" em B (fórmula do modelo): N() evita #VALUE!.
     for r in range(2, 201):
-        qr = (f"CHOOSE(MAX(1,N($BQ$3)),itens_Remanesc!$E${r},itens_Remanesc!$G${r},"
-              f"itens_Remanesc!$I${r},itens_Remanesc!$K${r})")
+        qr = f"INDEX(itens_Remanesc!$E{r}:$K{r},1,$BQ$23)"
         br, cr = f"itens_Remanesc!$B${r}", f"itens_Remanesc!$C${r}"
         f[f"BR{r}"] = (f'=IF(OR(N($BQ$2)=0,itens_Remanesc!$A${r}=""),"",'
                        f'IF(OR(NOT(ISNUMBER({cr})),AND({br}<>"",NOT(ISNUMBER({br}))),'
@@ -527,7 +532,11 @@ def _formulas_conferencia_economica():
            '. Consumo físico valorizado pelos preços contratuais: "&' + moeda("$BQ$6")
            + '&". "&IF(' + pcs + ',"Pedidos de Compra","Valores financeiros (pago + dedução + pendência)")'
            '&" anteriores à fotografia: "&' + moeda("$BQ$9") + '&". Diferença: "&' + moeda("$BQ$20")
-           + '&" ("&TEXT(ABS($BQ$18)*100,"0,00")&"%)."')
+           + '&" ("&IF(ISNUMBER($BQ$18),TEXT(ABS($BQ$18)*100,"0,00")&"%",'
+           '"percentual não determinável: consumo físico valorizado igual a zero")&")."')
+    motivos_excel = '"Não foi possível conferir: "&' + "".join(
+        f'IF($BQ$17="{codigo}","{motivo}.",' for codigo, motivo in CE_MOTIVOS.items()
+    ) + '"Confira as fontes da conferência econômica."' + ")" * len(CE_MOTIVOS)
     f["BQ22"] = ('=IF($BQ$16="PENDENTE",IF($BQ$20>0,IF(' + pcs + ',"ATENÇÃO! Pedidos de Compra em valor superior ao valor das quantidades consumidas.",'
                  '"ATENÇÃO! Valores financeiros superiores ao valor das quantidades consumidas."),'
                  'IF(' + pcs + ',"ATENÇÃO! Valor das quantidades consumidas superior ao dos Pedidos de Compra.",'
@@ -536,7 +545,9 @@ def _formulas_conferencia_economica():
                  '" A diferença pode decorrer de deduções definitivas, pagamentos pendentes ou outros fatores contratuais comprováveis; a causa não é presumida.")'
                  '&" Nenhuma compensação é aplicada; VTA pendente de confirmação, disponível só para análise.",'
                  'IF($BQ$16="BLOQUEADO","ATENÇÃO! Quantidade remanescente superior à contratada na fotografia física de "&' + texto_data + '&". Corrija as quantidades antes da formalização.",'
-                 'IF($BQ$16="VALIDADO_COM_RESSALVA","Conferência econômica com ressalva:"&' + det + '&" A diferença corresponde às deduções definitivas e pendências informadas.","")))')
+                 'IF($BQ$16="VALIDADO_COM_RESSALVA","Conferência econômica com ressalva:"&' + det
+                 + '&" A diferença corresponde às deduções definitivas e pendências informadas.",'
+                 'IF($BQ$16="NAO_CONFERIVEL",' + motivos_excel + ',""))))')
     return f
 
 

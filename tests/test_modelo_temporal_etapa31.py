@@ -411,9 +411,8 @@ def test_fator_historico_desacoplado_do_fator_da_analise(wb_referencia):
     # B208 = contrato original x FATOR HISTORICO (RESULTADOS_DETALHE!$H$5).
     b208 = str(cv["B208"].value)
     assert "RESULTADOS_DETALHE!$H$5" in b208 and "B$11" not in b208
-    # Texto auditavel cita a nova fonte real.
-    c12 = str(res["C12"].value)
-    assert "RESULTADOS_DETALHE!H5" in c12 and "CONTROLE!B11" not in c12
+    # A 12.38 mantém o cálculo em comparativo_VTA e retira a linha hipotética.
+    assert all(res[ref].value is None for ref in ("A12", "B12", "C12", "F12", "H12"))
     # D6 continua derivando de H5 (variacao historica integral).
     assert str(res["D6"].value) == '=IF($H$5="","",$H$5-1)'
 

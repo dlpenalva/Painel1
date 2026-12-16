@@ -60,8 +60,11 @@ def expressao_fator_anterior(celula_data: str, celula_ciclo: str | None = None) 
     # Forma escalar (sem matriz): fórmula gravada pelo openpyxl é avaliada
     # com interseção implícita no Excel; uma expressão matricial sobre H2:H6
     # leria só a linha corrente (comprovado no Excel nativo).
+    # Os dois testes escalares produzem 1 ou 0 na multiplicação. Assim
+    # preservamos a guarda da data e o índice, com menos XML nas 5.000
+    # linhas de PCs gravadas de novo pelo LibreOffice.
     termos = ",".join(
-        f"IF(AND(ISNUMBER(parametros!$H${r}),parametros!$H${r}<={celula_data}),{r - 1},0)"
+        f"{r - 1}*ISNUMBER(parametros!$H${r})*(parametros!$H${r}<={celula_data})"
         for r in range(3, 7)
     )
     if celula_ciclo is None:

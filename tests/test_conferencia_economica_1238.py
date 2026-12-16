@@ -64,6 +64,12 @@ def test_pcs_superiores_ao_consumo_ficam_pendentes_sem_compensacao():
     bloqueios = classificar_bloqueios_documentais({"conferencia_economica": c})
     assert [(list(b["afeta"]), b["categoria"]) for b in bloqueios] == [(["vta"], "pendente_confirmacao")]
 
+    wb["itens_Remanesc"]["E2"] = 100
+    sem_consumo = ce.conferir_consumo_execucao(wb)
+    assert sem_consumo["status"] == ce.CE_PENDENTE
+    assert sem_consumo["diferenca"] == 650.0 and sem_consumo["percentual"] is None
+    assert "R$ 650,00 (percentual não determinável" in sem_consumo["mensagem"]
+
 
 def test_financeiro_superior_ao_consumo_usa_titulo_proprio():
     wb = _coleta("Financeiro", competencias=[(datetime(2026, 3, 1), 700.0, None, None),
@@ -106,7 +112,9 @@ def test_financeiro_com_deducao_e_pendencia_valida_com_ressalva():
 def test_fontes_nao_comparaveis_nao_conferem_nem_bloqueiam():
     aditivo = _coleta(pcs=[(datetime(2026, 3, 1), 900.0)], aditivos=[datetime(2026, 3, 15)])
     competencia = _coleta("Financeiro", competencias=[(datetime(2026, 3, 1), 900.0, None, None)])
-    for wb, codigo in ((aditivo, "MOVIMENTOS"), (competencia, "COMPETENCIA")):
+    sem_itens = _coleta(pcs=[(datetime(2026, 3, 1), 900.0)])
+    sem_itens["itens_Remanesc"]["A2"] = None
+    for wb, codigo in ((aditivo, "MOVIMENTOS"), (competencia, "COMPETENCIA"), (sem_itens, "ITENS")):
         c = ce.conferir_consumo_execucao(wb)
         assert (c["status"], c["motivo_codigo"]) == (ce.CE_NAO_CONFERIVEL, codigo)
         assert c["rotulo"] == "Não foi possível conferir" and not c["impede_formalizacao"]
@@ -150,6 +158,9 @@ def test_coleta_gerada_sem_terminologia_nem_hipoteticos():
         assert "$88" not in det[ref].value and "$89" not in det[ref].value
     assert "$BP$8" in m["W48"].value and "$BP$8" in m["W50"].value
     assert m["BQ1"].value == "CONFERENCIA_ECONOMICA_1238"
+    assert 'ISNUMBER($BQ$18)' in m["BQ22"].value
+    for motivo in ce.CE_MOTIVOS.values():
+        assert motivo in m["BQ22"].value
     controle = wb["CONTROLE"]
     assert "EM TESTE" not in controle["D13"].value and "OPCIONAL" in controle["D13"].value
     fonte = lambda ref: (controle[ref].font.b, controle[ref].font.i, controle[ref].font.sz)

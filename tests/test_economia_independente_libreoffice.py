@@ -631,7 +631,13 @@ def test_selo_do_vta_coerente_com_a_emissao(resultados, cid):
     emitido = r["MEMORIA_RESULTADOS!B26"] not in (None, "")
     assert _selo_vta_validado({"vta": selo}) == emitido, (cid, selo, r["MEMORIA_RESULTADOS!B26"])
     assert r.get("py.selo") == selo, (cid, r.get("py.selo"), selo)
-    assert (r["RESULTADOS_DETALHE!H8"] == "VALIDADO") == emitido, (cid, r["RESULTADOS_DETALHE!H8"])
+    h8 = r["RESULTADOS_DETALHE!H8"]
+    pendente = r["MEMORIA_RESULTADOS!BQ16"] in ("PENDENTE", "BLOQUEADO")
+    if emitido and pendente:
+        assert h8 == "PENDENTE DE CONFIRMAÇÃO", (cid, h8)
+        assert r["py.bloq"] is True, cid
+    else:
+        assert (h8 == "VALIDADO") == emitido, (cid, h8)
 
 
 # ------------------------------------------- 12.37 — fechamento: saldo comprovado pela R11
