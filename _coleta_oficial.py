@@ -1072,11 +1072,14 @@ def _envoltorios_vta_1214() -> dict[str, tuple[tuple[str, str], ...]]:
     formula homologada integral, inclusive o gate de aditivos.
     """
     from _previa_vta_formalizado import MODO
+    from _pro_rata_financeiro import PREFIXO_VTA_MENSAL
 
     return {
         "B26": (
             # 12.33 — travas econômicas E1/E3/E4 (_travas_economicas_1233).
             ('=IF($BF$5="BLOQUEADO","",', ")"),
+            # R12/R13: comprovação da remuneração mensal após a trava externa.
+            (PREFIXO_VTA_MENSAL, ")"),
             ('=IF(OR($BD$2="BLOQUEADO",$BD$3="BLOQUEADO"),"",', ")"),
             (f'=IF(CONTROLE!$G$17="{MODO}",IF(AT4="OK",AT2,""),', ")"),
             ('=IF($AL$2>0,IF($AL$9="OK",$AL$8,""),', ")"),
@@ -2299,6 +2302,10 @@ def obter_coleta_oficial_bytes() -> bytes:
     # 12.38 / Coleta 12.19: conferência econômica, referências temporais,
     # valores hipotéticos fora da apresentação e terminologia. Última camada.
     from _apresentacao_1238 import aplicar_apresentacao_1238
+    from _metodologia_coleta import instalar_metodologia_coleta
+    instalar_metodologia_coleta(wb)
+    from _pro_rata_financeiro import instalar_pro_rata_financeiro
+    instalar_pro_rata_financeiro(wb)
     aplicar_apresentacao_1238(wb)
     if wb.sheetnames != ABAS_COLETA_GERADA:
         raise ValueError("Ordem das abas da Coleta gerada inesperada.")

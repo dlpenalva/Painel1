@@ -349,10 +349,21 @@ def formula_esperada_1233(aba: str, celula: str, legado: str) -> str:
     return base
 
 
+def formula_esperada_1240(aba: str, celula: str, legado: str) -> str:
+    """R12/R13 só acrescentam a validação mensal ao B26 já homologado."""
+    anterior = formula_esperada_1233(aba, celula, legado)
+    if (aba, celula) != ("MEMORIA_RESULTADOS", "B26"):
+        return anterior
+    trava_externa = '=IF($BF$5="BLOQUEADO","",'
+    assert anterior.startswith(trava_externa)
+    return (trava_externa + 'IF(AND($BT$8,OR(NOT($BT$9),AND($BT$2,NOT($BT$6)),$B$44>0)),"",'
+            + anterior[len(trava_externa):] + ')')
+
+
 def assert_identica_ou_extensao_1214(aba: str, celula: str, legado, obtido) -> None:
-    """Igualdade com o template, ou a extensão 12.14/12.33/12.36 exata desta célula."""
+    """Igualdade com o template ou com a extensão exata da célula gerada."""
     if isinstance(legado, str) and legado.startswith("="):
-        esperado = formula_esperada_1233(aba, celula, legado)
+        esperado = formula_esperada_1240(aba, celula, legado)
     elif (aba, celula) == ("RESULTADOS", "F8"):
         esperado = _referencia_1237(celula, legado)
     elif (aba, celula) in ROTULOS_RP1_1236:
@@ -362,7 +373,7 @@ def assert_identica_ou_extensao_1214(aba: str, celula: str, legado, obtido) -> N
     else:
         esperado = legado
     assert obtido == esperado, (
-        f"{aba}!{celula} difere do template fora da extensão 12.14 aceita"
+        f"{aba}!{celula} difere da fórmula exata esperada"
     )
 
 

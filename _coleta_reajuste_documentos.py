@@ -854,6 +854,10 @@ def _processar_com_contexto(
     # 12.38: conferência econômica obrigatória (consumo físico x execução
     # financeira), consumida pelo consolidado, pela WEB e pelos documentos.
     resultado["conferencia_economica"] = leitura.get("conferencia_economica") or {}
+    if leitura.get("pro_rata_financeiro"):
+        resultado["pro_rata_financeiro"] = leitura["pro_rata_financeiro"]
+    if leitura.get("prova_integral_financeiro"):
+        resultado["prova_integral_financeiro"] = leitura["prova_integral_financeiro"]
     politica = avaliar_entrega_segura(leitura)
     bloqueios = list(politica.get("bloqueios") or [])
 

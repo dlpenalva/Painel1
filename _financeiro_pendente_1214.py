@@ -215,10 +215,19 @@ def ler_financeiro_pendente(wb, leitura):
     def falha(msg,**dados):
         return {**dados,"ativo":True,"disponivel":False,"motivo":msg}
     c=wb["CONTROLE"]; m=wb["MEMORIA_RESULTADOS"]; p=wb["parametros"]
-    corte=_data(c["B3"].value); inicio=_data(p["C2"].value)
+    corte=_data(c["B3"].value); ancora=_data(p["C2"].value)
+    inicio = ancora
+    pro_rata = leitura.get("pro_rata_financeiro")
+    mensal = pro_rata or leitura.get("prova_integral_financeiro")
+    if mensal:
+        if any(_num(ws[f"M{r}"].value) and ws[f"M{r}"].value > 0 for r in preenchidas):
+            return falha("A parcela pendente exige evidência do período a que se refere para ajustar a remuneração mensal.")
+    if pro_rata:
+        marco = _data(c["B52"].value)
+        inicio = marco.replace(day=1) if marco else None
     pos=leitura.get("ciclo_em_execucao") or {}
     if (m["B4"].value!="Financeiro" or ws["R76"].value!="Sim" or not corte
-            or not inicio or c["G17"].value not in ("Reconstrução histórica","Último VTA formalizado")
+            or not inicio or not ancora or c["G17"].value not in ("Reconstrução histórica","Último VTA formalizado")
             or m["T48"].value!=0 or m["T58"].value!=0
             or not pos.get("valido") or not pos.get("completo")
             or not _data(pos.get("data_posicao")) or _data(pos.get("data_posicao"))>corte or pos.get("ciclo")!=c["B2"].value
@@ -226,6 +235,7 @@ def ler_financeiro_pendente(wb, leitura):
         return falha("Exige Financeiro, confirmação explícita, cobertura e posição itemizada no corte, com aditivos e ajustes comprovados, quando existentes.")
     registros=[]; pagos=[]
     from _fator_anterior_preservado import fatores_da_apuracao, fator_anterior
+    from _pro_rata_financeiro import valor_pago_pro_rata
     base_fatores=fatores_da_apuracao(wb)
     try:
         from _movimentos_financeiro_pendente import ler_movimentos
@@ -235,14 +245,20 @@ def ler_financeiro_pendente(wb, leitura):
             pago,fator,atu,delta,efeito=(ws.cell(r,k).value for k in (3,4,5,6,7))
             if not _vazio(pago) and (not d or ((d>corte or d<inicio) and pago!=0)):
                 return falha(f"Competência paga fora da referência na linha {r}.")
-            calculado=valor_financeiro_comprovado(pago,fator,efeito,atu,delta,fator_anterior(base_fatores,d,ws.cell(r,2).value)) if not _vazio(pago) else (None if atu in (None,"",0) and delta in (None,"",0) else "inconsistente")
+            if _vazio(pago):
+                calculado = None if atu in (None, "", 0) and delta in (None, "", 0) else "inconsistente"
+            elif mensal:
+                calculado = valor_pago_pro_rata(mensal, r, pago)
+            else:
+                calculado = valor_financeiro_comprovado(pago, fator, efeito, atu, delta,
+                                                       fator_anterior(base_fatores, d, ws.cell(r, 2).value))
             pagos.append((d,pago,calculado))
             if r not in preenchidas:
                 continue
             if not d or d.day!=1 or not inicio<=d<=corte:
                 return falha(f"Competência pendente inválida na linha {r}.")
             ciclo=str(ws.cell(r,2).value or "").upper()
-            esperado="C"+str(((d.year-inicio.year)*12+d.month-inicio.month)//12)
+            esperado="C"+str(((d.year-ancora.year)*12+d.month-ancora.month)//12)
             if ciclo!=esperado or ciclo not in ("C0","C1","C2","C3","C4"):
                 return falha(f"Ciclo pendente inválido na linha {r}.")
             n,marca,g,comp=(ws.cell(r,k).value for k in range(13,17))

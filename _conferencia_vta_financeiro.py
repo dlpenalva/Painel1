@@ -173,7 +173,8 @@ def _formula_execucao(row, abertura, coluna):
     e='financeiro!$E$2:$E$73'
     datas='MEMORIA_RESULTADOS!$AJ$2:$AJ$73'
     valores='MEMORIA_RESULTADOS!$AK$2:$AK$73'
-    inicio='parametros!$C$2'
+    inicio=('IF(MEMORIA_RESULTADOS!$BT$2,DATE(YEAR(CONTROLE!$B$52),'
+            'MONTH(CONTROLE!$B$52),1),parametros!$C$2)')
     conf='cobertura_temporal!$B$13'
     d=f'$D{row}'
     mes=f'DATE(YEAR({d}),MONTH({d}),1)'
@@ -189,10 +190,15 @@ def _formula_execucao(row, abertura, coluna):
     pagamento_mes=f'OR(SUMIF({a},{mes},{c})<>0,SUMIF({a},{mes},{e})<>0)'
     zero_explicito=f'COUNTIFS({a},{mes},{c},0,{valores},"VALIDO")=1'
     gate_parcial=f'OR(NOT({parcial}),{zero_explicito},AND(ISNUMBER({conf}),{conf}>={d},OR(NOT({pagamento_mes}),{conf}={d})))'
+    gate_pro_rata=(f'OR(NOT(MEMORIA_RESULTADOS!$BT$2),{fim}={mes},NOT({pagamento_mes}),'
+                   f'{d}>=MIN(EOMONTH({d},0),MEMORIA_RESULTADOS!$BT$4))')
     gates=[f'ISNUMBER({d})',f'ISNUMBER({inicio})',f'DAY({inicio})=1',f'{d}>={inicio}',
-           f'{d}<=CONTROLE!$B$3',f'{data_invalida}=0',f'{erro_pago}=0',cobertura,gate_parcial]
+           f'{d}<=CONTROLE!$B$3',f'{data_invalida}=0',f'{erro_pago}=0',cobertura,gate_parcial,gate_pro_rata]
     fonte=c if coluna=="C" else e
-    return '=IFERROR(IF(AND('+','.join(gates)+f'),ROUND(SUMIFS({fonte},{janela}),2),""),"")'
+    antes_vigencia = (f'AND(MEMORIA_RESULTADOS!$BT$2,MEMORIA_RESULTADOS!$BT$6,'
+                      f'ISNUMBER({d}),{d}<CONTROLE!$B$52,{d}<=CONTROLE!$B$3)')
+    return ('=IFERROR(IF(' + antes_vigencia + ',0,IF(AND(' + ','.join(gates)
+            + f'),ROUND(SUMIFS({fonte},{janela}),2),"")),"")')
 
 
 def comparar_consumo_financeiro(fisico, financeiro):
@@ -339,7 +345,7 @@ def aplicar_conferencia_financeira(wb):
     g.print_area="A1:J67"
 
 
-def ler_conferencia_financeira(wb):
+def ler_conferencia_financeira(wb, remuneracao=None):
     from _guia_visual_vta import aba_graficos
     g=aba_graficos(wb)
     if g is None or "MEMORIA_RESULTADOS" not in wb.sheetnames:
@@ -355,15 +361,23 @@ def ler_conferencia_financeira(wb):
     # Comparar as bases econômicas não requer transformar os movimentos
     # em um segundo VTA. O bloqueio da composição não apaga a evidência.
     inicio=_data(p["C2"].value)
+    from _metodologia_coleta import PRO_RATA
+    pro_rata = remuneracao if (remuneracao or {}).get("criterio") == PRO_RATA else None
+    marco = _data(c["B52"].value) if pro_rata else None
+    if pro_rata:
+        inicio = _mes(marco) if marco else None
     corte=_data(c["B3"].value)
     conf=_data(wb["cobertura_temporal"]["B13"].value) if "cobertura_temporal" in wb.sheetnames else None
     regs=[]
     from _fator_anterior_preservado import fatores_da_apuracao, fator_anterior
+    from _pro_rata_financeiro import valor_pago_pro_rata
     base_fatores=fatores_da_apuracao(wb)
     for r in range(2,74):
         d,pago,fator,atualizado,delta,efeito=(f.cell(r,k).value for k in (1,3,4,5,6,7))
         if pago in (None,""):
             considerado=None if atualizado in (None,"",0) and delta in (None,"",0) else "inconsistente"
+        elif remuneracao:
+            considerado=valor_pago_pro_rata(remuneracao,r,pago)
         else:
             considerado=valor_financeiro_comprovado(pago,fator,efeito,atualizado,delta,fator_anterior(base_fatores,d,f.cell(r,2).value))
         regs.append((_data(d),pago,considerado))
@@ -378,7 +392,18 @@ def ler_conferencia_financeira(wb):
         origem=72 if corrente else 67+n
         d=_data(rs.cell(origem,3).value)
         saldo=rs.cell(origem,4).value
-        execucao=execucao_na_referencia(regs,inicio,d,conf,abertura=not corrente) if corte and d and d<=corte else None
+        execucao = None
+        if corte and d and d <= corte:
+            if marco and d < marco and not pro_rata["avisos"]:
+                execucao = dict(pago=Decimal(0), atualizado=Decimal(0))
+            else:
+                execucao = execucao_na_referencia(regs, inicio, d, conf, abertura=not corrente)
+        if execucao and pro_rata and (corrente or d.day != 1) and any(
+            item.get("pago") and item.get("competencia") == _mes(d)
+            and item["faixas"][-1]["fim"] > d
+            for item in pro_rata["linhas"].values() if item.get("faixas")
+        ):
+            execucao = None
         valida_foto=(m["W49"].value==1 and "CICLO_EM_EXECUCAO" in wb.sheetnames and wb["CICLO_EM_EXECUCAO"]["C3"].value==ciclo) if corrente else m.cell(41+n,23).value==1
         if not valida_foto or not _num(saldo) or execucao is None:
             detalhes.append({"referencia":"atual" if corrente else f"C{n}","valor":None})

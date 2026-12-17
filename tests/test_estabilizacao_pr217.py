@@ -63,6 +63,9 @@ def test_gate_canonico_atravessa_somente_os_ramos_exatos_da_1214(coleta_bytes):
     # Envoltório desconhecido: não canônico.
     mem["B26"] = '=IF(CONTROLE!$G$99="x",0,' + original[1:] + ")"
     assert not _gate_vta_canonico(mem)
+    # Apenas a trava mensal exata pode envolver o cálculo anterior.
+    mem["B26"] = original.replace('$B$44>0', '$B$44>1', 1)
+    assert not _gate_vta_canonico(mem)
     mem["B26"] = original
     assert _gate_vta_canonico(mem)
     mem["T40"] = '=IF(TRUE,"",' + mem["T40"].value[1:] + ")"
@@ -241,6 +244,7 @@ def test_ramos_novos_sem_prova_devolvem_vazio_no_xls(coleta_bytes):
     mem = load_workbook(io.BytesIO(coleta_bytes))["MEMORIA_RESULTADOS"]
     assert mem["B26"].value.startswith(
         '=IF($BF$5="BLOQUEADO","",'  # 12.33: trava econômica externa
+        'IF(AND($BT$8,OR(NOT($BT$9),AND($BT$2,NOT($BT$6)),$B$44>0)),"",'
         'IF(OR($BD$2="BLOQUEADO",$BD$3="BLOQUEADO"),"",'
         'IF(CONTROLE!$G$17="Último VTA formalizado",IF(AT4="OK",AT2,""),'
         'IF($AL$2>0,IF($AL$9="OK",$AL$8,""),')
