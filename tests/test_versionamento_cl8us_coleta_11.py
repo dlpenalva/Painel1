@@ -111,12 +111,12 @@ def test_versoes_publicas_e_politica_preparada() -> None:
     # Cl8us 12.36 / Coleta 12.17: Financeiro com aditivos e travas E3/E4/E6/E7 (#218).
     # Cl8us 12.37 / Coleta 12.18: pacote integrado R2/R7/R8/R9/R10/R11 e E6 Financeiro.
     # Cl8us 12.38 / Coleta 12.19: conferência econômica, referências temporais e terminologia.
-    assert CL8US_VERSION == "12.39"
-    assert COLETA_VERSION == "12.20"
+    assert CL8US_VERSION == "12.40"
+    assert COLETA_VERSION == "12.21"
     assert COLETA_VERSOES_ACEITAS == (
         "11.0", "11.1", "11.2", "11.3", "11.4", "11.5", "11.6", "11.7", "11.8", "11.9",
         "12.0", "12.1", "12.2", "12.3", "12.4", "12.5", "12.6", "12.7", "12.8", "12.9", "12.10", "12.11", "12.12", "12.13", "12.14", "12.15", "12.16", "12.17", "12.18", "12.19",
-        "12.20",
+        "12.20", "12.21",
     )
     assert CL8US_VERSION != COLETA_VERSION
     assert COLETA_COMPATIBILIDADE_ANTERIORES == 2
@@ -140,8 +140,8 @@ def test_sidebar_exibe_as_duas_versoes_da_fonte_unica(monkeypatch) -> None:
 
     assert legendas == [
         "Última atualização publicada em 30/09/2026 12:00",
-        "Cl8us 12.39",
-        "Modelo de Coleta 12.20",
+        "Cl8us 12.40",
+        "Modelo de Coleta 12.21",
     ]
     assert containers == ["cl8us_version_sidebar"]
 

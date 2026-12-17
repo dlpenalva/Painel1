@@ -5344,6 +5344,20 @@ def render_resultado_consolidado(resultado, diagnostico):
         resultado["resultado_consolidado"] = consolidado
 
     st.markdown(_CSS_RESULTADO_CONSOLIDADO, unsafe_allow_html=True)
+    metodologia = (resultado.get("controle") or {}).get("metodologia")
+    if metodologia:
+        from _metodologia_coleta import NATUREZA_DEMANDA, PRO_RATA
+        natureza, criterio = metodologia["natureza"], metodologia["criterio"]
+        if natureza:
+            st.caption(f"Natureza da remuneração · {natureza}")
+        if criterio:
+            st.caption(f"Critério de cálculo · {criterio}")
+        if metodologia["aviso"]:
+            st.warning(metodologia["aviso"])
+        if natureza == NATUREZA_DEMANDA:
+            st.caption("A apuração usa os valores e as quantidades efetivamente informados.")
+        elif criterio == PRO_RATA:
+            st.caption("Informe na Coleta os valores já apurados para os períodos parciais.")
     classe=consolidado.get("classificacao_economica") or {}
     if classe.get("metodo")=="financeiro" and classe.get("ativo"):
         with st.expander("Execução pendente e retroativo potencial — Financeiro",expanded=True):

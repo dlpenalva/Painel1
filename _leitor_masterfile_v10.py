@@ -4265,6 +4265,10 @@ def ler_masterfile_v10(
         "indice":        str(indice or "").strip(),
         "versao":        res["versao_detectada"],
     }
+    from _metodologia_coleta import ler_metodologia_coleta
+    metodologia = ler_metodologia_coleta(c, coleta_version)
+    if metodologia is not None:
+        res["controle"]["metodologia"] = metodologia
 
     historico_valor = _ler_historico_valor_contratual(wb)
     if historico_valor is not None:
