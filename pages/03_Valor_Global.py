@@ -5251,6 +5251,68 @@ def _nota_potencial(consolidado: dict) -> str:
     )
 
 
+def _render_diagnostico_economico(conferencia):
+    diagnostico = conferencia.get("diagnostico")
+    if not diagnostico:
+        return
+    with st.expander("Possível origem da diferença", expanded=True):
+        if conferencia["metodo"] == "PCs":
+            candidatos = diagnostico["candidatos"]
+            if candidatos:
+                st.caption("Pedidos anteriores à fotografia com valor original próximo à diferença.")
+                st.caption("As correspondências monetárias são indícios. Confirme o vínculo com o item e o fornecimento.")
+                if conferencia["sentido"] == "inferior":
+                    st.caption("Os pedidos abaixo já constam do histórico. Confira quais registros podem estar faltando.")
+            else:
+                st.caption("Nenhum PC anterior à fotografia tem valor original próximo à diferença.")
+            if diagnostico["ambiguo"]:
+                st.info("Há mais de uma correspondência possível. Confirme os itens e as quantidades nos documentos de origem.")
+            for titulo, chave in (
+                ("PCs anteriores à fotografia", "candidatos"),
+                ("PCs de valor próximo fora do período comparado", "fora_da_foto"),
+                ("Números de PC repetidos", "repetidos"),
+            ):
+                pedidos = diagnostico[chave]
+                if pedidos:
+                    st.markdown(f"**{titulo}**")
+                    st.dataframe([{
+                        "PC": pedido["numero"],
+                        "Data": pedido["data"],
+                        "Ciclo": pedido["ciclo"],
+                        "Valor original": _moeda_resultado(pedido["valor"]),
+                        "Diferença residual": _moeda_resultado(pedido.get("residual")),
+                        "Origem": f"itens_PC, linha {pedido['linha']}",
+                        "Observação": pedido["observacao"],
+                    } for pedido in pedidos], hide_index=True, width="stretch",
+                        key=f"r19_{chave}")
+            itens = [{
+                "Valor original do PC": _moeda_resultado(valor),
+                "Possível item": item["item"],
+                "Preço unitário original": _moeda_resultado(item["preco_unitario"]),
+                "Quantidade equivalente": item["quantidade_equivalente"],
+                "Consumo na fotografia": item["consumida"],
+                "Quantidade remanescente": item["remanescente"],
+                "Diferença residual": _moeda_resultado(item["residual"]),
+                "Origem": f"itens_Remanesc, linha {item['linha']}",
+                "Observação": "Outras quantidades compatíveis" if item["outras_quantidades"] else "",
+            } for valor, opcoes in diagnostico["correspondencias"].items() for item in opcoes]
+            if itens:
+                st.markdown("**Possíveis itens contratuais**")
+                st.dataframe(itens, hide_index=True, width="stretch", key="r19_itens")
+            elif candidatos:
+                st.caption("Nenhum múltiplo inteiro dos preços unitários originais corresponde ao valor dos PCs candidatos.")
+        else:
+            st.caption(
+                f"Antes da fotografia foram informados {_moeda_resultado(conferencia['pago'])} em pagamentos, "
+                f"{_moeda_resultado(conferencia['pendente'])} em pendências e "
+                f"{_moeda_resultado(conferencia['deducao'])} em deduções definitivas."
+            )
+        st.markdown("**Possíveis causas**")
+        st.markdown("\n".join(f"- {causa}" for causa in diagnostico["causas"]))
+        st.markdown("**O que verificar com o fiscal**")
+        st.text(diagnostico["orientacao"])
+
+
 def _render_conferencia_economica(conferencia):
     """12.38: alerta da conferência econômica, junto ao VTA e antes da composição.
 
@@ -5271,6 +5333,7 @@ def _render_conferencia_economica(conferencia):
     else:
         st.info("Conferência econômica: não foi possível conferir — "
                 + (c.get("motivo") or "fontes insuficientes") + ".")
+    _render_diagnostico_economico(c)
 
 
 def render_resultado_consolidado(resultado, diagnostico):

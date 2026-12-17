@@ -1,6 +1,10 @@
 """Conferencias informativas; nenhuma formula oficial do VTA e alterada."""
 from __future__ import annotations
 
+from collections import defaultdict
+from datetime import date, datetime
+from math import isfinite
+
 
 FORMULAS_MENSAGENS_RESULTADOS = {
     'D27': (
@@ -256,6 +260,104 @@ def _data_br(d):
     return d.strftime("%d/%m/%Y") if d else "—"
 
 
+def _data_celula(v):
+    return v.date() if isinstance(v, datetime) else v if isinstance(v, date) else None
+
+
+def _diagnosticar_pcs(pc, registros_pc, foto, corte, inicio, itens, diferenca, tolerancia):
+    """Busca direta sobre valores originais, com referências às linhas de origem."""
+    candidatos, fora_da_foto = [], []
+    por_numero = defaultdict(list)
+    for linha, numero, data, valor in registros_pc:
+        numero = str(numero).strip()
+        valor = round(valor, 2)
+        ciclo = pc[f"C{linha}"].value
+        if data >= foto:
+            observacao = ("Após o corte da apuração" if corte and data > corte else
+                          "Na data da fotografia ou depois")
+        elif (inicio and data < inicio) or ciclo == "Fora dos ciclos":
+            observacao = "Data anterior ao início do contrato ou fora dos ciclos"
+        else:
+            observacao = ""
+        registro = dict(numero=numero, data=_data_br(data), ciclo=ciclo or "—",
+                        valor=valor, linha=linha, observacao=observacao)
+        por_numero[numero.casefold()].append((data, registro))
+        residual = round(abs(valor - abs(diferenca)), 2)
+        if valor > 0 and residual <= tolerancia:
+            registro["residual"] = residual
+            (candidatos if data < foto else fora_da_foto).append(registro)
+
+    repetidos = [registro for grupo in por_numero.values()
+                 if len(grupo) > 1 and any(data < foto for data, _ in grupo)
+                 for _, registro in grupo]
+    correspondencias = {}
+    for valor in dict.fromkeys(pc["valor"] for pc in candidatos):
+        opcoes = []
+        for item, linha, vu, consumida, remanescente in itens:
+            if vu <= 0:
+                continue
+            proporcao = valor / vu
+            if not isfinite(proporcao):
+                continue
+            unidades = max(1, round(proporcao))
+            residual = abs(round(valor - unidades * vu, 2))
+            if residual <= tolerancia:
+                outras = any(n > 0 and abs(round(valor - n * vu, 2)) <= tolerancia
+                             for n in (unidades - 1, unidades + 1))
+                opcoes.append(dict(item=item, linha=linha, preco_unitario=vu,
+                                   quantidade_equivalente=unidades, consumida=consumida,
+                                   remanescente=remanescente, residual=residual,
+                                   outras_quantidades=outras))
+        correspondencias[valor] = opcoes
+
+    causas = []
+    if diferenca > 0:
+        causas.append("Pedido emitido antes da fotografia com fornecimento ainda pendente ou registrado pelo valor incorreto.")
+        if any(item["quantidade_equivalente"] > item["consumida"]
+               for opcoes in correspondencias.values() for item in opcoes):
+            causas.append("O fornecimento pode ter ocorrido sem a baixa das respectivas quantidades no saldo remanescente.")
+        else:
+            causas.append("As quantidades remanescentes da fotografia podem precisar de revisão.")
+        orientacao = "Confira as datas, os valores dos pedidos e as quantidades remanescentes na fotografia."
+    else:
+        causas.append("Pedidos ausentes ou registrados depois da fotografia, ou quantidades consumidas informadas a maior.")
+        orientacao = "Confira se todos os pedidos do consumo anterior à fotografia foram registrados e revise as quantidades informadas."
+    ambiguo = (len(candidatos) > 1 or
+               any(len(opcoes) > 1 or any(item["outras_quantidades"] for item in opcoes)
+                   for opcoes in correspondencias.values()))
+    if diferenca > 0 and len(candidatos) == 1 and not ambiguo:
+        pedido = candidatos[0]
+        opcoes = correspondencias[pedido["valor"]]
+        if opcoes and opcoes[0]["quantidade_equivalente"] > opcoes[0]["consumida"]:
+            item = opcoes[0]
+            quantidade = item["quantidade_equivalente"]
+            unidades = {1: "uma unidade", 4: "quatro unidades"}.get(quantidade, f"{quantidade} unidades")
+            orientacao = (
+                f"Verifique se o PC nº {pedido['numero']} corresponde a {unidades} do item "
+                f"{item['item']}, se houve fornecimento e se as respectivas quantidades foram "
+                "deduzidas do saldo remanescente."
+            )
+    if repetidos:
+        causas.append("Números repetidos podem indicar lançamentos duplicados ou registros distintos do mesmo pedido.")
+        orientacao += " Confira os números repetidos e os documentos de origem."
+    if fora_da_foto or any(pc["observacao"] for pc in candidatos):
+        causas.append("Há registros de valor próximo em datas que precisam ser confrontadas com a fotografia e o período contratual.")
+        orientacao += " Confirme a data da solicitação nos registros sinalizados."
+    return dict(candidatos=candidatos, fora_da_foto=fora_da_foto, repetidos=repetidos,
+                correspondencias=correspondencias, ambiguo=ambiguo, causas=causas,
+                orientacao=orientacao)
+
+
+def _diagnosticar_financeiro(conferencia):
+    if conferencia["diferenca"] > 0:
+        causa = "Valores lançados antes da fotografia podem se referir a fornecimento posterior, ter sido repetidos ou estar em competência incorreta."
+        orientacao = "Confira a competência da solicitação, os comprovantes e a baixa das quantidades na fotografia."
+    else:
+        causa = "Pode haver competências sem lançamento, valores pendentes ou deduções definitivas ainda não informadas, ou consumo informado a maior."
+        orientacao = "Compare os documentos das competências anteriores à fotografia com os valores pagos, pendentes e deduções definitivas informadas."
+    return dict(causas=[causa], orientacao=orientacao)
+
+
 def _textos_conferencia(status, metodo, d, ciclo, fisico, execucao, dif, pct, pendente, deducao):
     """Título, mensagem e orientação (mesmo conteúdo do alerta de RESULTADOS)."""
     pcs = metodo == "PCs"
@@ -303,13 +405,8 @@ def conferir_consumo_execucao(wb):
     a memória BQ (12.19+), o estado do Excel é confrontado com o do Python e a
     divergência deixa a conferência pendente (fail-closed).
     """
-    from datetime import date, datetime
-
     def num(v):
         return isinstance(v, (int, float)) and not isinstance(v, bool)
-
-    def data(v):
-        return v.date() if isinstance(v, datetime) else v if isinstance(v, date) else None
 
     def vazio(v):
         return v is None or (isinstance(v, str) and v.strip() == "")
@@ -352,8 +449,8 @@ def conferir_consumo_execucao(wb):
     if metodo not in ("PCs", "Financeiro") or k is None or k < 1:
         return fechar(CE_NAO_APLICAVEL)
     out["aplicavel"] = True
-    foto = data(par[f"I{k + 2}"].value)
-    corte = data(wb["CONTROLE"]["B3"].value)
+    foto = _data_celula(par[f"I{k + 2}"].value)
+    corte = _data_celula(wb["CONTROLE"]["B3"].value)
     out["data_referencia"] = foto.isoformat() if foto else None
     if foto is None or (corte is not None and foto > corte):
         return fechar(CE_NAO_CONFERIVEL, "SEM_FOTO")
@@ -362,7 +459,7 @@ def conferir_consumo_execucao(wb):
         for r in range(2, 201):
             if vazio(ad[f"A{r}"].value):
                 continue
-            d_ad = data(ad[f"B{r}"].value)
+            d_ad = _data_celula(ad[f"B{r}"].value)
             if d_ad is None or d_ad < foto:
                 return fechar(CE_NAO_CONFERIVEL, "MOVIMENTOS")
     for j in range(1, k + 1):
@@ -373,9 +470,10 @@ def conferir_consumo_execucao(wb):
         return fechar(CE_NAO_CONFERIVEL, "COMPETENCIA")
     rem = wb["itens_Remanesc"]
     col = COL_FOTO_VIGENTE[k]
-    fisico, n_itens, negativo = 0.0, 0, False
+    fisico, itens, negativo = 0.0, [], False
     for r in LINHAS_ITENS:
-        if vazio(rem[f"A{r}"].value):
+        item = rem[f"A{r}"].value
+        if vazio(item):
             continue
         b, vu, q = rem[f"B{r}"].value, rem[f"C{r}"].value, rem[f"{col}{r}"].value
         b = 0 if vazio(b) else b
@@ -385,10 +483,11 @@ def conferir_consumo_execucao(wb):
             q = 0
         if not (num(b) and num(q) and num(vu)):
             return fechar(CE_NAO_CONFERIVEL, "ITENS")
-        n_itens += 1
+        itens.append((str(item), r, vu, b - q, q))
         if q > b:
             negativo = True
         fisico += _round2((b - q) * vu)
+    n_itens = len(itens)
     if not n_itens:
         return fechar(CE_NAO_CONFERIVEL, "ITENS")
     fisico = round(fisico, 2)
@@ -398,21 +497,24 @@ def conferir_consumo_execucao(wb):
         if "itens_PC" not in wb.sheetnames:
             return fechar(CE_NAO_CONFERIVEL, "SEM_REGISTROS")
         pc = wb["itens_PC"]
+        registros_pc = []
         for r in LINHAS_PC:
-            if vazio(pc[f"A{r}"].value):
+            numero = pc[f"A{r}"].value
+            if vazio(numero):
                 continue
-            d_pc, v = data(pc[f"B{r}"].value), pc[f"D{r}"].value
+            d_pc, v = _data_celula(pc[f"B{r}"].value), pc[f"D{r}"].value
             if d_pc is None or not num(v):
                 return fechar(CE_NAO_CONFERIVEL, "REGISTROS")
-            registros += 1
+            registros_pc.append((r, numero, d_pc, v))
             if d_pc < foto:
                 pago += v
         execucao = round(pago, 2)
         pago = execucao
+        registros = len(registros_pc)
     else:
         fin = wb["financeiro"]
         for r in LINHAS_FIN:
-            d_c = data(fin[f"A{r}"].value)
+            d_c = _data_celula(fin[f"A{r}"].value)
             if d_c is None or d_c >= foto:
                 continue
             for col_f in "CMO":
@@ -452,7 +554,13 @@ def conferir_consumo_execucao(wb):
     titulo, mensagem, orientacao = _textos_conferencia(
         status, metodo, foto, ciclo, fisico, execucao, dif, pct, pendente, deducao)
     out.update(titulo=titulo, mensagem=mensagem, orientacao=orientacao)
-    return fechar(status)
+    fechar(status)
+    if status == CE_PENDENTE and out["convergente_excel"] is not False:
+        out["diagnostico"] = (
+            _diagnosticar_pcs(pc, registros_pc, foto, corte, _data_celula(par["C2"].value), itens, dif, tol)
+            if metodo == "PCs" else _diagnosticar_financeiro(out)
+        )
+    return out
 
 
 # Fórmulas Excel equivalentes (MEMORIA_RESULTADOS!BQ, oculta). Códigos ASCII.
@@ -563,8 +671,12 @@ def formula_h8_conferencia(h8):
         '"PENDENTE DE CONFIRMAÇÃO","VALIDADO"))')
 
 
-# Alerta da conferência (BQ22) antes da mensagem de situação de RESULTADOS!C13.
-PREFIXO_ALERTA_C13 = '=IF(MEMORIA_RESULTADOS!$BQ$22<>"",MEMORIA_RESULTADOS!$BQ$22&" ","")&'
+# Alerta (BQ22) e orientação compacta antes da situação em RESULTADOS!C13.
+PREFIXO_ALERTA_C13 = (
+    '=IF(MEMORIA_RESULTADOS!$BQ$22<>"",MEMORIA_RESULTADOS!$BQ$22&" ","")&'
+    'IF(MEMORIA_RESULTADOS!$BQ$16="PENDENTE",'
+    '"Possível origem da diferença. Consulte o diagnóstico na WEB (Valor Global). ","")&'
+)
 
 
 def instalar_conferencia_economica(wb):
@@ -604,7 +716,7 @@ def instalar_conferencia_economica(wb):
     if not c13.startswith("="):
         raise ValueError("RESULTADOS!C13 fora da forma conhecida.")
     res["C13"] = PREFIXO_ALERTA_C13 + c13[1:]
-    res.row_dimensions[13].height = max(res.row_dimensions[13].height or 0, 84)
+    res.row_dimensions[13].height = max(res.row_dimensions[13].height or 0, 99)
     # A faixa da situação (B12:G13) já fica vermelha: com a pendência, C12 passa
     # a "REVISE A APURAÇÃO" (H8 deixa de ser VALIDADO). O status G6 não tinha
     # cor para "PENDENTE DE CONFIRMAÇÃO": mesma cor do REVISE, mesma forma das

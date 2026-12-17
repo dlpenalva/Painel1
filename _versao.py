@@ -169,8 +169,9 @@ from pathlib import Path
 # abertura contratual); valores hipoteticos fora da apresentacao; grafico 03
 # com impacto nao apurado explicado; formas 1/2 com BP8; terminologia sem as
 # familias reconciliacao/glosa; ajustes pontuais da aba CONTROLE.
-CL8US_VERSION = "12.38"
-COLETA_VERSION = "12.19"
+# 12.39 / Coleta 12.20: diagnóstico informativo da diferença econômica (R19).
+CL8US_VERSION = "12.39"
+COLETA_VERSION = "12.20"
 # Modelos de Coleta da familia 11.x aceitos SEM adaptacao: o 11.1 so acrescentou
 # um quadro informativo na RESULTADOS/MEMORIA_RESULTADOS (formulas); a Coleta 11.0
 # nao o possui e continua valida. A 11.2 so separa a apresentacao (RESULTADOS
@@ -205,6 +206,7 @@ COLETA_VERSION = "12.19"
 COLETA_VERSOES_ACEITAS = (
     "11.0", "11.1", "11.2", "11.3", "11.4", "11.5", "11.6", "11.7", "11.8", "11.9",
     "12.0", "12.1", "12.2", "12.3", "12.4", "12.5", "12.6", "12.7", "12.8", "12.9", "12.10", "12.11", "12.12", "12.13", "12.14", "12.15", "12.16", "12.17", "12.18", "12.19",
+    "12.20",
 )
 # Coletas que carregam o motor da 12.14 (posicao PC/Itens, saldo temporal
 # comum e GUIA_VISUAL). A 12.15 acrescenta A3N e a declaracao de consumo;
@@ -216,9 +218,9 @@ COLETA_VERSOES_ACEITAS = (
 # mesmas coordenadas de leitura.
 # 12.19 acrescenta MEMORIA_RESULTADOS!BQ (conferencia economica) e muda
 # apresentacao/rotulos: mesmas coordenadas de leitura e o motor da 12.18.
-COLETA_VERSOES_MOTOR_1214 = ("12.14", "12.15", "12.16", "12.17", "12.18", "12.19")
+COLETA_VERSOES_MOTOR_1214 = ("12.14", "12.15", "12.16", "12.17", "12.18", "12.19", "12.20")
 # Coletas com a prova E6 do item nascido apos a fotografia (12.37 em diante).
-COLETA_VERSOES_E6_POS_FOTOGRAFIA = ("12.18", "12.19")
+COLETA_VERSOES_E6_POS_FOTOGRAFIA = ("12.18", "12.19", "12.20")
 # Marcadores publicos ANTERIORES a camada tecnica RESULTADOS_DETALHE: so neles
 # a RESULTADOS ainda e a aba tecnica. Qualquer outro marcador (11.2 ou
 # posterior) exige RESULTADOS_DETALHE (fail-closed). Arquivos PRE_11 nao tem
@@ -232,7 +234,7 @@ COLETA_COMPATIBILIDADE_ANTERIORES = 2
 
 # Fallback conservador da ultima publicacao confirmada antes deste hotfix.
 # Quando o Git esta disponivel, este valor nunca prevalece sobre o commit real.
-ATUALIZADO_EM_FALLBACK = "15/12/2026 18:00"
+ATUALIZADO_EM_FALLBACK = "17/12/2026 11:02"
 
 
 def _data_ultimo_commit() -> str | None:
