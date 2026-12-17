@@ -133,8 +133,8 @@ def _processar(nome: str, monkeypatch=None, *, pendente: bool = False):
     if pendente:
         original = leitor._ler_parcelas_sombra_financeiro
 
-        def _com_pendencia(wb):
-            parcelas = original(wb)
+        def _com_pendencia(wb, pro_rata=None):
+            parcelas = original(wb, pro_rata)
             alvo = next(
                 p for p in parcelas
                 if p.get("efeito_comprovado") is not None and p["ciclo"] == "C1"

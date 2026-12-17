@@ -1,13 +1,13 @@
 {
  "resumo": {
   "arquivos": 114,
-  "ocorrencias": 938,
+  "ocorrencias": 939,
   "por_classificacao": {
    "A": 87,
    "B": 81,
    "C": 19,
    "D": 120,
-   "E": 631
+   "E": 632
   },
   "arquivos_que_tocam_a_aba_executiva": [
    "tests/_extensoes_coleta_1214.py",
@@ -1041,7 +1041,21 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 356,
+   "linha": 355,
+   "teste": "formula_esperada_1240",
+   "referencia": "if (aba, celula) != (\"MEMORIA_RESULTADOS\", \"B26\"):",
+   "coordenadas": [
+    "B26"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/_extensoes_coleta_1214.py",
+   "linha": 367,
    "teste": "assert_identica_ou_extensao_1214",
    "referencia": "elif (aba, celula) == (\"RESULTADOS\", \"F8\"):",
    "coordenadas": [
@@ -1055,7 +1069,7 @@
   },
   {
    "arquivo": "tests/_extensoes_coleta_1214.py",
-   "linha": 371,
+   "linha": 382,
    "teste": "_referencia_1237",
    "referencia": "m = \"MEMORIA_RESULTADOS!\"",
    "coordenadas": [],
@@ -6690,7 +6704,7 @@
   },
   {
    "arquivo": "tests/test_estabilizacao_pr217.py",
-   "linha": 73,
+   "linha": 76,
    "teste": "test_aba_executiva_gerada_nao_tem_motor_de_calculo",
    "referencia": "\"\"\"Contrato homologado: RESULTADOS só espelha; a 12.14 calcula em AL20:AL22.\"\"\"",
    "coordenadas": [
@@ -6705,7 +6719,7 @@
   },
   {
    "arquivo": "tests/test_estabilizacao_pr217.py",
-   "linha": 77,
+   "linha": 80,
    "teste": "test_aba_executiva_gerada_nao_tem_motor_de_calculo",
    "referencia": "ws = wb[\"RESULTADOS\"]",
    "coordenadas": [],
@@ -6717,7 +6731,7 @@
   },
   {
    "arquivo": "tests/test_estabilizacao_pr217.py",
-   "linha": 84,
+   "linha": 87,
    "teste": "test_aba_executiva_gerada_nao_tem_motor_de_calculo",
    "referencia": "assert funcao + \"(\" not in corpo, f\"RESULTADOS!{c.coordinate} usa {funcao}\"",
    "coordenadas": [],
@@ -6729,7 +6743,7 @@
   },
   {
    "arquivo": "tests/test_estabilizacao_pr217.py",
-   "linha": 85,
+   "linha": 88,
    "teste": "test_aba_executiva_gerada_nao_tem_motor_de_calculo",
    "referencia": "mem = wb[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [
@@ -6743,7 +6757,7 @@
   },
   {
    "arquivo": "tests/test_estabilizacao_pr217.py",
-   "linha": 90,
+   "linha": 93,
    "teste": "test_aba_executiva_gerada_nao_tem_motor_de_calculo",
    "referencia": "'=IF(AND(ISNUMBER(RESULTADOS!B9),ISNUMBER(RESULTADOS!D9)),'",
    "coordenadas": [
@@ -6759,7 +6773,7 @@
   },
   {
    "arquivo": "tests/test_estabilizacao_pr217.py",
-   "linha": 91,
+   "linha": 94,
    "teste": "test_aba_executiva_gerada_nao_tem_motor_de_calculo",
    "referencia": "'ROUND(RESULTADOS!B9-RESULTADOS!D9,2),\"\")'",
    "coordenadas": [
@@ -6774,7 +6788,7 @@
   },
   {
    "arquivo": "tests/test_estabilizacao_pr217.py",
-   "linha": 107,
+   "linha": 110,
    "teste": "test_celulas_executivas_alteradas_tem_forma_exata",
    "referencia": "template = load_workbook(TEMPLATE_COLETA_OFICIAL)[\"RESULTADOS\"]",
    "coordenadas": [],
@@ -6786,7 +6800,7 @@
   },
   {
    "arquivo": "tests/test_estabilizacao_pr217.py",
-   "linha": 108,
+   "linha": 111,
    "teste": "test_celulas_executivas_alteradas_tem_forma_exata",
    "referencia": "gerada = load_workbook(io.BytesIO(coleta_bytes))[\"RESULTADOS\"]",
    "coordenadas": [],
@@ -6798,7 +6812,7 @@
   },
   {
    "arquivo": "tests/test_estabilizacao_pr217.py",
-   "linha": 125,
+   "linha": 128,
    "teste": "test_celulas_executivas_alteradas_tem_forma_exata",
    "referencia": "formula_esperada_1233(\"RESULTADOS\", celula, formula)",
    "coordenadas": [
@@ -6814,7 +6828,7 @@
   },
   {
    "arquivo": "tests/test_estabilizacao_pr217.py",
-   "linha": 126,
+   "linha": 129,
    "teste": "test_celulas_executivas_alteradas_tem_forma_exata",
    "referencia": "if celula in CELULAS_RESULTADOS_1214 or (\"RESULTADOS\", celula) in TRAVAS_1233",
    "coordenadas": [
@@ -6830,7 +6844,7 @@
   },
   {
    "arquivo": "tests/test_estabilizacao_pr217.py",
-   "linha": 241,
+   "linha": 244,
    "teste": "test_ramos_novos_sem_prova_devolvem_vazio_no_xls",
    "referencia": "mem = load_workbook(io.BytesIO(coleta_bytes))[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [

@@ -14,6 +14,7 @@ from _metodo_apuracao import normalizar_metodo
 
 LINHAS_FIN = range(2, 74)
 LINHAS_MOV = range(56, 66)
+PREFIXO_VTA_MENSAL = '=IF(AND($BT$8,OR(NOT($BT$9),AND($BT$2,NOT($BT$6)),$B$44>0)),"",'
 
 
 def _data(valor):
@@ -421,8 +422,7 @@ def _instalar_competencias(wb):
     trava = '=IF($BF$5="BLOQUEADO","",'
     if not b26.value.startswith(trava):
         raise ValueError("Forma inesperada da trava econômica em MEMORIA_RESULTADOS!B26.")
-    b26.value = (trava + 'IF(AND($BT$8,OR(NOT($BT$9),AND($BT$2,NOT($BT$6)),$B$44>0)),"",'
-                 + b26.value[len(trava):] + ')')
+    b26.value = trava + PREFIXO_VTA_MENSAL[1:] + b26.value[len(trava):] + ')'
 
 
 def instalar_pro_rata_financeiro(wb):

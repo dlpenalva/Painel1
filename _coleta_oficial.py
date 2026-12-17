@@ -1072,11 +1072,14 @@ def _envoltorios_vta_1214() -> dict[str, tuple[tuple[str, str], ...]]:
     formula homologada integral, inclusive o gate de aditivos.
     """
     from _previa_vta_formalizado import MODO
+    from _pro_rata_financeiro import PREFIXO_VTA_MENSAL
 
     return {
         "B26": (
             # 12.33 — travas econômicas E1/E3/E4 (_travas_economicas_1233).
             ('=IF($BF$5="BLOQUEADO","",', ")"),
+            # R12/R13: comprovação da remuneração mensal após a trava externa.
+            (PREFIXO_VTA_MENSAL, ")"),
             ('=IF(OR($BD$2="BLOQUEADO",$BD$3="BLOQUEADO"),"",', ")"),
             (f'=IF(CONTROLE!$G$17="{MODO}",IF(AT4="OK",AT2,""),', ")"),
             ('=IF($AL$2>0,IF($AL$9="OK",$AL$8,""),', ")"),
