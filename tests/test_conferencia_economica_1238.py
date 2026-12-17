@@ -17,7 +17,8 @@ import _conferencias_execucao as ce
 from _apresentacao_1238 import formula_rotulo_referencia, ocorrencias_terminologia
 from _fotografias_economicas import _rotulo
 from _politica_entrega_segura import classificar_bloqueios_documentais
-from tests._fabrica_coleta import workbook_coleta_oficial
+from _seguranca_xlsx import validar_geometria_workbook, validar_xlsx_antes_do_parser
+from tests._fabrica_coleta import bytes_coleta_oficial, workbook_coleta_oficial
 
 INICIO, EFEITO, FOTO, CORTE = (datetime(2026, 2, 1), datetime(2026, 4, 1),
                                datetime(2026, 4, 9), datetime(2026, 10, 2))
@@ -165,3 +166,78 @@ def test_coleta_gerada_sem_terminologia_nem_hipoteticos():
     assert "EM TESTE" not in controle["D13"].value and "OPCIONAL" in controle["D13"].value
     fonte = lambda ref: (controle[ref].font.b, controle[ref].font.i, controle[ref].font.sz)
     assert fonte("A16") == fonte("A17") == fonte("A14") and fonte("B16") == fonte("B14")
+
+
+# R19: dados fictícios com o mesmo padrão do caso homologado fora do Git.
+def test_r19_pc_candidato_item_quatro_unidades_e_residual():
+    wb = _coleta(pcs=[(INICIO, 749.97)])
+    rem = wb["itens_Remanesc"]
+    rem["C2"] = 12.5
+    rem["A19"], rem["B19"], rem["C19"], rem["E19"] = "19", 16, 30, 16
+    for linha in range(3, 7):
+        rem[f"A{linha}"], rem[f"C{linha}"] = f"N00{linha}", 0
+    pc = wb["itens_PC"]
+    pc["A46"], pc["B46"], pc["C46"], pc["D46"], pc["F46"] = "PC-046", INICIO, "C0", 120, 140
+    c = ce.conferir_consumo_execucao(wb)
+    assert (c["fisico"], c["execucao"], c["diferenca"], c["tolerancia"]) == (750, 869.97, 119.97, .03)
+    assert c["status"] == ce.CE_PENDENTE and c["impede_formalizacao"]
+    d = c["diagnostico"]
+    candidato, = d["candidatos"]
+    assert (candidato["numero"], candidato["linha"], candidato["ciclo"],
+            candidato["valor"], candidato["residual"]) == ("PC-046", 46, "C0", 120, .03)
+    item, = d["correspondencias"][120]
+    assert (item["item"], item["preco_unitario"], item["quantidade_equivalente"],
+            item["consumida"], item["remanescente"]) == ("19", 30, 4, 0, 16)
+    assert not d["ambiguo"]
+    assert "PC nº PC-046 corresponde a quatro unidades do item 19" in d["orientacao"]
+    assert "baixa" in " ".join(d["causas"])
+
+    rem["A20"], rem["B20"], rem["C20"], rem["E20"] = "20", 9, 60, 9
+    d = ce.conferir_consumo_execucao(wb)["diagnostico"]
+    assert d["ambiguo"]
+    assert [(i["item"], i["quantidade_equivalente"]) for i in d["correspondencias"][120]] == [
+        ("19", 4), ("20", 2)]
+
+
+def test_r19_fotografia_repetidos_e_sentido_inverso():
+    wb = _coleta(pcs=[(INICIO, 300), (FOTO, 100), (INICIO, 200)])
+    pc = wb["itens_PC"]
+    pc["A3"] = pc["A2"].value
+    c = ce.conferir_consumo_execucao(wb)
+    assert (c["sentido"], c["execucao"], c["diferenca"]) == ("inferior", 500, -100)
+    d = c["diagnostico"]
+    assert d["candidatos"] == [] and d["correspondencias"] == {}
+    fora, = d["fora_da_foto"]
+    assert fora["linha"] == 3 and "Na data da fotografia" in fora["observacao"]
+    assert [pc["linha"] for pc in d["repetidos"]] == [2, 3]
+    assert any("Pedidos ausentes" in causa for causa in d["causas"])
+    assert "documentos de origem" in d["orientacao"]
+
+
+def test_r19_sem_divergencia_real_ou_comparavel_e_financeiro():
+    for pcs, status_excel in (
+        ([(INICIO, 600)], ce.CE_VALIDADO),
+        ([(INICIO, 600.01)], ce.CE_PENDENTE),  # apenas a prova dupla diverge
+        ([(INICIO, None)], ce.CE_NAO_CONFERIVEL),
+    ):
+        wb = _coleta(pcs=pcs)
+        m = wb["MEMORIA_RESULTADOS"]
+        m["BQ1"], m["BQ16"] = "CONFERENCIA_ECONOMICA_1238", status_excel
+        assert "diagnostico" not in ce.conferir_consumo_execucao(wb)
+
+    wb = _coleta("Financeiro", competencias=[(datetime(2026, 3, 1), 550, 10, 5)],
+                 foto=datetime(2026, 4, 1))
+    c = ce.conferir_consumo_execucao(wb)
+    assert (c["diferenca"], c["pendente"], c["deducao"]) == (-35, 10, 5)
+    assert "competências" in c["diagnostico"]["orientacao"]
+    assert "candidatos" not in c["diagnostico"]
+
+
+def test_r19_excel_diagnostico_compacto_e_aceito_no_upload():
+    wb = workbook_coleta_oficial()
+    assert validar_xlsx_antes_do_parser(bytes_coleta_oficial())
+    validar_geometria_workbook(wb)
+    formula = wb["RESULTADOS"]["C13"].value
+    assert 'IF(MEMORIA_RESULTADOS!$BQ$16="PENDENTE",' in formula
+    assert "Possível origem da diferença" in formula and "WEB (Valor Global)" in formula
+    assert wb["CONTROLE"]["B16"].value == "12.20"
