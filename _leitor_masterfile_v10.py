@@ -2083,7 +2083,7 @@ def _ciclo_por_competencia(wb, competencia: Any) -> str:
     return f"C{indice}"
 
 
-def _ler_parcelas_sombra_financeiro(wb) -> list[dict[str, Any]]:
+def _ler_parcelas_sombra_financeiro(wb, pro_rata=None) -> list[dict[str, Any]]:
     """Materializa parcelas de financeiro sem recalcular nem escrever no XLS.
 
     Layouts suportados (campos localizados por cabecalho, com fallback
@@ -2154,13 +2154,19 @@ def _ler_parcelas_sombra_financeiro(wb) -> list[dict[str, Any]]:
                 and not isinstance(delta_bruto, bool)
             )
         )
+        prova = ((pro_rata or {}).get("linhas") or {}).get(r, {})
+        if pro_rata:
+            efeito_comprovado = bool(prova.get("valor") is not None and not prova.get("motivo"))
+            delta = float(prova["diferenca"]) if efeito_comprovado and base else 0
         if base:
             # Novo layout mensal: valor atualizado REAL da competencia
             # (base + delta com EFEITO_FINANCEIRO=Sim; sem efeito, base pura)
             # — evita retroativo inventado por fator quando G="Nao" e evita
             # dupla contagem com a parcela-delta na memoria por ciclo.
             atualizado = None
-            if novo_mensal:
+            if pro_rata:
+                atualizado = float(prova["valor"]) if efeito_comprovado else None
+            elif novo_mensal:
                 atualizado = (
                     round(base + delta, 2)
                     if (efeito == "Sim" and delta) else base
@@ -2184,7 +2190,7 @@ def _ler_parcelas_sombra_financeiro(wb) -> list[dict[str, Any]]:
                 "efeito_financeiro": efeito,
                 "efeito_comprovado": efeito_comprovado if novo_mensal else None,
             })
-        if delta and efeito == "Sim":
+        if delta and (efeito == "Sim" or pro_rata):
             parcelas.append({
                 "linha": r,
                 "identificador": f"financeiro:{ciclo}:delta:{r}",
@@ -4269,6 +4275,10 @@ def ler_masterfile_v10(
     metodologia = ler_metodologia_coleta(c, coleta_version)
     if metodologia is not None:
         res["controle"]["metodologia"] = metodologia
+    from _pro_rata_financeiro import ler_pro_rata_financeiro
+    pro_rata = ler_pro_rata_financeiro(wb)
+    if pro_rata:
+        res["pro_rata_financeiro"] = pro_rata
 
     historico_valor = _ler_historico_valor_contratual(wb)
     if historico_valor is not None:
@@ -4338,7 +4348,7 @@ def ler_masterfile_v10(
     from _previa_vta_formalizado import ler_previa_base_formalizada
     res["previa_vta_formalizado"] = ler_previa_base_formalizada(wb)
     from _conferencia_vta_financeiro import ler_conferencia_financeira
-    res["conferencia_vta_financeiro"] = ler_conferencia_financeira(wb)
+    res["conferencia_vta_financeiro"] = ler_conferencia_financeira(wb, pro_rata)
     # R2 (12.37): fotografias demonstrativas dos três métodos, separadas do VTA oficial.
     from _fotografias_economicas import ler_fotografias_economicas
     res["fotografias_economicas"] = ler_fotografias_economicas(wb, res["conferencia_vta_financeiro"])
@@ -4472,14 +4482,20 @@ def ler_masterfile_v10(
             res["avisos"].append(alerta)
 
     parcelas_sombra = []
-    parcelas_financeiro = _ler_parcelas_sombra_financeiro(wb)
+    parcelas_financeiro = _ler_parcelas_sombra_financeiro(wb, pro_rata)
     parcelas_sombra.extend(parcelas_financeiro)
     res["financeiro_efeito_pendente"] = [
         {"linha": p["linha"], "ciclo": p["ciclo"], "efeito": p.get("efeito_financeiro")}
         for p in parcelas_financeiro
         if p.get("efeito_comprovado") is False
     ]
-    if res["financeiro_efeito_pendente"]:
+    if pro_rata:
+        res["financeiro_efeito_pendente"] = [
+            {"linha": r, "motivo": parcela["motivo"]} for r, parcela in pro_rata["linhas"].items()
+            if parcela["motivo"]
+        ]
+        res["avisos"].extend(pro_rata["avisos"])
+    if res["financeiro_efeito_pendente"] and not pro_rata:
         res["avisos"].append(
             "financeiro: competencia paga sem EFEITO_FINANCEIRO valido (Sim com "
             "DELTA ou Nao) nas linhas "

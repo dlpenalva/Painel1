@@ -229,7 +229,10 @@ def classificar_bloqueios_documentais(leitura: dict[str, Any]) -> list[dict[str,
     if _metodo_da_apuracao(leitura) == "financeiro" and leitura.get("financeiro_efeito_pendente"):
         # Competencia paga sem EFEITO FINANCEIRO: retroativo e VTA sem prova;
         # percentual, precos e saldo nao dependem dessa coluna.
-        _add(MENSAGEM_EFEITO_FINANCEIRO_PENDENTE, ESCOPO_RESULTADO,
+        mensagem = ("O pro rata de uma ou mais competências pagas está pendente de comprovação. "
+                    "Consulte a memória de cálculo e revise as evidências na Coleta."
+                    if leitura.get("pro_rata_financeiro") else MENSAGEM_EFEITO_FINANCEIRO_PENDENTE)
+        _add(mensagem, ESCOPO_RESULTADO,
              ("retroativo", "vta"), CATEGORIA_AUSENTE)
     if (leitura.get("financeiro_pendente") or {}).get("ativo"):
         _add(MENSAGEM_FINANCEIRO_PENDENTE, ESCOPO_RESULTADO,

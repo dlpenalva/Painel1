@@ -5336,6 +5336,42 @@ def _render_conferencia_economica(conferencia):
     _render_diagnostico_economico(c)
 
 
+def _render_pro_rata_financeiro(apuracao):
+    with st.expander("Memória do pro rata por dias corridos", expanded=True):
+        for aviso in apuracao["avisos"]:
+            st.warning(aviso)
+        competencias, faixas = [], []
+        for linha, item in apuracao["linhas"].items():
+            if item.get("motivo"):
+                st.warning(f"Financeiro, linha {linha}. {item['motivo']}")
+            if "faixas" not in item:
+                continue
+            competencia = item["competencia"].strftime("%m/%Y")
+            competencias.append({
+                "Competência": competencia,
+                "Base proporcional": _moeda_resultado(item["base"]),
+                "Total da competência": _moeda_resultado(item["valor"]),
+                "Diferença de reajuste": _moeda_resultado(item["diferenca"]),
+                "Pagamento informado": _moeda_resultado(item["pago"]),
+                "Situação": ("Em revisão" if item.get("motivo") else
+                             "Integrada à apuração" if item["pago"] else "Sem pagamento comprovado"),
+            })
+            faixas.extend({
+                "Competência": competencia,
+                "Início": faixa["inicio"].strftime("%d/%m/%Y"),
+                "Fim": faixa["fim"].strftime("%d/%m/%Y"),
+                "Dias": faixa["dias"],
+                "Divisor": faixa["divisor"],
+                "Mensalidade-base": _moeda_resultado(faixa["preco_base"]),
+                "Mensalidade com reajuste": _moeda_resultado(faixa["preco_atualizado"]),
+                "Valor da faixa": _moeda_resultado(faixa["valor"]),
+            } for faixa in item["faixas"])
+        if competencias:
+            st.dataframe(competencias, hide_index=True, width="stretch")
+            st.dataframe(faixas, hide_index=True, width="stretch")
+            st.caption("A diferença integra a apuração quando o pagamento informado comprova a base proporcional.")
+
+
 def render_resultado_consolidado(resultado, diagnostico):
     """Apresenta somente o contrato consolidado; não calcula grandezas."""
     consolidado = resultado.get("resultado_consolidado")
@@ -5357,7 +5393,11 @@ def render_resultado_consolidado(resultado, diagnostico):
         if natureza == NATUREZA_DEMANDA:
             st.caption("A apuração usa os valores e as quantidades efetivamente informados.")
         elif criterio == PRO_RATA:
-            st.caption("Informe na Coleta os valores já apurados para os períodos parciais.")
+            pro_rata = resultado.get("pro_rata_financeiro")
+            if pro_rata:
+                _render_pro_rata_financeiro(pro_rata)
+            else:
+                st.caption("O pro rata automático da remuneração fixa está disponível pelo método Financeiro.")
     classe=consolidado.get("classificacao_economica") or {}
     if classe.get("metodo")=="financeiro" and classe.get("ativo"):
         with st.expander("Execução pendente e retroativo potencial — Financeiro",expanded=True):

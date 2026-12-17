@@ -2301,6 +2301,8 @@ def obter_coleta_oficial_bytes() -> bytes:
     from _apresentacao_1238 import aplicar_apresentacao_1238
     from _metodologia_coleta import instalar_metodologia_coleta
     instalar_metodologia_coleta(wb)
+    from _pro_rata_financeiro import instalar_pro_rata_financeiro
+    instalar_pro_rata_financeiro(wb)
     aplicar_apresentacao_1238(wb)
     if wb.sheetnames != ABAS_COLETA_GERADA:
         raise ValueError("Ordem das abas da Coleta gerada inesperada.")

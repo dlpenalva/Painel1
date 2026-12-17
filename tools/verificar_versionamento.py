@@ -43,6 +43,7 @@ SUPERFICIE_COLETA = (
     "templates/COLETA_REAJUSTE_OFICIAL.xlsx",
     "_coleta_oficial.py",
     "_metodologia_coleta.py",
+    "_pro_rata_financeiro.py",
     "_gerador_masterfile.py",
     "_memoria_calculo.py",
     "_ciclo_em_execucao.py",

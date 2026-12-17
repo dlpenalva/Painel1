@@ -60,7 +60,9 @@ def test_formulas_exigem_efeito_comprovado(origem):
         assert 'financeiro!$G$2:$G$73="Nao"' in formula
         assert "ISNUMBER(financeiro!$F$2:$F$73)" in formula
     assert mem["B15"].value == _FORMULA_B15_126 and "$B$44>0" in _FORMULA_B15_126
-    assert mem["B44"].value == _FORMULA_B44_126
+    esperado_b44 = (_FORMULA_B44_126 if origem == "template" else
+                    f'=IF($BT$2,COUNTIF($CH$2:$CH$73,"REVISAR"),{_FORMULA_B44_126[1:]})')
+    assert mem["B44"].value == esperado_b44
 
 
 def test_migracao_aceita_12_5_e_12_6_v1_e_rejeita_formato_desconhecido():
