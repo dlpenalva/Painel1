@@ -297,8 +297,8 @@ def detectar_coleta_sem_fator_anterior(wb) -> list[str]:
     if base is None:
         return []
     apontadas: list[str] = []
-    from _pro_rata_financeiro import pro_rata_ativo
-    if "financeiro" in wb.sheetnames and not pro_rata_ativo(wb):
+    from _pro_rata_financeiro import criterio_financeiro_mensal
+    if "financeiro" in wb.sheetnames and not criterio_financeiro_mensal(wb):
         f = wb["financeiro"]
         for r in range(PRIMEIRA_LINHA_FIN, ULTIMA_LINHA_FIN + 1):
             pago, atualizado, marca = (f.cell(r, k).value for k in (3, 5, 7))

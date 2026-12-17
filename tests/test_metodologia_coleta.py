@@ -9,7 +9,9 @@ from _metodologia_coleta import (
     EFETIVOS, INTEGRAL, NATUREZA_DEMANDA, NATUREZA_FIXA, PRO_RATA, ler_metodologia_coleta,
 )
 from _seguranca_xlsx import validar_geometria_workbook, validar_xlsx_antes_do_parser
-from _pro_rata_financeiro import efeito_para_saldo, ler_pro_rata_financeiro
+from _pro_rata_financeiro import (
+    efeito_para_saldo, ler_pro_rata_financeiro, ler_remuneracao_financeira,
+)
 from tests._fabrica_coleta import bytes_coleta_oficial, workbook_coleta_oficial
 
 
@@ -32,8 +34,8 @@ def test_coleta_gerada_possui_os_campos_e_as_listas_em_controle():
     assert all(dv.type == "list" and dv.showErrorMessage and dv.errorStyle == "stop"
                for dv in (natureza, criterio))
     assert [controle[f"L{lin}"].value for lin in (56, 57, 58)] == [INTEGRAL, PRO_RATA, EFETIVOS]
-    assert wb["financeiro"]["E2"].value.startswith("=IF(MEMORIA_RESULTADOS!$BT$2,")
-    assert wb["MEMORIA_RESULTADOS"]["CH2"].value.startswith('=IF(NOT($BT$2),"",')
+    assert wb["financeiro"]["E2"].value.startswith("=IF(MEMORIA_RESULTADOS!$BT$8,")
+    assert wb["MEMORIA_RESULTADOS"]["CH2"].value.startswith('=IF(NOT($BT$8),"",')
 
 
 @pytest.mark.parametrize("criterio", [INTEGRAL, PRO_RATA, EFETIVOS])
@@ -67,7 +69,8 @@ def _mensalidade(corte=date(2026, 4, 30)):
     c = wb.active
     c.title = "CONTROLE"
     for ref, valor in {
-        "B16": "12.21", "B18": NATUREZA_FIXA, "B19": PRO_RATA, "B51": 100_000,
+        "B1": "Financeiro (Mensalidade)", "B16": "12.21",
+        "B18": NATUREZA_FIXA, "B19": PRO_RATA, "B51": 100_000,
         "B52": date(2025, 4, 1), "B53": date(2026, 4, 30), "B3": corte,
         "G56": date(2026, 4, 16),
     }.items():
@@ -131,3 +134,54 @@ def test_pro_rata_antes_do_efeito_demanda_e_coleta_anterior():
     assert ler_pro_rata_financeiro(wb) == {}
     c["B18"], c["B16"] = NATUREZA_FIXA, "12.20"
     assert ler_pro_rata_financeiro(wb) == {}
+
+
+def test_integral_preserva_abril_e_reajusta_a_primeira_competencia_cheia():
+    wb = _mensalidade(date(2026, 5, 31))
+    c, f = wb["CONTROLE"], wb["financeiro"]
+    c["B19"] = INTEGRAL
+    f["E2"], f["F2"] = 100_000, 0
+    for col, valor in zip("ABCEFG", (date(2026, 5, 1), "c1", 100_000, 105_000, 5_000, "Sim")):
+        f[f"{col}3"] = valor
+    itens = ler_remuneracao_financeira(wb)["linhas"]
+    assert [(i["valor"], i["diferenca"], i["motivo"]) for i in itens.values()] == [
+        (100_000, 0, ""), (105_000, 5_000, ""),
+    ]
+    assert ler_pro_rata_financeiro(wb) == {}
+    f["E2"], f["F2"] = 105_000, 5_000
+    assert "diverge" in ler_remuneracao_financeira(wb)["linhas"][2]["motivo"]
+    c["G56"] = date(2026, 4, 1)
+    assert not ler_remuneracao_financeira(wb)["linhas"][2]["motivo"]
+
+
+def test_fevereiro_bissexto_31_dias_e_reajuste_anterior():
+    wb = _mensalidade(date(2024, 3, 31))
+    c, p, f = wb["CONTROLE"], wb["parametros"], wb["financeiro"]
+    c["B52"], c["B53"] = date(2022, 1, 1), date(2024, 12, 31)
+    p["C2"] = c["B52"].value
+    p["H3"], c["G56"] = date(2023, 2, 1), date(2023, 2, 16)
+    p["A4"], p["H4"], p["E4"], c["G57"] = "Sim", date(2024, 2, 1), .04, date(2024, 2, 16)
+    c["A56"], c["B56"], c["D56"] = date(2024, 3, 17), 110_000, "Aditivo fictício"
+    for r, entrada in enumerate((
+        (date(2023, 2, 1), "c1", 100_000, 102_321.43, 2321.43, "Sim"),
+        (date(2024, 2, 1), "c2", 100_000, 107_027.59, 7027.59, "Sim"),
+        (date(2024, 3, 1), "c2", 104_838.71, 110_080.65, 5241.94, "Não"),
+    ), 2):
+        for col, valor in zip("ABCEFG", entrada):
+            f[f"{col}{r}"] = valor
+    itens = ler_pro_rata_financeiro(wb)["linhas"]
+    assert [[(x["dias"], x["divisor"], x["preco_atualizado"]) for x in item["faixas"]]
+            for item in itens.values()] == [
+        [(15, 28, 100_000), (13, 28, 105_000)],
+        [(15, 29, 105_000), (14, 29, 109_200)],
+        [(16, 31, 105_000), (15, 31, 115_500)],
+    ]
+    assert all(not item["motivo"] for item in itens.values())
+
+
+@pytest.mark.parametrize("metodo", ["PCs", "Itens"])
+def test_pro_rata_fica_inativo_em_metodos_nao_suportados(metodo):
+    wb = _mensalidade()
+    wb["CONTROLE"]["B1"] = metodo
+    # B4 ainda tem o cache financeiro de antes da troca do método.
+    assert ler_remuneracao_financeira(wb) == {}

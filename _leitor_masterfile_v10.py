@@ -4275,10 +4275,12 @@ def ler_masterfile_v10(
     metodologia = ler_metodologia_coleta(c, coleta_version)
     if metodologia is not None:
         res["controle"]["metodologia"] = metodologia
-    from _pro_rata_financeiro import ler_pro_rata_financeiro
-    pro_rata = ler_pro_rata_financeiro(wb)
-    if pro_rata:
-        res["pro_rata_financeiro"] = pro_rata
+    from _metodologia_coleta import PRO_RATA
+    from _pro_rata_financeiro import ler_remuneracao_financeira
+    mensal = ler_remuneracao_financeira(wb)
+    if mensal:
+        chave = "pro_rata_financeiro" if mensal["criterio"] == PRO_RATA else "prova_integral_financeiro"
+        res[chave] = mensal
 
     historico_valor = _ler_historico_valor_contratual(wb)
     if historico_valor is not None:
@@ -4348,7 +4350,7 @@ def ler_masterfile_v10(
     from _previa_vta_formalizado import ler_previa_base_formalizada
     res["previa_vta_formalizado"] = ler_previa_base_formalizada(wb)
     from _conferencia_vta_financeiro import ler_conferencia_financeira
-    res["conferencia_vta_financeiro"] = ler_conferencia_financeira(wb, pro_rata)
+    res["conferencia_vta_financeiro"] = ler_conferencia_financeira(wb, mensal)
     # R2 (12.37): fotografias demonstrativas dos três métodos, separadas do VTA oficial.
     from _fotografias_economicas import ler_fotografias_economicas
     res["fotografias_economicas"] = ler_fotografias_economicas(wb, res["conferencia_vta_financeiro"])
@@ -4482,20 +4484,22 @@ def ler_masterfile_v10(
             res["avisos"].append(alerta)
 
     parcelas_sombra = []
-    parcelas_financeiro = _ler_parcelas_sombra_financeiro(wb, pro_rata)
+    parcelas_financeiro = _ler_parcelas_sombra_financeiro(wb, mensal)
     parcelas_sombra.extend(parcelas_financeiro)
     res["financeiro_efeito_pendente"] = [
         {"linha": p["linha"], "ciclo": p["ciclo"], "efeito": p.get("efeito_financeiro")}
         for p in parcelas_financeiro
         if p.get("efeito_comprovado") is False
     ]
-    if pro_rata:
+    if mensal:
         res["financeiro_efeito_pendente"] = [
-            {"linha": r, "motivo": parcela["motivo"]} for r, parcela in pro_rata["linhas"].items()
+            {"linha": r, "motivo": parcela["motivo"]} for r, parcela in mensal["linhas"].items()
             if parcela["motivo"]
         ]
-        res["avisos"].extend(pro_rata["avisos"])
-    if res["financeiro_efeito_pendente"] and not pro_rata:
+        if mensal["avisos"] and not res["financeiro_efeito_pendente"]:
+            res["financeiro_efeito_pendente"] = [{"motivo": mensal["avisos"][0]}]
+        res["avisos"].extend(mensal["avisos"])
+    if res["financeiro_efeito_pendente"] and not mensal:
         res["avisos"].append(
             "financeiro: competencia paga sem EFEITO_FINANCEIRO valido (Sim com "
             "DELTA ou Nao) nas linhas "

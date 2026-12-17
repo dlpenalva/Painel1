@@ -241,7 +241,7 @@ def test_ramos_novos_sem_prova_devolvem_vazio_no_xls(coleta_bytes):
     mem = load_workbook(io.BytesIO(coleta_bytes))["MEMORIA_RESULTADOS"]
     assert mem["B26"].value.startswith(
         '=IF($BF$5="BLOQUEADO","",'  # 12.33: trava econômica externa
-        'IF(AND($BT$2,OR(NOT($BT$6),$B$44>0)),"",'
+        'IF(AND($BT$8,OR(NOT($BT$9),AND($BT$2,NOT($BT$6)),$B$44>0)),"",'
         'IF(OR($BD$2="BLOQUEADO",$BD$3="BLOQUEADO"),"",'
         'IF(CONTROLE!$G$17="Último VTA formalizado",IF(AT4="OK",AT2,""),'
         'IF($AL$2>0,IF($AL$9="OK",$AL$8,""),')

@@ -5382,22 +5382,27 @@ def render_resultado_consolidado(resultado, diagnostico):
     st.markdown(_CSS_RESULTADO_CONSOLIDADO, unsafe_allow_html=True)
     metodologia = (resultado.get("controle") or {}).get("metodologia")
     if metodologia:
-        from _metodologia_coleta import NATUREZA_DEMANDA, PRO_RATA
+        from _metodologia_coleta import INTEGRAL, NATUREZA_DEMANDA, PRO_RATA
         natureza, criterio = metodologia["natureza"], metodologia["criterio"]
+        pro_rata = resultado.get("pro_rata_financeiro")
         if natureza:
             st.caption(f"Natureza da remuneração · {natureza}")
-        if criterio:
+        if criterio and (criterio != PRO_RATA or pro_rata):
             st.caption(f"Critério de cálculo · {criterio}")
         if metodologia["aviso"]:
             st.warning(metodologia["aviso"])
         if natureza == NATUREZA_DEMANDA:
             st.caption("A apuração usa os valores e as quantidades efetivamente informados.")
         elif criterio == PRO_RATA:
-            pro_rata = resultado.get("pro_rata_financeiro")
             if pro_rata:
                 _render_pro_rata_financeiro(pro_rata)
             else:
-                st.caption("O pro rata automático da remuneração fixa está disponível pelo método Financeiro.")
+                st.warning("A escolha de pro rata só se aplica ao método Financeiro. A apuração segue o método selecionado na Coleta.")
+        elif criterio == INTEGRAL and resultado.get("prova_integral_financeiro"):
+            prova = resultado["prova_integral_financeiro"]
+            st.caption("Cada competência usa o preço vigente no primeiro dia do mês.")
+            for aviso in prova["avisos"]:
+                st.warning(aviso)
     classe=consolidado.get("classificacao_economica") or {}
     if classe.get("metodo")=="financeiro" and classe.get("ativo"):
         with st.expander("Execução pendente e retroativo potencial — Financeiro",expanded=True):

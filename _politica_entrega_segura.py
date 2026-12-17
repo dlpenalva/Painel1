@@ -232,6 +232,8 @@ def classificar_bloqueios_documentais(leitura: dict[str, Any]) -> list[dict[str,
         mensagem = ("O pro rata de uma ou mais competências pagas está pendente de comprovação. "
                     "Consulte a memória de cálculo e revise as evidências na Coleta."
                     if leitura.get("pro_rata_financeiro") else MENSAGEM_EFEITO_FINANCEIRO_PENDENTE)
+        if leitura.get("prova_integral_financeiro"):
+            mensagem = "A remuneração mensal integral está pendente de comprovação. Confira as datas de efeito e os valores da Coleta."
         _add(mensagem, ESCOPO_RESULTADO,
              ("retroativo", "vta"), CATEGORIA_AUSENTE)
     if (leitura.get("financeiro_pendente") or {}).get("ativo"):

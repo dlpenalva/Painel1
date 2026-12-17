@@ -218,9 +218,11 @@ def ler_financeiro_pendente(wb, leitura):
     corte=_data(c["B3"].value); ancora=_data(p["C2"].value)
     inicio = ancora
     pro_rata = leitura.get("pro_rata_financeiro")
-    if pro_rata:
+    mensal = pro_rata or leitura.get("prova_integral_financeiro")
+    if mensal:
         if any(_num(ws[f"M{r}"].value) and ws[f"M{r}"].value > 0 for r in preenchidas):
-            return falha("A parcela pendente exige evidência do período a que se refere para aplicar o pro rata.")
+            return falha("A parcela pendente exige evidência do período a que se refere para ajustar a remuneração mensal.")
+    if pro_rata:
         marco = _data(c["B52"].value)
         inicio = marco.replace(day=1) if marco else None
     pos=leitura.get("ciclo_em_execucao") or {}
@@ -245,8 +247,8 @@ def ler_financeiro_pendente(wb, leitura):
                 return falha(f"Competência paga fora da referência na linha {r}.")
             if _vazio(pago):
                 calculado = None if atu in (None, "", 0) and delta in (None, "", 0) else "inconsistente"
-            elif pro_rata:
-                calculado = valor_pago_pro_rata(pro_rata, r, pago)
+            elif mensal:
+                calculado = valor_pago_pro_rata(mensal, r, pago)
             else:
                 calculado = valor_financeiro_comprovado(pago, fator, efeito, atu, delta,
                                                        fator_anterior(base_fatores, d, ws.cell(r, 2).value))

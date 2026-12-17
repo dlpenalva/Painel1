@@ -345,7 +345,7 @@ def aplicar_conferencia_financeira(wb):
     g.print_area="A1:J67"
 
 
-def ler_conferencia_financeira(wb, pro_rata=None):
+def ler_conferencia_financeira(wb, remuneracao=None):
     from _guia_visual_vta import aba_graficos
     g=aba_graficos(wb)
     if g is None or "MEMORIA_RESULTADOS" not in wb.sheetnames:
@@ -361,6 +361,8 @@ def ler_conferencia_financeira(wb, pro_rata=None):
     # Comparar as bases econômicas não requer transformar os movimentos
     # em um segundo VTA. O bloqueio da composição não apaga a evidência.
     inicio=_data(p["C2"].value)
+    from _metodologia_coleta import PRO_RATA
+    pro_rata = remuneracao if (remuneracao or {}).get("criterio") == PRO_RATA else None
     marco = _data(c["B52"].value) if pro_rata else None
     if pro_rata:
         inicio = _mes(marco) if marco else None
@@ -374,8 +376,8 @@ def ler_conferencia_financeira(wb, pro_rata=None):
         d,pago,fator,atualizado,delta,efeito=(f.cell(r,k).value for k in (1,3,4,5,6,7))
         if pago in (None,""):
             considerado=None if atualizado in (None,"",0) and delta in (None,"",0) else "inconsistente"
-        elif pro_rata:
-            considerado=valor_pago_pro_rata(pro_rata,r,pago)
+        elif remuneracao:
+            considerado=valor_pago_pro_rata(remuneracao,r,pago)
         else:
             considerado=valor_financeiro_comprovado(pago,fator,efeito,atualizado,delta,fator_anterior(base_fatores,d,f.cell(r,2).value))
         regs.append((_data(d),pago,considerado))

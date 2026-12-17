@@ -8,7 +8,8 @@ from decimal import Decimal, ROUND_HALF_UP
 from functools import partial
 from math import isfinite
 
-from _metodologia_coleta import NATUREZA_FIXA, PRO_RATA, ler_metodologia_coleta
+from _metodologia_coleta import INTEGRAL, NATUREZA_FIXA, PRO_RATA, ler_metodologia_coleta
+from _metodo_apuracao import normalizar_metodo
 
 
 LINHAS_FIN = range(2, 74)
@@ -32,13 +33,18 @@ def _vazio(valor):
     return valor in (None, "")
 
 
-def pro_rata_ativo(wb):
+def criterio_financeiro_mensal(wb):
     if not all(a in wb.sheetnames for a in ("CONTROLE", "MEMORIA_RESULTADOS", "financeiro", "parametros")):
-        return False
+        return None
     c = wb["CONTROLE"]
     met = ler_metodologia_coleta(c, str(c["B16"].value or "").strip()) or {}
-    return (wb["MEMORIA_RESULTADOS"]["B4"].value == "Financeiro"
-            and met.get("natureza") == NATUREZA_FIXA and met.get("criterio") == PRO_RATA)
+    if normalizar_metodo(c["B1"].value) == "principal" and met.get("natureza") == NATUREZA_FIXA:
+        return met.get("criterio") if met.get("criterio") in (INTEGRAL, PRO_RATA) else None
+    return None
+
+
+def pro_rata_ativo(wb):
+    return criterio_financeiro_mensal(wb) == PRO_RATA
 
 
 def _contrato(wb):
@@ -71,6 +77,11 @@ def _contrato(wb):
             raise ValueError("Use a mensalidade inicial no início da vigência e uma única alteração por data.")
         precos[data] = valor
 
+    return inicio, min(fim, corte), marco, precos
+
+
+def _efeitos(wb):
+    c, p = wb["CONTROLE"], wb["parametros"]
     fatores = [Decimal(1)]
     efeitos = {}
     ultimo = None
@@ -94,11 +105,11 @@ def _contrato(wb):
                 efeitos[efeito] = k
                 ultimo = efeito
         fatores.append(fator)
-    return inicio, min(fim, corte), marco, precos, efeitos, fatores
+    return efeitos, fatores
 
 
 def efeito_para_saldo(wb, ciclo, legado):
-    if pro_rata_ativo(wb):
+    if criterio_financeiro_mensal(wb):
         par = wb["parametros"]
         if str(par[f"A{ciclo + 2}"].value or "").strip().casefold() == "sim" and _numero(par[f"E{ciclo + 2}"].value):
             return _data(wb["CONTROLE"][f"G{55 + ciclo}"].value) or legado
@@ -112,8 +123,9 @@ def expressao_efeito_para_saldo(ciclo, legado):
     percentual = f'N(INDEX(parametros!$E$2:$E$6,{ciclo}+1))<>0'
     habilitado = ('OR(ISNUMBER(SEARCH("Financeiro",CONTROLE!$B$1)),'
                   'ISNUMBER(SEARCH("Principal",CONTROLE!$B$1)))')
+    criterio = "TRIM(CONTROLE!$B$19)"
     return (f'IFERROR(IF(AND({habilitado},TRIM(CONTROLE!$B$18)="{NATUREZA_FIXA}",'
-            f'TRIM(CONTROLE!$B$19)="{PRO_RATA}",{ciclo}>=1,{computa},{percentual},ISNUMBER({atual}),{atual}>0),'
+            f'OR({criterio}="{PRO_RATA}",{criterio}="{INTEGRAL}"),{ciclo}>=1,{computa},{percentual},ISNUMBER({atual}),{atual}>0),'
             f'{atual},{legado}),{legado})')
 
 
@@ -150,21 +162,27 @@ def calcular_competencia(competencia, inicio, fim, precos, efeitos, fatores, lim
                 diferenca=atualizado_total - base_total)
 
 
-def ler_pro_rata_financeiro(wb):
+def ler_remuneracao_financeira(wb):
     """Recalcula a partir das entradas. E/F são conferidas antes do uso econômico."""
-    if not pro_rata_ativo(wb):
+    criterio = criterio_financeiro_mensal(wb)
+    if not criterio:
         return {}
     fin = wb["financeiro"]
     competencias = Counter(_data(fin[f"A{r}"].value) for r in LINHAS_FIN)
     linhas = {}
     avisos = []
+    marco = _data(wb["parametros"]["C2"].value)
+    calcular = None
     try:
-        inicio, fim, marco, precos, efeitos, fatores = _contrato(wb)
-        calcular = partial(calcular_competencia, inicio=inicio, fim=fim, precos=precos,
-                           efeitos=efeitos, fatores=fatores)
+        efeitos, fatores = _efeitos(wb)
+        if criterio == PRO_RATA:
+            inicio, fim, marco, precos = _contrato(wb)
+            calcular = partial(calcular_competencia, inicio=inicio, fim=fim, precos=precos,
+                               efeitos=efeitos, fatores=fatores)
+        elif not marco or not _data(wb["CONTROLE"]["B3"].value):
+            raise ValueError("Informe o início da cronologia contratual e a data de corte.")
     except ValueError as exc:
         avisos.append(str(exc))
-        calcular = None
 
     for r in LINHAS_FIN:
         comp = _data(fin[f"A{r}"].value)
@@ -172,11 +190,18 @@ def ler_pro_rata_financeiro(wb):
         pago = _numero(pago_bruto)
         g = str(fin[f"G{r}"].value or "").casefold()
         linha = None
-        if calcular and comp and comp.day == 1:
+        if not avisos and comp and comp.day == 1:
             ciclo = ((comp.year - marco.year) * 12 + comp.month - marco.month) // 12
             if 0 <= ciclo <= 4:
                 limite = max(0, ciclo - 1) if g in ("não", "nao") else 4
-                linha = calcular(comp, limite_ciclo=limite)
+                if calcular:
+                    linha = calcular(comp, limite_ciclo=limite)
+                elif pago is not None and 0 < pago and comp <= _data(wb["CONTROLE"]["B3"].value):
+                    # Mês cheio: o preço da abertura vigora na competência inteira.
+                    adquirido = max((k for dia, k in efeitos.items() if dia <= comp), default=0)
+                    atualizado = _moeda(pago * fatores[min(adquirido, limite)])
+                    linha = dict(competencia=comp, base=pago, valor=atualizado,
+                                 diferenca=atualizado - pago)
         motivo = ""
         if not _vazio(pago_bruto) and pago != 0:
             if not linha or competencias[comp] != 1 or g not in ("sim", "nao", "não"):
@@ -185,12 +210,16 @@ def ler_pro_rata_financeiro(wb):
                 motivo = "O pagamento informado difere da base proporcional comprovada."
             elif (_numero(fin[f"E{r}"].value) != linha["valor"]
                   or _numero(fin[f"F{r}"].value) != linha["diferenca"]):
-                motivo = "O resultado no Excel diverge da prova diária. Recalcule e salve a Coleta."
+                motivo = "O resultado no Excel diverge da prova da competência. Recalcule e salve a Coleta."
         elif pago == 0 and any(fin[f"{col}{r}"].value not in (0, "", None) for col in "EF"):
             motivo = "Pagamento zero com valor atualizado ou diferença diferente de zero."
         if linha or motivo:
             linhas[r] = {**(linha or {}), "pago": pago, "motivo": motivo}
-    return dict(linhas=linhas, avisos=avisos)
+    return dict(criterio=criterio, linhas=linhas, avisos=avisos)
+
+
+def ler_pro_rata_financeiro(wb):
+    return ler_remuneracao_financeira(wb) if pro_rata_ativo(wb) else {}
 
 
 def valor_pago_pro_rata(prova, linha, pago):
@@ -220,10 +249,15 @@ def _caixa_contratual(c):
         "D52": "Use as datas efetivas do contrato. O corte da apuração limita os dias considerados.",
         "D53": "No Financeiro, informe os pagamentos na coluna C. Confira a memória diária na WEB.",
         "D54": "Registre a mensalidade integral após cada alteração formalizada. Confirme a conferência dos aditivos.",
-        "A67": ('=IF(NOT(MEMORIA_RESULTADOS!$BT$2),"",IF(NOT(MEMORIA_RESULTADOS!$BT$6),'
+        "A67": (f'=IF(AND(TRIM(B18)="{NATUREZA_FIXA}",TRIM(B19)="{PRO_RATA}",MEMORIA_RESULTADOS!$B$4<>"Financeiro"),'
+                '"Pro rata disponível pelo Financeiro. A apuração segue o método selecionado.",'
+                'IF(MEMORIA_RESULTADOS!$BT$7,'
+                'IF(MEMORIA_RESULTADOS!$BT$9,"Integral: use o preço vigente no primeiro dia da competência.",'
+                '"Integral: confira as datas exatas de efeito."),'
+                'IF(NOT(MEMORIA_RESULTADOS!$BT$2),"",IF(NOT(MEMORIA_RESULTADOS!$BT$6),'
                 '"Pro rata: confira mensalidade, vigência, efeitos ou movimentos.",'
                 'IF(MEMORIA_RESULTADOS!$B$44>0,"Pro rata: revise as competências pagas. Consulte a memória na WEB.",'
-                '"Pro rata por dias corridos: os valores apurados e a memória por faixa estão na WEB.")))'),
+                '"Pro rata por dias corridos: os valores apurados e a memória por faixa estão na WEB.")))))'),
     }
     rotulos.update({f"F{55+k}": f"C{k}" for k in range(1, 5)})
     entradas = {"B51", "B52", "B53", "B54", *(f"G{r}" for r in range(56, 60)),
@@ -263,6 +297,8 @@ def _instalar_faixas(mem):
     )
     mem["BT1"] = "PRO_RATA_FINANCEIRO_1221"
     mem["BT2"] = f'=AND($B$4="Financeiro",TRIM({c}$B$18)="{NATUREZA_FIXA}",TRIM({c}$B$19)="{PRO_RATA}")'
+    mem["BT7"] = f'=AND($B$4="Financeiro",TRIM({c}$B$18)="{NATUREZA_FIXA}",TRIM({c}$B$19)="{INTEGRAL}")'
+    mem["BT8"] = "=OR($BT$2,$BT$7)"
     mem["BT3"] = f"={c}$B$52"
     mem["BT4"] = f"=MIN({c}$B$53,{c}$B$3)"
     mem["BT5"] = f"={c}$B$51"
@@ -285,9 +321,10 @@ def _instalar_faixas(mem):
         f'=IFERROR(AND($BT$2,ISNUMBER({c}$B$52),ISNUMBER({c}$B$53),ISNUMBER({c}$B$3),'
         f'ISNUMBER({p}$C$2),$BT$3>=DATE(YEAR({p}$C$2),MONTH({p}$C$2),1),'
         f'$BT$3>0,{fim}>=$BT$3,ISNUMBER({c}$B$51),$BT$5>0,$BT$5=ROUND($BT$5,2),'
-        f'OR({mov}=0,{c}$B$54="Sim"),COUNTIF($BZ$2:$BZ$11,0)=0,'
-        + ",".join(regras_efeito) + "),FALSE)"
+        f'OR({mov}=0,{c}$B$54="Sim"),COUNTIF($BZ$2:$BZ$11,0)=0,$BT$9),FALSE)'
     )
+    mem["BT9"] = (f'=IFERROR(AND($BT$8,ISNUMBER({p}$C$2),ISNUMBER({c}$B$3),'
+                  + ",".join(regras_efeito) + "),FALSE)")
     mem["BU2"] = "=$BT$3"
     for i, (r, ativo) in enumerate(efeitos, 3):
         d = f"{c}$G${r + 53}"
@@ -323,7 +360,7 @@ def formula_com_pro_rata(r, col, legado):
         calculado = f'IF(AND(C{r}<>"",MEMORIA_RESULTADOS!CH{r}="OK"),IF(C{r}=0,0,MEMORIA_RESULTADOS!CF{r}),"")'
     else:
         calculado = f'IF(ISNUMBER(E{r}),ROUND(E{r}-C{r},2),"")'
-    return f'=IF(MEMORIA_RESULTADOS!$BT$2,{calculado},{legado[1:]})'
+    return f'=IF(MEMORIA_RESULTADOS!$BT$8,{calculado},{legado[1:]})'
 
 
 def _instalar_competencias(wb):
@@ -339,13 +376,23 @@ def _instalar_competencias(wb):
         mem[f"CC{r}"] = f'=IF(ISNUMBER({a}),MIN(EOMONTH({a},0)+1,$BT$4+1),0)'
         mem[f"CD{r}"] = f'=IF(ISNUMBER({a}),DAY(EOMONTH({a},0)),1)'
         mem[f"CG{r}"] = f'=IF(OR({g}="Nao",{g}="Não"),MAX(1,IFERROR(VALUE(RIGHT({b},1)),1)),5)'
+        primeiro_dia = "MAX(1," + ",".join(
+            f'IF(AND(parametros!$A${i}="Sim",ISNUMBER(CONTROLE!$G${i + 53}),'
+            f'parametros!$E${i}<>0,CONTROLE!$G${i + 53}<={a}),{i-1},1)'
+            for i in range(3, 7)
+        ) + ")"
+        d = fin[f"D{r}"]
+        d.value = (f'=IF(MEMORIA_RESULTADOS!$BT$7,IF(AND(MEMORIA_RESULTADOS!$BT$9,ISNUMBER(A{r})),'
+                   f'INDEX(parametros!$E$11:$E$15,MIN(MEMORIA_RESULTADOS!CG{r},{primeiro_dia})),""),{d.value[1:]})')
         for col, ajuste in (("CE", ""), ("CF", "*" + fator)):
+            integral = c if not ajuste else f'ROUND({c}*financeiro!D{r},2)'
             mem[f"{col}{r}"] = (
-                f'=IFERROR(IF(AND($BT$6,ISNUMBER({a}),DAY({a})=1,CC{r}>CB{r}),'
-                f'ROUND(SUMPRODUCT(({dias})*$BW$2:$BW$16{ajuste})/CD{r},2),""),"")'
+                f'=IFERROR(IF($BT$7,IF(AND($BT$9,ISNUMBER({a}),DAY({a})=1,{a}<=CONTROLE!$B$3,'
+                f'ISNUMBER({c}),{c}>0),{integral},""),IF(AND($BT$6,ISNUMBER({a}),DAY({a})=1,CC{r}>CB{r}),'
+                f'ROUND(SUMPRODUCT(({dias})*$BW$2:$BW$16{ajuste})/CD{r},2),"")),"")'
             )
         mem[f"CH{r}"] = (
-            f'=IF(NOT($BT$2),"",IFERROR(IF({c}="","VAZIO",'
+            f'=IF(NOT($BT$8),"",IFERROR(IF({c}="","VAZIO",'
             f'IF(AND(ISNUMBER({c}),{c}=0),"OK",'
             f'IF(AND(ISNUMBER({c}),{c}>0,ISNUMBER(CE{r}),{c}=CE{r},ISNUMBER(CF{r}),'
             f'$AJ{r}=1,OR({g}="Sim",{g}="Nao",{g}="Não"),'
@@ -364,17 +411,17 @@ def _instalar_competencias(wb):
             cond, f'$A{r}<IF({ativo},DATE(YEAR({ancora}),MONTH({ancora}),1),{ancora})', 1,
         )
         ak = mem[f"AK{r}"]
-        ak.value = f'=IF($BT$2,IF(CH{r}="OK","VALIDO",IF(CH{r}="VAZIO","VAZIO","INVALIDO")),{ak.value[1:]})'
+        ak.value = f'=IF($BT$8,IF(CH{r}="OK","VALIDO",IF(CH{r}="VAZIO","VAZIO","INVALIDO")),{ak.value[1:]})'
         r_cel = fin[f"R{r}"]
-        r_cel.value = f'=IF(AND({ativo},N(M{r})>0),"REVISAR",{r_cel.value[1:]})'
+        r_cel.value = f'=IF(AND(MEMORIA_RESULTADOS!$BT$8,N(M{r})>0),"REVISAR",{r_cel.value[1:]})'
 
     b44 = mem["B44"]
-    b44.value = f'=IF($BT$2,COUNTIF($CH$2:$CH$73,"REVISAR"),{b44.value[1:]})'
+    b44.value = f'=IF($BT$8,COUNTIF($CH$2:$CH$73,"REVISAR"),{b44.value[1:]})'
     b26 = mem["B26"]
     trava = '=IF($BF$5="BLOQUEADO","",'
     if not b26.value.startswith(trava):
         raise ValueError("Forma inesperada da trava econômica em MEMORIA_RESULTADOS!B26.")
-    b26.value = (trava + 'IF(AND($BT$2,OR(NOT($BT$6),$B$44>0)),"",'
+    b26.value = (trava + 'IF(AND($BT$8,OR(NOT($BT$9),AND($BT$2,NOT($BT$6)),$B$44>0)),"",'
                  + b26.value[len(trava):] + ')')
 
 

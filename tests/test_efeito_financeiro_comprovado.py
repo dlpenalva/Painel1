@@ -61,7 +61,7 @@ def test_formulas_exigem_efeito_comprovado(origem):
         assert "ISNUMBER(financeiro!$F$2:$F$73)" in formula
     assert mem["B15"].value == _FORMULA_B15_126 and "$B$44>0" in _FORMULA_B15_126
     esperado_b44 = (_FORMULA_B44_126 if origem == "template" else
-                    f'=IF($BT$2,COUNTIF($CH$2:$CH$73,"REVISAR"),{_FORMULA_B44_126[1:]})')
+                    f'=IF($BT$8,COUNTIF($CH$2:$CH$73,"REVISAR"),{_FORMULA_B44_126[1:]})')
     assert mem["B44"].value == esperado_b44
 
 

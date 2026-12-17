@@ -73,7 +73,7 @@ def _verificar_ramos_vta_candidata(mem, formula_legada):
     referencia=f'=IF(OR($BD$2="BLOQUEADO",$BD$3="BLOQUEADO"),"",{incremental[1:]})'
     # 12.33: trava econômica E1/E3/E4 como envoltório externo exato.
     assert mem["B26"].value==(
-        f'=IF($BF$5="BLOQUEADO","",IF(AND($BT$2,OR(NOT($BT$6),$B$44>0)),"",{referencia[1:]}))'
+        f'=IF($BF$5="BLOQUEADO","",IF(AND($BT$8,OR(NOT($BT$9),AND($BT$2,NOT($BT$6)),$B$44>0)),"",{referencia[1:]}))'
     )
     assert '$T$48=0' in mem["AL9"].value
     assert '$T$48=0' in mem["AT2"].value
