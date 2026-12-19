@@ -153,17 +153,10 @@ def _trocar(ws, celula: str, homologada: str, nova: str) -> None:
 def instalar_fator_anterior(wb) -> None:
     """Instala a regra na Coleta gerada (idempotente, fail-closed)."""
     fin = wb["financeiro"]
-    mem = wb["MEMORIA_RESULTADOS"]
-    from _pro_rata_financeiro import formula_com_pro_rata
     for r in range(PRIMEIRA_LINHA_FIN, ULTIMA_LINHA_FIN + 1):
-        for col, homologada, atual in (
-            ("E", formula_financeiro_e_homologada(r), formula_financeiro_e(r)),
-            ("F", formula_financeiro_f_homologada(r), formula_financeiro_f(r)),
-        ):
-            ref = f"{col}{r}"
-            if mem["BT1"].value == "PRO_RATA_FINANCEIRO_1221" and fin[ref].value == formula_com_pro_rata(r, col, atual):
-                continue
-            _trocar(fin, ref, homologada, atual)
+        _trocar(fin, f"E{r}", formula_financeiro_e_homologada(r), formula_financeiro_e(r))
+        _trocar(fin, f"F{r}", formula_financeiro_f_homologada(r), formula_financeiro_f(r))
+    mem = wb["MEMORIA_RESULTADOS"]
     for ciclo in range(5):
         celula = f"B{10 + ciclo}"
         atual = str(mem[celula].value or "")
@@ -297,8 +290,7 @@ def detectar_coleta_sem_fator_anterior(wb) -> list[str]:
     if base is None:
         return []
     apontadas: list[str] = []
-    from _pro_rata_financeiro import criterio_financeiro_mensal
-    if "financeiro" in wb.sheetnames and not criterio_financeiro_mensal(wb):
+    if "financeiro" in wb.sheetnames:
         f = wb["financeiro"]
         for r in range(PRIMEIRA_LINHA_FIN, ULTIMA_LINHA_FIN + 1):
             pago, atualizado, marca = (f.cell(r, k).value for k in (3, 5, 7))

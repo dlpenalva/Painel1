@@ -40,13 +40,10 @@ def _balanceada(formula: str) -> bool:
 
 # ============================================================ Parte 1 — CI
 def test_financeiro_e_f_usam_fator_anterior_sem_reajuste_proprio(gerada):
-    from _pro_rata_financeiro import formula_com_pro_rata
-
     f = gerada["financeiro"]
     for r in (2, 30, 73):
         e, fcol = f[f"E{r}"].value, f[f"F{r}"].value
-        assert e == formula_com_pro_rata(r, "E", fa.formula_financeiro_e(r))
-        assert fcol == formula_com_pro_rata(r, "F", fa.formula_financeiro_f(r))
+        assert e == fa.formula_financeiro_e(r) and fcol == fa.formula_financeiro_f(r)
         assert fa.expressao_fator_anterior(f"A{r}", f"B{r}") in e
         # Ramo "Sim" homologado intacto: C × D.
         assert f'IF(G{r}="Sim",IF(NOT(ISNUMBER(D{r})),"",ROUND(C{r}*D{r},2))' in e

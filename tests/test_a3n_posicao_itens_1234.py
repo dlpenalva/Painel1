@@ -90,7 +90,7 @@ def test_a3n_formula_gerada_preserva_travas_e_fontes():
     from _coleta_oficial import obter_coleta_oficial_bytes
     w=load_workbook(BytesIO(obter_coleta_oficial_bytes()))
     m=w["MEMORIA_RESULTADOS"]
-    assert w["CONTROLE"]["B16"].value=="12.21"
+    assert w["CONTROLE"]["B16"].value=="12.22"
     assert m["BF11"].value==formula_conflito_itens()
     assert "$BF$11" in m["BF5"].value and len(MOTIVO_A3N)<=255
     assert 'COUNTIF($BA$2:$BA$200,">"&0.005)' in m["BF11"].value

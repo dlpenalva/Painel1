@@ -256,20 +256,17 @@ def _vu_anterior(h: int, prefixo: str = "") -> str:
 
 def _pe_ativo() -> str:
     """BI13: efeito do ciclo vigente posterior ao corte e único reajuste pendente."""
-    from _pro_rata_financeiro import expressao_efeito_para_saldo
-    efeito = expressao_efeito_para_saldo("$T$20", _efeito())
-    efeitos_anteriores = [expressao_efeito_para_saldo(j, f"parametros!$H${j + 2}") for j in range(1, 5)]
+    efeito = _efeito()
     anteriores = ",".join(
-        f"OR($T$20<={j},NOT(ISNUMBER({e})),{e}<=CONTROLE!$B$3)"
-        for j, e in enumerate(efeitos_anteriores, 1))
+        f"OR($T$20<={j},NOT(ISNUMBER(parametros!$H${j + 2})),parametros!$H${j + 2}<=CONTROLE!$B$3)"
+        for j in range(1, 5))
     return (f'=IFERROR(AND({_comuns()},ISNUMBER($T$20),$T$20>=1,INDEX(parametros!$A$2:$A$6,$T$20+1)="Sim",'
             f'ISNUMBER({efeito}),ISNUMBER(CONTROLE!$B$3),{efeito}>CONTROLE!$B$3,{anteriores}),FALSE)')
 
 
 def _pe_risco() -> str:
     """BI14: efeito posterior ao corte sem valorização demonstrável (fecha BF5)."""
-    from _pro_rata_financeiro import expressao_efeito_para_saldo
-    efeito = expressao_efeito_para_saldo("$T$20", _efeito())
+    efeito = _efeito()
     return (f'=IF(OR(NOT(ISNUMBER($T$20)),N($T$20)<1,NOT(AND({_comuns()}))),FALSE,'
             f'IFERROR(OR(AND(INDEX(parametros!$A$2:$A$6,$T$20+1)="Sim",ISNUMBER({efeito}),'
             f'ISNUMBER(CONTROLE!$B$3),{efeito}>CONTROLE!$B$3,$BI$13<>TRUE),'
@@ -289,10 +286,8 @@ def _pe_cee_cond() -> str:
     VTA (contrato 29c1/29c2). É a mesma condição de BI13 sem os requisitos de
     processo; qualquer diferença entre as duas fecha o VTA por BI14 (primeira cláusula)."""
     i = "RIGHT($C$3)+1"
-    from _pro_rata_financeiro import expressao_efeito_para_saldo
-    efeito = expressao_efeito_para_saldo("RIGHT($C$3)+0", f"INDEX(parametros!$H$2:$H$6,{i})")
     return (f'IFERROR(AND(INDEX(parametros!$A$2:$A$6,{i})="Sim",ISNUMBER(CONTROLE!$B$3),'
-            f'N({efeito})>CONTROLE!$B$3),FALSE)')
+            f'N(INDEX(parametros!$H$2:$H$6,{i}))>CONTROLE!$B$3),FALSE)')
 
 
 def _pe_vu_posicao(r: int) -> str:
@@ -707,12 +702,11 @@ def _avaliar_pe(wb, k, corte) -> dict[str, Any]:
     out: dict[str, Any] = {"ativo": False, "risco": False, "sem_vu": 0, "efeito": None, "ciclo": k}
     if not k or not corte or str(p.cell(k + 2, 1).value or "").strip() != "Sim":
         return out
-    from _pro_rata_financeiro import efeito_para_saldo
-    ef = efeito_para_saldo(wb, k, _data(p.cell(k + 2, 8).value))
+    ef = _data(p.cell(k + 2, 8).value)
     if not ef or ef <= corte:
         return out
-    anteriores = (efeito_para_saldo(wb, j, _data(p.cell(j + 2, 8).value)) for j in range(1, k))
-    ativo = all(not anterior or anterior <= corte for anterior in anteriores)
+    ativo = all(not _data(p.cell(j + 2, 8).value) or _data(p.cell(j + 2, 8).value) <= corte
+                for j in range(1, k))
     sem_vu = sum(1 for r in range(2, 201)
                  if _id(ir.cell(r, 1).value) and _dec(hist.cell(r, 2 + k).value) is None) if ativo else 0
     out.update(ativo=ativo, risco=(not ativo) or sem_vu > 0, sem_vu=sem_vu, efeito=ef.isoformat())
