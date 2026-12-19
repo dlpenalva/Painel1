@@ -186,3 +186,21 @@ Oráculo independente preservado (nunca ajustado ao motor); nenhum teste
 excluído ou enfraquecido; mudança de expectativa só com demonstração; nenhum
 segundo motor; gates e travas nunca desativados; main e produção intocadas até
 autorização expressa.
+
+### Decisão expressa do PR #229 — exclusão definitiva de R12 e R13
+
+Para o Cl8us 12.41 / Coleta 12.22, fica decidida a exclusão definitiva de R12
+(tratamento temporal integrado) e R13 (mês cheio ou pro rata), introduzidas no
+PR #228. A apuração por competência mensal integral da Coleta 12.20
+(`7d44af44`) volta a ser a referência. A Coleta 12.21 é rejeitada com
+orientação para gerar uma nova Coleta.
+
+A exceção à RP-9 autoriza, exclusivamente neste PR, a retirada de
+`tests/test_metodologia_coleta.py` e dos seus 12 casos, incluindo as variantes
+parametrizadas. Esses casos dependem dos campos, critérios ou rotinas
+exclusivos de R12/R13. A exceção se estende apenas às asserções e aos
+auxiliares que verificavam essas mesmas rotinas nos testes compartilhados.
+Os IDs e as asserções independentes permanecem protegidos pela RP-9, incluindo
+os testes da competência mensal e de rejeição da Coleta 12.21. O oráculo
+independente, as guardas e os critérios do gate diferencial permanecem
+integralmente aplicáveis.
