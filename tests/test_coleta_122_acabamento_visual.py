@@ -252,18 +252,7 @@ def test_ciclo_em_execucao_gerada_tem_a_mesma_estrutura_da_121():
     # camada 12.15 e desfeita numa copia e o teste segue identico ao anterior.
     # Coleta 12.17 (fechamento 12.36): assinatura vigente com o ramo do efeito posterior
     # ao corte em E13:E211. Desfeito SOMENTE esse ramo numa copia, volta a assinatura 12.15.
-    # R12/R13: só a origem da data nesse ramo muda. Fora do Financeiro mensal
-    # fixo com metodologia aplicável, a data continua vindo de parametros!H.
-    from _pro_rata_financeiro import expressao_efeito_para_saldo
-
-    efeito_1236 = 'INDEX(parametros!$H$2:$H$6,RIGHT($C$3)+1)'
-    efeito_r12_r13 = expressao_efeito_para_saldo("RIGHT($C$3)+0", efeito_1236)
-    assert efeito_r12_r13.endswith(f",{efeito_1236}),{efeito_1236})")
-    sem_r12_r13 = {
-        (l, 5): substituir(ws.cell(l, 5).value, efeito_r12_r13, efeito_1236)
-        for l in range(13, 212)
-    }
-    assert assinatura(ws, sem_r12_r13) == ASSINATURA_CICLO_1236
+    assert assinatura(ws) == ASSINATURA_CICLO_1236
     assert assinatura(_desfazer_camada_1236(load_workbook(io.BytesIO(_bytes_gerado()))[ABA_CICLO])) == (
         "43ba2a4f0fe97691ae34310b79ae450a9ecf04b5bacb6685d4795de0c3606b0d")
     ws = _desfazer_camada_1215(

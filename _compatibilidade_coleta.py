@@ -119,6 +119,16 @@ def _marcador_publico(wb) -> str | None:
     return None
 
 
+def mensagem_coleta_retirada(wb) -> str | None:
+    if _marcador_publico(wb) == "12.21":
+        return (
+            "A Coleta 12.21 tem fórmulas incompatíveis com a apuração mensal vigente. "
+            f"Gere uma nova Coleta {COLETA_VERSION} no Cl8us e transfira os dados "
+            "de preenchimento para os campos correspondentes."
+        )
+    return None
+
+
 def exige_resultados_detalhe(wb) -> bool:
     """True quando o marcador publico da Coleta e 11.2 ou posterior.
 

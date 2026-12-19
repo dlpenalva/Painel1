@@ -116,11 +116,7 @@ def test_formula_tem_prova_do_efeito_e_cabe_no_limite_excel():
     assert "ROUND(" in pago and "INVALIDO" in pago
     wb=load_workbook(BytesIO(obter_coleta_oficial_bytes()))
     m=wb["MEMORIA_RESULTADOS"]
-    assert m["AJ73"].value==data
-    assert m["AK73"].value==(
-        '=IF($BT$8,IF(CH73="OK","VALIDO",IF(CH73="VAZIO","VAZIO","INVALIDO")),'
-        + pago[1:] + ")"
-    )
+    assert m["AJ73"].value==data and m["AK73"].value==pago
     assert m.column_dimensions["AJ"].hidden and m.column_dimensions["AK"].hidden
     wb.close()
 

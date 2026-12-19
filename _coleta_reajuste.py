@@ -20,6 +20,7 @@ from openpyxl import load_workbook
 from openpyxl.cell.cell import MergedCell
 from openpyxl.styles import Font, PatternFill
 
+from _compatibilidade_coleta import mensagem_coleta_retirada
 from _seguranca_xlsx import (
     ErroSegurancaXlsx,
     garantir_xlsx_validado,
@@ -655,11 +656,14 @@ def ler_coleta_reajuste(conteudo: bytes, *, contexto=None) -> dict[str, Any]:
     bloqueios_criticos: list[str] = []
     lacunas_apuracao: list[str] = []
     avisos: list[str] = []
+    versao_retirada = mensagem_coleta_retirada(wb)
+    if versao_retirada:
+        bloqueios_estruturais.append(versao_retirada)
     if faltantes:
         bloqueios_estruturais.append("Abas obrigatórias ausentes: " + ", ".join(faltantes))
     if proibidas:
         bloqueios_estruturais.append("Abas excluídas reapareceram: " + ", ".join(proibidas))
-    if faltantes:
+    if faltantes or versao_retirada:
         capacidades = avaliar_capacidades_apuracao({}, {}, bloqueios_estruturais, [])
         return {
             "valido": False,
