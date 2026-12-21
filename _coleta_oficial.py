@@ -2302,6 +2302,9 @@ def obter_coleta_oficial_bytes() -> bytes:
     aplicar_apresentacao_1238(wb)
     from _vta_corte_mensal import instalar_corte_mensal
     instalar_corte_mensal(wb)
+    # 12.42: a prova oficial (BD7/BH4/BH5) deixa de ler a prévia de GRAFICOS.
+    from _vta_financeiro_sem_graficos import instalar_referencia_sem_graficos
+    instalar_referencia_sem_graficos(wb)
     if wb.sheetnames != ABAS_COLETA_GERADA:
         raise ValueError("Ordem das abas da Coleta gerada inesperada.")
 

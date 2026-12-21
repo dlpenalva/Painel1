@@ -343,11 +343,15 @@ def aplicar_conferencia_financeira(wb):
 
 def ler_conferencia_financeira(wb):
     from _guia_visual_vta import aba_graficos
+    from _vta_financeiro_sem_graficos import MARCADOR as SEM_GRAFICOS, CELULA_PREFERENCIAL
     g=aba_graficos(wb)
-    if g is None or "MEMORIA_RESULTADOS" not in wb.sheetnames:
+    if "MEMORIA_RESULTADOS" not in wb.sheetnames:
         return {}
     m=wb["MEMORIA_RESULTADOS"]
-    if m["B4"].value!="Financeiro":
+    # 12.42: com o espelho BV:BZ, a referência oficial não lê a prévia de GRAFICOS.
+    # Coletas anteriores mantêm a conferência pelo G66 (sem GRAFICOS, indisponível).
+    sem_graficos=m["BV1"].value==SEM_GRAFICOS
+    if (g is None and not sem_graficos) or m["B4"].value!="Financeiro":
         return {}
     c=wb["CONTROLE"]
     p=wb["parametros"]
@@ -416,7 +420,8 @@ def ler_conferencia_financeira(wb):
             cache = (Decimal(str(execucao_corte)) + Decimal(str(saldo_corte))
                      if _num(execucao_corte) and _num(saldo_corte) else None)
         else:
-            cache=g["G66"].value if prova_mov is None else m["BH5"].value
+            preferencial=m[CELULA_PREFERENCIAL].value if sem_graficos else g["G66"].value
+            cache=preferencial if prova_mov is None else m["BH5"].value
         if not _num(cache) or abs(Decimal(str(cache))-r["valor"])>Decimal(".005"):
             r={"disponivel":False,"valor":None,"motivo":"Conferência Excel × Python divergente ou cache ausente."}
     r["observacao"]=observar_composicao(r)

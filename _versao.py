@@ -171,6 +171,7 @@ from pathlib import Path
 # familias reconciliacao/glosa; ajustes pontuais da aba CONTROLE.
 # 12.39 / Coleta 12.20: diagnóstico informativo da diferença econômica (R19).
 # 12.41 / Coleta 12.22: restaura a apuração mensal e o leiaute da Coleta 12.20.
+# 12.42 / Coleta 12.23: VTA Financeiro C1 no corte; prova oficial sem GRAFICOS.
 CL8US_VERSION = "12.42"
 COLETA_VERSION = "12.23"
 # Modelos de Coleta da familia 11.x aceitos SEM adaptacao: o 11.1 so acrescentou
@@ -234,7 +235,7 @@ COLETA_VERSOES_SEM_RESULTADOS_DETALHE = ("11.0", "11.1")
 COLETA_COMPATIBILIDADE_ANTERIORES = 2
 
 # Quando o Git esta disponivel, este valor nunca prevalece sobre o commit real.
-ATUALIZADO_EM_FALLBACK = "21/12/2026 18:17"
+ATUALIZADO_EM_FALLBACK = "21/12/2026 20:30"
 
 
 def _data_ultimo_commit() -> str | None:
