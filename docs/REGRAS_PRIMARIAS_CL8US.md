@@ -204,3 +204,17 @@ Os IDs e as asserções independentes permanecem protegidos pela RP-9, incluindo
 os testes da competência mensal e de rejeição da Coleta 12.21. O oráculo
 independente, as guardas e os critérios do gate diferencial permanecem
 integralmente aplicáveis.
+### Reconciliação na data de corte
+
+A data da fotografia física permanece a data histórica exata. O pagamento
+mensal conserva a competência integral. A comparação entre abertura e corte
+é auxiliar e pode ficar indisponível para uma fotografia intermediária.
+
+No Financeiro C1, quando o pago e o saldo físico podem ser comparados a preços
+originais, conferir ao centavo se sua soma recompõe o valor original. Exigir
+cobertura das competências, posição válida na data do corte e compatibilidade
+da execução atualizada com os pagamentos e o retroativo. O VTA pela posição
+atual soma essa execução ao saldo atualizado no corte uma única vez. Uma
+diferença na base original requer conferência fiscal antes da formalização.
+Manter separados o retroativo calculado e o valor demonstrativo. Movimentos,
+deduções, ajustes e bases anteriormente formalizadas exigem suas provas próprias.

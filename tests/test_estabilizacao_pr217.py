@@ -99,6 +99,7 @@ def test_celulas_executivas_alteradas_tem_forma_exata(coleta_bytes):
     )
     from _coleta_oficial import TEMPLATE_COLETA_OFICIAL
     from _conferencias_execucao import PREFIXO_ALERTA_C13
+    from tests._extensoes_coleta_1214 import c13_corte_mensal
     from tests._extensoes_coleta_1214 import (
         CELULAS_RESULTADOS_1214, CELULAS_RESULTADOS_RP1_1236, TRAVAS_1233,
         formula_esperada_1233,
@@ -133,7 +134,7 @@ def test_celulas_executivas_alteradas_tem_forma_exata(coleta_bytes):
         elif celula == "D20":
             esperado = formula_data_neutra(esperado)
         elif celula == "C13":
-            esperado = PREFIXO_ALERTA_C13 + esperado[1:]
+            esperado = c13_corte_mensal(PREFIXO_ALERTA_C13 + esperado[1:])
         assert fg[celula] == esperado, celula
         assert fg[celula].count("(") == fg[celula].count(")"), celula
 

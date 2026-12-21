@@ -400,3 +400,10 @@ def _referencia_1237(celula, anterior):
                 f'IF(AND({m}$W$49=1,{m}$B$4="Financeiro",NOT(ISNUMBER({m}$B$26)),ISNUMBER({m}$W$69),'
                 f'F9={m}$W$69),{isolado},IF({fisica},{pos},{estimado}))))))))')
     return anterior
+
+
+def c13_corte_mensal(formula):
+    """Envelope exato da 12.42, preservando a mensagem anterior inteira."""
+    m = "MEMORIA_RESULTADOS!"
+    prefixo = "".join(f'IF({m}$BT${i}<>"",{m}$BT${i},' for i in (8, 14, 6, 11, 12))
+    return "=" + prefixo + formula[1:] + f')))))&IF({m}$BT$10<>"",CHAR(10)&{m}$BT$10,"")'

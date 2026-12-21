@@ -80,7 +80,7 @@ def _proximo(x):
     return x.replace(year=x.year+(x.month==12),month=1 if x.month==12 else x.month+1)
 
 
-def execucao_na_referencia(registros, inicio, foto, confirmado_ate, *, abertura):
+def execucao_na_referencia(registros, inicio, foto, confirmado_ate, *, abertura, corte_mensal=False):
     """Valor econômico (E) e pago (C) na mesma data da fotografia.
 
     Abertura no primeiro dia: inclui apenas meses anteriores. Demais datas:
@@ -109,7 +109,7 @@ def execucao_na_referencia(registros, inicio, foto, confirmado_ate, *, abertura)
         pago,atual=mapa.get(comp,(None,None))
         if comp==limite and parcial:
             zero_explicito=_num(pago) and _num(atual) and pago==0 and atual==0
-            if not zero_explicito:
+            if not corte_mensal and not zero_explicito:
                 if not confirmado_ate or confirmado_ate<foto:
                     return None
                 if (pago not in (None,"",0) or atual not in (None,"",0)) and confirmado_ate!=foto:
@@ -166,7 +166,7 @@ def _instalar_conferencia_competencias(wb):
         m[f"AJ{r}"],m[f"AK{r}"]=_formulas_competencia(r)
 
 
-def _formula_execucao(row, abertura, coluna):
+def _formula_execucao(row, abertura, coluna, *, data=None, corte_mensal=False):
     """Agrega somente competências verificadas individualmente."""
     a='financeiro!$A$2:$A$73'
     c='financeiro!$C$2:$C$73'
@@ -175,7 +175,7 @@ def _formula_execucao(row, abertura, coluna):
     valores='MEMORIA_RESULTADOS!$AK$2:$AK$73'
     inicio='parametros!$C$2'
     conf='cobertura_temporal!$B$13'
-    d=f'$D{row}'
+    d=data or f'$D{row}'
     mes=f'DATE(YEAR({d}),MONTH({d}),1)'
     fim=f'IF(DAY({d})=1,{mes},EDATE({mes},1))' if abertura else f'EDATE({mes},1)'
     parcial=f'AND(DAY({d})<>DAY(EOMONTH({d},0)),{fim}>{mes})'
@@ -190,7 +190,9 @@ def _formula_execucao(row, abertura, coluna):
     zero_explicito=f'COUNTIFS({a},{mes},{c},0,{valores},"VALIDO")=1'
     gate_parcial=f'OR(NOT({parcial}),{zero_explicito},AND(ISNUMBER({conf}),{conf}>={d},OR(NOT({pagamento_mes}),{conf}={d})))'
     gates=[f'ISNUMBER({d})',f'ISNUMBER({inicio})',f'DAY({inicio})=1',f'{d}>={inicio}',
-           f'{d}<=CONTROLE!$B$3',f'{data_invalida}=0',f'{erro_pago}=0',cobertura,gate_parcial]
+           f'{d}<=CONTROLE!$B$3',f'{data_invalida}=0',f'{erro_pago}=0',cobertura]
+    if not corte_mensal:
+        gates.append(gate_parcial)
     fonte=c if coluna=="C" else e
     return '=IFERROR(IF(AND('+','.join(gates)+f'),ROUND(SUMIFS({fonte},{janela}),2),""),"")'
 
@@ -378,7 +380,8 @@ def ler_conferencia_financeira(wb):
         origem=72 if corrente else 67+n
         d=_data(rs.cell(origem,3).value)
         saldo=rs.cell(origem,4).value
-        execucao=execucao_na_referencia(regs,inicio,d,conf,abertura=not corrente) if corte and d and d<=corte else None
+        direta = corrente and m["BT1"].value == "POSICAO_CORTE_MENSAL" and m["BT2"].value is True
+        execucao=execucao_na_referencia(regs,inicio,d,conf,abertura=not corrente,corte_mensal=direta) if corte and d and d<=corte else None
         valida_foto=(m["W49"].value==1 and "CICLO_EM_EXECUCAO" in wb.sheetnames and wb["CICLO_EM_EXECUCAO"]["C3"].value==ciclo) if corrente else m.cell(41+n,23).value==1
         if not valida_foto or not _num(saldo) or execucao is None:
             detalhes.append({"referencia":"atual" if corrente else f"C{n}","valor":None})
@@ -405,7 +408,15 @@ def ler_conferencia_financeira(wb):
                "prova_aditivos":prova_mov}
             detalhes=[]
     if r.get("disponivel"):
-        cache=g["G66"].value if prova_mov is None else m["BH5"].value
+        if m["BT1"].value == "POSICAO_CORTE_MENSAL" and m["BT2"].value is True and atual:
+            # Cache da execução no corte e saldo da fonte física. A prévia gráfica
+            # de abertura não participa desta reconciliação.
+            execucao_corte = m["BT3"].value
+            saldo_corte = wb["CICLO_EM_EXECUCAO"]["A9"].value
+            cache = (Decimal(str(execucao_corte)) + Decimal(str(saldo_corte))
+                     if _num(execucao_corte) and _num(saldo_corte) else None)
+        else:
+            cache=g["G66"].value if prova_mov is None else m["BH5"].value
         if not _num(cache) or abs(Decimal(str(cache))-r["valor"])>Decimal(".005"):
             r={"disponivel":False,"valor":None,"motivo":"Conferência Excel × Python divergente ou cache ausente."}
     r["observacao"]=observar_composicao(r)

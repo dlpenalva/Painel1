@@ -138,3 +138,9 @@ def test_diferenca_c4_numeros_do_diagnostico_sem_ajuste():
     r=comparar_consumo_financeiro(4811361.30,4562645.36)
     assert r["disponivel"] and r["diferenca"]==248715.94
     assert "vta" not in r and "ajuste" not in r
+
+def test_corte_mensal_completo_dispensa_fracionamento_e_preserva_lacuna():
+    args = dict(abertura=False, corte_mensal=True)
+    completo = execucao_na_referencia(REGS, INICIO, date(2026, 8, 13), None, **args)
+    assert completo == {"pago": Decimal("300.00"), "atualizado": Decimal("310.00")}
+    assert execucao_na_referencia(REGS[1:], INICIO, date(2026, 8, 13), None, **args) is None

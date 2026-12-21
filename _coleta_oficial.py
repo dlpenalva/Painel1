@@ -2300,6 +2300,8 @@ def obter_coleta_oficial_bytes() -> bytes:
     # valores hipotéticos fora da apresentação e terminologia. Última camada.
     from _apresentacao_1238 import aplicar_apresentacao_1238
     aplicar_apresentacao_1238(wb)
+    from _vta_corte_mensal import instalar_corte_mensal
+    instalar_corte_mensal(wb)
     if wb.sheetnames != ABAS_COLETA_GERADA:
         raise ValueError("Ordem das abas da Coleta gerada inesperada.")
 
