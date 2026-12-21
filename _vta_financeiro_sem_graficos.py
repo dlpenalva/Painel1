@@ -110,4 +110,7 @@ def instalar_referencia_sem_graficos(wb) -> None:
     for col in COLUNAS:
         m.column_dimensions[col].hidden = True
     for endereco in CELULAS_REDIRECIONADAS:
+        # BH4/BH5 só existem com a camada de aditivos 12.36; BD7 é obrigatória.
+        if endereco != "BD7" and m[endereco].value is None:
+            continue
         m[endereco] = redirecionar(m[endereco].value)
