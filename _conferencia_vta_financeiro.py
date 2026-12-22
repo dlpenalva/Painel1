@@ -89,8 +89,11 @@ def execucao_na_referencia(registros, inicio, foto, confirmado_ate, *, abertura,
     não é possível separá-lo. Confirmação permite zeros em competências vazias,
     mas não corrige valor pago cuja atualização não foi apurada.
     """
-    if not inicio or not foto or foto<inicio or inicio.day!=1:
+    if not inicio or not foto or foto<inicio:
         return None
+    # 12.43: o contrato pode começar em qualquer dia; a primeira competência é o
+    # mês do início. A data contratual não muda e nada é rateado.
+    inicio=_mes(inicio)
     limite=_mes(foto)
     ultimo=monthrange(foto.year,foto.month)[1]
     inclui_mes=not (abertura and foto.day==1)
@@ -166,14 +169,14 @@ def _instalar_conferencia_competencias(wb):
         m[f"AJ{r}"],m[f"AK{r}"]=_formulas_competencia(r)
 
 
-def _formula_execucao(row, abertura, coluna, *, data=None, corte_mensal=False):
+def _formula_execucao(row, abertura, coluna, *, data=None, corte_mensal=False, dispensa=None):
     """Agrega somente competências verificadas individualmente."""
     a='financeiro!$A$2:$A$73'
     c='financeiro!$C$2:$C$73'
     e='financeiro!$E$2:$E$73'
     datas='MEMORIA_RESULTADOS!$AJ$2:$AJ$73'
     valores='MEMORIA_RESULTADOS!$AK$2:$AK$73'
-    inicio='parametros!$C$2'
+    inicio='DATE(YEAR(parametros!$C$2),MONTH(parametros!$C$2),1)'
     conf='cobertura_temporal!$B$13'
     d=data or f'$D{row}'
     mes=f'DATE(YEAR({d}),MONTH({d}),1)'
@@ -189,10 +192,12 @@ def _formula_execucao(row, abertura, coluna, *, data=None, corte_mensal=False):
     pagamento_mes=f'OR(SUMIF({a},{mes},{c})<>0,SUMIF({a},{mes},{e})<>0)'
     zero_explicito=f'COUNTIFS({a},{mes},{c},0,{valores},"VALIDO")=1'
     gate_parcial=f'OR(NOT({parcial}),{zero_explicito},AND(ISNUMBER({conf}),{conf}>={d},OR(NOT({pagamento_mes}),{conf}={d})))'
-    gates=[f'ISNUMBER({d})',f'ISNUMBER({inicio})',f'DAY({inicio})=1',f'{d}>={inicio}',
+    gates=[f'ISNUMBER({d})',f'ISNUMBER(parametros!$C$2)',f'{d}>=parametros!$C$2',
            f'{d}<=CONTROLE!$B$3',f'{data_invalida}=0',f'{erro_pago}=0',cobertura]
+    # A separação do mês parcial é dispensada onde a igualdade ao centavo entre
+    # pagamentos e consumo físico até a mesma data também é exigida.
     if not corte_mensal:
-        gates.append(gate_parcial)
+        gates.append(f'OR({dispensa},{gate_parcial})' if dispensa else gate_parcial)
     fonte=c if coluna=="C" else e
     return '=IFERROR(IF(AND('+','.join(gates)+f'),ROUND(SUMIFS({fonte},{janela}),2),""),"")'
 
@@ -308,7 +313,7 @@ def aplicar_conferencia_financeira(wb):
         fonte=72 if atual else 67+r-60
         _bloco(g,f"A{r}:C{r}","Posição atual" if atual else f"Abertura C{r-60}")
         _bloco(g,f"D{r}:E{r}",f'=IF(ISNUMBER(RESULTADOS!C{fonte}),RESULTADOS!C{fonte},"")').number_format="dd/mm/yyyy"
-        _bloco(g,f"F{r}:G{r}",_formula_execucao(r,not atual,"E")).number_format=MOEDA
+        _bloco(g,f"F{r}:G{r}",_formula_execucao(r,not atual,"E",corte_mensal=atual)).number_format=MOEDA
         _bloco(g,f"H{r}:I{r}",f'=IF(ISNUMBER(RESULTADOS!D{fonte}),RESULTADOS!D{fonte},"")').number_format=MOEDA
         valida = 'AND(MEMORIA_RESULTADOS!$W$49=1,CICLO_EM_EXECUCAO!$C$3=CONTROLE!$B$2)' if atual else f'MEMORIA_RESULTADOS!$W${41+r-60}=1'
         g[f"J{r}"]=f'=IF(AND(MEMORIA_RESULTADOS!$B$4="Financeiro",{sem_mov},{valida},ISNUMBER(F{r}),ISNUMBER(H{r})),ROUND(F{r}+H{r},2),"")'
@@ -385,8 +390,7 @@ def ler_conferencia_financeira(wb):
         origem=72 if corrente else 67+n
         d=_data(rs.cell(origem,3).value)
         saldo=rs.cell(origem,4).value
-        direta = corrente and m["BT1"].value == "POSICAO_CORTE_MENSAL" and m["BT2"].value is True
-        execucao=execucao_na_referencia(regs,inicio,d,conf,abertura=not corrente,corte_mensal=direta) if corte and d and d<=corte else None
+        execucao=execucao_na_referencia(regs,inicio,d,conf,abertura=not corrente,corte_mensal=corrente) if corte and d and d<=corte else None
         valida_foto=(m["W49"].value==1 and "CICLO_EM_EXECUCAO" in wb.sheetnames and wb["CICLO_EM_EXECUCAO"]["C3"].value==ciclo) if corrente else m.cell(41+n,23).value==1
         if not valida_foto or not _num(saldo) or execucao is None:
             detalhes.append({"referencia":"atual" if corrente else f"C{n}","valor":None})

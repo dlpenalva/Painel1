@@ -44,16 +44,16 @@ def instalar_corte_mensal(wb):
                  + dinheiro('INDEX(financeiro!C:C,$BT$9)') +
                  '&", posterior ao corte de "&TEXT(CONTROLE!B3,"dd/mm/aaaa")&". '
                  'O desembolso acumulado inclui o pagamento e o retroativo inclui seu reajuste aplicável. A posição demonstrativa no corte exclui ambos. Confira a competência e a data de corte.")')
-    m["BT13"] = (f'=IFERROR(_xlfn.AGGREGATE(15,6,{datas}/(({datas}>=parametros!C2)*'
+    m["BT13"] = (f'=IFERROR(_xlfn.AGGREGATE(15,6,{datas}/(({datas}>=DATE(YEAR(parametros!C2),MONTH(parametros!C2),1))*'
                  f'({datas}<=CONTROLE!B3)*($AK$2:$AK$73<>"VALIDO")),1),"")')
-    m["BT11"] = ('=IF(AND($BT$2,$BD$2="BLOQUEADO",NOT(ISNUMBER($BT$3))),'
+    m["BT11"] = ('=IF(AND($BD$2="BLOQUEADO",NOT(ISNUMBER($BT$3))),'
                  '"CORREÇÃO NECESSÁRIA — VTA sem cobertura financeira comprovada. Confira as competências desde '
                  'o início do contrato em financeiro: informe R$ 0,00 em cada competência sem pagamento ou, após conferir todo o histórico, a data em financeiro!J3. "&'
                  'IF(ISNUMBER($BT$13),"Confira a competência "&TEXT($BT$13,"mm/aaaa")&". ","")&"'
                  'Se houver VTA já formalizado, confira a opção correspondente em CONTROLE.","")')
     m["BT14"] = ('=IF(AND($BT$9>0,$BD$2="BLOQUEADO"),'
                  '"CORREÇÃO NECESSÁRIA — VTA indisponível. A execução acumulada alcança competências posteriores ao saldo físico.", "")')
-    m["BT12"] = ('=IF(AND($BT$2,$BD$2="ATUAL",ISNUMBER($B$26),$BQ$17="COMPETENCIA"),'
+    m["BT12"] = ('=IF(AND(OR($BT$2,$CG$2=TRUE),$BD$2="ATUAL",ISNUMBER($B$26),$BQ$17="COMPETENCIA"),'
                  '"VALIDADO — VTA pela execução acumulada e pelo saldo físico no corte. ATENÇÃO — A fotografia de "&'
                  'TEXT($BQ$4,"dd/mm/aaaa")&" é intermediária. A comparação com a abertura é informativa.","")')
     # Lista completa dos itens com excesso, inclusive descontinuidades no cadastro.

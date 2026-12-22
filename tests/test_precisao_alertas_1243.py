@@ -110,15 +110,19 @@ def test_itens_remanesc_protegida_com_entradas_livres(coleta):
     assert ws.protection.sheet and not ws.protection.password
     for col in os43.EDITAVEIS:
         assert not ws[f"{col}2"].protection.locked and not ws[f"{col}200"].protection.locked, col
-    for col in ("D", "F", "H", "J", "L", "BS", "BT"):
+    for col in ("D", "F", "H", "J", "L"):
         assert ws[f"{col}2"].protection.locked, col
-    assert ws["BQ1"].value.startswith('="' + os43.ROTULO_INFORMADO)
-    # Conferência apenas: nenhuma outra aba lê o saldo informado.
+
+
+def test_coleta_nao_depende_de_sistema_externo(coleta):
+    """PD-2: sem campo, atalho, orientação ou fórmula de saldo externo."""
+    ws = coleta["itens_Remanesc"]
+    assert ws.max_column == 68 and not any(c.hyperlink for linha in ws.iter_rows() for c in linha)
+    termo = re.compile(r"\bSAP\b|outro sistema|SALDO FINANCEIRO INFORMADO", re.I)
     for aba in coleta.worksheets:
-        for linha in aba.iter_rows():
-            for c in linha:
-                if aba is not ws and isinstance(c.value, str):
-                    assert not re.search(r"itens_Remanesc!\$?B[QRST]\$?\d", c.value), c.coordinate
+        textos = [c.value for linha in aba.iter_rows() for c in linha if isinstance(c.value, str)]
+        textos += [t for dv in aba.data_validations.dataValidation for t in (dv.promptTitle, dv.prompt, dv.error) if t]
+        assert not [t for t in textos if termo.search(t)], aba.title
 
 
 # ----------------------------------------------------------- financeiro

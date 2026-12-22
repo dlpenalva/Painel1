@@ -1,8 +1,8 @@
-"""Saldos: indisponibilidade com motivo, possível inversão, conferência opcional
-com outro sistema e proteção das colunas automáticas — Cl8us 12.43 / Coleta 12.24.
+"""Saldos: indisponibilidade com motivo, possível inversão e proteção das colunas
+automáticas — Cl8us 12.43 / Coleta 12.24.
 
-Só apresentação e conferência. Nenhuma quantidade informada é alterada, nenhum
-saldo externo substitui a posição física e nenhuma trava econômica é criada: a
+Só apresentação. Nenhuma quantidade informada é alterada e nenhuma trava
+econômica é criada: a
 inconsistência já era detectada por ``CICLO_EM_EXECUCAO`` (coluna K); faltava não
 exibir como saldo a estimativa que dependia dela e dizer ao usuário o motivo.
 """
@@ -25,13 +25,9 @@ SALDO_REFERENCIA = ("SALDO DE REFERÊNCIA: informe a quantidade disponível na d
 DATA_POSICAO = ("DATA DA POSIÇÃO: informe a data à qual pertencem as quantidades apresentadas, "
                 "independentemente da data de envio da planilha. Não precisa ser fim de mês nem "
                 "coincidir com as demais datas. Formato dd/mm/aaaa.")
-BASES = ("Original - referência", "Original - posição atual",
-         "Atualizado - referência", "Atualizado - posição atual")
-COL_INFORMADO, COL_BASE, COL_CALCULADO, COL_DIFERENCA = "BQ", "BR", "BS", "BT"
-ROTULO_INFORMADO = "SALDO FINANCEIRO INFORMADO PARA CONFERÊNCIA (OPCIONAL)"
 # Valor remanescente (automático) -> quantidade ajustada / VU do mesmo ciclo.
 AUTOMATICAS = {"F": ("K", "D", "C1"), "H": ("O", "E", "C2"), "J": ("S", "F", "C3"), "L": ("W", "G", "C4")}
-EDITAVEIS = ("A", "B", "C", "E", "G", "I", "K", "BJ", "BM", "BN", "BO", "BP", COL_INFORMADO, COL_BASE)
+EDITAVEIS = ("A", "B", "C", "E", "G", "I", "K", "BJ", "BM", "BN", "BO", "BP")
 
 
 # ------------------------------------------------------------------ fórmulas
@@ -177,61 +173,20 @@ def _itens_remanesc(wb) -> None:
     from openpyxl.styles import Alignment, Font, PatternFill, Protection
 
     ws = wb["itens_Remanesc"]
-    novas = (COL_INFORMADO, COL_BASE, COL_CALCULADO, COL_DIFERENCA)
-    if any(ws[f"{c}{r}"].value is not None for c in novas for r in range(1, 202)):
-        raise ValueError("Área da conferência de saldo informado ocupada.")
     for col in ("E", "G", "I", "K"):
         ws[f"{col}1"] = ws[f"{col}1"].value[:-1] + '&CHAR(10)&"(antes dos consumos posteriores)")'
         _dv(ws, f"{col}2:{col}200", "SALDO DE REFERÊNCIA", SALDO_REFERENCIA
             + " A data está no título da coluna. Não use aqui o saldo atual: ele vai em CICLO_EM_EXECUCAO.")
     for col, (_q, _v, ciclo) in AUTOMATICAS.items():
         ws[f"{col}1"] = (f'="VALOR REMANESCENTE - {ciclo}"&CHAR(10)&"Calculado automaticamente"'
-                         f'&CHAR(10)&"(não digite)"' + ('&CHAR(10)&"► CLIQUE: conferir com o SAP (opcional, coluna BQ)"' if col == "F" else ""))
+                         f'&CHAR(10)&"(não digite)"')
         _dv(ws, f"{col}2:{col}200", "Cálculo automático",
-            "Quantidade de referência x valor unitário atualizado do ciclo. Não digite aqui. Para comparar com o "
-            f"saldo do SAP ou de outro sistema, use a coluna {COL_INFORMADO} e indique a base de preço.")
+            "Quantidade de referência x valor unitário atualizado do ciclo. Não digite aqui: confira a quantidade ao "
+            "lado e os reajustes em parametros.")
         for r in range(2, 201):
             f = copy(ws[f"{col}{r}"].font)
             ws[f"{col}{r}"].font = Font(name=f.name, size=f.sz, bold=f.b, italic=True, color="FF5F6B76")
     ws.row_dimensions[1].height = max(ws.row_dimensions[1].height or 0, 118)
-
-    def soma(col):
-        return f'IF(COUNT(${col}$2:${col}$200)=0,"",CHAR(10)&"Total: R$ "&TEXT(SUM(${col}$2:${col}$200),"#.##0,00"))'
-    ws[f"{COL_INFORMADO}1"] = f'="{ROTULO_INFORMADO}"&{soma(COL_INFORMADO)}'
-    ws[f"{COL_BASE}1"] = "BASE DE PREÇO E DATA DO SALDO INFORMADO"
-    ws[f"{COL_CALCULADO}1"] = f'="SALDO CALCULADO NA MESMA BASE (AUTOMÁTICO)"&{soma(COL_CALCULADO)}'
-    ws[f"{COL_DIFERENCA}1"] = f'="DIFERENÇA: INFORMADO MENOS CALCULADO (AUTOMÁTICO)"&{soma(COL_DIFERENCA)}'
-    for col in novas:
-        auto = col in (COL_CALCULADO, COL_DIFERENCA)
-        c = ws[f"{col}1"]
-        c.font = Font(name="Calibri", bold=True, color="FFFFFFFF")
-        c.fill = PatternFill("solid", fgColor="FF5F7F7D" if auto else "FF1F6F6B")
-        c.alignment = Alignment(wrap_text=True, vertical="center", horizontal="center")
-        ws.column_dimensions[col].width = 28
-        for r in range(2, 201):
-            c = ws[f"{col}{r}"]
-            c._style = copy(ws[f"{'F' if auto else 'C'}{r}"]._style)
-            if col == COL_BASE:
-                c.number_format = "General"
-    n = f"{M}$T$20"
-    for r in range(2, 201):
-        b, a = f"${COL_BASE}{r}", f"$A{r}"
-        atual = (f'IF(ISNUMBER({C}$A$9),INDEX({C}$C$13:$C$211,MATCH({a},{C}$A$13:$A$211,0)),"")')
-        qtd = f'IF(RIGHT({b},5)="atual",{atual},INDEX(posicao_contratual!$G{r}:$W{r},4*{n}+1))'
-        preco = f'IF(LEFT({b},8)="Original",$C{r},INDEX(historico_VU!$C{r}:$G{r},{n}+1))'
-        ws[f"{COL_CALCULADO}{r}"] = (
-            f'=IF(OR({a}="",${COL_INFORMADO}{r}=""),"",IF({b}="","INFORME A BASE",'
-            f'IFERROR(IF(OR({qtd}="",{preco}=""),"INDISPONÍVEL",ROUND({qtd}*{preco},2)),"INDISPONÍVEL")))')
-        ws[f"{COL_DIFERENCA}{r}"] = (f'=IF(ISNUMBER(${COL_CALCULADO}{r}),'
-                                     f'ROUND(${COL_INFORMADO}{r}-${COL_CALCULADO}{r},2),"")')
-    _dv(ws, f"{COL_INFORMADO}2:{COL_INFORMADO}200", "Conferência opcional",
-        "Saldo em R$ do SAP ou de outro sistema, por item. Serve só para comparar: não substitui a quantidade "
-        "física nem altera o VTA. Informe ao lado a base de preço e a data do saldo.",
-        type="decimal", operator="greaterThanOrEqual", formula1="0")
-    _dv(ws, f"{COL_BASE}2:{COL_BASE}200", "Base do saldo informado",
-        "Original: sem os reajustes. Atualizado: com o reajuste do ciclo vigente. Referência: data do título da "
-        "coluna de quantidade do ciclo vigente. Posição atual: data informada em CICLO_EM_EXECUCAO.",
-        type="list", formula1='"' + ",".join(BASES) + '"')
 
     # Mesmo padrão de itens_PC: proteção sem senha, entradas liberadas.
     for row in ws.iter_rows(min_row=1, max_row=ws.max_row):
@@ -244,24 +199,6 @@ def _itens_remanesc(wb) -> None:
     p.sheet = True
     p.selectLockedCells = p.selectUnlockedCells = False
     p.formatColumns = p.formatRows = False
-
-
-def _navegacao(wb) -> None:
-    """Atalhos internos (sem macro): F1 -> BQ1 e BU1 -> F1. Não move colunas."""
-    from copy import copy
-    from openpyxl.worksheet.hyperlink import Hyperlink
-
-    ws = wb["itens_Remanesc"]
-    if ws["BU1"].value is not None:
-        raise ValueError("itens_Remanesc!BU1 ocupada; atalho de retorno não aplicado.")
-    ws["BU1"] = "◄ CLIQUE: voltar às quantidades (coluna F)"
-    ws["BU1"]._style = copy(ws["BT1"]._style)
-    ws.column_dimensions["BU"].width = 24
-    for origem, destino, dica in (("F1", "BQ1", "Ir para a conferência opcional do saldo do SAP"),
-                                  ("BU1", "F1", "Voltar às quantidades do ciclo")):
-        estilo = copy(ws[origem]._style)
-        ws[origem].hyperlink = Hyperlink(ref=origem, location=f"itens_Remanesc!{destino}", tooltip=dica)
-        ws[origem]._style = estilo
 
 
 def _parametros(wb) -> None:
@@ -281,7 +218,6 @@ def instalar_orientacao_saldos(wb) -> None:
     _resultados(wb)
     _ciclo(wb)
     _itens_remanesc(wb)
-    _navegacao(wb)
     _parametros(wb)
 
 
@@ -396,21 +332,6 @@ def valores_digitados(wb) -> list[dict[str, Any]]:
     return saida
 
 
-def conferir_saldo_informado(wb) -> dict[str, Any]:
-    ws = wb["itens_Remanesc"] if "itens_Remanesc" in wb.sheetnames else None
-    if ws is None or not str(ws[f"{COL_INFORMADO}1"].value or "").startswith(ROTULO_INFORMADO):
-        return {}
-    linhas = []
-    for r in range(2, 201):
-        informado = _num(ws[f"{COL_INFORMADO}{r}"].value)
-        if informado is None or ws[f"A{r}"].value in (None, ""):
-            continue
-        linhas.append({"item": str(ws[f"A{r}"].value), "informado": informado, "base": ws[f"{COL_BASE}{r}"].value,
-                       "calculado": _num(ws[f"{COL_CALCULADO}{r}"].value),
-                       "diferenca": _num(ws[f"{COL_DIFERENCA}{r}"].value)})
-    return {"linhas": linhas} if linhas else {}
-
-
 def avisos_saldos(wb, ciclo: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     """Diagnóstico para a Web: (dados, avisos). Informativo, sem bloqueio próprio."""
     diag = diagnosticar_saldo(wb, ciclo)
@@ -429,13 +350,5 @@ def avisos_saldos(wb, ciclo: dict[str, Any]) -> tuple[dict[str, Any], list[str]]
             "itens_Remanesc: há valores digitados em colunas calculadas automaticamente ("
             + ", ".join(d["celula"] for d in digitados[:12]) + (", ..." if len(digitados) > 12 else "")
             + f"). Exemplo: {ex['celula']} contém {_reais(ex['informado'])}; quantidade x valor unitário atualizado resulta em "
-            f"{_reais(ex['calculado'])}. Os valores digitados foram preservados no arquivo e não substituem o cálculo. "
-            f"Para comparar com outro sistema, gere nova Coleta e use a coluna {COL_INFORMADO}.")
-    conf = conferir_saldo_informado(wb)
-    if conf:
-        comparaveis = [x for x in conf["linhas"] if x["diferenca"] is not None]
-        dif = round(sum(x["diferenca"] for x in comparaveis), 2)
-        avisos.append(
-            f"Saldo de outro sistema (conferência opcional): {len(comparaveis)} de {len(conf['linhas'])} itens comparados na "
-            f"mesma base; diferença total {_reais(dif)}. Não altera a posição física nem o VTA.")
-    return {**diag, "valores_digitados": digitados, "saldo_informado": conf}, avisos
+            f"{_reais(ex['calculado'])}. Os valores digitados foram preservados no arquivo e não substituem o cálculo.")
+    return {**diag, "valores_digitados": digitados}, avisos

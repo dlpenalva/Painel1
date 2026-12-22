@@ -29,6 +29,35 @@ direito, valor, prazo ou premissa econômica.
 A diretriz vale para mudanças a partir da 12.43. Ela não atesta as regras
 anteriores: o que não tiver referência localizada continua sujeito a confirmação.
 
+## PD-2 — Independência dos cálculos e de sistemas externos (decisão expressa, 12.43)
+
+1. O resultado decorre só dos dados contratuais, financeiros e físicos previstos
+   nos métodos do Cl8us. Planilha, documento formalizado ou cálculo externo é
+   objeto de conferência; não comprova o resultado nem serve de alvo.
+2. O Cl8us não depende de nenhum sistema corporativo. Saldo mantido em outro
+   sistema não é fonte de cálculo, não valida resultado, não condiciona o VTA e
+   não tem campo, importação ou atalho próprio, nem sob nome genérico. Onde o
+   usuário consulta seus dados não interessa ao motor.
+3. É proibido presumir pagamento, transformar mês vazio em zero, inferir
+   quantidade a partir de valor, alterar data, ratear por dias, escolher a
+   referência mais conveniente ou criar exceção para contrato usado em teste.
+
+## PD-3 — Classificação da fundamentação
+
+Toda regra com efeito econômico recebe uma categoria: **A** norma ou contrato
+comprovado; **B** regra de negócio aprovada; **C** identidade matemática ou
+financeira; **D** decisão técnica justificada; **E** hipótese a confirmar; **F** sem
+fundamentação identificada. E e F não viram regra oficial sem decisão expressa.
+Decisão técnica não é regra jurídica.
+
+## PD-4 — Aviso, falta de informação e bloqueio
+
+Distinguir: conferência aprovada; não aplicável; não realizada por falta de
+informação; divergência econômica. Só bloqueiam o VTA a divergência e a falta de
+elemento indispensável. Conferência auxiliar indisponível não bloqueia o que outro
+mecanismo admitido já provou, e não aparece como falha ao lado de uma aprovação.
+A mensagem diz o que ocorreu, onde, o que conferir e o que continua disponível.
+
 # Parte B — Regras econômicas e de apuração
 
 ## RP-1 — Retroativo potencial dos Pedidos de Compra (12.36 / Coleta 12.17)
@@ -282,9 +311,7 @@ disponível (referência mais movimentos registrados do período) e cabe na
 quantidade contratada na data. Nenhuma quantidade é alterada ou invertida.
 
 **itens_Remanesc.** Aba protegida sem senha; entradas liberadas, fórmulas
-bloqueadas. Saldo do SAP ou de outro sistema vai em `BQ`, com a base em `BR`; `BS`
-e `BT` comparam na mesma base. É conferência: não substitui a posição física nem
-altera o VTA. Coletas antigas com valores digitados em `F/H/J/L` continuam aceitas;
+bloqueadas. Coletas antigas com valores digitados em `F/H/J/L` continuam aceitas;
 a leitura aponta as células e preserva os dados.
 
 **Bloco M:R do financeiro.** Opcional. O identificador técnico é a última linha do
@@ -297,7 +324,10 @@ das competências. `cobertura_temporal!B13` passa a ser fórmula que só repete 
 há uma única fonte. A declaração vale até a data escrita; mudar o corte não a
 altera nem cria outra. Mês em branco continua em branco. Coleta anterior, sem o
 quadro, é lida por B13; se J3 e B13 divergirem, o histórico não é considerado
-confirmado. Módulo: `_confirmacao_cobertura_1243.py`.
+confirmado. J3 é necessária quando há competência em branco até o corte. Com todas
+preenchidas é dispensável, também no bloco M:R (antes exigia data igual ao corte).
+R$ 0,00 só se informa onde não houve pagamento: pagamento ocorrido nunca é trocado
+por zero para liberar o cálculo. Módulo: `_confirmacao_cobertura_1243.py`.
 
 **Folga do método Itens (0,005 → 0,0000001).** Correção técnica com efeito
 prático. A folga 0,005 entrou no commit `b3fc882` (12.33), quando as quantidades
@@ -306,8 +336,18 @@ resta só o resíduo binário. Efeito: diferença física de até 0,005 unidade,
 aceita, passa a ser apontada. Não se aplica a reais, que seguem ao centavo.
 A confirmar pela área de negócio: não foi localizada norma que admita folga física.
 
-**Atalhos.** `itens_Remanesc!F1` leva à conferência opcional com o SAP (`BQ`) e
-`BU1` volta às quantidades. São links internos, sem macro.
+**Precisão × tolerância (categoria C).** Dois limites, nenhum econômico:
+
+- *0,0000001 unidade.* Depois de `ROUND(...;10)`, a subtração de poucas parcelas em
+  ponto flutuante erra menos que isso para quantidades de até dezenas de milhões.
+  Não absorve diferença de quantidade informada.
+- *0,0100001 real* (`_ciclo_em_execucao`). Consumido, remanescente e disponível são
+  fechados em centavos separadamente. Se `x + y = z`, cada arredondamento desvia
+  até 0,005, e `|R(x) + R(y) − R(z)| ≤ 0,015`. O resultado é múltiplo de 0,01; logo,
+  o máximo possível é **0,01**. O 0,0000001 é a representação binária. Exemplo: 0,5 + 0,5
+  unidade a R$ 0,01 dá 0,01 + 0,01 contra 0,01. Vale por item; não é somado
+  entre itens nem aplicado ao VTA, cuja conferência é ao centavo. O Excel confere a
+  mesma igualdade em quantidade (`J`/`K`), sem folga monetária.
 
 **CONTROLE.** Linha 20 vazia; Orientador em `A21:H50`. As confirmações passam de
 `G28/G29` para `G29/G30`; a leitura (`coordenada_controle`) reconhece os dois
@@ -328,19 +368,26 @@ comparação é feita ao centavo, sem folga, e em uma única base por vez.
 
 | Situação | Comparação |
 |---|---|
-| C1, sem reajuste anterior nem movimento | pago + não pago + deduções + saldo a preço original = contrato original |
-| C2 a C4, reajuste anterior ou movimento | execução informada desde a abertura do ciclo = consumo físico no mesmo período, ao preço então pago |
+| Pagamentos a preços originais: C1 sem movimento, ou qualquer ciclo com abertura no meio do mês | pago + não pago + deduções confirmadas + saldo a preço original = contrato original + movimentos |
+| Demais casos de C1 a C4 | execução informada desde a abertura do ciclo = consumo físico no mesmo período, ao preço então pago |
 | C0 ou último VTA formalizado | não se aplica, como já ocorria no caminho sem M:R |
 
 **Parcelas.** Principal pago (C); principal executado e não pago (M), sem o
-reajuste; dedução definitiva (O), que explica a execução mas não entra no VTA;
+reajuste; dedução definitiva (O), nos termos abaixo, que nunca entra no VTA;
 saldo físico, com os movimentos registrados entre a posição e o corte. O
 comprometido (P) já está no saldo: é exibido e não é somado. Complemento
 histórico (`R77`) e ajuste autorizado (`R78`) não explicam execução faltante.
 
+**Deduções (coluna O).** Só entra na coluna a dedução definitiva sobre serviço já
+executado, cuja quantidade saiu do saldo. Isso não é presumido: havendo valor em O,
+o fiscal confirma em `financeiro!K11`; sem dedução, nada é pedido. Serviço não
+executado continua no saldo e não pertence à coluna, para não ser contado duas
+vezes. Outras modalidades não têm tratamento definido. Coleta anterior, sem o
+campo, é lida como foi emitida. Módulo: `_confirmacao_deducao_1243.py`.
+
 **Resultado.** `OK`: prossegue. `DIVERGENTE`: VTA não emitido, com parcelas e
 diferença em `RESULTADOS`; o retroativo, que depende só dos pagamentos, permanece.
-`INDISPONIVEL`: falta elemento (abertura do ciclo, posição, cobertura) e nada é
+`INDISPONIVEL`: falta elemento (abertura, posição, cobertura, confirmação) e nada é
 presumido.
 
 **Fundamentação.** A igualdade decorre da definição das parcelas: o executado foi
@@ -358,13 +405,39 @@ emitir o VTA com diferença não explicada (contrato sintético de R$ 10.000,00 
 R$ 100,00 faltantes: R$ 10.790,00). Agora fica indisponível e mostra os R$ 100,00.
 Casos em que as parcelas fecham mantêm o mesmo VTA.
 
-**Premissas a confirmar pela área de negócio.**
-
-1. A dedução (O) refere-se a serviço executado cuja quantidade saiu do saldo. Se a
-   quantidade voltou ao saldo, a conferência aponta a diferença.
-2. Em C2 a C4, valores anteriores à abertura do ciclo não são provados por esta
-   conferência, como já ocorria no caminho sem M:R.
-3. Abertura no meio do mês: pagamentos são mensais e a fotografia é do dia; a
-   comparação pode divergir sem erro econômico, e o VTA fica indisponível.
-
 Testes: `tests/test_conferencia_mr_1243.py`.
+
+## RP-12 — Datas reais: início do contrato, abertura e corte (12.43 / Coleta 12.24)
+
+**Início em qualquer dia.** A exigência de início no dia 1º (`7d5729a`, 07/12/2026)
+não tinha fundamentação e foi eliminada. A primeira competência é o mês do início;
+a data contratual não muda. PCs e aditivos seguem comparados à data real.
+
+**Abertura no meio do mês (categoria C).** O pagamento mensal reúne execução anterior
+e posterior à abertura e não é rateado. Isso só torna indisponível a comparação
+“desde a abertura”, que é auxiliar. Se todos os pagamentos estão a preços originais,
+a prova é o contrato inteiro: pago + saldo = contrato + movimentos, a preços
+originais e ao centavo. É a identidade já exigida no C1, não depende da data de
+abertura e alcança os ciclos anteriores. Módulo: `_abertura_intermediaria_1243.py`.
+
+Com reajuste anterior já formalizado, os pagamentos têm mais de uma base de preço.
+Se não houve pagamento no mês da abertura, vale a comparação do ciclo. Se houve e a
+falta cabe nesse valor, o caso é de informação insuficiente, não de divergência; a
+referência já admitida é o último VTA formalizado.
+
+**Corte no meio do mês.** Não se exige J3 na data exata onde também é exigida a
+igualdade ao centavo entre pagamentos e consumo físico até a mesma data.
+
+**Ciclos anteriores (C2 a C4).** Aprovar o ciclo vigente não prova os anteriores:
+
+| Situação | O que fundamenta as parcelas anteriores |
+|---|---|
+| Abertura no meio do mês, pagamentos a preços originais | contrato inteiro (acima); divergência bloqueia |
+| Abertura no dia 1º, mesmos preços, sem movimento anterior | conferência 12.38 até a abertura; divergência deixa o VTA pendente de confirmação |
+| Último VTA formalizado | o valor formalizado informado em CONTROLE |
+| Reajuste ou movimento anterior à abertura | histórico financeiro, competência a competência; **não há comparação com o consumo físico**, e a mensagem diz isso |
+
+O último caso é limitação metodológica declarada (categoria E): exigir ou não prova
+física dos ciclos anteriores depende de decisão de negócio.
+
+Testes: `tests/test_abertura_intermediaria_1243.py`.

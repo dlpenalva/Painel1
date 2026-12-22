@@ -52,7 +52,9 @@ def test_prova_oficial_le_o_espelho_com_a_prova_homologada(coleta):
     assert m["BV1"].value == MARCADOR and all(m.column_dimensions[c].hidden for c in COLUNAS)
     bd7 = m["BD7"].value
     # Ramo direto do C1 (5ffe929) e prova dos aditivos (12.36) preservados.
-    assert bd7.startswith("=IF($BT$2,IFERROR(AND(ISNUMBER($BT$3),$BT$5=0,")
+    # 12.43 (RP-12): antes dele, só o contrato inteiro com abertura no meio do mês.
+    rp12 = "=IF($CG$2,IFERROR(AND(ISNUMBER($BT$3),$CG$5=0,ROUND($D$20+$B$21-$BT$3,2)=0),FALSE),"
+    assert bd7.startswith(rp12 + "IF($BT$2,IFERROR(AND(ISNUMBER($BT$3),$BT$5=0,")
     # Núcleo 12.35 idêntico, só com as referências da prévia redirecionadas.
     assert "IF($BH$3,$BH$4," + redirecionar(fa._PREFIXO_BD7)[1:] in bd7
     assert "ABS(ROUND($BX$7-$D$20-$B$21,2))<0.005" in bd7  # execução = D20 + B21

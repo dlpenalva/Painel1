@@ -1,5 +1,5 @@
 """Cl8us 12.43 — conferência econômica do bloco M:R, confirmação do histórico
-financeiro na aba financeiro e atalhos de itens_Remanesc.
+financeiro e confirmação condicional das deduções.
 
 Oráculo sintético, calculado à mão: contrato 1.000 x R$ 10,00; abertura do ciclo
 com 900; C0 pago 1.000,00; saldo 600 no corte; reajuste vigente 10%."""
@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import os
+import re
 from datetime import date, datetime
 
 import pytest
@@ -14,6 +15,7 @@ from openpyxl import load_workbook
 
 import _confirmacao_cobertura_1243 as cc
 import _conferencia_mr_1243 as mr
+import _confirmacao_deducao_1243 as cd
 from _coleta_oficial import gerar_coleta_oficial_preenchida, obter_coleta_oficial_bytes
 from _financeiro_pendente_1214 import ler_financeiro_pendente
 from test_classificacao_economica import _cache_financeiro_sintetico
@@ -31,10 +33,14 @@ def coleta():
 def test_al9_exige_a_conferencia_e_nada_a_dispensa(coleta):
     m = coleta["MEMORIA_RESULTADOS"]
     assert m["AL9"].value.startswith('=IF($AL$2=0,"INATIVO",IFERROR(IF(AND($CF$8="OK",$B$4="Financeiro",')
-    assert m["CF8"].value.endswith('IF($CF$7<>TRUE,"INDISPONIVEL",IF($CF$6=0,"OK","DIVERGENTE"))))')
+    assert m["CF8"].value.endswith('IF(OR($CF$7<>TRUE,$CF$12<>""),"INDISPONIVEL",IF($CF$6=0,"OK",'
+                                   'IF(AND($CF$6<0,$CF$6+N($CF$11)>=0),"INDISPONIVEL","DIVERGENTE")))))')
     assert "0.005" not in "".join(mr._formulas().values())  # igualdade ao centavo
+    # Marcador de texto não interpolado invalida a pasta inteira no Excel.
+    assert not [c.coordinate for linha in m.iter_rows() for c in linha
+                if isinstance(c.value, str) and c.value.startswith("=") and re.search(r"\{[A-Za-z_]", c.value)]
     # O comprometido (AL6) não é somado em nenhuma parcela da conferência.
-    assert not any("AL$6" in m[f"CF{r}"].value for r in range(2, 11))
+    assert not any("AL$6" in m[f"CF{r}"].value for r in range(2, 14))
     assert m.column_dimensions["CF"].hidden and "$CF$9" in coleta["RESULTADOS"]["C13"].value
 
 
@@ -96,12 +102,38 @@ def test_python_nao_confirma_com_fontes_conflitantes_e_le_coleta_antiga(coleta):
     assert cc.data_confirmada(w) is None and "J3" in cc.conflito_confirmacao(w)
 
 
-# ---------------------------------------------------------- navegação
-def test_atalhos_para_a_conferencia_opcional(coleta):
-    ws = coleta["itens_Remanesc"]
-    assert ws["F1"].hyperlink.location == "itens_Remanesc!BQ1" and "opcional, coluna BQ" in ws["F1"].value
-    assert ws["BU1"].hyperlink.location == "itens_Remanesc!F1" and "OPCIONAL" in ws["BQ1"].value
-    assert not ws.protection.selectLockedCells  # atalho em célula bloqueada continua clicável
+# ------------------------------------------------ deduções (coluna O)
+def _com_deducao(resposta=None, campo=True):
+    w, leitura = _cache_financeiro_sintetico()
+    f, m = w["financeiro"], w["MEMORIA_RESULTADOS"]
+    f["O25"], f["C25"], f["E25"], f["F25"] = 100, 1900, 2090, 190
+    for k, v in dict(AL3=3090, AL7=100, AL8=10790, AL10=2900, B26=10790).items():
+        m[k] = v
+    if campo:
+        f["H10"], f["K11"] = cd.TITULO, resposta
+    return ler_financeiro_pendente(w, leitura)
+
+
+def test_deducao_so_explica_a_execucao_quando_confirmada():
+    assert _com_deducao("Sim")["disponivel"]
+    pendente, nao = _com_deducao(None), _com_deducao("Nao")
+    assert not pendente["disponivel"] and "K11" in pendente["motivo"]
+    assert not nao["disponivel"] and "continua no saldo" in nao["motivo"]
+    assert _com_deducao(campo=False)["disponivel"]  # Coleta anterior: sem o campo
+
+
+def test_coleta_anterior_com_deducao_recebe_aviso():
+    w, _ = _cache_financeiro_sintetico()
+    assert cd.aviso_coleta_anterior(w) == ""
+    w["financeiro"]["O25"] = 100
+    assert "não tem o campo" in cd.aviso_coleta_anterior(w)
+    w["financeiro"]["H10"] = cd.TITULO
+    assert cd.aviso_coleta_anterior(w) == ""
+
+
+def test_sem_deducao_nada_e_pedido(coleta):
+    assert _ler()["disponivel"]
+    assert "NÃO SE APLICA" in coleta["financeiro"]["H14"].value and not coleta["financeiro"]["K11"].protection.locked
 
 
 # -------------------------------------------------------- Excel real
@@ -141,9 +173,10 @@ def _cenario(n=1, anterior=0., pago=2000, M=None, O=None, P=None, confirmado=Non
                     f[f"{col}{r}"] = v
             if M:
                 f[f"N{r}"] = "Sim"
+            if O:
+                f["K11"] = "Sim"
     if (M, O, P) != (None, None, None):
         f["R76"] = "Sim"
-        confirmado = confirmado or date(2023 + n, 12, 31)
     if confirmado:
         f["J3"] = confirmado
     return wb

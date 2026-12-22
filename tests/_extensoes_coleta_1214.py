@@ -423,6 +423,7 @@ def c13_corte_mensal(formula):
     m = "MEMORIA_RESULTADOS!"
     prefixo = "".join(f'IF({m}$BT${i}<>"",{m}$BT${i},' for i in (8, 14, 6, 11, 12))
     # 12.43 (RP-11): a pendência do bloco M:R, quando houver, substitui a mensagem.
-    return (f'=IF({m}$CF$9<>"",{m}$CF$9,' + prefixo + formula[1:]
+    # RP-12: em seguida, a pendência da abertura no meio do mês.
+    return (f'=IF({m}$CF$9<>"",{m}$CF$9,IF({m}$CG$9<>"",{m}$CG$9,' + prefixo + formula[1:]
             + f')))))&IF({m}$BT$10<>"",CHAR(10)&{m}$BT$10,"")'
-            f'&IF(AND({m}$B$4<>"Financeiro",{m}$CB$7<>""),CHAR(10)&{m}$CB$7,""))')
+            f'&IF(AND({m}$B$4<>"Financeiro",{m}$CB$7<>""),CHAR(10)&{m}$CB$7,"")))')

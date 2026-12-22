@@ -272,7 +272,9 @@ def alertar_resultados(wb):
 
 
 def formula_alerta_vta(base):
-    return base + '&IF(AND(ISNUMBER(MEMORIA_RESULTADOS!$W$51),IFERROR(ABS(MEMORIA_RESULTADOS!$W$51)>MEMORIA_RESULTADOS!$D$4,FALSE))," VTA: as referências temporais divergem; confira execução e saldo na mesma data antes da formalização. Ver GRAFICOS.","")'
+    # W51 não considera o executado e não pago; com a conferência M:R aprovada
+    # (AL9 = OK), a comparação não se aplica (12.43, PD-4).
+    return base + '&IF(AND(MEMORIA_RESULTADOS!$AL$9<>"OK",ISNUMBER(MEMORIA_RESULTADOS!$W$51),IFERROR(ABS(MEMORIA_RESULTADOS!$W$51)>MEMORIA_RESULTADOS!$D$4,FALSE))," VTA: as referências temporais divergem; confira execução e saldo na mesma data antes da formalização. Ver GRAFICOS.","")'
 
 
 def formula_observacao_vta():

@@ -119,12 +119,13 @@ def aplicar_financeiro_pendente(wb):
     ws.row_dimensions[76].height=46
     m["AL1"]="FINANCEIRO_PENDENTE_1214"
     m["AL2"]='=COUNTA(financeiro!$M$2:$P$73)'
-    m["AL3"]=_formula_execucao(65,False,"E").replace("$D65","CONTROLE!$B$3")
+    aplicavel='OR($CF$2="CONTRATO",$CF$2="PERIODO")'  # há igualdade ao centavo (12.43)
+    m["AL3"]=_formula_execucao(65,False,"E",data="CONTROLE!$B$3",dispensa=aplicavel)
     m["AL4"]='=ROUND(SUM(financeiro!$M$2:$M$73),2)'
     m["AL5"]='=ROUND(SUM(financeiro!$Q$2:$Q$73),2)'
     m["AL6"]='=ROUND(SUM(financeiro!$P$2:$P$73),2)'
     m["AL7"]='=ROUND(SUM(financeiro!$O$2:$O$73),2)'
-    m["AL10"]=_formula_execucao(65,False,"C").replace("$D65","CONTROLE!$B$3")
+    m["AL10"]=_formula_execucao(65,False,"C",data="CONTROLE!$B$3",dispensa=aplicavel)
     m["AL11"]='=IF(ISNUMBER(CICLO_EM_EXECUCAO!$A$9),CICLO_EM_EXECUCAO!$A$9,"")'
     m["AM1"]="FIN_SALDO_BASE_POR_ITEM"
     for r in range(2,201):
@@ -146,7 +147,6 @@ def aplicar_financeiro_pendente(wb):
         '$AL$3+$AL$4+$AL$5+$AL$11+$AL$14+$AL$15>=0,'
         'OR(CONTROLE!$G$17="Reconstrução histórica",CONTROLE!$G$17="Último VTA formalizado"),'
         '$W$49=1,$AL$19=1,CICLO_EM_EXECUCAO!$D$5<=CONTROLE!$B$3,CICLO_EM_EXECUCAO!$C$3=CONTROLE!$B$2,'
-        'cobertura_temporal!$B$13=CONTROLE!$B$3,'
         'COUNTIFS(financeiro!$A$2:$A$73,">"&CONTROLE!$B$3,financeiro!$C$2:$C$73,"<>",financeiro!$C$2:$C$73,"<>0")=0,'
         'COUNTIF(CICLO_EM_EXECUCAO!$K$13:$K$211,"OK")=COUNTIF(itens_Remanesc!$A$2:$A$200,"<>"),'
         'COUNTIF(itens_Remanesc!$A$2:$A$200,"<>")>0,'
@@ -223,9 +223,8 @@ def ler_financeiro_pendente(wb, leitura):
             or not inicio or c["G17"].value not in ("Reconstrução histórica","Último VTA formalizado")
             or m["T48"].value!=0 or m["T58"].value!=0
             or not pos.get("valido") or not pos.get("completo")
-            or not _data(pos.get("data_posicao")) or _data(pos.get("data_posicao"))>corte or pos.get("ciclo")!=c["B2"].value
-            or data_confirmada(wb)!=corte):
-        return falha("Exige Financeiro, confirmação explícita, cobertura e posição itemizada no corte, com aditivos e ajustes comprovados, quando existentes.")
+            or not _data(pos.get("data_posicao")) or _data(pos.get("data_posicao"))>corte or pos.get("ciclo")!=c["B2"].value):
+        return falha("Exige Financeiro, confirmação explícita e posição itemizada no corte, com aditivos e ajustes comprovados, quando existentes.")
     registros=[]; pagos=[]; execucoes=[]
     from _fator_anterior_preservado import fatores_da_apuracao, fator_anterior
     base_fatores=fatores_da_apuracao(wb)
@@ -236,7 +235,7 @@ def ler_financeiro_pendente(wb, leitura):
         for r in range(2,74):
             d=_data(ws.cell(r,1).value)
             pago,fator,atu,delta,efeito=(ws.cell(r,k).value for k in (3,4,5,6,7))
-            if not _vazio(pago) and (not d or ((d>corte or d<inicio) and pago!=0)):
+            if not _vazio(pago) and (not d or ((d>corte or d<_mes(inicio)) and pago!=0)):
                 return falha(f"Competência paga fora da referência na linha {r}.")
             calculado=valor_financeiro_comprovado(pago,fator,efeito,atu,delta,fator_anterior(base_fatores,d,ws.cell(r,2).value)) if not _vazio(pago) else (None if atu in (None,"",0) and delta in (None,"",0) else "inconsistente")
             pagos.append((d,pago,calculado))
@@ -244,7 +243,7 @@ def ler_financeiro_pendente(wb, leitura):
                 execucoes.append(dict(data=d,total=moeda(pago)))
             if r not in preenchidas:
                 continue
-            if not d or d.day!=1 or not inicio<=d<=corte:
+            if not d or d.day!=1 or not _mes(inicio)<=d<=corte:
                 return falha(f"Competência pendente inválida na linha {r}.")
             ciclo=str(ws.cell(r,2).value or "").upper()
             esperado="C"+str(((d.year-inicio.year)*12+d.month-inicio.month)//12)
@@ -261,10 +260,13 @@ def ler_financeiro_pendente(wb, leitura):
             if marca=="Sim" and (not _num(fator) or abs(Decimal(str(fator))-f)>Decimal("0.0000000001")):
                 return falha(f"Fator divergente na linha {r}.")
             registros.append(dict(linha=r,ciclo=ciclo,principal=n,glosa=g,comprometido=comp,fator=f))
-            execucoes.append(dict(data=d,total=n+g))
-        execucao=execucao_na_referencia(pagos,inicio,corte,corte,abertura=False)
+            execucoes.append(dict(data=d,total=n+g,deducao=g))
+        # O mês parcial dispensa a data exata só onde a conferência M:R exige igualdade.
+        comparavel=c["G17"].value!="Último VTA formalizado" and c["B2"].value!="C0"
+        execucao=execucao_na_referencia(pagos,inicio,corte,data_confirmada(wb),abertura=False,corte_mensal=comparavel)
         if execucao is None:
-            return falha("Cobertura financeira ou valores pagos inconsistentes.")
+            return falha("Cobertura financeira ou valores pagos inconsistentes: informe cada competência até o corte "
+                         "(R$ 0,00 somente onde não houve pagamento) ou, com todo o histórico conferido, a data em financeiro!J3.")
         from _saldo_financeiro_temporal import recompor_saldo_ao_corte
         saldo_apurado=recompor_saldo_ao_corte(wb,pos,corte)
         saldo=saldo_apurado["saldo"]

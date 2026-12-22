@@ -4472,8 +4472,8 @@ def ler_masterfile_v10(
     if res["ciclo_em_execucao"].get("utilizado"):
         for alerta in res["ciclo_em_execucao"].get("alertas", []):
             res["avisos"].append(alerta)
-    # 12.43: motivo do saldo indisponível, possível inversão e conferências
-    # opcionais; informativo, sem alterar dados nem criar trava.
+    # 12.43: motivo do saldo indisponível, possível inversão e valores
+    # digitados; informativo, sem alterar dados nem criar trava.
     from _orientacao_saldos_1243 import avisos_saldos
     res["diagnostico_saldos"], avisos_1243 = avisos_saldos(wb, res["ciclo_em_execucao"])
     res["avisos"].extend(avisos_1243)
@@ -4578,6 +4578,8 @@ def ler_masterfile_v10(
         # 12.38: consumo físico valorizado x PCs/Financeiro na fotografia do
         # ciclo vigente (também para Coletas anteriores: lê só as fontes).
         res["conferencia_economica"] = conferir_consumo_execucao(wb)
+        from _conferencia_mr_1243 import situar_conferencia
+        situar_conferencia(wb, res)
 
     # RFC Motor de Reconciliacao: camada paralela por ciclo, com decisoes
     # manuais vigentes carregadas do log apartado (JSONL por hash da entrada).

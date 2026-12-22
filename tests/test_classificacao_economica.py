@@ -115,12 +115,22 @@ def test_leitor_financeiro_independente_e_composicao():
     ("financeiro","R76","Nao"),("financeiro","Q25",99),("financeiro","N25",None),
     ("financeiro","P25",7000),("financeiro","M25",1000.001),("financeiro","C26",1),
     ("MEMORIA_RESULTADOS","B26",10901),("MEMORIA_RESULTADOS","AL8",None),
-    ("aditivos","A2","I1"),("cobertura_temporal","B13",None),
+    ("aditivos","A2","I1"),
 ])
 def test_leitor_financeiro_recusa_cache_ou_base_invalida(aba,cel,valor):
     from _financeiro_pendente_1214 import ler_financeiro_pendente
     w,l=_cache_financeiro_sintetico()
     w[aba][cel].value=valor
+    assert not ler_financeiro_pendente(w,l)["disponivel"]
+
+
+def test_confirmacao_do_historico_so_e_exigida_com_competencia_em_branco():
+    """12.43 (RP-10): vazio nunca vira zero; histórico todo preenchido dispensa J3."""
+    from _financeiro_pendente_1214 import ler_financeiro_pendente
+    w,l=_cache_financeiro_sintetico()
+    w["cobertura_temporal"]["B13"].value=None
+    assert ler_financeiro_pendente(w,l)["vta"]==10900
+    w["financeiro"]["C5"].value=None
     assert not ler_financeiro_pendente(w,l)["disponivel"]
 
 

@@ -11,7 +11,7 @@ TITULO = "INFORMAÇÕES COMPLEMENTARES — PREENCHIMENTO OPCIONAL"
 ROTULOS = {
     "PRINCIPAL_PENDENTE": "Valor executado e ainda não pago.",
     "EFEITO_PENDENTE": "Esse valor possui direito a reajuste?",
-    "DEDUCAO_DEFINITIVA": "Valor definitivamente deduzido.",
+    "DEDUCAO_DEFINITIVA": "Valor definitivamente deduzido de serviço já executado.",
     "SALDO_COMPROMETIDO_ATUALIZADO": "Parcela do saldo já comprometida.",
     "RETROATIVO_POTENCIAL": "Reajuste potencial sobre o valor pendente (automático).",
     "STATUS_PENDENTE": "Conferência do preenchimento (automático).",
@@ -29,8 +29,8 @@ MENSAGENS = {
           "de origem e sem o reajuste em apuração. Quando for paga, some em VALOR_PAGO e reduza aqui, para não contar duas vezes."),
     "N": ("Tem direito a reajuste?", "Responda apenas se houver valor na coluna M. Sim: o valor pendente recebe o reajuste "
           "do ciclo. Nao: permanece no preço anterior."),
-    "O": ("Dedução definitiva", "Opcional. Valor que não será pago (dedução já decidida). Não inclua no principal pendente. "
-          "Não é reajustado nem somado ao VTA."),
+    "O": ("Dedução definitiva", "Opcional. Só dedução já decidida sobre serviço executado, cuja quantidade saiu do saldo. "
+          "Serviço não executado continua no saldo: não informe aqui. Não é somada ao VTA. Havendo valor, confirme em K11."),
     "P": ("Parte do saldo", "Opcional. Parcela do saldo disponível já comprometida com solicitações não executadas, a preços "
           "atualizados. Já está dentro do saldo: não é somada ao VTA."),
 }
@@ -51,12 +51,13 @@ def _situacao() -> str:
         (f'{m}$B$4<>"Financeiro"', "Este bloco se aplica somente ao método Financeiro."),
         ('COUNTIF($R$2:$R$73,"REVISAR")>0', "Pendente: revise as linhas marcadas REVISAR na coluna R."),
         ('$R$76<>"Sim"', "Pendente: responda a confirmação da linha 76."),
-        ('cobertura_temporal!$B$13<>CONTROLE!$B$3', "Pendente: informe em J3 (histórico financeiro conferido até) a mesma data do corte."),
+        (f'AND({m}$CF$12<>"",{m}$AL$7>0)', "Pendente: confira a confirmação das deduções (coluna O) em K11."),
+        (f'NOT(ISNUMBER({m}$AL$3))', "Pendente: informe cada competência até o corte (R$ 0,00 só onde não houve pagamento) ou a data em J3."),
         (f'OR({m}$W$49<>1,{m}$AL$19<>1)', "Pendente: complete a data e as quantidades em CICLO_EM_EXECUCAO."),
         (f'{m}$AL$17<>1', "Pendente: confira aditivos e ajustes e responda a linha 77."),
         (f'N({m}$AL$6)>N({m}$AL$11)', "Pendente: o saldo comprometido supera o saldo disponível."),
         (f'{m}$CF$8="DIVERGENTE"', "Pendente: pagos, não pagos, deduções e saldo não fecham. Veja a diferença em RESULTADOS."),
-        (f'{m}$CF$8="INDISPONIVEL"', "Pendente: faltam elementos para comparar a execução com o consumo físico. Confira abertura, quantidades e datas."),
+        (f'{m}$CF$8="INDISPONIVEL"', "Pendente: faltam elementos para comparar a execução com o consumo físico. Veja o motivo em RESULTADOS."),
     )
     f = "".join(f'IF({c},"{t}",' for c, t in condicoes)
     return (f'={f}"Pendente: confira datas, pagamentos posteriores ao corte e a base escolhida em CONTROLE."'

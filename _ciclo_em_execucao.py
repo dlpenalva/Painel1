@@ -99,7 +99,10 @@ FORMATO_MOEDA = "R$ #,##0.00"
 FORMATO_DATA = "dd/mm/yyyy"
 # Quantidades conservam a precisão informada; a folga cobre só resíduo binário.
 TOLERANCIA = RESIDUO_QTD
-# Três parcelas monetárias arredondadas ao centavo diferem no máximo R$ 0,01.
+# Consumido + remanescente - disponível: três valores já fechados em centavos.
+# Cada arredondamento desvia até 0,005; a soma, até 0,015. Como o resultado é
+# múltiplo de 0,01, o maior desvio possível é 0,01. O 0,0000001 cobre só a
+# representação binária dessa subtração (RP-10); não é folga econômica.
 TOLERANCIA_CENTAVO = 0.0100001
 
 

@@ -47,11 +47,11 @@ def instalar_confirmacao_cobertura(wb) -> None:
     f["K3"] = f'=IF(ISNUMBER({corte}),"Data de corte: "&{_fmt(corte)},"Data de corte não informada (CONTROLE!B3)")'
     f["H4"] = DECLARACAO
     f["H7"] = (
-        f'=IF($J$3="","NÃO CONFIRMADO. Dispensável quando todas as competências até o corte têm valor (inclusive R$ 0,00); "&'
-        '"exigido se houver competência em branco ou se o bloco complementar (M a R) for usado.",'
+        f'=IF($J$3="","NÃO CONFIRMADO. Dispensável quando todas as competências até o corte têm valor (R$ 0,00 só onde não houve pagamento); "&'
+        '"exigido se houver competência em branco.",'
         f'IF(NOT(ISNUMBER($J$3)),"DATA INVÁLIDA: use dd/mm/aaaa.",IF(NOT(ISNUMBER({corte})),"Confirmado até "&{_fmt("$J$3")}&". Informe a data de corte em CONTROLE.",'
         f'IF($J$3<{corte},"ATENÇÃO: confirmado até "&{_fmt("$J$3")}&", antes da data de corte. O período seguinte não está confirmado: confira os pagamentos e atualize a data.",'
-        f'IF($J$3>{corte},"Confirmado até "&{_fmt("$J$3")}&", depois da data de corte. O bloco complementar (M a R), se usado, exige a mesma data do corte.",'
+        f'IF($J$3>{corte},"Confirmado até "&{_fmt("$J$3")}&", depois da data de corte. Se o corte for no meio do mês, confira se os pagamentos desse mês vão só até o corte.",'
         '"CONFIRMADO até a data de corte.")))))')
     f.merge_cells("H3:I3")
     f.merge_cells("H4:K6")

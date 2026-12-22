@@ -5330,6 +5330,8 @@ def _render_conferencia_economica(conferencia):
         st.warning(f"**Conferência econômica: validado com ressalva.** {texto}")
     elif estado == "VALIDADO":
         st.caption(f"Conferência econômica: valores correspondentes. {texto}")
+    elif c.get("situacao"):
+        st.caption(c.get("texto_situacao") or "")
     else:
         st.info("Conferência econômica: não foi possível conferir — "
                 + (c.get("motivo") or "fontes insuficientes") + ".")

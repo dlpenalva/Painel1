@@ -380,10 +380,13 @@ def _garantir_formulas_cronologia_execucao(wb) -> None:
         )
 
     def _bloco(celula: str, minusculo: bool) -> str:
+        # Competência é o mês: a primeira é a do início do contrato, em qualquer
+        # dia. Fato com data exata (PC, aditivo) segue comparado à data real.
+        inicio = f"DATE(YEAR({ref}),MONTH({ref}),1)" if minusculo else ref
         prefixo = '"c"' if minusculo else '"C"'
         return (
             f'IF(NOT(ISNUMBER({ref})),"Fora dos ciclos",'
-            f'IF(OR({celula}<{ref},{_meses(celula)}>59),"Fora dos ciclos",'
+            f'IF(OR({celula}<{inicio},{_meses(celula)}>59),"Fora dos ciclos",'
             f'{prefixo}&INT(({_meses(celula)})/12)))'
         )
 
@@ -2314,6 +2317,10 @@ def obter_coleta_oficial_bytes() -> bytes:
     instalar_orientacao_saldos(wb)
     from _confirmacao_cobertura_1243 import instalar_confirmacao_cobertura
     instalar_confirmacao_cobertura(wb)
+    from _confirmacao_deducao_1243 import instalar_confirmacao_deducao
+    instalar_confirmacao_deducao(wb)
+    from _abertura_intermediaria_1243 import instalar_abertura_intermediaria
+    instalar_abertura_intermediaria(wb)
     from _conferencia_mr_1243 import instalar_conferencia_mr
     instalar_conferencia_mr(wb)
     from _financeiro_complementar_1243 import instalar_financeiro_complementar
