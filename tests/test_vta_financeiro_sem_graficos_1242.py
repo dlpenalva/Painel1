@@ -76,6 +76,25 @@ def test_espelho_so_ramo_financeiro_sem_dependencia_circular(coleta):
             assert not achadas, (f"{col}{linha}", achadas)
 
 
+def test_espelho_e_o_ramo_financeiro_da_previa_formula_a_formula(coleta):
+    """Sem segundo motor: cada fórmula do espelho, com as referências locais
+    traduzidas para a prévia, aparece literalmente na célula correspondente de
+    GRAFICOS (que só acrescenta os ramos PCs/Itens). Mudar a regra de um lado
+    sem o outro quebra aqui, no CI, sem depender do Excel nativo."""
+    m, g = coleta["MEMORIA_RESULTADOS"], coleta["GRAFICOS"]
+    for linha in range(2, 8):
+        r = linha + 58
+        trocas = ((f"$BW{linha}", f"$D{r}"), (f"BX{linha}", f"F{r}"), (f"BY{linha}", f"H{r}"))
+        for col, col_previa in (("BX", "F"), ("BY", "H"), ("BZ", "J")):
+            corpo = m[f"{col}{linha}"].value[1:]
+            for de, para in trocas:
+                corpo = re.sub(re.escape(de) + r"(?![0-9])", para, corpo)
+            assert corpo in g[f"{col_previa}{r}"].value, (f"{col}{linha}", f"{col_previa}{r}")
+        assert m[f"BW{linha}"].value[1:] in g[f"D{r}"].value, f"BW{linha}"
+    preferencial = m["BZ8"].value[1:].replace("$BZ$7", "J65").replace("$BZ$2:$BZ$6", "$J$60:$J$64")
+    assert preferencial == g["G66"].value[1:]
+
+
 def test_ultimo_vta_formalizado_e_quantidade_elegivel_inalterados(coleta):
     from _previa_vta_formalizado import formula_previa, formulas_por_item
     m, ir = coleta["MEMORIA_RESULTADOS"], coleta["itens_Remanesc"]

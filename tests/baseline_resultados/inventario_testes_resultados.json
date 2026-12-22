@@ -1,13 +1,13 @@
 {
  "resumo": {
   "arquivos": 114,
-  "ocorrencias": 946,
+  "ocorrencias": 947,
   "por_classificacao": {
    "A": 87,
    "B": 83,
    "C": 19,
    "D": 122,
-   "E": 635
+   "E": 636
   },
   "arquivos_que_tocam_a_aba_executiva": [
    "tests/_extensoes_coleta_1214.py",
@@ -12427,7 +12427,19 @@
   },
   {
    "arquivo": "tests/test_vta_financeiro_sem_graficos_1242.py",
-   "linha": 81,
+   "linha": 84,
+   "teste": "test_espelho_e_o_ramo_financeiro_da_previa_formula_a_formula",
+   "referencia": "m, g = coleta[\"MEMORIA_RESULTADOS\"], coleta[\"GRAFICOS\"]",
+   "coordenadas": [],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_vta_financeiro_sem_graficos_1242.py",
+   "linha": 100,
    "teste": "test_ultimo_vta_formalizado_e_quantidade_elegivel_inalterados",
    "referencia": "m, ir = coleta[\"MEMORIA_RESULTADOS\"], coleta[\"itens_Remanesc\"]",
    "coordenadas": [
@@ -12441,7 +12453,7 @@
   },
   {
    "arquivo": "tests/test_vta_financeiro_sem_graficos_1242.py",
-   "linha": 93,
+   "linha": 112,
    "teste": "test_instalacao_idempotente_e_recusa_referencia_desconhecida",
    "referencia": "m = coleta[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [
@@ -12458,7 +12470,7 @@
   },
   {
    "arquivo": "tests/test_vta_financeiro_sem_graficos_1242.py",
-   "linha": 152,
+   "linha": 171,
    "teste": "_ler",
    "referencia": "m, g = wb[\"MEMORIA_RESULTADOS\"], wb[\"GRAFICOS\"]",
    "coordenadas": [
@@ -12472,7 +12484,7 @@
   },
   {
    "arquivo": "tests/test_vta_financeiro_sem_graficos_1242.py",
-   "linha": 154,
+   "linha": 173,
    "teste": "_ler",
    "referencia": "out[\"RESULTADOS!C23\"] = wb[\"RESULTADOS\"][\"C23\"].value",
    "coordenadas": [
@@ -12487,7 +12499,7 @@
   },
   {
    "arquivo": "tests/test_vta_financeiro_sem_graficos_1242.py",
-   "linha": 224,
+   "linha": 243,
    "teste": "test_vta_financeiro_igual_ao_oraculo_com_ou_sem_previa",
    "referencia": "assert r[\"RESULTADOS!C23\"] in (0, 0.0), (cid, variante, r[\"RESULTADOS!C23\"])",
    "coordenadas": [
@@ -12505,7 +12517,7 @@
   },
   {
    "arquivo": "tests/test_vta_financeiro_sem_graficos_1242.py",
-   "linha": 300,
+   "linha": 319,
    "teste": "ultimo_vta",
    "referencia": "m = c[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [

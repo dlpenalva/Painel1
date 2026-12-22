@@ -72,11 +72,9 @@ def instalar_corte_mensal(wb):
         principal = f'IF({msg}<>"",{msg},{principal})'
     r["C13"] = f'={principal}&IF({ref}$BT$10<>"",CHAR(10)&{ref}$BT$10,"")'
     r.row_dimensions[13].height = max(110, r.row_dimensions[13].height or 0)
-
-    from openpyxl.formatting.rule import FormulaRule
-    from openpyxl.styles import PatternFill
-    for cond, cor in [('LEFT($C$13,8)="CORREÇÃO"','FDE2E2'),
-                      ('LEFT($C$13,8)="VALIDADO"','DEF2E2'),
-                      ('ISNUMBER(SEARCH("ATENÇÃO",$C$13))','FFF0C2')]:
-        regra = FormulaRule(formula=[cond], fill=PatternFill("solid", fgColor=cor), stopIfTrue=True)
-        r.conditional_formatting.add("C13:G13", regra)
+    # Sem formatação condicional própria em C13:G13: a faixa homologada
+    # B12:G13 (cor pela situação em C12, sempre APURAÇÃO ou REVISE) já cobre
+    # a mensagem e tem precedência sobre qualquer regra acrescentada depois.
+    # BT6/BT11/BT14 exigem BD2 = BLOQUEADO (VTA vazio, H8 e C12 em REVISE,
+    # vermelho); BT8 fecha BD9 (item fora de "OK") com a referência ativa;
+    # BT12 (VALIDADO) exige BD2 = ATUAL. Uma faixa nova divergiria do template.
