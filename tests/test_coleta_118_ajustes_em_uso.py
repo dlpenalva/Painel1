@@ -10,6 +10,7 @@ O comportamento numerico no Excel real esta em test_coleta_118_excel_real.py.
 """
 from __future__ import annotations
 
+from _camada_1243 import sem_precisao
 import io
 import re
 from datetime import date
@@ -214,7 +215,7 @@ def test_geracao_nao_conserta_os_pontos_da_11_8():
     # ramos condicionais exatos da candidata em volta da formula homologada.
     assert [
         p for p in pontos
-        if gerada[p[0]][p[1]].value != formula_esperada(p[0], p[1], tpl[p[0]][p[1]].value)
+        if sem_precisao(gerada[p[0]][p[1]].value) != sem_precisao(formula_esperada(p[0], p[1], tpl[p[0]][p[1]].value))
     ] == []
 
 

@@ -15,6 +15,7 @@ homologado permanece intacto):
 """
 from __future__ import annotations
 
+from _camada_1243 import sem_precisao
 import io
 import sys
 from pathlib import Path
@@ -261,9 +262,9 @@ def test_caso_e_quantidades_da_abertura_nao_foram_tocadas(wb_runtime, wb_templat
     for coluna in ("G", "K", "O", "S", "W", "Y", "AL"):
         for linha in (2, 50, 200):
             assert (
-                runtime[f"{coluna}{linha}"].value
-                == template[f"{coluna}{linha}"].value
-            )
+                sem_precisao(runtime[f"{coluna}{linha}"].value)
+                == sem_precisao(template[f"{coluna}{linha}"].value)
+            )  # 12.43: mesma fórmula, sem arredondar a quantidade a 2 casas
 
 
 # --------------------------------------------------------------------------- #
@@ -326,7 +327,8 @@ def test_orientacao_nao_desloca_layout(wb_runtime, wb_template):
     # Coleta 12.14: itens_Remanesc ganha somente BJ:BO, à direita da grade
     # homologada (BK:BL ocultas); nenhuma coluna existente é deslocada.
     # Coleta 12.17: + BP (E3, consumo do ciclo vigente antes do efeito), também à direita.
-    novas_colunas = {"aditivos": (), "itens_Remanesc": ("BJ", "BK", "BL", "BM", "BN", "BO", "BP")}
+    novas_colunas = {"aditivos": (), "itens_Remanesc": ("BJ", "BK", "BL", "BM", "BN", "BO", "BP",
+                                                           "BQ", "BR", "BS", "BT")}  # 12.43: conferência opcional
     for aba in ("aditivos", "itens_Remanesc"):
         runtime, template = wb_runtime[aba], wb_template[aba]
         assert runtime.max_row == template.max_row
@@ -337,8 +339,13 @@ def test_orientacao_nao_desloca_layout(wb_runtime, wb_template):
                 # posição, lista C0..C4 e semântica da coluna G seguem as do template.
                 assert runtime.cell(1, 7).value == "O PREÇO DO ITEM NOVO CORRESPONDE A QUAL CICLO?"
                 continue
-            assert runtime.cell(1, coluna).value == template.cell(1, coluna).value
+            novo, homologado = runtime.cell(1, coluna).value, template.cell(1, coluna).value
+            if aba == "itens_Remanesc":  # 12.43: só complementos de orientação no título
+                novo = str(novo).replace('&CHAR(10)&"(antes dos consumos posteriores)"', "").replace(
+                    '&CHAR(10)&"(não digite)"', "")
+                homologado = str(homologado)
+            assert novo == homologado
         assert all(runtime[f"{c}1"].value for c in novas_colunas[aba])
         altura_rt = getattr(runtime.row_dimensions.get(1), "height", None)
         altura_tp = getattr(template.row_dimensions.get(1), "height", None)
-        assert altura_rt == altura_tp
+        assert altura_rt == (92 if aba == "itens_Remanesc" else altura_tp)  # 12.43

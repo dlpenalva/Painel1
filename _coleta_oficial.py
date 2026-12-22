@@ -2305,6 +2305,17 @@ def obter_coleta_oficial_bytes() -> bytes:
     # 12.42: a prova oficial (BD7/BH4/BH5) deixa de ler a prévia de GRAFICOS.
     from _vta_financeiro_sem_graficos import instalar_referencia_sem_graficos
     instalar_referencia_sem_graficos(wb)
+    # 12.43 / Coleta 12.24: precisão integral das quantidades, motivo do saldo
+    # indisponível e possível inversão, bloco opcional do Financeiro e, por
+    # último, a separação visual do CONTROLE (desloca referências).
+    from _precisao_quantidades import instalar_precisao_quantidades
+    instalar_precisao_quantidades(wb)
+    from _orientacao_saldos_1243 import instalar_orientacao_saldos
+    instalar_orientacao_saldos(wb)
+    from _financeiro_complementar_1243 import instalar_financeiro_complementar
+    instalar_financeiro_complementar(wb)
+    from _layout_controle_1243 import separar_orientador
+    separar_orientador(wb)
     if wb.sheetnames != ABAS_COLETA_GERADA:
         raise ValueError("Ordem das abas da Coleta gerada inesperada.")
 

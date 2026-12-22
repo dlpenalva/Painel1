@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+from _camada_1243 import sem_precisao
 import io
 import os
 import tempfile
@@ -268,7 +270,8 @@ def test_layout_visual_cores_por_natureza_e_total_executivo(coleta_runtime):
     assert 'TEXT(' not in ws["A8"].value
     assert ws[CELULA_TOTAL].number_format == "R$ #,##0.00"
     assert "A7:G7" in {str(r) for r in ws.merged_cells.ranges}
-    assert "A9:G10" in {str(r) for r in ws.merged_cells.ranges}
+    # 12.43: total em A9:G9 (numérico) e motivo/orientação em A10:G10.
+    assert {"A9:G9", "A10:G10"} <= {str(r) for r in ws.merged_cells.ranges}
 
 
 def test_entradas_reais_protecao_formatos_e_validacoes(coleta_runtime):
@@ -287,7 +290,7 @@ def test_entradas_reais_protecao_formatos_e_validacoes(coleta_runtime):
         assert ws.cell(linha, 3).protection.locked is False
         assert ws.cell(linha, 2).protection.locked is True
         assert ws.cell(linha, 4).protection.locked is True
-        assert ws.cell(linha, 3).number_format == "#,##0.00"
+        assert ws.cell(linha, 3).number_format == "#,##0.00########"
     validacoes = ws.data_validations.dataValidation
     # Coleta 12.15: + a lista Sim/Nao da declaracao de consumo em D6.
     assert len(validacoes) == 3
@@ -295,7 +298,7 @@ def test_entradas_reais_protecao_formatos_e_validacoes(coleta_runtime):
     assert any(str(v.sqref) == "D6" and v.type == "list" for v in validacoes)
     assert any(
         str(v.sqref) == f"C{PRIMEIRA_LINHA_ITEM}:C{ULTIMA_LINHA_ITEM}"
-        and "C13<=ROUND(B13+I13,2)" in v.formula1
+        and "C13<=ROUND(B13+I13,10)" in v.formula1
         for v in validacoes
     )
 
@@ -326,6 +329,11 @@ def test_formulas_aplicam_janela_exata_e_nao_referenciam_vta(coleta_runtime):
     ]
     assert formulas
     assert not any("#REF!" in f.upper() for f in formulas)
+    # 12.43: A10 é texto (motivo/possível inversão) lido de CB3 e CB7, que só
+    # dependem desta aba; nenhuma fórmula de cálculo lê resultado.
+    assert set(re.findall(r"MEMORIA_RESULTADOS!\$?[A-Z]+\$?\d+", ws["A10"].value)) == {
+        "MEMORIA_RESULTADOS!$CB$3", "MEMORIA_RESULTADOS!$CB$7"}
+    formulas.remove(ws["A10"].value)
     assert not any("VTA" in f.upper() or "RESULTADOS!" in f.upper() for f in formulas)
 
 
@@ -381,8 +389,8 @@ def test_ciclo_em_execucao_prevalece_com_a_regra_da_coleta_115(coleta_runtime):
         f'IF(NOT(ISNUMBER({FOTO_ATUAL_ESPERADA})),"",'
         + ABERTURA_CICLO_ATUAL_COLETA_115.replace("INT($F$3)", f"INT({FOTO_ATUAL_ESPERADA})") + ")"
     )
-    assert f"IF(ISNUMBER({abertura}),$C$3," in ws["P13"].value
-    assert f"IF(P13=$C$3,{abertura}," in ws["B13"].value
+    assert sem_precisao(f"IF(ISNUMBER({abertura}),$C$3,") in sem_precisao(ws["P13"].value)
+    assert sem_precisao(f"IF(P13=$C$3,{abertura},") in sem_precisao(ws["B13"].value)
     # Referencia anterior: mesma convencao de QTD_REM_ABERTURA (aditivos do
     # proprio Ck com efeito ate a data da fotografia, uma unica vez).
     assert 'aditivos!$C$2:$C$200,P13,aditivos!$B$2:$B$200,"<"&(INT(Q13)+1)' in ws["B13"].value
@@ -393,7 +401,7 @@ def test_ciclo_em_execucao_prevalece_com_a_regra_da_coleta_115(coleta_runtime):
             f"ISNUMBER(parametros!$I${linha_param})"
         ) in ws["P13"].value
     regras = [str(regra.formula) for regras in ws.conditional_formatting._cf_rules.values() for regra in regras]
-    assert any("ROUND($B13+$I13,2)=0" in regra for regra in regras)
+    assert any("ROUND($B13+$I13,10)=0" in regra for regra in regras)
 
 
 def test_aba_nova_vazia_e_considerada_nao_utilizada(coleta_runtime):

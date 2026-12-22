@@ -14,6 +14,7 @@ do oráculo ou de conta manual, nunca das fórmulas alteradas.
 """
 from __future__ import annotations
 
+from _camada_1243 import sem_precisao
 import os
 import re
 import sys
@@ -100,7 +101,9 @@ def test_ultimo_vta_formalizado_e_quantidade_elegivel_inalterados(coleta):
     m, ir = coleta["MEMORIA_RESULTADOS"], coleta["itens_Remanesc"]
     assert m["AT2"].value == formula_previa()
     for r in (2, 101, 200):
-        assert (ir[f"BK{r}"].value, ir[f"BL{r}"].value) == formulas_por_item(r)
+        # 12.43: mesma regra, com a quantidade sem arredondamento a 2 casas.
+        assert tuple(map(sem_precisao, (ir[f"BK{r}"].value, ir[f"BL{r}"].value))) == tuple(
+            map(sem_precisao, formulas_por_item(r)))
     # Prova da quantidade na mudança de preço: fotografia na data do efeito, contagem
     # confirmada ou movimentos informados; célula vazia não vale como zero.
     qtd = formulas_por_item(2)[0]

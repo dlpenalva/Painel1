@@ -198,14 +198,14 @@ def test_reconstrucao_historica_excel_igual_python(tmp_path, n, metodo):
 
 
 def test_pc_temporal_sem_prova_nao_produz_vta(tmp_path):
-    """G29 = Sim sem fotografia anterior ao corte nem consumo comprovado:
+    """G30 = Sim sem fotografia anterior ao corte nem consumo comprovado:
     T25 pede cálculo manual, B26 vazio e o upload não apura VTA."""
     from _previa_vta_formalizado import HISTORICO
 
     wb = load_workbook(BytesIO(gerar_coleta_oficial_preenchida(_dados(1))))
     _preencher(wb, 1, ROTULO_PC, 300)
     wb["CONTROLE"]["G17"] = HISTORICO
-    wb["CONTROLE"]["G29"] = "Sim"
+    wb["CONTROLE"]["G30"] = "Sim"
     dados, memoria = _recalculado(tmp_path, "pc_temporal.xlsx", wb)
     assert memoria["AY202"] != "OK"
     assert memoria["T25"] == "CALCULO MANUAL REQUERIDO"

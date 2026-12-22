@@ -175,7 +175,7 @@ def reconciliar_xls_python(leitura: dict[str, Any]) -> dict[str, Any]:
     rem_atualizado_py: float | None = None
     residuais = [c.get("residuais") or {} for c in ciclos]
     if any(int(r.get("itens") or 0) for r in residuais):
-        qtd_rem_py = round(sum(_num(r.get("quantidade")) or 0.0 for r in residuais), 4)
+        qtd_rem_py = round(sum(_num(r.get("quantidade")) or 0.0 for r in residuais), 10)
         rem_base_py = round(sum(_num(r.get("valor_original")) or 0.0 for r in residuais), 2)
         rem_atualizado_py = round(
             sum(_num(r.get("valor_atualizado")) or 0.0 for r in residuais), 2

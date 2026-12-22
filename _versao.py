@@ -172,8 +172,13 @@ from pathlib import Path
 # 12.39 / Coleta 12.20: diagnóstico informativo da diferença econômica (R19).
 # 12.41 / Coleta 12.22: restaura a apuração mensal e o leiaute da Coleta 12.20.
 # 12.42 / Coleta 12.23: VTA Financeiro C1 no corte; prova oficial sem GRAFICOS.
-CL8US_VERSION = "12.42"
-COLETA_VERSION = "12.23"
+# 12.43 / Coleta 12.24: quantidades sem arredondamento intermediario (0,085 deixa
+# de virar 0,09), saldo indisponivel com motivo (nunca estimativa negativa),
+# alerta de possivel inversao de saldos, colunas automaticas de itens_Remanesc
+# protegidas, conferencia opcional com saldo de outro sistema, bloco opcional do
+# Financeiro (M:R) identificado e CONTROLE em dois blocos (Orientador na linha 21).
+CL8US_VERSION = "12.43"
+COLETA_VERSION = "12.24"
 # Modelos de Coleta da familia 11.x aceitos SEM adaptacao: o 11.1 so acrescentou
 # um quadro informativo na RESULTADOS/MEMORIA_RESULTADOS (formulas); a Coleta 11.0
 # nao o possui e continua valida. A 11.2 so separa a apresentacao (RESULTADOS
@@ -208,7 +213,7 @@ COLETA_VERSION = "12.23"
 COLETA_VERSOES_ACEITAS = (
     "11.0", "11.1", "11.2", "11.3", "11.4", "11.5", "11.6", "11.7", "11.8", "11.9",
     "12.0", "12.1", "12.2", "12.3", "12.4", "12.5", "12.6", "12.7", "12.8", "12.9", "12.10", "12.11", "12.12", "12.13", "12.14", "12.15", "12.16", "12.17", "12.18", "12.19",
-    "12.20", "12.22", "12.23",
+    "12.20", "12.22", "12.23", "12.24",
 )
 # Coletas que carregam o motor da 12.14 (posicao PC/Itens, saldo temporal
 # comum e GUIA_VISUAL). A 12.15 acrescenta A3N e a declaracao de consumo;
@@ -220,9 +225,9 @@ COLETA_VERSOES_ACEITAS = (
 # mesmas coordenadas de leitura.
 # 12.19 acrescenta MEMORIA_RESULTADOS!BQ (conferencia economica) e muda
 # apresentacao/rotulos: mesmas coordenadas de leitura e o motor da 12.18.
-COLETA_VERSOES_MOTOR_1214 = ("12.14", "12.15", "12.16", "12.17", "12.18", "12.19", "12.20", "12.22", "12.23")
+COLETA_VERSOES_MOTOR_1214 = ("12.14", "12.15", "12.16", "12.17", "12.18", "12.19", "12.20", "12.22", "12.23", "12.24")
 # Coletas com a prova E6 do item nascido apos a fotografia (12.37 em diante).
-COLETA_VERSOES_E6_POS_FOTOGRAFIA = ("12.18", "12.19", "12.20", "12.22", "12.23")
+COLETA_VERSOES_E6_POS_FOTOGRAFIA = ("12.18", "12.19", "12.20", "12.22", "12.23", "12.24")
 # Marcadores publicos ANTERIORES a camada tecnica RESULTADOS_DETALHE: so neles
 # a RESULTADOS ainda e a aba tecnica. Qualquer outro marcador (11.2 ou
 # posterior) exige RESULTADOS_DETALHE (fail-closed). Arquivos PRE_11 nao tem
@@ -235,7 +240,7 @@ COLETA_VERSOES_SEM_RESULTADOS_DETALHE = ("11.0", "11.1")
 COLETA_COMPATIBILIDADE_ANTERIORES = 2
 
 # Quando o Git esta disponivel, este valor nunca prevalece sobre o commit real.
-ATUALIZADO_EM_FALLBACK = "21/12/2026 21:45"
+ATUALIZADO_EM_FALLBACK = "22/12/2026 12:00"
 
 
 def _data_ultimo_commit() -> str | None:

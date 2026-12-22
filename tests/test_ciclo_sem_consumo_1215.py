@@ -55,14 +55,14 @@ def test_c_copia_b_mais_i_so_com_nao_e_referencia_do_ciclo_atual(ws):
         assert ws.cell(linha, 3).protection.locked is False
     assert formula_qtd_sem_consumo(13) == (
         '=IF(AND(OR($D$6="Não",$D$6="Nao"),A13<>"",R13=TRUE,'
-        'ISNUMBER(B13),ISNUMBER(I13)),ROUND(B13+I13,2),"")'
+        'ISNUMBER(B13),ISNUMBER(I13)),ROUND(B13+I13,10),"")'
     )
 
 
 def test_status_acusa_nao_declarado_com_quantidade_divergente(ws):
     for linha in (PRIMEIRA_LINHA_ITEM, ULTIMA_LINHA_ITEM):
         k = ws.cell(linha, 11).value
-        assert (f'IF(AND(OR($D$6="Não",$D$6="Nao"),R{linha}=TRUE,ABS(D{linha})>0.005),'
+        assert (f'IF(AND(OR($D$6="Não",$D$6="Nao"),R{linha}=TRUE,ABS(D{linha})>0.0000001),'
                 '"ERRO: DECLARADO SEM CONSUMO, MAS A QTD DIFERE DA REFERENCIA"') in k
         # As travas anteriores continuam todas presentes.
         for trecho in ("ERRO: DATA FORA DO CICLO", "INCOMPLETO: QTD ATUAL",

@@ -3590,6 +3590,7 @@ def _materializar_aberturas_temporais(registro: dict[str, Any]) -> None:
     coluna auxiliar (arquivos anteriores a essa camada), a abertura permanece
     igual a QTD_REM_AJUSTADA_Cn: nenhuma regressao.
     """
+    from _precisao_quantidades import CASAS_QTD
     for n in range(5):
         ajustada = registro.get(f"QTD_REM_AJUSTADA_C{n}")
         posterior = registro.get(f"DELTA_POSTERIOR_ABERTURA_C{n}")
@@ -3597,7 +3598,7 @@ def _materializar_aberturas_temporais(registro: dict[str, Any]) -> None:
                 and isinstance(posterior, (int, float)) \
                 and not isinstance(posterior, bool):
             registro[f"QTD_REM_ABERTURA_C{n}"] = round(
-                float(ajustada) - float(posterior), 2
+                float(ajustada) - float(posterior), CASAS_QTD
             )
             registro[f"ALTERACAO_POSTERIOR_ABERTURA_C{n}"] = float(posterior)
         else:
@@ -4471,6 +4472,11 @@ def ler_masterfile_v10(
     if res["ciclo_em_execucao"].get("utilizado"):
         for alerta in res["ciclo_em_execucao"].get("alertas", []):
             res["avisos"].append(alerta)
+    # 12.43: motivo do saldo indisponível, possível inversão e conferências
+    # opcionais; informativo, sem alterar dados nem criar trava.
+    from _orientacao_saldos_1243 import avisos_saldos
+    res["diagnostico_saldos"], avisos_1243 = avisos_saldos(wb, res["ciclo_em_execucao"])
+    res["avisos"].extend(avisos_1243)
 
     parcelas_sombra = []
     parcelas_financeiro = _ler_parcelas_sombra_financeiro(wb)

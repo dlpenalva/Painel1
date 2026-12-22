@@ -231,3 +231,46 @@ comprovar a quantidade elegível na mudança de preço: fotografia na data do
 efeito, contagem confirmada, movimentos informados ou quantidade informada
 (`itens_Remanesc!BJ`). Célula vazia não equivale a zero. Testes permanentes:
 `tests/test_vta_financeiro_sem_graficos_1242.py`.
+
+## RP-10 — Quantidades, saldo indisponível e conferências (12.43 / Coleta 12.24)
+
+**Precisão.** Quantidade não é valor monetário: conserva as casas informadas da
+entrada até o cálculo (Excel e Python); `ROUND(...;10)` elimina apenas resíduo
+binário. O formato `#,##0.00########` só altera a exibição. Continuam ao centavo
+os valores em reais e com a precisão própria os valores unitários contratuais. A
+folga física é 0,0000001; Coletas anteriores à 12.24 são lidas com 0,005, porque
+foram gravadas com quantidades a duas casas. Marcador:
+`MEMORIA_RESULTADOS!CB1`. Fonte única: `_precisao_quantidades.py`.
+
+**Saldo indisponível.** Se a posição física foi informada e está inconsistente ou
+incompleta, ou se a estimativa pela abertura resulta negativa, `RESULTADOS!F9`
+não exibe valor: não é zero, nem valor absoluto. O motivo aparece no cartão, na
+situação da apuração e em `CICLO_EM_EXECUCAO!A10`. As parcelas intermediárias
+(`RESULTADOS_DETALHE!B36:B37`) permanecem para auditoria, e o retroativo, que não
+depende do saldo, continua disponível. Posição ainda não informada mantém a
+estimativa pela abertura. `A9` é numérica ou vazia; nunca recebe texto.
+
+**Possível inversão.** É alerta, não trava. Aparece quando o saldo atual supera o
+disponível (referência mais movimentos registrados do período) e cabe na
+quantidade contratada na data. Nenhuma quantidade é alterada ou invertida.
+
+**itens_Remanesc.** Aba protegida sem senha; entradas liberadas, fórmulas
+bloqueadas. Saldo do SAP ou de outro sistema vai em `BQ`, com a base em `BR`; `BS`
+e `BT` comparam na mesma base. É conferência: não substitui a posição física nem
+altera o VTA. Coletas antigas com valores digitados em `F/H/J/L` continuam aceitas;
+a leitura aponta as células e preserva os dados.
+
+**Bloco M:R do financeiro.** Opcional. O identificador técnico é a última linha do
+cabeçalho. `M74` informa o que falta, a partir das condições já exigidas em
+`MEMORIA_RESULTADOS!AL9` — inclusive `cobertura_temporal!B13` igual ao corte.
+Saldo comprometido é parte do saldo disponível, não parcela do VTA.
+
+**CONTROLE.** Linha 20 vazia; Orientador em `A21:H50`. As confirmações passam de
+`G28/G29` para `G29/G30`; a leitura (`coordenada_controle`) reconhece os dois
+layouts.
+
+**Complemento à RP-6.** São admitidas validações só com mensagem de entrada (sem
+regra) para orientar datas e referências: `financeiro!C2:C73`, `parametros!H3:H6` e
+`I2:I6`, e as colunas de quantidade e de cálculo de `itens_Remanesc`.
+
+Testes: `tests/test_precisao_alertas_1243.py`.

@@ -5,6 +5,7 @@ tests/test_coleta_117_excel_real.py (RUN_EXCEL_INTEGRATION=1).
 """
 from __future__ import annotations
 
+from _camada_1243 import controle_1242
 from io import BytesIO
 
 import pytest
@@ -135,11 +136,17 @@ def test_gate_do_vta_na_origem_canonica(wb_template, wb_coleta_117):
 
     for wb in (wb_template, wb_coleta_117):
         mem = wb["MEMORIA_RESULTADOS"]
+        copia = {c: controle_1242(mem[c].value) for c in ("B26", "T25", "T40")}
+        atuais = {c: mem[c].value for c in copia}
+        for c, v in copia.items():  # 12.43: só o endereço da confirmação mudou
+            mem[c] = v
         assert _gate_vta_canonico(mem)
+        for c, v in atuais.items():
+            mem[c] = v
         assert mem["T48"].value == '=COUNTIF(aditivos!$O$2:$O$200,"ALERTA:*")'
         # Coleta 12.14: a geracao envolve B26/T40 em ramos condicionais
         # exatos; o nucleo homologado (com o gate) permanece integral.
-        nucleo = {c: _nucleo_homologado_vta(c, mem[c].value) for c in ("B26", "T40")}
+        nucleo = {c: _nucleo_homologado_vta(c, controle_1242(mem[c].value)) for c in ("B26", "T40")}
         # B26: gate logo apos a governanca B24/B25 (inicio homologado mantido).
         assert nucleo["B26"].startswith('=IF(AND(B24<>"",B25<>""),"",IF($T$48>0,"",')
         assert "IF(ISNUMBER(B25),B25," in nucleo["B26"]

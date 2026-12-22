@@ -207,7 +207,8 @@ def ler_financeiro_pendente(wb, leitura):
     if "financeiro" not in wb.sheetnames:
         return {}
     ws=wb["financeiro"]
-    if tuple(ws.cell(1,k).value for k in range(13,19)) not in (HEADERS,*HEADERS_ANTERIORES):
+    from _financeiro_complementar_1243 import identificador
+    if tuple(identificador(ws.cell(1,k).value) for k in range(13,19)) not in (HEADERS,*HEADERS_ANTERIORES):
         return {}
     preenchidas=[r for r in range(2,74) if any(not _vazio(ws.cell(r,k).value) for k in range(13,17))]
     if not preenchidas:
@@ -227,6 +228,7 @@ def ler_financeiro_pendente(wb, leitura):
     registros=[]; pagos=[]
     from _fator_anterior_preservado import fatores_da_apuracao, fator_anterior
     base_fatores=fatores_da_apuracao(wb)
+    from _precisao_quantidades import casas_quantidade
     try:
         from _movimentos_financeiro_pendente import ler_movimentos
         movimentos=ler_movimentos(wb,pos,corte)
@@ -279,7 +281,7 @@ def ler_financeiro_pendente(wb, leitura):
         for addr,v in provas.items():
             if not _num(m[addr].value) or moeda(m[addr].value)!=moeda(v):
                 return falha(f"Conferência Excel × Python divergente ou ausente em {addr}.",apuracao_python=apurado)
-        if m["AL9"].value!="OK" or not _num(m["AL13"].value) or abs(Decimal(str(m["AL13"].value))-quantidade)>Decimal(".00005"):
+        if m["AL9"].value!="OK" or not _num(m["AL13"].value) or abs(Decimal(str(m["AL13"].value))-quantidade)>Decimal(".00005" if casas_quantidade(wb)==2 else ".0000001"):
             return falha("Status ou quantidade do Excel não demonstrados.",apuracao_python=apurado)
         for r in apurado["linhas"]:
             if ws[f'R{r["linha"]}'].value!="OK" or not _num(ws[f'Q{r["linha"]}'].value) or moeda(ws[f'Q{r["linha"]}'].value)!=moeda(r["potencial"]):

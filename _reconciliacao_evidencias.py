@@ -436,8 +436,8 @@ def _ponte_fotografia_cascata(
                 "encaminhamento": "Equalizacao GCC",
             })
             continue
-        qtd_cascata = round(vigente[item] - consumido.get(item, 0.0), 4)
-        dif_qtd = round(qtd_foto - qtd_cascata, 4)
+        qtd_cascata = round(vigente[item] - consumido.get(item, 0.0), 10)
+        dif_qtd = round(qtd_foto - qtd_cascata, 10)
         if dif_qtd == 0.0:
             itens_comparados += 1
             continue

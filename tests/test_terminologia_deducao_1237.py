@@ -78,7 +78,8 @@ def test_r7_identificador_interno_preservado(coleta):
     # 12.38: o cabeçalho é conteúdo visível — passa a DEDUCAO_DEFINITIVA; o
     # cabeçalho anterior continua aceito na leitura das Coletas 12.14 a 12.37.
     from _financeiro_pendente_1214 import HEADERS, HEADERS_ANTERIORES
-    assert coleta["financeiro"]["O1"].value == "DEDUCAO_DEFINITIVA"
+    # 12.43: rótulo em linguagem simples; o identificador é a última linha.
+    assert coleta["financeiro"]["O1"].value.splitlines()[-1] == "DEDUCAO_DEFINITIVA"
     assert HEADERS[2] == "DEDUCAO_DEFINITIVA"
     assert HEADERS_ANTERIORES[0][2] == "GLOSA_DEFINITIVA"
     assert HEADERS_ANTERIORES[0][:2] + HEADERS_ANTERIORES[0][3:] == HEADERS[:2] + HEADERS[3:]

@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+from _camada_1243 import controle_1242
 import io
 from pathlib import Path
 
@@ -55,6 +56,10 @@ def test_resultados_fora_do_lugar_continua_avisado(coleta_bytes):
 def test_gate_canonico_atravessa_somente_os_ramos_exatos_da_1214(coleta_bytes):
     wb = load_workbook(io.BytesIO(coleta_bytes))
     mem = wb["MEMORIA_RESULTADOS"]
+    for linha in mem.iter_rows():  # 12.43: só o endereço da confirmação mudou
+        for c in linha:
+            if controle_1242(c.value) != c.value:
+                c.value = controle_1242(c.value)
     assert _gate_vta_canonico(mem)
     original = mem["B26"].value
     # Núcleo sem o gate de aditivos: não canônico.
@@ -135,6 +140,9 @@ def test_celulas_executivas_alteradas_tem_forma_exata(coleta_bytes):
             esperado = formula_data_neutra(esperado)
         elif celula == "C13":
             esperado = c13_corte_mensal(PREFIXO_ALERTA_C13 + esperado[1:])
+        elif celula == "F10":  # 12.43: motivo do saldo indisponível; texto base intacto
+            esperado = ('=IF(AND(MEMORIA_RESULTADOS!$CB$6<>"",NOT(ISNUMBER(F9))),'
+                        'MEMORIA_RESULTADOS!$CB$6,' + esperado[1:] + ')')
         assert fg[celula] == esperado, celula
         assert fg[celula].count("(") == fg[celula].count(")"), celula
 
@@ -246,6 +254,6 @@ def test_ramos_novos_sem_prova_devolvem_vazio_no_xls(coleta_bytes):
         'IF(CONTROLE!$G$17="Último VTA formalizado",IF(AT4="OK",AT2,""),'
         'IF($AL$2>0,IF($AL$9="OK",$AL$8,""),')
     assert mem["T25"].value.startswith(
-        '=IF(AND(AND($B$4="PCs",CONTROLE!$G$29="Sim"),$AY$202<>"OK"),"CALCULO MANUAL REQUERIDO",')
+        '=IF(AND(AND($B$4="PCs",CONTROLE!$G$30="Sim"),$AY$202<>"OK"),"CALCULO MANUAL REQUERIDO",')
     assert mem["T40"].value.startswith(
-        '=IF(AND(AND($B$4="PCs",CONTROLE!$G$29="Sim"),$AY$202<>"OK"),"",')
+        '=IF(AND(AND($B$4="PCs",CONTROLE!$G$30="Sim"),$AY$202<>"OK"),"",')

@@ -13,6 +13,7 @@ dos percentuais; não lê fórmulas da Coleta) e com o VTA Python do upload.
 """
 from __future__ import annotations
 
+from _camada_1243 import sem_precisao
 import io
 import os
 from datetime import date
@@ -140,7 +141,7 @@ def test_detector_aponta_somente_cache_sem_fator_anterior():
 def test_itens_prova_instalada_e_ramo_padrao_preservado(gerada):
     m = gerada["MEMORIA_RESULTADOS"]
     assert 'IF($B$4="Itens",IF($BB$2=1,$AL$11,D33),"")' in m["D35"].value
-    assert m["BB2"].value == formula_prova_itens()
+    assert sem_precisao(m["BB2"].value) == sem_precisao(formula_prova_itens())
     assert m["BB1"].value == "ITENS_POSICAO_OFICIAL" and m.column_dimensions["BB"].hidden
     for v in (m["BA2"].value, m["BA200"].value, m["BB2"].value):
         assert _balanceada(v) and v.isascii()
@@ -595,7 +596,7 @@ def test_nativo_itens_fotografia_anterior_ao_corte(confirmacao, oficial, tmp_pat
         w = wb["CICLO_EM_EXECUCAO"]
         w["D5"], w["C13"] = date(2027, 11, 30), 950
         wb["itens_Remanesc"]["BO2"] = 10
-        wb["CONTROLE"]["G29"] = confirmacao
+        wb["CONTROLE"]["G30"] = confirmacao
 
     oraculo = _coleta("consecutivos", ROTULO_CONSUMIDOS, caminho, ajustar)
     c = load_workbook(caminho, data_only=True)

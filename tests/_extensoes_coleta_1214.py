@@ -15,7 +15,7 @@ Coleta gerada pela produção (bf9e637) e pela candidata.
 from __future__ import annotations
 
 MODO_ULTIMO_VTA = "Último VTA formalizado"
-PC_TEMPORAL_ATIVO = 'AND($B$4="PCs",CONTROLE!$G$29="Sim")'
+PC_TEMPORAL_ATIVO = 'AND($B$4="PCs",CONTROLE!$G$30="Sim")'
 PC_TEMPORAL_INVALIDO = f'AND({PC_TEMPORAL_ATIVO},$AY$202<>"OK")'
 PC_TEMPORAL_SELECIONADO = f'AND({PC_TEMPORAL_ATIVO},$T$49=1)'
 PC_ABERTURA_COMPLETA = 'AND($B$4="PCs",ISNUMBER($T$26),$T$26=0)'
@@ -134,7 +134,7 @@ def formula_esperada(aba: str, celula: str, legado: str) -> str:
             f"{_corpo(legado)})"
         )
         pc = (
-            '=IF(AND(MEMORIA_RESULTADOS!$B$4="PCs",CONTROLE!$G$29="Sim",'
+            '=IF(AND(MEMORIA_RESULTADOS!$B$4="PCs",CONTROLE!$G$30="Sim",'
             'MEMORIA_RESULTADOS!$AY$202="OK"),"Posição física reconstruída no corte; '
             'execução anterior por PC e potencial separados.",'
             f"{_corpo(posicao)})"
@@ -327,6 +327,22 @@ def formula_esperada_1233(aba: str, celula: str, legado: str) -> str:
     + RP-1 e apresentação de bloqueados (12.36) + terminologia da dedução (R7, 12.37)."""
     from _terminologia_deducao import reescrever_formula
 
+    if (aba, celula) in ENVOLTORIOS_1243:
+        cond, novo = ENVOLTORIOS_1243[(aba, celula)]
+        return f"=IF({cond},{novo},{_corpo(_formula_esperada_1242(aba, celula, legado))})"
+    return _formula_esperada_1242(aba, celula, legado)
+
+
+# 12.43 / Coleta 12.24: saldo indisponível com motivo, em volta da forma 12.42.
+ENVOLTORIOS_1243 = {
+    ("RESULTADOS_DETALHE", "B38"): ('MEMORIA_RESULTADOS!$CB$5<>""', '""'),
+    ("RESULTADOS", "F10"): ('AND(MEMORIA_RESULTADOS!$CB$6<>"",NOT(ISNUMBER(F9)))', "MEMORIA_RESULTADOS!$CB$6"),
+}
+
+
+def _formula_esperada_1242(aba: str, celula: str, legado: str) -> str:
+    from _terminologia_deducao import reescrever_formula
+
     base = envolver_1236(aba, celula, envolver_1233(aba, celula, formula_esperada(aba, celula, legado)))
     if (aba, celula) in SUBSTITUICOES_1236:
         antigo, novo = SUBSTITUICOES_1236[(aba, celula)]
@@ -403,7 +419,8 @@ def _referencia_1237(celula, anterior):
 
 
 def c13_corte_mensal(formula):
-    """Envelope exato da 12.42, preservando a mensagem anterior inteira."""
+    """Envelope exato da 12.42 (+ possível inversão fora do Financeiro, 12.43)."""
     m = "MEMORIA_RESULTADOS!"
     prefixo = "".join(f'IF({m}$BT${i}<>"",{m}$BT${i},' for i in (8, 14, 6, 11, 12))
-    return "=" + prefixo + formula[1:] + f')))))&IF({m}$BT$10<>"",CHAR(10)&{m}$BT$10,"")'
+    return ("=" + prefixo + formula[1:] + f')))))&IF({m}$BT$10<>"",CHAR(10)&{m}$BT$10,"")'
+            f'&IF(AND({m}$B$4<>"Financeiro",{m}$CB$7<>""),CHAR(10)&{m}$CB$7,"")')

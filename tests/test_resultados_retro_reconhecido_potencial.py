@@ -260,7 +260,7 @@ def test_descritor_bate_com_template_e_coleta_gerada():
             # 12.37 identifica a referência do saldo apenas na Coleta gerada.
             from tests._extensoes_coleta_1214 import _referencia_1237, formula_esperada_1233
             esperado_gerado["F8"] = _referencia_1237("F8", "SALDO REMANESCENTE")
-            for k in ("F9", "B19", "D19"):
+            for k in ("F9", "F10", "B19", "D19"):
                 esperado_gerado[k] = formula_esperada_1233(ABA_RESULTADOS, k, esperado[k])
             # 12.38: fotografia física x abertura (B68:B71, E68:E71), alerta da
             # conferência econômica (C13) e datas independentes do idioma (D20).

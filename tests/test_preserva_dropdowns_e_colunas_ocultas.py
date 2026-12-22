@@ -271,7 +271,7 @@ def test_nenhuma_validacao_do_template_desaparece(entrega):
     encontradas = _faixas_de_validacao(runtime)
     # Coleta 12.11: apenas estas tres validacoes mudam de coordenada.
     # Verifica a assinatura integral antes de remapear as chaves esperadas.
-    relocadas = {"E8": "D23", "E9": "D24", "E11:H11": "D26:G26"}
+    relocadas = {"E8": "D24", "E9": "D25", "E11:H11": "D27:G27"}  # 12.43: +1 linha
     for anterior, atual in relocadas.items():
         origem = ("CONTROLE", anterior)
         destino = ("CONTROLE", atual)

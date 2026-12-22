@@ -168,6 +168,9 @@ def _envolver(ws, addr: str, cond: str, novo: str) -> None:
 def instalar_travas_economicas(wb) -> None:
     """Instala as travas na Coleta gerada (idempotente; área BF reservada)."""
     m = wb["MEMORIA_RESULTADOS"]
+    from _precisao_quantidades import precisao_integral
+    if m["BF1"].value == MARCADOR and precisao_integral(wb):
+        return  # camada já instalada; a 12.43 ampliou a precisão por cima
     formulas = _formulas()
     for r in range(1, 30):
         atual = m[f"BF{r}"].value
@@ -378,14 +381,14 @@ def auditar_travas(wb, prova_itens: dict[str, Any] | None = None,
             "instalado": instalado}
 
 
-def _delta_aditivo(tipo: Any, qtd: Any) -> float | None:
+def _delta_aditivo(tipo: Any, qtd: Any, casas: int = 10) -> float | None:
     t, q = str(tipo or "").strip().upper(), _num(qtd)
     if q is None:
         return None
     if t.startswith("ACR"):
-        return round(abs(q), 2)
+        return round(abs(q), casas)
     if t.startswith("SUPR") or t.startswith("DECR"):
-        return round(-abs(q), 2)
+        return round(-abs(q), casas)
     return None
 
 
@@ -402,6 +405,8 @@ def _travas_aditivos(wb, metodo: str, corte: date | None, travas: dict[str, bool
     bloquear somente quando comprovadas pelo Python e pelo Excel."""
     reconstruidos = reconstruidos or {}
     ad = wb["aditivos"]
+    from _precisao_quantidades import casas_quantidade, tolerancia_quantidade
+    casas, tol = casas_quantidade(wb), tolerancia_quantidade(wb)
     deltas: dict[str, float] = {}
     for r in range(2, 201):
         item = str(ad.cell(r, 1).value or "").strip()
@@ -412,7 +417,7 @@ def _travas_aditivos(wb, metodo: str, corte: date | None, travas: dict[str, bool
         base = str(ad.cell(r, 7).value or "").strip().upper()
         if "NOVO" in str(tipo or "").upper() and base in ("C1", "C2", "C3", "C4") and not e6_resolvido:
             travas["E6"] = True
-        delta = _delta_aditivo(tipo, ad.cell(r, 5).value)
+        delta = _delta_aditivo(tipo, ad.cell(r, 5).value, casas)
         if delta:
             deltas[item] = deltas.get(item, 0.0) + delta
     if metodo != "Itens" or not deltas or "itens_Consumidos" not in wb.sheetnames:
@@ -427,8 +432,8 @@ def _travas_aditivos(wb, metodo: str, corte: date | None, travas: dict[str, bool
         item = str(it.cell(r, 1).value or "").strip()
         if item in deltas:
             contratado = _num(it.cell(r, 2).value) or 0.0
-            if abs(contratado - original.get(item, 0.0) - deltas[item]) > 0.005 and not (
-                    item in reconstruidos and abs(contratado - original.get(item, 0.0)) <= 0.005):
+            if abs(contratado - original.get(item, 0.0) - deltas[item]) > tol and not (
+                    item in reconstruidos and abs(contratado - original.get(item, 0.0)) <= tol):
                 travas["E7"] = True
 
 

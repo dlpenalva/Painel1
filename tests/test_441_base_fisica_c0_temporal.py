@@ -15,6 +15,7 @@ Correcao aplicada em RUNTIME; o template binario homologado segue intacto.
 """
 from __future__ import annotations
 
+from _camada_1243 import sem_precisao
 import copy
 import io
 import os
@@ -127,7 +128,7 @@ def test_caso_f_nada_fora_de_t27_mudou(wb_runtime, wb_template):
     rt, tp = wb_runtime["posicao_contratual"], wb_template["posicao_contratual"]
     for coluna in ("E", "G", "I", "K", "M", "O", "Q", "S", "U", "W", "Y", "AL"):
         for linha in (2, 50, 200):
-            assert rt[f"{coluna}{linha}"].value == tp[f"{coluna}{linha}"].value
+            assert sem_precisao(rt[f"{coluna}{linha}"].value) == sem_precisao(tp[f"{coluna}{linha}"].value)
 
 
 def test_x2_permanece_registrado_e_nao_corrigido(wb_runtime):

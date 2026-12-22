@@ -21,8 +21,6 @@ def _id(v):
     return str(v or "").strip().casefold()
 
 
-def _quant(v):
-    return moeda(v)
 
 
 def instalar_movimentos(wb):
@@ -115,7 +113,8 @@ def ler_movimentos(wb,pos,corte):
 def ler_eventos_quantitativos(wb,pos,corte):
     """Valida somente a abrangência física; não classifica pagamentos ou ajustes."""
     m=wb["MEMORIA_RESULTADOS"]; a=wb["aditivos"]
-    eventos=[]
+    from _precisao_quantidades import casas_quantidade, quantidade
+    casas=casas_quantidade(wb); eventos=[]
     por_item={_id(x.get("item")):x for x in pos.get("itens") or []}
     for r in range(2,201):
         vals=[a[f"{c}{r}"].value for c in "ABDEFGHM"]
@@ -127,9 +126,9 @@ def ler_eventos_quantitativos(wb,pos,corte):
             raise ValueError(f"Aditivo na linha {r} sem item, data ou tipo válido.")
         if data<_data(wb["parametros"]["C2"].value):
             raise ValueError(f"Aditivo anterior ao contrato na linha {r}.")
-        delta=abs(_quant(q))*(1 if tipo.startswith("ACR") else -1)
+        delta=abs(quantidade(q,casas))*(1 if tipo.startswith("ACR") else -1)
         vu=moeda(a[f"J{r}"].value); valor=moeda(delta*vu)
-        if not delta or vu<0 or a[f"O{r}"].value!="OK" or moeda(a[f"N{r}"].value)!=delta or moeda(a[f"L{r}"].value)!=valor:
+        if not delta or vu<0 or a[f"O{r}"].value!="OK" or quantidade(a[f"N{r}"].value,casas)!=delta or moeda(a[f"L{r}"].value)!=valor:
             raise ValueError(f"Aditivo sem comprovação quantitativa e monetária na linha {r}.")
         eventos.append(dict(linha=r,item=_id(item),data=data,delta=delta,valor=valor))
     for ident,item in por_item.items():
@@ -139,6 +138,6 @@ def ler_eventos_quantitativos(wb,pos,corte):
             if not ref or not foto or ref>foto:
                 raise ValueError("Referência física por item não comprovada.")
             delta=sum((x["delta"] for x in eventos if x["item"]==ident and ref<x["data"]<=foto),Decimal(0))
-            if moeda(item.get("alteracoes_liquidas_periodo"))!=delta:
+            if quantidade(item.get("alteracoes_liquidas_periodo"),casas)!=delta:
                 raise ValueError("Movimentos do item divergem da posição declarada: "+ident)
     return eventos

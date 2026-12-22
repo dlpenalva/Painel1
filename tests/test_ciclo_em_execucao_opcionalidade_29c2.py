@@ -294,6 +294,7 @@ def test_nenhuma_formula_legada_depende_da_aba_opcional():
         for row in wb[ABA_CICLO_EM_EXECUCAO].iter_rows()
         for cell in row
         if isinstance(cell.value, str) and cell.value.startswith("=")
+        and cell.coordinate != "A10"  # 12.43: texto de orientação (ver 29c1)
     ]
     assert formulas_novas
     assert not any(

@@ -158,18 +158,19 @@ def ler_prova_posicao_itens(wb, leitura: dict) -> dict:
         from _movimentos_financeiro_pendente import ler_eventos_quantitativos
         from _saldo_financeiro_temporal import recompor_saldo_ao_corte
         from _saldo_temporal_comum import comparar_itens_corte
+        from _precisao_quantidades import tolerancia_quantidade
         declarados = (leitura.get("itens_consumidos_v10") or {}).get("itens") or []
         # No próprio corte, a contradição quantitativa já é demonstrável
         # pelas entradas; não depende de AQ/BB2 recalculadas no Excel.
         if foto == corte:
             diretos = comparar_itens_corte(
                 [dict(item=x["item"], quantidade_corte=x["remanescente_atual"])
-                 for x in pos["itens"]], declarados)
+                 for x in pos["itens"]], declarados, tolerancia_quantidade(wb))
             if any(x["status"] == "CONFERIR" for x in diretos):
                 saida.update(conflito_dados=True, conferencia_itens=diretos)
         ler_eventos_quantitativos(wb, pos, corte)
         res = recompor_saldo_ao_corte(wb, pos, corte, confirmacao_comum=True, detalhar=True)
-        conf = comparar_itens_corte(res["itens"], declarados)
+        conf = comparar_itens_corte(res["itens"], declarados, tolerancia_quantidade(wb))
     except (ValueError, TypeError, ArithmeticError, KeyError) as erro:
         return falha(MOTIVO_A3N if saida.get("conflito_dados") else str(erro))
     saida["conferencia_itens"] = conf

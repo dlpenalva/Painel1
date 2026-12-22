@@ -6,6 +6,7 @@ completos ficam em test_economia_independente_libreoffice.py (opt-in).
 """
 from __future__ import annotations
 
+from _camada_1243 import controle_1242, sem_precisao
 import io
 from datetime import date
 
@@ -26,7 +27,7 @@ def test_travas_instaladas_e_b26_envolvido(gerada):
     m = gerada["MEMORIA_RESULTADOS"]
     assert m["BF1"].value == tv.MARCADOR
     for cel, f in tv._formulas().items():
-        assert m[cel].value == f
+        assert sem_precisao(controle_1242(m[cel].value)) == sem_precisao(f), cel
     assert m["B26"].value.startswith('=IF($BF$5="BLOQUEADO","",')
     assert m["E26"].value.startswith('=IF($BF$5="BLOQUEADO",')
     assert m.column_dimensions["BF"].hidden

@@ -88,12 +88,13 @@ def instalar_saldo_temporal(wb):
 
 def recompor_saldo_ao_corte(wb,pos,corte,*,confirmacao_comum=False,detalhar=False):
     """Python independente: quantidade + eventos efetivos − execução comprovada."""
+    from _layout_controle_1243 import coordenada_controle
     foto=_data(pos.get("data_posicao"))
     if not foto or foto>corte:
         raise ValueError("Fotografia posterior ao corte ou não informada.")
     ir=wb["itens_Remanesc"]; m=wb["MEMORIA_RESULTADOS"]; f=wb["financeiro"]
     nova=m["AQ1"].value=="FIN_QTD_NO_CORTE"
-    confirmada=(wb["CONTROLE"]["G29"].value=="Sim" if confirmacao_comum else f["R78"].value=="Sim")
+    confirmada=(wb["CONTROLE"][coordenada_controle(wb["CONTROLE"],"G29")].value=="Sim" if confirmacao_comum else f["R78"].value=="Sim")
     if foto<corte and (not nova or not confirmada):
         raise ValueError("Consumo entre fotografia e corte não confirmado.")
     itens={_id(x.get("item")):x for x in pos.get("itens") or []}
@@ -101,6 +102,8 @@ def recompor_saldo_ao_corte(wb,pos,corte,*,confirmacao_comum=False,detalhar=Fals
         raise ValueError("Itens da fotografia ausentes ou duplicados.")
     total=base=qtd=Decimal(0); vistos=set(); detalhes=[]
     a=wb["aditivos"]
+    from _precisao_quantidades import casas_quantidade, quantidade
+    casas=casas_quantidade(wb); folga=Decimal(".0000001") if casas>2 else Decimal(".00005")
     for r in range(2,201):
         ident=_id(ir[f"A{r}"].value)
         if not ident:
@@ -119,13 +122,13 @@ def recompor_saldo_ao_corte(wb,pos,corte,*,confirmacao_comum=False,detalhar=Fals
             if consumo not in (None,""):
                 raise ValueError("Consumo entre datas preenchido para datas iguais.")
         else:
-            c=moeda(consumo)
+            c=quantidade(consumo,casas)
             if c<0 or Decimal(str(consumo))!=c:
                 raise ValueError("Consumo inválido ou ausente no intervalo.")
-            mov=sum((moeda(a[f"N{k}"].value) for k in range(2,201)
+            mov=sum((quantidade(a[f"N{k}"].value,casas) for k in range(2,201)
                      if _id(a[f"A{k}"].value)==ident and _data(a[f"B{k}"].value)
                      and foto<_data(a[f"B{k}"].value)<=corte),Decimal(0))
-            q=moeda(q+mov-c)
+            q=quantidade(q+mov-c,casas)
         if q<0:
             raise ValueError("Consumo supera disponibilidade após movimentos.")
         b=moeda(q*preco);base+=b;qtd+=q
@@ -140,7 +143,7 @@ def recompor_saldo_ao_corte(wb,pos,corte,*,confirmacao_comum=False,detalhar=Fals
                     "quantidade_corte":float(q),"valor_base":float(b),"valor_atualizado":float(valor)})
             for addr,esperado in ((f"AQ{r}",q),(f"AR{r}",b),(f"AS{r}",valor)):
                 calculado=_numero_exato(m[addr].value)
-                if (abs(calculado-esperado)>Decimal(".00005") if addr.startswith("AQ") else moeda(calculado)!=esperado):
+                if (abs(calculado-esperado)>folga if addr.startswith("AQ") else moeda(calculado)!=esperado):
                     raise ValueError("Memória de saldo divergente: "+addr)
     if vistos!=set(itens):
         raise ValueError("Fotografia contém itens sem cadastro.")
@@ -148,7 +151,7 @@ def recompor_saldo_ao_corte(wb,pos,corte,*,confirmacao_comum=False,detalhar=Fals
         total=moeda(pos.get("total_valor_remanescente"))
     elif m["AL19"].value!=1:
         raise ValueError("Saldo reconstruído sem conferência do Excel.")
-    return {"saldo":float(total),"saldo_base":float(base),"quantidade":float(qtd.quantize(Decimal(".0001"),rounding=ROUND_HALF_UP)),
+    return {"saldo":float(total),"saldo_base":float(base),"quantidade":float(quantidade(qtd,max(casas,4))),
             "fonte_saldo":"posição atual" if foto==corte else "posição anterior + movimentos − consumo comprovado",
             "data_fotografia":foto.isoformat(),"data_saldo":corte.isoformat(),
             **({"itens":detalhes} if detalhar else {})}

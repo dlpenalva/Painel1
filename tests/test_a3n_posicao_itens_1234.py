@@ -1,4 +1,5 @@
 """A3N: conflito físico é diferente de ausência; nenhum saldo oficial sem prova."""
+from _camada_1243 import sem_precisao
 from datetime import date
 from io import BytesIO
 import pytest
@@ -90,11 +91,11 @@ def test_a3n_formula_gerada_preserva_travas_e_fontes():
     from _coleta_oficial import obter_coleta_oficial_bytes
     w=load_workbook(BytesIO(obter_coleta_oficial_bytes()))
     m=w["MEMORIA_RESULTADOS"]
-    assert w["CONTROLE"]["B16"].value=="12.23"
-    assert m["BF11"].value==formula_conflito_itens()
+    assert w["CONTROLE"]["B16"].value=="12.24"
+    assert sem_precisao(m["BF11"].value)==sem_precisao(formula_conflito_itens())
     assert "$BF$11" in m["BF5"].value and len(MOTIVO_A3N)<=255
-    assert 'COUNTIF($BA$2:$BA$200,">"&0.005)' in m["BF11"].value
-    assert 'COUNTIF($BA$2:$BA$200,"<"&-0.005)' in m["BF11"].value
+    assert 'COUNTIF($BA$2:$BA$200,">"&0.0000001)' in m["BF11"].value
+    assert 'COUNTIF($BA$2:$BA$200,"<"&-0.0000001)' in m["BF11"].value
     for a in ("B35","C35","D35"):
         assert m[a].value.startswith('=IF($BF$11="BLOQUEADO","",')
     assert m["D33"].data_type=="f" and m["AL11"].data_type=="f"
