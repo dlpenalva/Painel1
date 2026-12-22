@@ -78,7 +78,9 @@ def _cache_financeiro_sintetico():
         c[k]=v
     p["C2"]=date(2023,1,1); p["A3"]="Sim"; p["E3"]=.10
     w["cobertura_temporal"]["B13"]=corte
-    w["itens_Remanesc"]["A2"]="I1"; w["itens_Remanesc"]["C2"]=10
+    # Identidade do cenário: 3000 pagos + 1000 não pagos + 600 x 10 = 1000 x 10.
+    p["I3"]=p["H3"]=date(2024,1,1)
+    w["itens_Remanesc"]["A2"]="I1"; w["itens_Remanesc"]["B2"]=1000; w["itens_Remanesc"]["C2"]=10
     for k,v in dict(B4="Financeiro",T48=0,T58=0,N263=0,AL3=3200,AL4=1000,AL5=100,
                     AL6=1000,AL7=0,AL8=10900,AL9="OK",AL10=3000,AL11=6600,
                     AL12=6000,AL13=600,B26=10900).items():
@@ -138,7 +140,8 @@ def test_financeiro_pendente_com_aditivos_e_ajustes(delta,manual,complemento):
     from _financeiro_pendente_1214 import ler_financeiro_pendente,composicao_financeiro_pendente
     w,l=_cache_financeiro_sintetico()
     pos=l["ciclo_em_execucao"]; item=pos["itens"][0]
-    item.update(data_referencia=date(2024,1,1),alteracoes_liquidas_periodo=delta,remanescente_atual=600+delta)
+    item.update(data_referencia=date(2024,1,1),alteracoes_liquidas_periodo=delta,remanescente_atual=600+delta,
+                ciclo_referencia="C1",remanescente_inicio=900)
     pos["total_valor_remanescente"]=(600+delta)*11
     a=w["aditivos"]
     for k,v in dict(A2="I1",B2=date(2024,6,1),D2="Acrescimo" if delta>0 else "Supressao",
@@ -182,7 +185,7 @@ def test_reconstrucao_saldo_entre_foto_e_corte_com_aditivo():
     w,l=_cache_financeiro_sintetico()
     pos=l["ciclo_em_execucao"]; pos["data_posicao"]=date(2024,10,31)
     pos["total_valor_remanescente"]=7700
-    pos["itens"][0].update(remanescente_atual=700,vu_atualizado=11,
+    pos["itens"][0].update(remanescente_atual=700,vu_atualizado=11,ciclo_referencia="C1",remanescente_inicio=850,
                            data_referencia=date(2024,1,1),alteracoes_liquidas_periodo=0)
     w["itens_Remanesc"]["BO2"]=150
     a=w["aditivos"]

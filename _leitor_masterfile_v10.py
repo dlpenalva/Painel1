@@ -4477,6 +4477,9 @@ def ler_masterfile_v10(
     from _orientacao_saldos_1243 import avisos_saldos
     res["diagnostico_saldos"], avisos_1243 = avisos_saldos(wb, res["ciclo_em_execucao"])
     res["avisos"].extend(avisos_1243)
+    from _confirmacao_cobertura_1243 import conflito_confirmacao
+    if conflito_confirmacao(wb):
+        res["avisos"].append(conflito_confirmacao(wb))
 
     parcelas_sombra = []
     parcelas_financeiro = _ler_parcelas_sombra_financeiro(wb)

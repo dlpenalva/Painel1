@@ -422,5 +422,7 @@ def c13_corte_mensal(formula):
     """Envelope exato da 12.42 (+ possível inversão fora do Financeiro, 12.43)."""
     m = "MEMORIA_RESULTADOS!"
     prefixo = "".join(f'IF({m}$BT${i}<>"",{m}$BT${i},' for i in (8, 14, 6, 11, 12))
-    return ("=" + prefixo + formula[1:] + f')))))&IF({m}$BT$10<>"",CHAR(10)&{m}$BT$10,"")'
-            f'&IF(AND({m}$B$4<>"Financeiro",{m}$CB$7<>""),CHAR(10)&{m}$CB$7,"")')
+    # 12.43 (RP-11): a pendência do bloco M:R, quando houver, substitui a mensagem.
+    return (f'=IF({m}$CF$9<>"",{m}$CF$9,' + prefixo + formula[1:]
+            + f')))))&IF({m}$BT$10<>"",CHAR(10)&{m}$BT$10,"")'
+            f'&IF(AND({m}$B$4<>"Financeiro",{m}$CB$7<>""),CHAR(10)&{m}$CB$7,""))')

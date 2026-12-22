@@ -2312,6 +2312,10 @@ def obter_coleta_oficial_bytes() -> bytes:
     instalar_precisao_quantidades(wb)
     from _orientacao_saldos_1243 import instalar_orientacao_saldos
     instalar_orientacao_saldos(wb)
+    from _confirmacao_cobertura_1243 import instalar_confirmacao_cobertura
+    instalar_confirmacao_cobertura(wb)
+    from _conferencia_mr_1243 import instalar_conferencia_mr
+    instalar_conferencia_mr(wb)
     from _financeiro_complementar_1243 import instalar_financeiro_complementar
     instalar_financeiro_complementar(wb)
     from _layout_controle_1243 import separar_orientador

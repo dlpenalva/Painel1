@@ -13,7 +13,7 @@ dos percentuais; não lê fórmulas da Coleta) e com o VTA Python do upload.
 """
 from __future__ import annotations
 
-from _camada_1243 import sem_precisao
+from _precisao_literal_1243 import conferir
 import io
 import os
 from datetime import date
@@ -141,7 +141,7 @@ def test_detector_aponta_somente_cache_sem_fator_anterior():
 def test_itens_prova_instalada_e_ramo_padrao_preservado(gerada):
     m = gerada["MEMORIA_RESULTADOS"]
     assert 'IF($B$4="Itens",IF($BB$2=1,$AL$11,D33),"")' in m["D35"].value
-    assert sem_precisao(m["BB2"].value) == sem_precisao(formula_prova_itens())
+    conferir("MEMORIA_RESULTADOS", "BB2", m["BB2"].value, formula_prova_itens())
     assert m["BB1"].value == "ITENS_POSICAO_OFICIAL" and m.column_dimensions["BB"].hidden
     for v in (m["BA2"].value, m["BA200"].value, m["BB2"].value):
         assert _balanceada(v) and v.isascii()

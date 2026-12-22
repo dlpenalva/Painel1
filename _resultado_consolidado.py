@@ -389,7 +389,8 @@ def montar_resultado_consolidado(
     potencial_comum=None
     subtotal_reconhecido=None
     if pend_fin:
-        retroativo_reconhecido=_numero(fin.get("retroativo_reconhecido")) if fin.get("disponivel") else None
+        divergente=(fin.get("conferencia_mr") or {}).get("status")=="DIVERGENTE"
+        retroativo_reconhecido=_numero(fin.get("retroativo_reconhecido")) if fin.get("disponivel") or divergente else None
         retroativo_potencial=_numero(fin.get("retroativo_potencial_apurado")) if fin.get("disponivel") else None
         potencial_comum=_numero(fin.get("retroativo_potencial_vta")) if fin.get("disponivel") else None
     elif pend_itens:

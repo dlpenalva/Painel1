@@ -35,7 +35,7 @@ MENSAGENS = {
           "atualizados. Já está dentro do saldo: não é somada ao VTA."),
 }
 PAGAMENTOS = ("PAGAMENTOS", "Registre os valores efetivamente pagos nas respectivas competências (mês da solicitação). "
-              "Sem valor na competência, informe R$ 0,00.")
+              "Sem pagamento na competência: R$ 0,00 ou, com todo o histórico conferido, a data em J3.")
 
 
 def identificador(valor) -> object:
@@ -51,10 +51,12 @@ def _situacao() -> str:
         (f'{m}$B$4<>"Financeiro"', "Este bloco se aplica somente ao método Financeiro."),
         ('COUNTIF($R$2:$R$73,"REVISAR")>0', "Pendente: revise as linhas marcadas REVISAR na coluna R."),
         ('$R$76<>"Sim"', "Pendente: responda a confirmação da linha 76."),
-        ('cobertura_temporal!$B$13<>CONTROLE!$B$3', "Pendente: informe a data de corte em cobertura_temporal!B13 (financeiro conferido até)."),
+        ('cobertura_temporal!$B$13<>CONTROLE!$B$3', "Pendente: informe em J3 (histórico financeiro conferido até) a mesma data do corte."),
         (f'OR({m}$W$49<>1,{m}$AL$19<>1)', "Pendente: complete a data e as quantidades em CICLO_EM_EXECUCAO."),
         (f'{m}$AL$17<>1', "Pendente: confira aditivos e ajustes e responda a linha 77."),
         (f'N({m}$AL$6)>N({m}$AL$11)', "Pendente: o saldo comprometido supera o saldo disponível."),
+        (f'{m}$CF$8="DIVERGENTE"', "Pendente: pagos, não pagos, deduções e saldo não fecham. Veja a diferença em RESULTADOS."),
+        (f'{m}$CF$8="INDISPONIVEL"', "Pendente: faltam elementos para comparar a execução com o consumo físico. Confira abertura, quantidades e datas."),
     )
     f = "".join(f'IF({c},"{t}",' for c, t in condicoes)
     return (f'={f}"Pendente: confira datas, pagamentos posteriores ao corte e a base escolhida em CONTROLE."'

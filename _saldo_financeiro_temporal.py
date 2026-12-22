@@ -100,7 +100,7 @@ def recompor_saldo_ao_corte(wb,pos,corte,*,confirmacao_comum=False,detalhar=Fals
     itens={_id(x.get("item")):x for x in pos.get("itens") or []}
     if len(itens)!=len(pos.get("itens") or []) or not itens:
         raise ValueError("Itens da fotografia ausentes ou duplicados.")
-    total=base=qtd=Decimal(0); vistos=set(); detalhes=[]
+    total=base=qtd=Decimal(0); vistos=set(); detalhes=[]; por_item={}
     a=wb["aditivos"]
     from _precisao_quantidades import casas_quantidade, quantidade
     casas=casas_quantidade(wb); folga=Decimal(".0000001") if casas>2 else Decimal(".00005")
@@ -131,6 +131,7 @@ def recompor_saldo_ao_corte(wb,pos,corte,*,confirmacao_comum=False,detalhar=Fals
             q=quantidade(q+mov-c,casas)
         if q<0:
             raise ValueError("Consumo supera disponibilidade após movimentos.")
+        por_item[ident]=q
         b=moeda(q*preco);base+=b;qtd+=q
         if nova:
             vu=_numero_exato(item.get("vu_atualizado"))
@@ -154,4 +155,4 @@ def recompor_saldo_ao_corte(wb,pos,corte,*,confirmacao_comum=False,detalhar=Fals
     return {"saldo":float(total),"saldo_base":float(base),"quantidade":float(quantidade(qtd,max(casas,4))),
             "fonte_saldo":"posição atual" if foto==corte else "posição anterior + movimentos − consumo comprovado",
             "data_fotografia":foto.isoformat(),"data_saldo":corte.isoformat(),
-            **({"itens":detalhes} if detalhar else {})}
+            **({"itens":detalhes} if detalhar else {"quantidade_por_item":por_item})}

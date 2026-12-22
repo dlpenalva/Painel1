@@ -4,6 +4,33 @@ Regras permanentes. Nenhuma correção, refatoração ou otimização pode elimi
 ou descaracterizá-las; mudança só com decisão expressa da liderança técnica,
 registrada aqui. Cada regra é protegida por testes automatizados permanentes.
 
+# Parte A — Princípios de desenvolvimento
+
+Dizem como o sistema pode ser alterado. Não são regras do contrato: não criam
+direito, valor, prazo ou premissa econômica.
+
+## PD-1 — Fundamentação obrigatória (decisão expressa, 12.43)
+
+1. É proibido inventar premissas, regras financeiras, tolerâncias, quantidades,
+   datas ou exceções para reproduzir um resultado.
+2. Planilha externa, instrumento publicado ou VTA estimado são dados a conferir.
+   Podem estar incorretos e nunca são, por si sós, o resultado esperado.
+3. Teste anterior, documento do próprio desenvolvimento e comportamento legado
+   não bastam para comprovar a validade econômica de uma regra.
+4. Toda alteração com repercussão econômica registra: regra aplicada;
+   fundamentação; referência documental existente; arquivo, função ou fórmula;
+   comportamento anterior e posterior; premissas a confirmar. Referência não se
+   inventa.
+5. Sem fundamentação localizada, isso é declarado e a decisão fica com a área de
+   negócio; o sistema não a supre por suposição.
+6. Faltando elementos, o resultado é indisponível, com motivo e orientação. Os
+   resultados independentes que forem válidos permanecem visíveis.
+
+A diretriz vale para mudanças a partir da 12.43. Ela não atesta as regras
+anteriores: o que não tiver referência localizada continua sujeito a confirmação.
+
+# Parte B — Regras econômicas e de apuração
+
 ## RP-1 — Retroativo potencial dos Pedidos de Compra (12.36 / Coleta 12.17)
 
 **Metodologia.** A incorporação prudencial do retroativo potencial ao Valor Total
@@ -261,9 +288,26 @@ altera o VTA. Coletas antigas com valores digitados em `F/H/J/L` continuam aceit
 a leitura aponta as células e preserva os dados.
 
 **Bloco M:R do financeiro.** Opcional. O identificador técnico é a última linha do
-cabeçalho. `M74` informa o que falta, a partir das condições já exigidas em
-`MEMORIA_RESULTADOS!AL9` — inclusive `cobertura_temporal!B13` igual ao corte.
-Saldo comprometido é parte do saldo disponível, não parcela do VTA.
+cabeçalho. `M74` informa o que falta, a partir das condições exigidas em
+`MEMORIA_RESULTADOS!AL9`. Saldo comprometido é parte do saldo disponível, não
+parcela do VTA. Preencher o bloco não dispensa a conferência econômica (RP-11).
+
+**Confirmação do histórico financeiro.** É digitada em `financeiro!J3`, ao lado
+das competências. `cobertura_temporal!B13` passa a ser fórmula que só repete J3:
+há uma única fonte. A declaração vale até a data escrita; mudar o corte não a
+altera nem cria outra. Mês em branco continua em branco. Coleta anterior, sem o
+quadro, é lida por B13; se J3 e B13 divergirem, o histórico não é considerado
+confirmado. Módulo: `_confirmacao_cobertura_1243.py`.
+
+**Folga do método Itens (0,005 → 0,0000001).** Correção técnica com efeito
+prático. A folga 0,005 entrou no commit `b3fc882` (12.33), quando as quantidades
+eram gravadas com duas casas: era metade da última casa. Com a precisão integral
+resta só o resíduo binário. Efeito: diferença física de até 0,005 unidade, antes
+aceita, passa a ser apontada. Não se aplica a reais, que seguem ao centavo.
+A confirmar pela área de negócio: não foi localizada norma que admita folga física.
+
+**Atalhos.** `itens_Remanesc!F1` leva à conferência opcional com o SAP (`BQ`) e
+`BU1` volta às quantidades. São links internos, sem macro.
 
 **CONTROLE.** Linha 20 vazia; Orientador em `A21:H50`. As confirmações passam de
 `G28/G29` para `G29/G30`; a leitura (`coordenada_controle`) reconhece os dois
@@ -273,4 +317,54 @@ layouts.
 regra) para orientar datas e referências: `financeiro!C2:C73`, `parametros!H3:H6` e
 `I2:I6`, e as colunas de quantidade e de cálculo de `itens_Remanesc`.
 
-Testes: `tests/test_precisao_alertas_1243.py`.
+Testes: `tests/test_precisao_alertas_1243.py`; precisão literal de cada célula em
+`tests/_precisao_literal_1243.py`.
+
+## RP-11 — Conferência econômica do bloco M:R (12.43 / Coleta 12.24)
+
+**Regra.** Usar o bloco opcional do financeiro não afasta a conferência entre o
+que foi pago, o que não foi pago, o que foi deduzido e o saldo físico. A
+comparação é feita ao centavo, sem folga, e em uma única base por vez.
+
+| Situação | Comparação |
+|---|---|
+| C1, sem reajuste anterior nem movimento | pago + não pago + deduções + saldo a preço original = contrato original |
+| C2 a C4, reajuste anterior ou movimento | execução informada desde a abertura do ciclo = consumo físico no mesmo período, ao preço então pago |
+| C0 ou último VTA formalizado | não se aplica, como já ocorria no caminho sem M:R |
+
+**Parcelas.** Principal pago (C); principal executado e não pago (M), sem o
+reajuste; dedução definitiva (O), que explica a execução mas não entra no VTA;
+saldo físico, com os movimentos registrados entre a posição e o corte. O
+comprometido (P) já está no saldo: é exibido e não é somado. Complemento
+histórico (`R77`) e ajuste autorizado (`R78`) não explicam execução faltante.
+
+**Resultado.** `OK`: prossegue. `DIVERGENTE`: VTA não emitido, com parcelas e
+diferença em `RESULTADOS`; o retroativo, que depende só dos pagamentos, permanece.
+`INDISPONIVEL`: falta elemento (abertura do ciclo, posição, cobertura) e nada é
+presumido.
+
+**Fundamentação.** A igualdade decorre da definição das parcelas: o executado foi
+pago, está pendente ou foi definitivamente deduzido; o não executado é saldo.
+Referências internas: `docs/SOLUCAO_2_PAGAMENTO_PENDENTE.md` (P + G + N = B),
+proposta feita para Itens e, portanto, não suficiente sozinha; seção
+“Reconciliação na data de corte” deste documento, que já a exigia sem o bloco.
+Não foi localizada norma ou cláusula contratual que a enuncie.
+
+**Onde.** `_conferencia_mr_1243.py`; `MEMORIA_RESULTADOS!CF1:CF10` e `AL9`;
+`_financeiro_pendente_1214.py`.
+
+**Antes e depois.** Antes, um zero em M ou um comprometido em P bastava para
+emitir o VTA com diferença não explicada (contrato sintético de R$ 10.000,00 com
+R$ 100,00 faltantes: R$ 10.790,00). Agora fica indisponível e mostra os R$ 100,00.
+Casos em que as parcelas fecham mantêm o mesmo VTA.
+
+**Premissas a confirmar pela área de negócio.**
+
+1. A dedução (O) refere-se a serviço executado cuja quantidade saiu do saldo. Se a
+   quantidade voltou ao saldo, a conferência aponta a diferença.
+2. Em C2 a C4, valores anteriores à abertura do ciclo não são provados por esta
+   conferência, como já ocorria no caminho sem M:R.
+3. Abertura no meio do mês: pagamentos são mensais e a fotografia é do dia; a
+   comparação pode divergir sem erro econômico, e o VTA fica indisponível.
+
+Testes: `tests/test_conferencia_mr_1243.py`.

@@ -7,7 +7,7 @@ resolução quando entradas e cache do Excel concordam (fail-closed).
 """
 from __future__ import annotations
 
-from _camada_1243 import sem_precisao
+from _precisao_literal_1243 import conferir
 import io
 from datetime import date
 
@@ -63,7 +63,7 @@ def test_travas_1233_so_cedem_com_a_prova_1236(gerada):
         assert f"$BI${k + 5}<>TRUE)" in m["BF4"].value
     assert "$BI$4<>TRUE)" in m["BF9"].value
     assert m["BF10"].value.count("$BG$2:$BG$200") == 1  # E7 continua bloqueando ERRO
-    assert sem_precisao(m["BG2"].value) == sem_precisao(tt.formula_e7(2))
+    conferir("MEMORIA_RESULTADOS", "BG2", m["BG2"].value, tt.formula_e7(2))
     assert '"RECONSTRUIDO","ERRO"' in m["BG2"].value
 
 
@@ -79,7 +79,8 @@ def test_consumidores_da_quantidade_contratada_usam_a_vigente(gerada):
     assert "MEMORIA_RESULTADOS!$BN2" in it["Q2"].value and "MEMORIA_RESULTADOS!$BN2" in it["V2"].value
     assert "$BN$2:$BN$200" in m["BA2"].value
     # QTD_REM_OFICIAL soma todos os itens (a forma 12.35 com N(intervalo) só lia o item 1).
-    assert sem_precisao(m["B33"].value) == sem_precisao(tt.B33_1236) and "N($BN" not in m["B33"].value
+    conferir("MEMORIA_RESULTADOS", "B33", m["B33"].value, tt.B33_1236)
+    assert "N($BN" not in m["B33"].value
     assert m["BO2"].value == '=IF(itens_Consumidos!$A2="","",MAX(N($BN2)-N(itens_Consumidos!$O2),0))'
     assert m["BN2"].value.startswith('=IF(OR(itens_Consumidos!$A2="",itens_Consumidos!$B2=""),"",')
 

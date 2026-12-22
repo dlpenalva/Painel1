@@ -114,7 +114,7 @@ def test_financeiro_pendente_excel_python(tmp_path):
     wb=load_workbook(BytesIO(gerar_coleta_oficial_preenchida(_dados(1))))
     _preencher(wb,1,ROTULO_PRINCIPAL,300)
     wb["CONTROLE"]["G17"]=HISTORICO
-    wb["cobertura_temporal"]["B13"]=date(2024,12,31)
+    wb["financeiro"]["J3"]=date(2024,12,31)  # 12.43: confirmação junto às competências
     f=wb["financeiro"]
     for r in range(2,74):
         d=f.cell(r,1).value

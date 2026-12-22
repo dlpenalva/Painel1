@@ -89,7 +89,8 @@ def test_aba_executiva_gerada_nao_tem_motor_de_calculo(coleta_bytes):
                     assert funcao + "(" not in corpo, f"RESULTADOS!{c.coordinate} usa {funcao}"
     mem = wb["MEMORIA_RESULTADOS"]
     assert mem.column_dimensions["AL"].hidden
-    assert mem["AL20"].value == '=IF($AL$9="OK",ROUND($AL$3-$AL$10,2),"")'
+    # 12.43: na divergência do bloco M:R o retroativo (só pagamentos) permanece visível.
+    assert mem["AL20"].value == '=IF(OR($AL$9="OK",$CF$8="DIVERGENTE"),ROUND($AL$3-$AL$10,2),"")'
     assert mem["AL21"].value == '=IF(ISNUMBER(VTA_FINAL),SUM(itens_Consumidos!$AO$2:$AO$6),"")'
     assert mem["AL22"].value == (
         '=IF(AND(ISNUMBER(RESULTADOS!B9),ISNUMBER(RESULTADOS!D9)),'

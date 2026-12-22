@@ -362,7 +362,8 @@ def ler_conferencia_financeira(wb):
     # em um segundo VTA. O bloqueio da composição não apaga a evidência.
     inicio=_data(p["C2"].value)
     corte=_data(c["B3"].value)
-    conf=_data(wb["cobertura_temporal"]["B13"].value) if "cobertura_temporal" in wb.sheetnames else None
+    from _confirmacao_cobertura_1243 import data_confirmada
+    conf=data_confirmada(wb)
     regs=[]
     from _fator_anterior_preservado import fatores_da_apuracao, fator_anterior
     base_fatores=fatores_da_apuracao(wb)

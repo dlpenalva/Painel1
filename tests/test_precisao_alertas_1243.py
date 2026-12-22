@@ -19,6 +19,7 @@ from _coleta_oficial import obter_coleta_oficial_bytes
 from _financeiro_complementar_1243 import ROTULOS, TITULO, identificador
 from _financeiro_pendente_1214 import HEADERS
 from _layout_controle_1243 import coordenada_controle, deslocar_formula
+from _precisao_literal_1243 import CELULAS, TABELA, conferir, precisao
 
 nativo = pytest.mark.skipif(os.environ.get("RUN_EXCEL_INTEGRATION") != "1",
                             reason="defina RUN_EXCEL_INTEGRATION=1 para executar o Excel COM")
@@ -50,9 +51,29 @@ def test_nenhuma_quantidade_arredondada_a_duas_casas(coleta):
     assert pq.precisao_integral(coleta) and pq.tolerancia_quantidade(coleta) == pq.RESIDUO_QTD
     for ws, a in ((coleta["itens_Remanesc"], "E2"), (c, "C13"), (p, "K2")):
         assert ws[a].number_format == "#,##0.00########"
-    # Valores em reais continuam ao centavo.
-    assert coleta["itens_Remanesc"]["F2"].value.endswith(",2))") or ",2)" in coleta["itens_Remanesc"]["F2"].value
-    assert ",2)" in c["G13"].value
+    # Valores em reais continuam ao centavo, literalmente.
+    assert precisao(coleta["itens_Remanesc"]["F2"].value) == ("2", "")
+    assert precisao(c["G13"].value) == ("2", "") and precisao(c["F13"].value) == ("2", "")
+
+
+def test_precisao_literal_de_cada_celula(coleta):
+    for (aba, col), (ini, fim, casas, folgas) in TABELA.items():
+        for r in range(ini, fim + 1):
+            assert precisao(coleta[aba][f"{col}{r}"].value) == (casas, folgas), (aba, col, r)
+    for (aba, cel), declarada in CELULAS.items():
+        assert precisao(coleta[aba][cel].value) == declarada, (aba, cel)
+
+
+@pytest.mark.parametrize("aba,cel,de,para", [
+    ("MEMORIA_RESULTADOS", "BB2", "0.0000001", "0.005"), ("MEMORIA_RESULTADOS", "BG2", "0.0000001", "0.005"),
+    ("itens_Remanesc", "BK2", ",10)", ",2)"), ("itens_Remanesc", "BL2", ",2)", ",10)"),
+    ("MEMORIA_RESULTADOS", "B33", ",10)", ",2)"), ("MEMORIA_RESULTADOS", "T52", ",10)", ",4)")])
+def test_conferencia_literal_detecta_regressao(coleta, aba, cel, de, para):
+    """A normalização anterior aprovava todas estas trocas."""
+    original = coleta[aba][cel].value
+    conferir(aba, cel, original, original)
+    with pytest.raises(AssertionError):
+        conferir(aba, cel, original.replace(de, para, 1), original)
 
 
 def test_coleta_anterior_mantem_a_folga_de_duas_casas():

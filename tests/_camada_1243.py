@@ -5,16 +5,6 @@ from __future__ import annotations
 import re
 
 
-def sem_precisao(formula):
-    """Neutraliza casas de quantidade e folga física (2/4 -> 10; 0.005 -> 0.0000001).
-
-    Aplicar nos DOIS lados. Os valores exatos são provados em
-    ``test_precisao_alertas_1243.py``."""
-    if not isinstance(formula, str):
-        return formula
-    return re.sub(r"(?<![\d.])0\.(?:005|0000001)(?!\d)", "TOL", re.sub(r",(?:2|4|10)\)", ",N)", formula))
-
-
 def controle_1242(formula):
     """CONTROLE!G29/G30 (12.24) -> G28/G29 (12.23)."""
     if not isinstance(formula, str):

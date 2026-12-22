@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import re
-from _camada_1243 import sem_precisao
 import io
 import os
 import tempfile
@@ -389,8 +388,10 @@ def test_ciclo_em_execucao_prevalece_com_a_regra_da_coleta_115(coleta_runtime):
         f'IF(NOT(ISNUMBER({FOTO_ATUAL_ESPERADA})),"",'
         + ABERTURA_CICLO_ATUAL_COLETA_115.replace("INT($F$3)", f"INT({FOTO_ATUAL_ESPERADA})") + ")"
     )
-    assert sem_precisao(f"IF(ISNUMBER({abertura}),$C$3,") in sem_precisao(ws["P13"].value)
-    assert sem_precisao(f"IF(P13=$C$3,{abertura},") in sem_precisao(ws["B13"].value)
+    # 12.43: as quantidades da abertura a exatas 10 casas (texto literal).
+    abertura = abertura.replace(",2)", ",10)")
+    assert f"IF(ISNUMBER({abertura}),$C$3," in ws["P13"].value
+    assert f"IF(P13=$C$3,{abertura}," in ws["B13"].value
     # Referencia anterior: mesma convencao de QTD_REM_ABERTURA (aditivos do
     # proprio Ck com efeito ate a data da fotografia, uma unica vez).
     assert 'aditivos!$C$2:$C$200,P13,aditivos!$B$2:$B$200,"<"&(INT(Q13)+1)' in ws["B13"].value

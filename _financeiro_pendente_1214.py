@@ -215,6 +215,7 @@ def ler_financeiro_pendente(wb, leitura):
         return {}
     def falha(msg,**dados):
         return {**dados,"ativo":True,"disponivel":False,"motivo":msg}
+    from _confirmacao_cobertura_1243 import data_confirmada
     c=wb["CONTROLE"]; m=wb["MEMORIA_RESULTADOS"]; p=wb["parametros"]
     corte=_data(c["B3"].value); inicio=_data(p["C2"].value)
     pos=leitura.get("ciclo_em_execucao") or {}
@@ -223,9 +224,9 @@ def ler_financeiro_pendente(wb, leitura):
             or m["T48"].value!=0 or m["T58"].value!=0
             or not pos.get("valido") or not pos.get("completo")
             or not _data(pos.get("data_posicao")) or _data(pos.get("data_posicao"))>corte or pos.get("ciclo")!=c["B2"].value
-            or _data(wb["cobertura_temporal"]["B13"].value)!=corte):
+            or data_confirmada(wb)!=corte):
         return falha("Exige Financeiro, confirmação explícita, cobertura e posição itemizada no corte, com aditivos e ajustes comprovados, quando existentes.")
-    registros=[]; pagos=[]
+    registros=[]; pagos=[]; execucoes=[]
     from _fator_anterior_preservado import fatores_da_apuracao, fator_anterior
     base_fatores=fatores_da_apuracao(wb)
     from _precisao_quantidades import casas_quantidade
@@ -239,6 +240,8 @@ def ler_financeiro_pendente(wb, leitura):
                 return falha(f"Competência paga fora da referência na linha {r}.")
             calculado=valor_financeiro_comprovado(pago,fator,efeito,atu,delta,fator_anterior(base_fatores,d,ws.cell(r,2).value)) if not _vazio(pago) else (None if atu in (None,"",0) and delta in (None,"",0) else "inconsistente")
             pagos.append((d,pago,calculado))
+            if not _vazio(pago):
+                execucoes.append(dict(data=d,total=moeda(pago)))
             if r not in preenchidas:
                 continue
             if not d or d.day!=1 or not inicio<=d<=corte:
@@ -258,12 +261,23 @@ def ler_financeiro_pendente(wb, leitura):
             if marca=="Sim" and (not _num(fator) or abs(Decimal(str(fator))-f)>Decimal("0.0000000001")):
                 return falha(f"Fator divergente na linha {r}.")
             registros.append(dict(linha=r,ciclo=ciclo,principal=n,glosa=g,comprometido=comp,fator=f))
+            execucoes.append(dict(data=d,total=n+g))
         execucao=execucao_na_referencia(pagos,inicio,corte,corte,abertura=False)
         if execucao is None:
             return falha("Cobertura financeira ou valores pagos inconsistentes.")
         from _saldo_financeiro_temporal import recompor_saldo_ao_corte
         saldo_apurado=recompor_saldo_ao_corte(wb,pos,corte)
         saldo=saldo_apurado["saldo"]
+        # 12.43: conferência equivalente à do caminho principal (ver _conferencia_mr_1243).
+        from _conferencia_mr_1243 import MARCADOR as MR,conferir_mr
+        conferencia=conferir_mr(wb,pos,corte,execucoes,saldo_apurado.pop("quantidade_por_item"),
+                                tem_aditivos=bool(movimentos.get("quantidade_aditivos")))
+        if conferencia["status"]!="OK":
+            # O retroativo reconhecido depende só dos pagamentos comprovados: permanece.
+            return falha(conferencia["motivo"],conferencia_mr=conferencia,
+                         retroativo_reconhecido=float(moeda(execucao["atualizado"]-execucao["pago"])))
+        if m["CF1"].value==MR and m["CF8"].value!="OK":
+            return falha("Conferência Excel × Python divergente no bloco complementar do financeiro.",conferencia_mr=conferencia)
         apurado=compor_financeiro_por_competencia(pago=execucao["pago"],pago_atualizado=execucao["atualizado"],registros=registros,saldo=saldo)
         if not apurado.get("disponivel"):
             return falha(apurado.get("motivo"),**{k:v for k,v in apurado.items() if k not in ("motivo","disponivel")})
@@ -271,6 +285,7 @@ def ler_financeiro_pendente(wb, leitura):
         quantidade=Decimal(str(saldo_apurado["quantidade"]))
         apurado.update(saldo_base=float(saldo_base),quantidade=float(quantidade),ativo=True,**movimentos)
         apurado.update({k:v for k,v in saldo_apurado.items() if k not in ("saldo","saldo_base","quantidade")})
+        apurado["conferencia_mr"]=conferencia
         apurado["impacto_futuro_acumulado"]=float(moeda(saldo)-saldo_base)
         apurado["vta"]=float(moeda(apurado["vta"])+moeda(movimentos["movimentos_liquidos"]))
         if apurado["vta"]<0:

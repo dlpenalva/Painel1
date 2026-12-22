@@ -6,8 +6,10 @@ completos ficam em test_economia_independente_libreoffice.py (opt-in).
 """
 from __future__ import annotations
 
-from _camada_1243 import controle_1242, sem_precisao
+from _camada_1243 import controle_1242
+from _precisao_literal_1243 import conferir
 import io
+import os
 from datetime import date
 
 import pytest
@@ -18,8 +20,14 @@ from _coleta_oficial import obter_coleta_oficial_bytes
 
 
 @pytest.fixture(scope="module")
-def gerada():
-    return load_workbook(io.BytesIO(obter_coleta_oficial_bytes()))
+def bruto():
+    return obter_coleta_oficial_bytes()
+
+
+@pytest.fixture(scope="module")
+def gerada(bruto):
+    """Somente leitura: teste que escreve abre a própria cópia de ``bruto``."""
+    return load_workbook(io.BytesIO(bruto))
 
 
 # ------------------------------------------------------------ estrutura XLS
@@ -27,7 +35,7 @@ def test_travas_instaladas_e_b26_envolvido(gerada):
     m = gerada["MEMORIA_RESULTADOS"]
     assert m["BF1"].value == tv.MARCADOR
     for cel, f in tv._formulas().items():
-        assert sem_precisao(controle_1242(m[cel].value)) == sem_precisao(f), cel
+        conferir("MEMORIA_RESULTADOS", cel, controle_1242(m[cel].value), f)
     assert m["B26"].value.startswith('=IF($BF$5="BLOQUEADO","",')
     assert m["E26"].value.startswith('=IF($BF$5="BLOQUEADO",')
     assert m.column_dimensions["BF"].hidden
@@ -43,10 +51,14 @@ def test_trava_e1_nao_confunde_zero_com_ausencia(gerada):
     assert "D35=0" not in e1 and "D32=0" not in e1
 
 
-def test_instalacao_idempotente_e_area_reservada(gerada):
-    antes = gerada["MEMORIA_RESULTADOS"]["B26"].value
-    tv.instalar_travas_economicas(gerada)
-    assert gerada["MEMORIA_RESULTADOS"]["B26"].value == antes
+def test_instalacao_idempotente_e_area_reservada(bruto):
+    # Cópia própria: este teste escreve no livro e não pode alterar a fixture.
+    propria = load_workbook(io.BytesIO(bruto))
+    fotografia = lambda wb: {(ws.title, c.coordinate): c.value for ws in wb for row in ws.iter_rows() for c in row
+                             if c.value is not None}
+    antes = fotografia(propria)
+    tv.instalar_travas_economicas(propria)
+    assert fotografia(propria) == antes
     wb = Workbook()
     m = wb.active
     m.title = "MEMORIA_RESULTADOS"
@@ -63,8 +75,16 @@ def test_a2_itens_sem_pagamento_nao_rotula_reconhecido(gerada):
 
 def test_a4_composicao_incremental_na_aba_tecnica(gerada):
     d = gerada["RESULTADOS_DETALHE"]
-    for cel in ("A83", "B83", "A84", "B84", "A85", "B85"):
-        assert d[cel].value.startswith('=IF(MEMORIA_RESULTADOS!$BF$8="INCREMENTAL",')
+    incremental = 'IF(MEMORIA_RESULTADOS!$BF$8="INCREMENTAL",'
+    for cel in ("A83", "B83", "B84", "A85", "B85"):
+        assert d[cel].value.startswith("=" + incremental), cel
+    # A84: desde a 12.36 (RP-1) o rótulo do potencial de PCs vem por fora, mas só
+    # fora do modo INCREMENTAL e com as quatro condições juntas. No INCREMENTAL a
+    # primeira condição é falsa e vale o rótulo do impacto elegível.
+    externo = ('=IF(AND(MEMORIA_RESULTADOS!$B$4="PCs",MEMORIA_RESULTADOS!$BF$8<>"INCREMENTAL",'
+               'N(MEMORIA_RESULTADOS!$AL$2)=0,N(MEMORIA_RESULTADOS!$BP$4)>0),'
+               '"(+) Retroativo potencial adicional — POTENCIAL",')
+    assert d["A84"].value.startswith(externo + incremental + '"(+) Impacto elegível do reajuste",')
     # Sem cálculo novo na aba executiva RESULTADOS (contrato homologado).
     for cel in ("D17", "D18", "D19"):
         v = gerada["RESULTADOS"][cel].value
@@ -244,3 +264,28 @@ def test_a3_itens_retroativo_pela_regra_homologada():
     assert _retro_itens_homologado(leitura, {"ajustes_execucao_resumo": {"aplicados": ["C1"]}}, ciclos) is None
     ciclos[0]["fator_acumulado"] = None
     assert _retro_itens_homologado(leitura, {}, ciclos) is None  # sem fator: fecha
+
+
+@pytest.mark.skipif(os.environ.get("RUN_EXCEL_INTEGRATION") != "1", reason="Excel COM opt-in")
+def test_nativo_a84_por_modo(bruto, tmp_path):
+    """Comportamento efetivo da fórmula entregue em RESULTADOS_DETALHE!A84."""
+    from _excel_com import recalcular
+
+    formula = load_workbook(io.BytesIO(bruto))["RESULTADOS_DETALHE"]["A84"].value
+    casos = [("PCs", "INCREMENTAL", 0, 50, "(+) Impacto elegível do reajuste"),
+             ("PCs", "", 0, 50, "(+) Retroativo potencial adicional — POTENCIAL"),
+             ("PCs", "", 0, 0, "(+) Retroativo potencial — POTENCIAL"),
+             ("Financeiro", "", 2, 0, "(+) Retroativos reconhecido e potencial"),
+             ("Financeiro", "INCREMENTAL", 2, 0, "(+) Impacto elegível do reajuste"),
+             ("Financeiro", "", 0, 0, "(+) Ajustes ainda devidos")]
+    wb = Workbook()
+    saida = wb.active
+    for i, (metodo, modo, al2, bp4, _) in enumerate(casos, 1):
+        m = wb.create_sheet(f"M{i}")
+        m["B4"], m["BF8"], m["AL2"], m["BP4"] = metodo, modo, al2, bp4
+        saida[f"A{i}"] = formula.replace("MEMORIA_RESULTADOS!", f"M{i}!")
+    destino = tmp_path / "a84.xlsx"
+    wb.save(destino)
+    recalcular(destino)
+    lida = load_workbook(destino, data_only=True).worksheets[0]
+    assert [lida[f"A{i}"].value for i in range(1, 7)] == [c[-1] for c in casos]

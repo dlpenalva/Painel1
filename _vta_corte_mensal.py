@@ -48,7 +48,7 @@ def instalar_corte_mensal(wb):
                  f'({datas}<=CONTROLE!B3)*($AK$2:$AK$73<>"VALIDO")),1),"")')
     m["BT11"] = ('=IF(AND($BT$2,$BD$2="BLOQUEADO",NOT(ISNUMBER($BT$3))),'
                  '"CORREÇÃO NECESSÁRIA — VTA sem cobertura financeira comprovada. Confira as competências desde '
-                 'o início do contrato em financeiro e o alcance dos registros em cobertura_temporal. "&'
+                 'o início do contrato em financeiro: informe R$ 0,00 em cada competência sem pagamento ou, após conferir todo o histórico, a data em financeiro!J3. "&'
                  'IF(ISNUMBER($BT$13),"Confira a competência "&TEXT($BT$13,"mm/aaaa")&". ","")&"'
                  'Se houver VTA já formalizado, confira a opção correspondente em CONTROLE.","")')
     m["BT14"] = ('=IF(AND($BT$9>0,$BD$2="BLOQUEADO"),'

@@ -15,7 +15,7 @@ homologado permanece intacto):
 """
 from __future__ import annotations
 
-from _camada_1243 import sem_precisao
+from _precisao_literal_1243 import conferir
 import io
 import sys
 from pathlib import Path
@@ -261,10 +261,9 @@ def test_caso_e_quantidades_da_abertura_nao_foram_tocadas(wb_runtime, wb_templat
     template = wb_template["posicao_contratual"]
     for coluna in ("G", "K", "O", "S", "W", "Y", "AL"):
         for linha in (2, 50, 200):
-            assert (
-                sem_precisao(runtime[f"{coluna}{linha}"].value)
-                == sem_precisao(template[f"{coluna}{linha}"].value)
-            )  # 12.43: mesma fórmula, sem arredondar a quantidade a 2 casas
+            # 12.43: mesma fórmula, com a quantidade a 10 casas (valor literal).
+            conferir("posicao_contratual", f"{coluna}{linha}",
+                     runtime[f"{coluna}{linha}"].value, template[f"{coluna}{linha}"].value)
 
 
 # --------------------------------------------------------------------------- #

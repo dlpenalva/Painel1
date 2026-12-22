@@ -186,14 +186,14 @@ def _itens_remanesc(wb) -> None:
             + " A data está no título da coluna. Não use aqui o saldo atual: ele vai em CICLO_EM_EXECUCAO.")
     for col, (_q, _v, ciclo) in AUTOMATICAS.items():
         ws[f"{col}1"] = (f'="VALOR REMANESCENTE - {ciclo}"&CHAR(10)&"Calculado automaticamente"'
-                         f'&CHAR(10)&"(não digite)"')
+                         f'&CHAR(10)&"(não digite)"' + ('&CHAR(10)&"► CLIQUE: conferir com o SAP (opcional, coluna BQ)"' if col == "F" else ""))
         _dv(ws, f"{col}2:{col}200", "Cálculo automático",
             "Quantidade de referência x valor unitário atualizado do ciclo. Não digite aqui. Para comparar com o "
             f"saldo do SAP ou de outro sistema, use a coluna {COL_INFORMADO} e indique a base de preço.")
         for r in range(2, 201):
             f = copy(ws[f"{col}{r}"].font)
             ws[f"{col}{r}"].font = Font(name=f.name, size=f.sz, bold=f.b, italic=True, color="FF5F6B76")
-    ws.row_dimensions[1].height = max(ws.row_dimensions[1].height or 0, 92)
+    ws.row_dimensions[1].height = max(ws.row_dimensions[1].height or 0, 118)
 
     def soma(col):
         return f'IF(COUNT(${col}$2:${col}$200)=0,"",CHAR(10)&"Total: R$ "&TEXT(SUM(${col}$2:${col}$200),"#.##0,00"))'
@@ -246,6 +246,24 @@ def _itens_remanesc(wb) -> None:
     p.formatColumns = p.formatRows = False
 
 
+def _navegacao(wb) -> None:
+    """Atalhos internos (sem macro): F1 -> BQ1 e BU1 -> F1. Não move colunas."""
+    from copy import copy
+    from openpyxl.worksheet.hyperlink import Hyperlink
+
+    ws = wb["itens_Remanesc"]
+    if ws["BU1"].value is not None:
+        raise ValueError("itens_Remanesc!BU1 ocupada; atalho de retorno não aplicado.")
+    ws["BU1"] = "◄ CLIQUE: voltar às quantidades (coluna F)"
+    ws["BU1"]._style = copy(ws["BT1"]._style)
+    ws.column_dimensions["BU"].width = 24
+    for origem, destino, dica in (("F1", "BQ1", "Ir para a conferência opcional do saldo do SAP"),
+                                  ("BU1", "F1", "Voltar às quantidades do ciclo")):
+        estilo = copy(ws[origem]._style)
+        ws[origem].hyperlink = Hyperlink(ref=origem, location=f"itens_Remanesc!{destino}", tooltip=dica)
+        ws[origem]._style = estilo
+
+
 def _parametros(wb) -> None:
     ws = wb["parametros"]
     _dv(ws, "I2:I6", "Abertura física do ciclo",
@@ -263,6 +281,7 @@ def instalar_orientacao_saldos(wb) -> None:
     _resultados(wb)
     _ciclo(wb)
     _itens_remanesc(wb)
+    _navegacao(wb)
     _parametros(wb)
 
 
