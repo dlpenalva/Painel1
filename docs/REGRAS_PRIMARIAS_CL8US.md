@@ -204,3 +204,30 @@ Os IDs e as asserções independentes permanecem protegidos pela RP-9, incluindo
 os testes da competência mensal e de rejeição da Coleta 12.21. O oráculo
 independente, as guardas e os critérios do gate diferencial permanecem
 integralmente aplicáveis.
+### Reconciliação na data de corte
+
+A data da fotografia física permanece a data histórica exata. O pagamento
+mensal conserva a competência integral. A comparação entre abertura e corte
+é auxiliar e pode ficar indisponível para uma fotografia intermediária.
+
+No Financeiro C1, quando o pago e o saldo físico podem ser comparados a preços
+originais, conferir ao centavo se sua soma recompõe o valor original. Exigir
+cobertura das competências, posição válida na data do corte e compatibilidade
+da execução atualizada com os pagamentos e o retroativo. O VTA pela posição
+atual soma essa execução ao saldo atualizado no corte uma única vez. Uma
+diferença na base original requer conferência fiscal antes da formalização.
+Manter separados o retroativo calculado e o valor demonstrativo. Movimentos,
+deduções, ajustes e bases anteriormente formalizadas exigem suas provas próprias.
+
+### VTA oficial independente da aba GRAFICOS (12.42)
+
+GRAFICOS é apresentação. Nenhuma fórmula oficial lê a prévia de GRAFICOS:
+`BD7`, `BH4` e `BH5` usam o espelho `MEMORIA_RESULTADOS!BV:BZ`, gerado pelas
+mesmas funções do bloco 8, e o leitor Python confere o valor por `BZ8`. A prova
+econômica não muda: cobertura das competências, identidade A1 desde a abertura
+do ciclo vigente, execução igual a `D20 + B21` e, havendo aditivos, a prova
+específica `BH3`. No último VTA formalizado (`AT2`) permanece a exigência de
+comprovar a quantidade elegível na mudança de preço: fotografia na data do
+efeito, contagem confirmada, movimentos informados ou quantidade informada
+(`itens_Remanesc!BJ`). Célula vazia não equivale a zero. Testes permanentes:
+`tests/test_vta_financeiro_sem_graficos_1242.py`.

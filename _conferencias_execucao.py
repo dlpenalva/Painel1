@@ -127,6 +127,7 @@ def aplicar_conferencias(wb):
         det['B3'] = old
     # 12.38: reaplicar não remove o alerta da conferência econômica nem volta
     # D20 ao formato de data dependente do idioma (idempotência).
+    c13_mensal = wb["RESULTADOS"]["C13"].value if mem["BT1"].value == "POSICAO_CORTE_MENSAL" else None
     c13_1238 = str(wb['RESULTADOS']['C13'].value or '').startswith(PREFIXO_ALERTA_C13)
     d20_1238 = 'RIGHT("0"&DAY(' in str(wb['RESULTADOS']['D20'].value or '')
     for endereco, formula in FORMULAS_MENSAGENS_RESULTADOS.items():
@@ -140,6 +141,8 @@ def aplicar_conferencias(wb):
         wb["RESULTADOS"]["D20"] = preservar_trava_d20(wb["RESULTADOS"]["D20"].value, formula_observacao_vta())
     if c13_1238:
         wb['RESULTADOS']['C13'] = PREFIXO_ALERTA_C13 + str(wb['RESULTADOS']['C13'].value)[1:]
+    if c13_mensal:
+        wb["RESULTADOS"]["C13"] = c13_mensal
     if d20_1238:
         from _apresentacao_1238 import formula_data_neutra
         wb['RESULTADOS']['D20'] = formula_data_neutra(str(wb['RESULTADOS']['D20'].value))
@@ -234,7 +237,7 @@ CE_MOTIVOS = {
     "SEM_FOTO": "a fotografia física do ciclo vigente não foi informada ou é posterior à data de corte",
     "MOVIMENTOS": "há acréscimos ou supressões anteriores à fotografia (ou sem data); a quantidade contratada na data não é comparável sem reconstruir os movimentos",
     "BASES": "há reajuste anterior já formalizado: os valores informados estão em bases de preço distintas do consumo valorizado pelo VU original",
-    "COMPETENCIA": "a fotografia física não está no primeiro dia de uma competência; o Financeiro não separa os valores antes e depois da data",
+    "COMPETENCIA": "a fotografia é intermediária e os pagamentos são mensais. A comparação da abertura é apenas informativa",
     "ITENS": "as quantidades da fotografia ou os preços originais dos itens estão incompletos",
     "REGISTROS": "há PC ou competência com data ou valor inválido",
     "SEM_REGISTROS": "não há registro de execução financeira para comparar",

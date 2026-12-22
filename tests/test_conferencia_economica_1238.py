@@ -240,4 +240,4 @@ def test_r19_excel_diagnostico_compacto_e_aceito_no_upload():
     formula = wb["RESULTADOS"]["C13"].value
     assert 'IF(MEMORIA_RESULTADOS!$BQ$16="PENDENTE",' in formula
     assert "Possível origem da diferença" in formula and "WEB (Valor Global)" in formula
-    assert wb["CONTROLE"]["B16"].value == "12.22"
+    assert wb["CONTROLE"]["B16"].value == "12.23"

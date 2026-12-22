@@ -107,7 +107,8 @@ def _formula_execucao(r, financeiro):
             f'IF({M}$B$4="Itens",IFERROR({itens},""),{_corpo(financeiro)}))')
 
 
-# Sem dependência circular: no Financeiro, BD2/BD7/BH4/BH5 leem GRAFICOS
+# Sem dependência circular: no Financeiro, BD2/BD7/BH4/BH5 leem o espelho
+# MEMORIA_RESULTADOS!BV:BZ (12.42), que reproduz o ramo Financeiro de GRAFICOS
 # D/F/H/J 60–65, e T49/T23/D35 dependem de BD2. O Excel avalia todos os
 # argumentos de AND(); por isso o método é sempre testado num IF próprio, e o
 # ramo do Financeiro avalia só a fórmula 12.36 original.

@@ -26,7 +26,10 @@ def test_bd7_preserva_o_ramo_homologado(gerada):
     m = gerada["MEMORIA_RESULTADOS"]
     assert m["BH1"].value == fa.MARCADOR and m.column_dimensions["BH"].hidden
     bd7 = m["BD7"].value
-    assert bd7.startswith("=IF($BH$3,$BH$4,IFERROR(AND(ISNUMBER(GRAFICOS!$J$65),")
+    # 12.42: o ramo direto do C1 (BT2) envolve a forma homologada, e a prévia de
+    # GRAFICOS dá lugar ao espelho MEMORIA_RESULTADOS!BV:BZ (mesma prova).
+    from _vta_financeiro_sem_graficos import redirecionar
+    assert "IF($BH$3,$BH$4," + redirecionar(fa._PREFIXO_BD7)[1:] in bd7
     # A prova exige registros válidos, conferência da posição e a confirmação R77.
     for termo in ('COUNTIF($AO$2:$AO$200,"INVALIDO")=0', "$AL$18=1", 'financeiro!$R$77="Sim"',
                   '$B$24=""', '$B$25=""', 'aditivos!$P$2:$P$200,">0")=0'):
