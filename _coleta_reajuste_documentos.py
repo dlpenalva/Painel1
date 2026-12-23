@@ -860,7 +860,8 @@ def _processar_com_contexto(
     # Etapa 5b: campos oficiais nao-confiaveis (divergentes + dependentes) que os
     # 3 documentos liberados devem deixar em branco, sem adotar XLS nem Python.
     campos_nao_confiaveis = sorted(campos_nao_confiaveis_para_documentos(reconciliacao))
-    if (leitura.get("auditoria_c4_referencia") or {}).get("bloqueado"):
+    if ((leitura.get("auditoria_c4_referencia") or {}).get("bloqueado")
+            or resultado["conferencia_economica"].get("impede_formalizacao")):
         campos_nao_confiaveis = sorted(set(campos_nao_confiaveis) | {"VTA_FINAL"})
 
     travas_a3n = leitura.get("travas_economicas_1233") or {}

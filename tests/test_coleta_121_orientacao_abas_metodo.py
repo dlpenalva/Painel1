@@ -68,7 +68,11 @@ def test_posicoes_no_topo_de_cada_aba():
         for aba, (*_r, faixa, estado) in orient.ABAS.items():
             ws = wb[aba]
             assert faixa in {str(m) for m in ws.merged_cells.ranges}, aba
-            assert ws[estado].number_format == ";;;", aba
+            # 12.24: na Coleta gerada, L1 do financeiro é o título da coluna de avisos; o número do estado
+            # continua sem aparecer (o formato é só texto literal).
+            literal = wb is _gerado() and aba == "financeiro"
+            assert ws[estado].number_format == (
+                '"O que conferir nesta linha (automático)"' if literal else ";;;"), aba
             assert ws[faixa.split(":")[0]].alignment.wrap_text, aba
 
 
@@ -203,7 +207,10 @@ def test_regras_condicionais_existentes_preservadas():
         assert ("A2:L5001", '$L2="Nao"') in regras["itens_PC"]
         assert ("S3:S9", "N($S3)<>0") in regras["itens_PC"]
         assert ("S12:S18", "N($S12)<>0") in regras["itens_PC"]
-        assert len(regras["financeiro"]) == 2 + 4
+        # 12.43: na gerada, quatro realces de uso (M:P, N, avisos em L e a diferença em H17).
+        assert {("M2:P73", 'M2<>""'), ("N2:N73", 'N($M2)>0'), ("L2:L73", '$L2<>""'),
+                ("H17", 'AND($H$17<>"",RIGHT($H$17,13)<>"correspondem.")')} <= set(regras["financeiro"]) or not gerado
+        assert len(regras["financeiro"]) == 2 + 4 + 4 * gerado
         # Coleta 12.19: na Coleta gerada, o valor atualizado (F) de PC sem
         # efeito financeiro fica esmaecido (cálculo auxiliar, não considerado).
         assert (("F2:F5001", '$L2="Nao"') in regras["itens_PC"]) is gerado

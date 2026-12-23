@@ -431,3 +431,24 @@ def c13_corte_mensal(formula):
     return (f'=IF({m}$CF$9<>"",{m}$CF$9,IF({m}$CG$9<>"",{m}$CG$9,' + prefixo + formula[1:]
             + f')))))&IF({m}$BT$10<>"",CHAR(10)&{m}$BT$10,"")'
             f'&IF(AND({m}$B$4<>"Financeiro",{m}$CB$7<>""),CHAR(10)&{m}$CB$7,"")))')
+
+
+# 12.43 (RP-13): situação do VTA e quadro da conferência. Prefixos externos exatos;
+# a fórmula homologada segue intacta por dentro.
+_ANALISE_1243 = ('AND(ISNUMBER(VTA_FINAL),OR(G6="PENDENTE DE CONFIRMAÇÃO",G6="REVISE",'
+                 'AND(G6="BASE INSUFICIENTE",MEMORIA_RESULTADOS!$BQ$24)))')
+B8_1243 = f'=IF(NOT(ISNUMBER(VTA_FINAL)),"VTA INDISPONÍVEL",IF({_ANALISE_1243},"VTA EM ANÁLISE","VTA OFICIAL"))'
+PREFIXOS_1243 = {
+    "B20": f'=IF({_ANALISE_1243},"(=) VTA em análise",',
+    "C12": '=IF(OR(G6="BASE INSUFICIENTE",G6="CONFERIR",G6="PENDENTE DE CONFIRMAÇÃO"),G6,',
+    "C13": ('=IF(AND(AND(MEMORIA_RESULTADOS!$BQ$24,MEMORIA_RESULTADOS!$BQ$29="BQ"),G6<>"REVISE"),'
+            'MEMORIA_RESULTADOS!$BQ$33&" Veja as parcelas no quadro de conferência (linha 85).",'),
+    "D27": f'=IF({_ANALISE_1243},"Valor calculado em análise. Confira a situação da apuração.",',
+}
+QUADRO_1243 = {f"{col}{r}" for r in range(86, 92) for col in "DG"} | {"B92"}
+AMBAR_1243 = 'OR($C$12="CONFERIR",$C$12="PENDENTE DE CONFIRMAÇÃO",$C$12="BASE INSUFICIENTE")'
+
+
+def situacao_1243(celula, esperado):
+    prefixo = PREFIXOS_1243.get(celula)
+    return f"{prefixo}{esperado[1:]})" if prefixo else esperado

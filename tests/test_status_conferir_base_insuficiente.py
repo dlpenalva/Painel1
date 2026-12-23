@@ -346,9 +346,10 @@ def _gerada():
 def test_faixa_situacao_conferir_em_ambar_antes_do_verde(origem):
     wb = load_workbook(TEMPLATE) if origem == "template" else _gerada()
     regras = _regras_faixa(wb)
+    from tests._extensoes_coleta_1214 import AMBAR_1243
     assert [r.formula[0] for r in regras] == [
         'LEFT($C$12,4)="REVI"',
-        REGRA_RESSALVA,
+        REGRA_RESSALVA if origem == "template" else AMBAR_1243,
         'AND(LEFT($C$12,4)="APUR",N($D$9)>0)',
         'AND(LEFT($C$12,4)="APUR",N($D$9)<=0)',
     ]

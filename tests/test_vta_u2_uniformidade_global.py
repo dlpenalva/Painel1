@@ -100,7 +100,9 @@ def test_a3_card_e_rodape_do_vta_usam_o_consolidado_canonico():
     # a primeira ocorrencia do seletor esta no CSS; a renderizacao e a ultima.
     rodape = fonte[fonte.rindex("resultado-rodape-vta"):]
     rodape = rodape[:rodape.index("unsafe_allow_html=True")]
-    assert "VALOR TOTAL ATUALIZADO — VTA OFICIAL" in rodape
+    # 12.43 (RP-13): "oficial" só quando o valor não está em análise nem indisponível.
+    assert "VALOR TOTAL ATUALIZADO — {situacao_vta.upper()}" in rodape
+    assert '"VTA em análise" if status_em_conferencia or status in (' in trecho and '"VTA oficial")' in trecho
     assert 'consolidado.get("vta")' in rodape
 
 

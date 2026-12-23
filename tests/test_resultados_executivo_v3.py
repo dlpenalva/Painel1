@@ -340,13 +340,13 @@ def test_gerado_preserva_aba_executiva_no_roundtrip_openpyxl():
     # independentes do idioma do Excel (D20).
     from _apresentacao_1238 import formula_data_neutra
     from _conferencias_execucao import PREFIXO_ALERTA_C13
-    from tests._extensoes_coleta_1214 import c13_corte_mensal
+    from tests._extensoes_coleta_1214 import c13_corte_mensal, situacao_1243
     for endereco, formula in c125.formulas_executivo().items():
         base = FORMULAS_MENSAGENS_RESULTADOS.get(endereco, formula)
         esperado = formula_data_neutra(formula_esperada_1233(ABA_RESULTADOS, endereco, base))
         if endereco == "C13":
             esperado = c13_corte_mensal(PREFIXO_ALERTA_C13 + esperado[1:])
-        assert ws[endereco].value == esperado, endereco
+        assert ws[endereco].value == situacao_1243(endereco, esperado), endereco
     assert len(ws.merged_cells.ranges) >= 30
     assert len(ws.conditional_formatting) >= 10
     assert ws["D34"].hyperlink is None

@@ -618,12 +618,16 @@ def montar_resultado_consolidado(
     # nunca como validado; o valor não é alterado nem compensado.
     conferencia = resultado.get("conferencia_economica") or {}
     if conferencia.get("impede_formalizacao"):
-        status = STATUS_PENDENTE
+        status = (STATUS_BASE_INSUFICIENTE if conferencia.get("status") == "NAO_CONFERIVEL"
+                  else STATUS_PENDENTE)
         mensagem_status = (
             (conferencia.get("titulo") or "Conferência econômica pendente.")
             + " " + (conferencia.get("mensagem") or "")
         ).strip()
-    status_conclusivo = status not in (STATUS_PENDENTE,)
+    if status_oficial.get("codigo") == "REVISE" and conferencia.get("quadro_fiscal"):
+        status = "REVISE"
+        mensagem_status = "A apuração tem trava impeditiva. Confira a situação e as parcelas demonstradas."
+    status_conclusivo = status not in (STATUS_PENDENTE, "REVISE") and not conferencia.get("impede_formalizacao")
     if status in _RESSALVA_STATUS_CONFERENCIA:
         ressalvas = _unicos(ressalvas + [_RESSALVA_STATUS_CONFERENCIA[status]])
 

@@ -102,7 +102,8 @@ def test_guia_sem_comentarios_e_mensagens_idempotentes(wb):
     from _apresentacao_1238 import formula_data_neutra
     from _conferencias_execucao import PREFIXO_ALERTA_C13
     from tests._extensoes_coleta_1214 import c13_corte_mensal
-    assert anterior==(c13_corte_mensal(PREFIXO_ALERTA_C13+formula_alerta_vta(FORMULAS_MENSAGENS_RESULTADOS["C13"])[1:]),
+    from tests._extensoes_coleta_1214 import situacao_1243
+    assert anterior==(situacao_1243("C13",c13_corte_mensal(PREFIXO_ALERTA_C13+formula_alerta_vta(FORMULAS_MENSAGENS_RESULTADOS["C13"])[1:])),
                       formula_data_neutra(f"=IF({cond},{novo},{formula_observacao_vta()[1:]})"))
 
 

@@ -75,6 +75,8 @@ def aplicar_conferencias(wb):
     """
     det = wb['RESULTADOS_DETALHE']
     mem = wb['MEMORIA_RESULTADOS']
+    if mem["BQ27"].value == "CONFERENCIA_FISCAL_C1":
+        return  # A Coleta final já contém as conferências e seus vínculos de apresentação.
     for n, col in enumerate(('AC', 'N', 'P', 'R', 'T')):
         r, p, h = 73 + n, 2 + n, 280 + n
         ids = 'itens_Remanesc!$A$2:$A$201'
@@ -190,6 +192,10 @@ def conferir_workbook(wb, justificativas=None):
         aplicavel = metodo=='Financeiro' and ciclo<=vigente
         status = classificar_conferencia(financeiro,fisico,pf,pp,completo,aplicavel,
                                          justificativas.get(ciclo))
+        m = wb["MEMORIA_RESULTADOS"]
+        if (m["BQ27"].value == "CONFERENCIA_FISCAL_C1" and n in (0,1)
+                and (m["BQ28"].value is True or m["BQ24"].value is True) and (not b or pp != pf)):
+            status = "COMPARAÇÃO NÃO APLICÁVEL"
         registros.append(dict(ciclo=ciclo,financeiro=financeiro,fisico=fisico,
             diferenca=round(fisico-financeiro,2) if fisico is not None and financeiro is not None else None,
             periodo_financeiro=pf,periodo_fisico=pp,completo=completo,
@@ -446,7 +452,8 @@ def conferir_consumo_execucao(wb):
                 out["titulo"] = "ATENÇÃO! Conferência econômica divergente entre Excel e Python."
                 out["orientacao"] = "Recalcule e salve a Coleta no Excel e reenvie o arquivo."
         out["rotulo"] = ROTULOS_CONFERENCIA_ECONOMICA[out["status"]]
-        out["impede_formalizacao"] = out["status"] in CE_IMPEDE_FORMALIZACAO
+        out["impede_formalizacao"] = (out["status"] in CE_IMPEDE_FORMALIZACAO
+                                     or (out.get("quadro_fiscal") and status == CE_NAO_CONFERIVEL)) or False
         return out
 
     if metodo not in ("PCs", "Financeiro") or k is None or k < 1:
@@ -469,7 +476,12 @@ def conferir_consumo_execucao(wb):
         a, e = par[f"A{j + 2}"].value, par[f"E{j + 2}"].value
         if str(a or "").strip() != "Sim" and num(e) and e != 0:
             return fechar(CE_NAO_CONFERIVEL, "BASES")
-    if metodo == "Financeiro" and foto.day != 1:
+    from _conferencia_fiscal_1243 import escopo_abertura
+    acumulada = (metodo == "Financeiro" and "aditivos" in wb.sheetnames and "financeiro" in wb.sheetnames
+                 and escopo_abertura(wb, foto, corte))
+    if acumulada:
+        out.update(quadro_fiscal=True, corte=corte.isoformat())
+    if metodo == "Financeiro" and foto.day != 1 and not acumulada:
         return fechar(CE_NAO_CONFERIVEL, "COMPETENCIA")
     rem = wb["itens_Remanesc"]
     col = COL_FOTO_VIGENTE[k]
@@ -489,7 +501,12 @@ def conferir_consumo_execucao(wb):
         itens.append((str(item), r, vu, b - q, q))
         if q > b:
             negativo = True
-        fisico += _round2((b - q) * vu)
+        if acumulada:
+            from decimal import Decimal, ROUND_HALF_UP
+            consumo = (Decimal(str(b)) - Decimal(str(q))) * Decimal(str(vu))
+            fisico += float(consumo.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        else:
+            fisico += _round2((b - q) * vu)
     n_itens = len(itens)
     if not n_itens:
         return fechar(CE_NAO_CONFERIVEL, "ITENS")
@@ -535,10 +552,10 @@ def conferir_consumo_execucao(wb):
                     deducao += v
         pago, pendente, deducao = round(pago, 2), round(pendente, 2), round(deducao, 2)
         execucao = round(pago + pendente + deducao, 2)
-    if registros == 0:
+    if registros == 0 and not acumulada:
         return fechar(CE_NAO_CONFERIVEL, "SEM_REGISTROS")
     dif = round(execucao - fisico, 2)
-    tol = max(0.01, _round2(n_itens / 200))
+    tol = 0 if acumulada else max(0.01, _round2(n_itens / 200))
     pct = round(dif / fisico, 6) if fisico else None
     out.update(fisico=fisico, execucao=execucao, pago=pago, pendente=pendente,
                deducao=deducao, diferenca=dif, percentual=pct, tolerancia=tol,
@@ -548,6 +565,27 @@ def conferir_consumo_execucao(wb):
                    mensagem=f"Na fotografia de {_data_br(foto)}, há item com quantidade remanescente maior que a contratada.",
                    orientacao="Corrija as quantidades da fotografia física antes de qualquer conferência.")
         return fechar(CE_BLOQUEADO, "quantidade remanescente superior à contratada")
+    if acumulada:
+        from _conferencia_fiscal_1243 import (cobertura_abertura, descrever_diferenca, COBERTURA, DATAS, FINANCEIRO,
+                                              FISICO, ANALISE)
+        da_foto, do_corte = cobertura_abertura(wb, foto, corte)
+        from decimal import Decimal, ROUND_HALF_UP
+        moeda = lambda x: x.quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
+        base = sum(moeda(Decimal(str(rem.cell(r, 2).value or 0)) * Decimal(str(vu))) for _, r, vu, _, _ in itens)
+        out.update(quadro_fiscal=True, corte=corte.isoformat(), saldo_original=round(float(base) - fisico, 2), base_original=float(base),
+                   cobertura=corte.isoformat() if do_corte is not None else None, pendente=None, deducao=None,
+                   comprometido=None, titulo="Conferência entre o consumo dos itens e o financeiro")
+        if do_corte is None:
+            out.update(mensagem=(descrever_diferenca(fisico, execucao) if registros else "") + COBERTURA, orientacao="Confira a cobertura antes de formalizar o VTA.")
+            if not registros:
+                out.update(execucao=None, pago=None, diferenca=None)
+            return fechar(CE_NAO_CONFERIVEL, COBERTURA)
+        if dif or da_foto is None:
+            out.update(mensagem=((descrever_diferenca(fisico, execucao) + (FISICO if dif < 0 else FINANCEIRO))
+                                 if dif else "Os totais coincidem."),
+                       orientacao=" ".join(([DATAS] if da_foto is None else []) + ([ANALISE] if dif else [])),
+                       sentido="superior" if dif > 0 else "inferior" if dif < 0 else None)
+            return fechar(CE_PENDENTE)
     if abs(dif) <= tol:
         status = CE_RESSALVA if metodo == "Financeiro" and round(pendente + deducao, 2) > tol else CE_VALIDADO
         out["arredondamento"] = dif != 0 and status == CE_VALIDADO
@@ -736,7 +774,7 @@ def instalar_conferencia_economica(wb):
 def mensagem_bloqueio_conferencia(conferencia):
     """Texto do bloqueio documental (R11, escopo VTA) ou "" se não houver."""
     c = conferencia or {}
-    if c.get("status") not in CE_IMPEDE_FORMALIZACAO:
+    if c.get("status") not in CE_IMPEDE_FORMALIZACAO and not c.get("impede_formalizacao"):
         return ""
     partes = [c.get("titulo") or "ATENÇÃO! Conferência econômica pendente.",
               c.get("mensagem") or "", c.get("orientacao") or ""]

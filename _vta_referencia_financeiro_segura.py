@@ -162,6 +162,14 @@ def auditar_referencia(wb, conferencia=None):
                 detalhes.append({'item':i,'qtd_remanescente':float(q),'valor_original':float(_q(q*original)),'valor_atualizado':float(_q(q*vu)),'ciclo':c['B2'].value,'origem':'CICLO_EM_EXECUCAO'})
             if not n or { _id(w.cell(r,1).value) for r in range(13,212) if w.cell(r,1).value not in (None,'')}!=vistos: raise ValueError('cadastro incompleto')
             pago=_q(conf['executado']); ajuste=_q(conf['ajustes']); saldo=_q(total); base=_q(base)
+            if direta or contrato:
+                from _abertura_intermediaria_1243 import contrato_a_precos_originais
+                referencia = contrato_a_precos_originais(wb, corte)
+                temporal["quadro_fiscal"] = dict(quadro_fiscal=True, fisico=float(referencia-base),
+                    base_original=float(referencia), saldo_original=float(base), execucao=float(pago),
+                    pago=float(pago), pendente=None, deducao=None, comprometido=None,
+                    diferenca=float(pago+base-referencia), corte=corte.isoformat(),
+                    cobertura=corte.isoformat(), data_referencia=corte.isoformat())
             if direta and _q(pago + base) != _q(m['B20'].value):
                 raise ValueError('Execução e saldo divergem do contrato original')
             if contrato:

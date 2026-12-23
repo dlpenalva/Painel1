@@ -176,7 +176,9 @@ from pathlib import Path
 # de virar 0,09), saldo indisponivel com motivo (nunca estimativa negativa),
 # alerta de possivel inversao de saldos, colunas automaticas de itens_Remanesc
 # protegidas, conferencia economica do bloco opcional do Financeiro (M:R),
-# confirmacao condicional das deducoes, inicio/abertura/corte em qualquer dia e CONTROLE em dois blocos (Orientador na linha 21).
+# confirmacao condicional das deducoes, inicio/abertura/corte em qualquer dia e CONTROLE em dois blocos (Orientador na linha 21);
+# quadro da conferencia entre consumo e financeiro em RESULTADOS e na Web, com a diferenca
+# explicada, e financeiro orientado por linha (M:P opcional so se destaca quando usado).
 CL8US_VERSION = "12.43"
 COLETA_VERSION = "12.24"
 # Modelos de Coleta da familia 11.x aceitos SEM adaptacao: o 11.1 so acrescentou

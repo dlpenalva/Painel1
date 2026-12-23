@@ -5342,9 +5342,24 @@ def _render_conferencia_economica(conferencia):
     estado = c.get("status")
     if not c.get("aplicavel") or estado in (None, "NAO_APLICAVEL"):
         return
+    if c.get("quadro_fiscal"):
+        with st.container(border=True):
+            st.markdown("**Conferência entre o consumo dos itens e o financeiro**")
+            for titulo, chave in (("Base original", "base_original"), ("Saldo antes do reajuste", "saldo_original"),
+                                 ("Consumo físico", "fisico"), ("Pagamentos", "pago"),
+                                 ("Executado e ainda não pago", "pendente"), ("Deduções definitivas", "deducao"),
+                                 ("Comprometido (incluído no saldo)", "comprometido"), ("Total financeiro", "execucao"),
+                                 ("Diferença (financeiro menos consumo)", "diferenca")):
+                valor = c.get(chave)
+                st.text(f"{titulo}: {_moeda_resultado(valor) if valor is not None else 'Não informado'}")
+            br = lambda iso: "/".join(reversed(str(iso)[:10].split("-"))) if iso else None
+            st.caption(f"Posição física {br(c.get('data_referencia')) or '—'} · Corte {br(c.get('corte')) or '—'} · "
+                       f"Cobertura financeira {br(c.get('cobertura')) or 'verificar competências'}")
     texto = " ".join(p for p in (c.get("mensagem"), c.get("orientacao")) if p)
     texto = texto.replace("R$", r"R\$")
-    if estado in ("PENDENTE", "BLOQUEADO"):
+    if estado == "PENDENTE":
+        st.warning(f"**{c.get('titulo') or 'Conferência econômica pendente'}**\n\n{texto}")
+    elif estado == "BLOQUEADO":
         st.error(f"**{c.get('titulo') or 'ATENÇÃO! Conferência econômica pendente.'}**\n\n{texto}")
     elif estado == "VALIDADO_COM_RESSALVA":
         st.warning(f"**Conferência econômica: validado com ressalva.** {texto}")
@@ -5438,12 +5453,16 @@ def render_resultado_consolidado(resultado, diagnostico):
         # Coleta 12.7: conclusoes com conferencia informativa (nao bloqueiam).
         "CONFERIR": "ressalvas",
         "BASE INSUFICIENTE": "ressalvas",
-        "PENDENTE DE CONFIRMAÇÃO": "pendente",
+        "PENDENTE DE CONFIRMAÇÃO": "ressalvas",
+        "REVISE": "bloqueado",
         "BLOQUEADO": "bloqueado",
     }.get(status, "pendente")
     metodo = (consolidado.get("metodo") or {}).get("rotulo") or "Indeterminado"
     ciclo = consolidado.get("ciclo_vigente") or "—"
 
+    situacao_vta = ("VTA indisponível" if consolidado.get("vta") is None else
+                    "VTA em análise" if status_em_conferencia or status in ("PENDENTE DE CONFIRMAÇÃO", "REVISE") else
+                    "VTA oficial")
     with st.container(border=True):
         st.markdown('<div class="resultado-cabecalho">Resultado da apuração</div>', unsafe_allow_html=True)
         st.markdown(
@@ -5480,7 +5499,8 @@ def render_resultado_consolidado(resultado, diagnostico):
             # esta disponivel o card fica em branco (fail-closed) com a nota.
             vta_indisponivel = consolidado.get("vta") is None
             _celula_resultado(
-                "Valor Total Atualizado — VTA",
+                "Valor Total Atualizado — VTA" + (
+                    "" if situacao_vta == "VTA oficial" else situacao_vta.replace("VTA", " ·", 1)),
                 _moeda_resultado(consolidado.get("vta")),
                 principal=True,
                 ultima_posicao=vta_indisponivel,
@@ -5739,7 +5759,7 @@ def render_resultado_consolidado(resultado, diagnostico):
         )
         st.caption(consolidado.get("frase_parcela_potencial") or "")
     st.markdown(
-        '<div class="resultado-rodape-vta">VALOR TOTAL ATUALIZADO — VTA OFICIAL · '
+        f'<div class="resultado-rodape-vta">VALOR TOTAL ATUALIZADO — {situacao_vta.upper()} · '
         f'{html.escape(_moeda_resultado(consolidado.get("vta")))}</div>',
         unsafe_allow_html=True,
     )

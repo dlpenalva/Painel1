@@ -475,3 +475,34 @@ conferência da natureza da dedução no documento de origem. O valor informado
 deve ser preservado. Quando a declaração J3 alcança uma data posterior ao
 corte intermediário e existe pagamento na competência do corte, a declaração
 não comprova quanto havia sido pago até o corte.
+
+
+## RP-13 — Situação da apuração e diferença entre consumo e financeiro (12.43 / Coleta 12.24)
+
+**Três situações.** Base suficiente e consistente: `VALIDADO`. Base suficiente com
+diferença: `PENDENTE DE CONFIRMAÇÃO`, com o VTA calculado à vista, em análise, e fora
+dos documentos. Base insuficiente: `BASE INSUFICIENTE`, com a competência ou o campo
+que falta. `REVISE` continua reservado às travas impeditivas e tem prioridade.
+
+**C1 simples, método Financeiro.** Sem movimentos, reajuste anterior, M:P ou pagamento
+em mês posterior à fotografia, compara-se, a preços originais e ao centavo, o consumo
+dos itens com o total pago. A fotografia no meio do mês não impede a comparação.
+R$ 0,01 é diferença. A causa não é presumida e nada é compensado.
+
+**Qual prova vale.** Com posição física no corte (`CICLO_EM_EXECUCAO!D5`) e pagamento
+desde o mês da fotografia, vale a prova do corte; a fotografia intermediária não a
+derruba. Sem essa posição, permanece a trava que exige informá-la.
+
+**Precedência.** `COMPARAÇÃO NÃO APLICÁVEL` não gera `BASE INSUFICIENTE`. Uma diferença
+já calculada, em qualquer ciclo ou método, precede `ESTIMADO`. A estimativa secundária
+do saldo não rebaixa a identidade integral provada até o corte. Zero explícito em todas
+as competências do ciclo comprova execução zero, sem segunda declaração.
+
+**Financeiro.** O preenchimento comum é só a coluna C. M:P é opcional e só fica
+amarelo quando usado. A coluna L diz o que conferir em cada linha. Vazio não é zero.
+Fórmulas protegidas sem senha; entradas livres.
+
+**Onde.** `_conferencia_fiscal_1243.py`; `MEMORIA_RESULTADOS!BQ16` e `BQ24:BQ39`;
+`RESULTADOS!B85:G92`; `_financeiro_complementar_1243.py`; `pages/03_Valor_Global.py`.
+
+Testes: `tests/test_conferencia_fiscal_1243.py` e `tests/test_cenarios_fiscal_1243.py`.

@@ -123,7 +123,11 @@ def test_celulas_executivas_alteradas_tem_forma_exata(coleta_bytes):
     assert template["F8"].value == "SALDO REMANESCENTE"
     novos = {"F8": _referencia_1237("F8", template["F8"].value)}
     novos.update({f"B{67 + k}": formula_rotulo_referencia(k) for k in range(1, 5)})
-    assert set(ft) | set(novos) == set(fg)
+    # 12.43 / RP-13: B8 diz a situação do VTA e B85:G92 é o quadro da conferência, só espelho.
+    from tests._extensoes_coleta_1214 import B8_1243, QUADRO_1243 as quadro, situacao_1243
+    assert all("MEMORIA_RESULTADOS!BQ29" in fg[c] for c in quadro)
+    assert template["B8"].value == "VTA OFICIAL" and fg["B8"] == B8_1243
+    assert set(ft) | set(novos) | quadro | {"B8"} == set(fg)
     for celula, esperado in novos.items():
         assert fg[celula] == esperado, celula
     situacoes = {f"E{67 + k}": formula_situacao_referencia(k) for k in range(1, 5)}
@@ -144,7 +148,7 @@ def test_celulas_executivas_alteradas_tem_forma_exata(coleta_bytes):
         elif celula == "F10":  # 12.43: motivo do saldo indisponível; texto base intacto
             esperado = ('=IF(AND(MEMORIA_RESULTADOS!$CB$6<>"",NOT(ISNUMBER(F9))),'
                         'MEMORIA_RESULTADOS!$CB$6,' + esperado[1:] + ')')
-        assert fg[celula] == esperado, celula
+        assert fg[celula] == situacao_1243(celula, esperado), celula
         assert fg[celula].count("(") == fg[celula].count(")"), celula
 
 

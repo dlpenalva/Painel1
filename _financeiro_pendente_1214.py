@@ -276,7 +276,10 @@ def ler_financeiro_pendente(wb, leitura):
                                 tem_aditivos=bool(movimentos.get("quantidade_aditivos")))
         if conferencia["status"]!="OK":
             # O retroativo reconhecido depende só dos pagamentos comprovados: permanece.
-            return falha(conferencia["motivo"],conferencia_mr=conferencia,
+            return falha(conferencia["motivo"],conferencia_mr=conferencia, pago=float(execucao["pago"]),
+                         principal_pendente=float(sum(r["principal"] for r in registros)),
+                         glosa=float(sum(r["glosa"] for r in registros)),
+                         saldo_comprometido=float(sum(r["comprometido"] for r in registros)),
                          retroativo_reconhecido=float(moeda(execucao["atualizado"]-execucao["pago"])))
         if m["CF1"].value==MR and m["CF8"].value!="OK":
             return falha("Conferência Excel × Python divergente no bloco complementar do financeiro.",conferencia_mr=conferencia)

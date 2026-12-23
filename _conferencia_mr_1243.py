@@ -262,6 +262,23 @@ def situar_conferencia(wb, leitura: dict[str, Any]) -> None:
     if aviso:
         leitura.setdefault("avisos", []).append(aviso)
     conf, m = leitura.get("conferencia_economica") or {}, wb["MEMORIA_RESULTADOS"]
+    mr = (leitura.get("financeiro_pendente") or {}).get("conferencia_mr") or {}
+    if mr.get("modo") == "CONTRATO" and mr.get("diferenca") is not None:
+        fp = leitura["financeiro_pendente"]
+        conf.update(quadro_fiscal=True, base_original=mr["referencia"], saldo_original=mr["saldo_original"],
+                    fisico=round(mr["referencia"] - mr["saldo_original"], 2), execucao=mr["informado"],
+                    diferenca=mr["diferenca"], pago=fp.get("pago"), pendente=fp.get("principal_pendente"),
+                    deducao=fp.get("glosa"), comprometido=fp.get("saldo_comprometido"),
+                    data_referencia=str(_data(wb["CICLO_EM_EXECUCAO"]["D5"].value) or ""),
+                    corte=str(_data(wb["CONTROLE"]["B3"].value) or ""),
+                    cobertura=str(_data(wb["CONTROLE"]["B3"].value) or ""))
+        if mr["status"] == "DIVERGENTE":
+            from _conferencia_fiscal_1243 import FISICO, FINANCEIRO
+            conf.update(status="PENDENTE", impede_formalizacao=True, mensagem=mr["motivo"],
+                        orientacao=FISICO if mr["diferenca"] < 0 else FINANCEIRO)
+    temporal = (leitura.get("auditoria_c4_referencia") or {}).get("temporal") or {}
+    if temporal.get("quadro_fiscal"):
+        conf.update(temporal["quadro_fiscal"])
     if conf.get("status") != "NAO_CONFERIVEL" or m["B4"].value != "Financeiro" or m["CF1"].value != MARCADOR:
         return
     pendente = leitura.get("financeiro_pendente") or {}

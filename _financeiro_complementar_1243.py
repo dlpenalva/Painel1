@@ -130,6 +130,90 @@ def instalar_financeiro_complementar(wb) -> None:
     pag.promptTitle, pag.prompt = PAGAMENTOS
     ws.add_data_validation(pag)
     pag.add("C2:C73")
+    _guia_financeiro(ws)
     for titulo, texto in (*MENSAGENS.values(), PAGAMENTOS):
         if len(titulo) > 32 or len(texto) > 255:
             raise ValueError("Orientação do Financeiro excede o limite do Excel.")
+
+
+def _guia_financeiro(ws):
+    from copy import copy
+    from openpyxl.styles import Alignment, Font, PatternFill, Protection
+
+    # O formato textual mantém VALOR_PAGO como valor literal para importadores legados.
+    ws["C1"].number_format = 'General;General;General;"PAGAMENTOS · Valor efetivamente pago"'
+    ws.column_dimensions["C"].width = 24
+    ws["C1"].alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    ws.merge_cells("H2:K2")
+    ws["H2"] = ("Comece pela coluna C. Use M:P apenas se houver serviço executado ainda não pago, dedução definitiva "
+                "ou saldo comprometido. Nos demais casos, deixe M:P em branco. Exemplos abaixo da confirmação em K11.")
+    ws["H2"].alignment = Alignment(wrap_text=True, vertical="center")
+    ws["H2"].font = Font(name="Calibri", size=11, bold=True, color="FF174F4C")
+    ws.freeze_panes = "C2"
+    ws.column_dimensions["L"].width = 62
+    ws["L1"].number_format = '"O que conferir nesta linha (automático)"'
+    # Só aparência: o valor da célula continua sendo o identificador lido pelo programa.
+    for col, rotulo in dict(A="Competência (mês)", B="Ciclo (automático)", D="Fator (automático)",
+                            E="Valor atualizado (automático)", F="Diferença (automático)",
+                            G="Pagamento com reajuste? (Sim/Nao)").items():
+        ws[f"{col}1"].number_format = f'General;General;General;"{rotulo}"'
+        ws[f"{col}1"].alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    ws["L1"].alignment = Alignment(wrap_text=True, vertical="center", horizontal="center")
+    ws["L1"].fill = PatternFill("solid", fgColor=COR_AUTOMATICA)
+    ws["L1"].font = Font(name="Calibri", size=10, bold=True, color="FFFFFFFF")
+    for r in range(2, 74):
+        mensagens = (
+            (f'AND(N(M{r})>0,N{r}="")', f'Informe em N{r} se o valor de M{r} tem direito a reajuste. Nesta competência, a coluna G dos pagamentos indica "&G{r}&".'),
+            (f'AND(N{r}<>"",N(M{r})=0)', f'Confira N{r}. A resposta exige principal pendente em M{r}.'),
+            (f'AND(N(O{r})>0,$K$11<>"Sim")', f'Confira O{r} e confirme em K11 se a quantidade saiu do saldo.'),
+            (f'AND(N(P{r})>0,ISNUMBER(MEMORIA_RESULTADOS!$AL$11),MEMORIA_RESULTADOS!$AL$6>MEMORIA_RESULTADOS!$AL$11)', f'Confira P{r}. A soma dos compromissos supera o saldo disponível.'),
+            (f'AND(ISNUMBER(A{r}),ISNUMBER(CONTROLE!$B$3),A{r}>CONTROLE!$B$3,OR(N(C{r})<>0,COUNTA(M{r}:P{r})>0))', f'Competência posterior ao corte. Confira C{r} e M:P.'),
+            (f'AND(ISNUMBER(MEMORIA_RESULTADOS!$BQ$4),A{r}>=MEMORIA_RESULTADOS!$BQ$4,N(C{r})>0,N(CICLO_EM_EXECUCAO!$D$5)<A{r})', f'Pagamento posterior à fotografia da abertura. Informe em CICLO_EM_EXECUCAO a data (D5) e o saldo na data de corte.'),
+            (f'AND(ISNUMBER(A{r}),ISNUMBER(CONTROLE!$B$3),A{r}<=CONTROLE!$B$3,C{r}="",N($J$3)<MIN(EOMONTH(A{r},0),CONTROLE!$B$3))', f'Confira C{r} ou a cobertura declarada em J3.'),
+        )
+        ws[f"L{r}"] = '=IF(MEMORIA_RESULTADOS!$B$4<>"Financeiro","",' + ''.join(
+            f'IF({cond},"{msg}",' for cond,msg in mensagens) + '""' + ')' * (len(mensagens)+1)
+        ws[f"L{r}"].alignment = Alignment(wrap_text=True,vertical="center")
+        ws.row_dimensions[r].height = max(ws.row_dimensions[r].height or 0, 30)
+        for col in "ACGMNOP":
+            ws[f"{col}{r}"].protection = Protection(locked=False)
+    _cores_por_uso(ws)
+    exemplos = [
+        ("COMO PREENCHER O FINANCEIRO", "Use a competência de origem. Os exemplos não alteram as linhas do contrato."),
+        ("Integralmente pago", "Executado e pago R$ 100.000,00. Informe 100.000,00 em C. Deixe M:P em branco."),
+        ("Parcialmente pago", "Executado R$ 100.000,00 e pago R$ 70.000,00. C = 70.000,00 e M = 30.000,00. Responda N conforme o direito. Quando pagar, aumente C e reduza M na mesma competência."),
+        ("Dedução definitiva", "Executado R$ 100.000,00, pago R$ 95.000,00 e dedução definitiva de R$ 5.000,00. C = 95.000,00 e O = 5.000,00. Confirme em K11. Serviço não executado permanece no saldo."),
+        ("Saldo comprometido", "Dos R$ 500.000,00 de saldo, R$ 80.000,00 estão comprometidos e ainda não executados. Registre 80.000,00 em P uma única vez. O programa soma as linhas. Repetir o compromisso em outro mês o duplicaria. O VTA não aumenta."),
+        ("Diferença a esclarecer", "Se documentos comprovarem que a diferença corresponde a serviço executado ainda não pago, informe somente o principal em M na competência de origem, sem o reajuste em apuração. N depende do direito efetivo. A diferença, sozinha, não justifica lançamento."),
+    ]
+    for r,(titulo,desc) in enumerate(exemplos,18):
+        ws.merge_cells(f"H{r}:K{r}")
+        cel=ws[f"H{r}"]
+        cel.value=titulo+" — "+desc
+        cel.fill=PatternFill("solid",fgColor="E0ECEE" if r%2 else "F0F5F6")
+        cel.font=Font(name="Calibri",size=11,color="163A48",bold=r==18)
+        cel.alignment=Alignment(wrap_text=True,vertical="center")
+        ws.row_dimensions[r].height=max(ws.row_dimensions[r].height,50)
+    ws.merge_cells("H17:K17")
+    ws["H17"] = '=IF(MEMORIA_RESULTADOS!BQ29="","",MEMORIA_RESULTADOS!BQ33)'
+    ws["H17"].alignment=copy(ws["H2"].alignment)
+    ws.row_dimensions[17].height=58
+    # Sem senha: evita apagar fórmula por engano e mantém livres largura, altura e filtro.
+    ws.protection.sheet=True
+    ws.protection.formatColumns = ws.protection.formatRows = ws.protection.autoFilter = False
+
+
+def _cores_por_uso(ws):
+    """Amarelo é campo a preencher. M:P é opcional: só fica amarelo onde passou a ser necessário."""
+    from openpyxl.formatting.rule import FormulaRule
+    from openpyxl.styles import PatternFill
+
+    opcional, pedir = PatternFill("solid", fgColor="FFF3F8F8"), PatternFill("solid", fgColor="FFFFF2CC", bgColor="FFFFF2CC")
+    for r in range(2, 74):
+        for col in "MNOP":
+            ws[f"{col}{r}"].fill = opcional
+    # As condições só leem a própria aba: regra que cita outra aba se perde ao gerar a Coleta.
+    regras = (("M2:P73", 'M2<>""'), ("N2:N73", 'N($M2)>0'),
+              ("L2:L73", '$L2<>""'), ("H17", 'AND($H$17<>"",RIGHT($H$17,13)<>"correspondem.")'))
+    for faixa, condicao in regras:
+        ws.conditional_formatting.add(faixa, FormulaRule(formula=[condicao], fill=pedir))
