@@ -23,6 +23,8 @@ except Exception:
     def render_cabecalho_pagina(titulo, descricao=""):
         st.markdown(f"### {titulo}")
 
+from _seguranca_documental import exigir_vta_oficial, situacao_vta, vta_nao_validado
+
 st.set_page_config(page_icon="assets/cl8us_favicon_512.png", page_title="TLB · cl8us - DOU", layout="wide")
 
 DOU_VERSAO = "20260516_botao_laranja_dados_auto"
@@ -321,7 +323,9 @@ def _add_texto_com_destaque(paragraph, texto, bold=False):
             run.font.highlight_color = WD_COLOR_INDEX.YELLOW
 
 
-def gerar_docx_dou(texto):
+def gerar_docx_dou(texto, resultado=None):
+    # RP-13: o extrato publica o VTA; com apuração processada, só o VTA oficial.
+    exigir_vta_oficial(resultado)
     if not DOCX_OK:
         raise RuntimeError("python-docx não está disponível neste ambiente.")
     # Nenhum arquivo entregue pode conter emoji/pictograma (a web pode).
@@ -420,7 +424,8 @@ auto = {
     "apostilado": extrair_apostilado(res, adm),
     "reajuste": ciclos_reajuste_texto(res, adm),
 }
-valor_total = valor_total_atualizado(res)
+vta_bloqueado = vta_nao_validado(res)
+valor_total = 0.0 if vta_bloqueado else valor_total_atualizado(res)
 auto["valor_total"] = moeda(valor_total) if valor_total else "[preencher campo]"
 auto["valor_total_extenso"] = valor_por_extenso(valor_total) if valor_total else "[preencher campo]"
 
@@ -465,6 +470,14 @@ campos = {
     "signatarios": texto_seguro(signatarios),
 }
 
+if vta_bloqueado:
+    # Sem VTA oficial não há extrato: nem prévia, nem arquivo gerado antes.
+    st.session_state.pop("arquivo_dou_docx", None)
+    st.session_state.pop("previa_dou", None)
+    st.warning("Extrato bloqueado para publicação. " + situacao_vta(res)["motivo"])
+    st.button("Bloqueado para formalização", disabled=True, use_container_width=True, key="dou_bloqueado")
+    st.stop()
+
 texto_final = montar_texto_dou(campos, auto)
 
 with st.expander("Prévia do texto que será gerado no DOCX", expanded=True):
@@ -472,7 +485,7 @@ with st.expander("Prévia do texto que será gerado no DOCX", expanded=True):
     texto_para_docx = st.session_state.get("previa_dou", texto_final)
 
 try:
-    arquivo_docx = gerar_docx_dou(texto_para_docx)
+    arquivo_docx = gerar_docx_dou(texto_para_docx, res)
     st.session_state["arquivo_dou_docx"] = arquivo_docx
     st.download_button(
         "Baixar DOCX pré-preenchido",

@@ -98,6 +98,15 @@ def _linha_do_quadro(texto: str, ciclo: str) -> str:
     return linhas[0]
 
 
+def _leitura_sem_conclusao(payload: dict) -> dict:
+    """Mesmo payload, sem a conclusão consolidada, só para conferir a redação.
+
+    Com a conclusão, o Termo é recusado: a Coleta não recalculada não tem VTA
+    (RP-13) — ver test_termo_e_recusado_sem_vta_oficial.
+    """
+    return {**payload, "resultado_consolidado": None}
+
+
 @pytest.fixture(scope="module")
 def coleta_sem_cache() -> bytes:
     return gerar_coleta_oficial_preenchida(_dados_cenario())
@@ -116,7 +125,7 @@ def texto_saneador(payload: dict) -> str:
 
 @pytest.fixture(scope="module")
 def texto_apostila(payload: dict) -> str:
-    return _texto_docx(gerar_termo_apostila(payload))
+    return _texto_docx(gerar_termo_apostila(_leitura_sem_conclusao(payload)))
 
 
 # --- pre-condicao: o arquivo realmente nao tem valor calculado nas formulas ---
@@ -245,11 +254,19 @@ def test_documentos_nao_expoem_jargao_tecnico(
 
 def test_saneador_e_apostila_consomem_o_mesmo_payload(payload: dict) -> None:
     primeiro = gerar_despacho_saneador(payload)
-    segundo = gerar_termo_apostila(payload)
+    segundo = gerar_termo_apostila(_leitura_sem_conclusao(payload))
     assert primeiro and segundo
     for texto in (_texto_docx(primeiro), _texto_docx(segundo)):
         assert "3,08%" in texto
         assert "IST (Anatel)" in texto
+
+
+def test_termo_e_recusado_sem_vta_oficial(payload: dict) -> None:
+    from _seguranca_documental import VtaNaoOficialError
+
+    with pytest.raises(VtaNaoOficialError, match="não está disponível"):
+        gerar_termo_apostila(payload)
+    assert payload["capacidades"]["documentos"]["termo_apostila"]["habilitado"] is False
 
 
 def test_sumario_executivo_nao_regride(payload: dict) -> None:

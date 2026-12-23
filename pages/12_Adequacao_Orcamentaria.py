@@ -25,6 +25,7 @@ from html import escape
 import pandas as pd
 import streamlit as st
 
+from _seguranca_documental import rotulo_vta
 from _ui_utils import render_cabecalho_pagina
 # R10 (12.37): natureza dos valores (obrigação, estimativa, simulação, limite, potencial).
 from _impacto_futuro_1237 import (
@@ -179,10 +180,11 @@ def _metodologia_valor_importado_texto(resultado_valor_global):
         return (f"Metodologia: corte operacional no ciclo em execução. "
                 f"Execução atualizada considerada: {execucao}. "
                 f"Saldo remanescente atualizado: {remanescente}. "
-                f"Valor Total Atualizado importado: {valor_total}.")
+                f"{rotulo_vta(resultado_valor_global, 'Valor Total Atualizado importado')}: {valor_total}.")
     return (f"Metodologia: corte padrão. Composição: execução atualizada por ciclo + "
             f"saldo remanescente atualizado. Execução: {execucao}. "
-            f"Remanescente: {remanescente}. Valor Total Atualizado importado: {valor_total}.")
+            f"Remanescente: {remanescente}. "
+            f"{rotulo_vta(resultado_valor_global, 'Valor Total Atualizado importado')}: {valor_total}.")
 
 
 def _valor_contratual_automatico(resultado, adm, *chaves):

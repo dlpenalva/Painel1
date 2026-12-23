@@ -1308,6 +1308,13 @@ def gerar_termo_apostila(
         raise ValueError(
             "Emissão bloqueada: pagamento pendente experimental aguarda homologação documental."
         )
+    if not modo_modelo_em_branco:
+        # RP-13: a trava vale no próprio gerador, não só no botão da página.
+        from _seguranca_documental import exigir_vta_oficial
+        exigir_vta_oficial(
+            leitura_ou_objeto,
+            previa=dados.get("vta_previa") if dados.get("vta") is None else None,
+        )
     dados["_modo_branco"] = bool(modo_modelo_em_branco)
     doc = _configurar_documento()
 
@@ -3366,6 +3373,10 @@ def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
         rotulo_pago = "Valor pago no período analisado"
         rotulo_retro = "Retroativo a pagar"
     vta = _vta_texto_doc(dados)
+    rotulo_vta_doc = "Valor Total Atualizado do Contrato"
+    if dados.get("vta") is None and dados.get("vta_previa") is not None:
+        from _seguranca_documental import ROTULO_NAO_VALIDADO
+        rotulo_vta_doc += f" ({ROTULO_NAO_VALIDADO})"
     linhas = [
         [
             rotulo_pago,
@@ -3393,7 +3404,7 @@ def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
             ROTULO_PARCELA_POTENCIAL, formatar_moeda(potencial_vta),
         ])
     linhas.append([
-        "Valor Total Atualizado do Contrato",
+        rotulo_vta_doc,
         vta or PREENCHER_TAG.format("Valor Total Atualizado do Contrato"),
     ])
     _ds_titulo_quadro(doc, "Quadro 2 - Síntese financeira")
@@ -3421,7 +3432,7 @@ def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
                 ROTULO_PARCELA_POTENCIAL, formatar_moeda(potencial_vta),
             ])
         linhas_resultado.append([
-            "Valor Total Atualizado do Contrato",
+            rotulo_vta_doc,
             vta or PREENCHER_TAG.format("Valor Total Atualizado do Contrato"),
         ])
         _adicionar_tabela(
@@ -3620,7 +3631,9 @@ def _ds_secao6_pendencias(doc: Document, dados: dict, cm: dict) -> None:
     # A frase padrao AFIRMA ausencia de pendencias: no documento processado
     # ela nao pode conviver com uma providencia real da area gestora.
     vta_pendente = _ds_vta_pendente(dados)
-    omitir_frase_padrao = ha_providencia or vta_pendente or bool(dados.get("pagamento_pendente_documental"))
+    nao_emitidos = _ds_resultados_nao_emitidos(dados)
+    omitir_frase_padrao = (ha_providencia or vta_pendente or bool(nao_emitidos)
+                           or bool(dados.get("pagamento_pendente_documental")))
     if dados.get("pagamento_pendente_documental"):
         _adicionar_run(doc.add_paragraph(), "PROVIDÊNCIA DA ÁREA GESTORA: confirmar as parcelas declaradas e sua exigibilidade. O retroativo potencial não constitui reconhecimento de obrigação a pagar.")
 
@@ -3657,7 +3670,7 @@ def _ds_secao6_pendencias(doc: Document, dados: dict, cm: dict) -> None:
         _adicionar_run(p, "O Valor Total Atualizado do Contrato ainda precisa ser apurado e validado.")
 
     # R11 (12.37): cada resultado nao emitido, com o motivo especifico.
-    for rotulo, estado, motivo in _ds_resultados_nao_emitidos(dados):
+    for rotulo, estado, motivo in nao_emitidos:
         p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         _adicionar_run(p, "RESULTADO NÃO EMITIDO: ", negrito=True)

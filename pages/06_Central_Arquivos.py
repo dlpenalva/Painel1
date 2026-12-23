@@ -6,6 +6,7 @@ from typing import Any
 import streamlit as st
 
 from _capacidades_apuracao import avaliar_capacidades_apuracao, SEIS_DOCUMENTOS_CANONICOS
+from _seguranca_documental import documento_formalizacao_liberado, vta_nao_validado
 from _ui_utils import render_marca_topo
 
 
@@ -48,6 +49,7 @@ DOCUMENTOS = (
         "descricao": "Minuta editável com os dados do reajuste e campos manuais destacados em amarelo.",
         "formato": "DOCX",
         "session_key": "arquivo_termo_apostila_docx",
+        "formalizacao": "termo_apostila",
         "file_name": "Termo_de_Apostila_Reajuste_Contratual.docx",
         "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "pagina": "pages/03_Valor_Global.py",
@@ -69,6 +71,7 @@ DOCUMENTOS = (
         "descricao": "Minuta do extrato para publicação no Diário Oficial com lacunas sinalizadas.",
         "formato": "DOCX",
         "session_key": "arquivo_dou_docx",
+        "formalizacao": "dou",
         "file_name": "DOU_Extrato_Termo_de_Apostila.docx",
         "mime": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "pagina": "pages/13_DOU.py",
@@ -264,6 +267,14 @@ def render_documento(documento: dict[str, str], estrutura_valida: bool) -> None:
     ferramenta = bool(documento.get("ferramenta"))
     arquivo = None if ferramenta else st.session_state.get(documento["session_key"])
     sempre_acessivel = bool(documento.get("sempre_acessivel"))
+    # RP-13: arquivo de formalização só é entregue com o VTA oficial da apuração
+    # atual. O DOU sem apuração continua disponível com campos a preencher.
+    formalizacao = documento.get("formalizacao")
+    resultado = st.session_state.get("resultado_valor_global")
+    bloqueado = bool(formalizacao) and vta_nao_validado(resultado)
+    if formalizacao and arquivo and (resultado or formalizacao != "dou"):
+        if not documento_formalizacao_liberado(resultado, formalizacao):
+            arquivo = None
     with st.container(border=True):
         st.markdown(f"### {documento['nome']} · {documento['formato']}")
         st.markdown(
@@ -274,6 +285,13 @@ def render_documento(documento: dict[str, str], estrutura_valida: bool) -> None:
             st.button(
                 "Corrigir XLS para continuar",
                 key=f"central_bloqueado_{documento['session_key']}",
+                disabled=True,
+                use_container_width=True,
+            )
+        elif bloqueado:
+            st.button(
+                "Bloqueado: VTA não validado",
+                key=f"central_formalizacao_{documento['session_key']}",
                 disabled=True,
                 use_container_width=True,
             )

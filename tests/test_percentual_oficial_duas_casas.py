@@ -867,8 +867,14 @@ def test_p1_coleta_vigente_mantem_os_tres_documentos_disponiveis(coleta_c1):
         _coleta_com_metodo(coleta_c1, "Financeiro", bruta=False)
     )
     documentos = resultado["capacidades"]["documentos"]
+    # A precisão vigente não bloqueia documento algum.
+    assert MENSAGEM_COLETA_PRECISAO_ANTERIOR not in (
+        resultado.get("bloqueios_documentais_duros") or [])
+    # O Termo depende também do VTA oficial (RP-13), que esta Coleta, gerada sem
+    # recálculo do Excel, não tem. Os documentos de análise seguem disponíveis.
+    assert resultado["valor_atualizado_contrato"] is None
     for chave in DOCS_FORMALIZADORES:
-        assert documentos[chave]["habilitado"] is True, chave
+        assert documentos[chave]["habilitado"] is (chave != "termo_apostila"), chave
 
 
 def test_p1_golden_financeiro_real_antigo_libera_documentos_pela_compatibilidade_provada():

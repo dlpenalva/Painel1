@@ -631,15 +631,7 @@
    "status_vta": null
   },
   "termo_apostila": {
-   "linhas_negociais": [
-    "4. As informações encaminhadas pela área gestora do contrato quanto à execução, ao saldo remanescente, aos itens contratuais, aos aditivos/supressões e aos documentos de suporte da apuração;",
-    "5. A memória de cálculo constante em [PREENCHER: Referencia da memoria de calculo], que apurou os ciclos de reajuste, os percentuais aplicáveis, os efeitos financeiros, o retroativo e a composição do Valor Total Atualizado do Contrato;",
-    "2. Da apuração financeira dos valores retroativos",
-    "2.3. Não há, nesta análise, consumo declarado que permita apurar retroativo pelo método de Itens Consumidos.",
-    "5.2. Os aditivos e supressões computáveis integram o Valor Total Atualizado quando não estiverem refletidos na execução atualizada, no saldo remanescente ou no valor formalizado anterior, vedada a dupla contagem.",
-    "Ref. | Ciclo | Percentual aplicado | Efeitos financeiros | Situação",
-    "A | C1 | 5,12% | A partir de 01/2024 | TEMPESTIVO"
-   ]
+   "erro": "VtaNaoOficialError: Emissão bloqueada: O Valor Total Atualizado (VTA) não está disponível nesta apuração. A aba posicao_contratual não tem valores calculados: o arquivo não foi recalculado pelo Excel. Abra o XLS no Excel, salve e reenvie antes de qualquer formalização."
   }
  },
  "valores_xls": {

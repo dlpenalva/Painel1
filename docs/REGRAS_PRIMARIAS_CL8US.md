@@ -480,9 +480,30 @@ não comprova quanto havia sido pago até o corte.
 ## RP-13 — Situação da apuração e diferença entre consumo e financeiro (12.43 / Coleta 12.24)
 
 **Três situações.** Base suficiente e consistente: `VALIDADO`. Base suficiente com
-diferença: `PENDENTE DE CONFIRMAÇÃO`, com o VTA calculado à vista, em análise, e fora
-dos documentos. Base insuficiente: `BASE INSUFICIENTE`, com a competência ou o campo
+diferença: `PENDENTE DE CONFIRMAÇÃO`, com o VTA calculado à vista, em análise, e
+fora dos documentos de formalização. Base insuficiente: `BASE INSUFICIENTE`, com a competência ou o campo
 que falta. `REVISE` continua reservado às travas impeditivas e tem prioridade.
+
+**Proteção dos documentos.** `_seguranca_documental.py` é a trava única.
+
+- *Formalização:* Termo de Apostila, minuta de apostilamento e extrato do DOU só saem
+  com VTA oficial. O VTA não é oficial quando está indisponível, quando há bloqueio de
+  formalização, quando o status é `PENDENTE DE CONFIRMAÇÃO` ou `REVISE`, ou quando os
+  documentos o recebem como PRÉVIA. A recusa ocorre na tela e no próprio gerador
+  (`VtaNaoOficialError`). Modelo em branco e extrato sem apuração, com campos a
+  preencher, continuam disponíveis porque não trazem VTA.
+- *Análise:* Sumário, Saneador e Relatório continuam disponíveis e identificam o valor
+  como "em análise, não validado". O Saneador não declara inexistência de pendências
+  enquanto houver resultado não emitido.
+- *Arquivos anteriores:* trocar a Coleta ou reprocessá-la descarta os documentos já
+  gerados. A Central de Arquivos não entrega Termo nem DOU sem VTA oficial na apuração
+  atual.
+- *VTA preliminar:* pode ser exibido em campo próprio, mas nunca libera formalização.
+- *Limite:* `CONFERIR`, `ESTIMADO` e `BASE INSUFICIENTE`, sem outro bloqueio e com VTA
+  calculado, seguem a regra anterior e não acionam esta trava.
+
+Até o commit `ea11e1e`, esta regra afirmava que o valor em análise ficava fora dos
+documentos, mas a minuta, o DOU, o Saneador e o Sumário ainda o recebiam.
 
 **C1 simples, método Financeiro.** Sem movimentos, reajuste anterior, M:P ou pagamento
 em mês posterior à fotografia, compara-se, a preços originais e ao centavo, o consumo

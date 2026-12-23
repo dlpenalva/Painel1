@@ -386,6 +386,8 @@ def test_apostila_composicao_vta_unica_preserva_componentes_canonicos():
         "saldo_remanescente": {"valor_atualizado": 123_402_232.71},
         "vta_composicao": 137_375_560.29,
     }
+    # Exemplo com VTA validado: o Termo não aceita mais valor em PRÉVIA (RP-13).
+    leitura["status_resultados"] = {"vta": "CALCULADO"}
     dados = _extrair_dados(leitura, None)
     componentes = _composicao_didatica_vta(dados)
     doc = Document(BytesIO(gerar_termo_apostila(
@@ -1556,6 +1558,8 @@ def _leitura_consumidos_canonica(**kwargs) -> dict:
     from test_consumo_glosa_1 import _leitura as _leitura_consumo  # noqa: PLC0415
     leitura = dict(_leitura_consumo(**kwargs))
     leitura["ok"] = True
+    # Exemplo com VTA validado: o Termo não aceita mais valor em PRÉVIA (RP-13).
+    leitura["status_resultados"] = {"vta": "CALCULADO"}
     leitura[CHAVE_OBJETO_PROCESSO] = montar_objeto_processo_reajuste(leitura)
     return leitura
 
@@ -1851,6 +1855,8 @@ def _leitura_consumidos_bruta(**kwargs) -> dict:
     from test_consumo_glosa_1 import _leitura as _leitura_consumo  # noqa: PLC0415
     leitura = dict(_leitura_consumo(**kwargs))
     leitura["ok"] = True
+    # Exemplo com VTA validado: o Termo não aceita mais valor em PRÉVIA (RP-13).
+    leitura["status_resultados"] = {"vta": "CALCULADO"}
     return leitura
 
 
@@ -1945,6 +1951,7 @@ def test_consumidos_equivalencia_leitura_snapshot_e_objeto():
         com_snapshot
     )
     objeto = montar_objeto_processo_reajuste(_leitura_consumidos_bruta())
+    objeto["status_resultados"] = {"vta": "CALCULADO"}
 
     entradas = (bruta, com_snapshot, objeto)
     retroativos = [_extrair_dados(e, None)["retroativo_consumidos"] for e in entradas]

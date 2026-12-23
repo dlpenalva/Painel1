@@ -963,4 +963,7 @@ def _processar_com_contexto(
     resultado["suficiencia_resultados"] = avaliar_suficiencia_resultados(
         resultado, resultado["bloqueios_documentais_classificados"]
     )
+    # RP-13: Termo, minuta e DOU exigem VTA oficial; a mesma regra roda nos geradores.
+    from _seguranca_documental import aplicar_trava_documental
+    aplicar_trava_documental(resultado)
     return resultado, diagnostico

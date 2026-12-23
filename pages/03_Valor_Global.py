@@ -20,9 +20,11 @@ from _reajuste_utils import (
     percentual_de_fator,
 )
 from _politica_entrega_segura import MENSAGEM_COLETA_PRECISAO_ANTERIOR
+from _seguranca_documental import documento_formalizacao_liberado, rotulo_vta
 from _estado_apuracao_upload import (
     apuracao_persistida_valida,
     assinatura_conteudo_upload,
+    descartar_documentos_gerados,
     id_apuracao_de_assinatura,
     invalidar_estado_caso,
 )
@@ -1751,7 +1753,7 @@ def gerar_planilha_executiva(resultado):
         valor_total_va = numero_seguro(resultado.get("valor_atualizado_contrato", 0.0), 0.0)
         linha_va += 1
         ws_va.write(linha_va, 0, "TOTAL", fmt_subtitle)
-        ws_va.write(linha_va, 1, "Valor Total Atualizado do Contrato", fmt_subtitle)
+        ws_va.write(linha_va, 1, rotulo_vta(resultado, "Valor Total Atualizado do Contrato"), fmt_subtitle)
         ws_va.write(linha_va, 2, "", fmt_subtitle)
         ws_va.write(linha_va, 3, "", fmt_subtitle)
         ws_va.write_number(linha_va, 4, valor_total_va, fmt_money_bold)
@@ -1791,7 +1793,7 @@ def gerar_planilha_executiva(resultado):
         )
         conf_linhas = [
             ("Modo de apuração", resultado.get("modo_apuracao", "Completo"), "text"),
-            ("Valor Total Atualizado do Contrato", resultado.get("valor_atualizado_contrato", 0.0), "money_bold"),
+            (rotulo_vta(resultado, "Valor Total Atualizado do Contrato"), resultado.get("valor_atualizado_contrato", 0.0), "money_bold"),
             (label_retroativo_conferencia, valor_retroativo_conferencia, "money"),
             ("Meses sem efeitos financeiros", int(resultado.get("quantidade_meses_sem_efeito_financeiro", 0) or 0), "text"),
             ("Valor total sem efeito financeiro", resultado.get("valor_total_sem_efeito_financeiro", 0.0), "money"),
@@ -1855,7 +1857,7 @@ def gerar_planilha_executiva(resultado):
             ("Aditivos/Supressões registrados (informativo)", resultado.get("total_aditivos_atualizados", 0.0), "money"),
             ("Aditivos/Supressões informativos", resultado.get("total_aditivos_informativos", 0.0), "money"),
             ("Reajuste acumulado", resultado.get("variacao_acumulada", resultado.get("fator_acumulado", 1.0) - 1), "pct"),
-            ("Valor Total Atualizado do Contrato", resultado.get("valor_atualizado_contrato", 0.0), "money_bold"),
+            (rotulo_vta(resultado, "Valor Total Atualizado do Contrato"), resultado.get("valor_atualizado_contrato", 0.0), "money_bold"),
         ]
         ws.write(3, 0, "Indicador", fmt_subtitle)
         ws.write(3, 1, "Valor", fmt_subtitle)
@@ -4474,7 +4476,7 @@ def gerar_pdf_linha_tempo_contrato(resultado):
     resumo = [
         ["Indicador", "Valor", "Indicador", "Valor"],
         ["Índice", str(resultado.get("indice", "-")), "Ciclos", str(resultado.get("quantidade_ciclos", "-"))],
-        ["Reajuste acumulado", percentual(resultado.get("variacao_acumulada", 0.0), 2), "Valor Total Atualizado do Contrato", moeda(resultado.get("valor_atualizado_contrato", 0.0))],
+        ["Reajuste acumulado", percentual(resultado.get("variacao_acumulada", 0.0), 2), rotulo_vta(resultado, "Valor Total Atualizado do Contrato"), moeda(resultado.get("valor_atualizado_contrato", 0.0))],
         ["Valor represado a pagar", moeda(resultado.get("valor_represado_a_pagar", 0.0)), "Eventos na timeline", str(len(df_eventos))],
         ["Meses sem efeito financeiro", str(resultado.get("quantidade_meses_sem_efeito_financeiro", 0)), "Valor total sem efeito financeiro", moeda(resultado.get("valor_total_sem_efeito_financeiro", 0.0))],
     ]
@@ -5830,7 +5832,7 @@ def _render_acao_documento_upload(chave, documento, resultado):
             _render_pendencia_documento(chave, documento)
 
     elif chave == "termo_apostila":
-        if habilitado:
+        if habilitado and documento_formalizacao_liberado(resultado, chave):
             try:
                 docx = gerar_termo_apostila(resultado)
                 st.session_state["arquivo_termo_apostila_docx"] = docx
@@ -5851,6 +5853,7 @@ def _render_acao_documento_upload(chave, documento, resultado):
             except Exception:
                 _render_pendencia_documento(chave, documento)
         else:
+            st.session_state.pop("arquivo_termo_apostila_docx", None)
             _render_pendencia_documento(chave, documento)
 
     elif chave == "garantia_contratual":
@@ -6614,6 +6617,7 @@ else:
     st.caption(f"Arquivo enviado: {arquivo.name}")
 
     if st.button("Processar", type="primary", use_container_width=False, key="processar_coleta_upload_docs"):
+        descartar_documentos_gerados(st.session_state)
         st.session_state.pop("resultado_valor_global", None)
         st.session_state.pop("diagnostico_coleta_v2", None)
         st.session_state.pop("assinatura_processada_upload_docs", None)

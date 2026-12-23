@@ -572,8 +572,13 @@ def test_precisao_antiga_comprovada_libera_a_formalizacao_pelo_canonico(nome):
     assert resultado["formalizacao_bloqueada"] is False
     assert resultado["politica_entrega_segura"]["pode_confirmar"] is True
     documentos = resultado["capacidades"]["documentos"]
-    for chave in ("sumario_executivo", "despacho_saneador", "termo_apostila"):
+    for chave in ("sumario_executivo", "despacho_saneador"):
         assert documentos[chave]["habilitado"] is True, chave
+    # RP-13: a precisão comprovada não valida o VTA. Estas Coletas concluem REVISE,
+    # então o Termo fica bloqueado. A Coleta consistente que formaliza está em
+    # test_formalizacao_compat_etapa3::test_coleta_antiga_consistente_formaliza_com_o_valor_canonico.
+    assert resultado["resultado_consolidado"]["status_confiabilidade"] == "PENDENTE DE CONFIRMAÇÃO"
+    assert documentos["termo_apostila"]["habilitado"] is False
 
 
 @pytest.mark.parametrize("nome", ["pre11_l1_consumidos", "pre11_l2_financeiro"])

@@ -1,13 +1,13 @@
 {
  "resumo": {
   "arquivos": 120,
-  "ocorrencias": 995,
+  "ocorrencias": 997,
   "por_classificacao": {
-   "A": 90,
+   "A": 91,
    "B": 85,
    "C": 21,
    "D": 125,
-   "E": 674
+   "E": 675
   },
   "arquivos_que_tocam_a_aba_executiva": [
    "tests/_extensoes_coleta_1214.py",
@@ -47,10 +47,10 @@
    "tests/test_desacoplamento_historico_26c.py",
    "tests/test_documentos_coleta_sem_cache_formulas.py",
    "tests/test_economia_independente_libreoffice.py",
+   "tests/test_efeito_financeiro_comprovado.py",
    "tests/test_escala_pcs_26g.py",
    "tests/test_estabilizacao_pr217.py",
    "tests/test_excel_com_pacote_clemar.py",
-   "tests/test_fail_closed_vta_retroativo_ausente.py",
    "tests/test_formalizacao_compat_etapa3.py",
    "tests/test_garantia_simplificada.py",
    "tests/test_geometria_workbook_p0.py",
@@ -74,6 +74,7 @@
    "tests/test_resultados_retro_reconhecido_potencial.py",
    "tests/test_resultados_sem_efeito_150.py",
    "tests/test_retro_pc_classificacao.py",
+   "tests/test_seguranca_documental_1243.py",
    "tests/test_status_canonico_resultados.py",
    "tests/test_status_conferir_base_insuficiente.py",
    "tests/test_sumario_executivo.py",
@@ -114,7 +115,6 @@
    "tests/test_coleta_121_aditivos_reorganizacao.py",
    "tests/test_coleta_pagamento_pendente.py",
    "tests/test_conferencia_vta_financeiro.py",
-   "tests/test_efeito_financeiro_comprovado.py",
    "tests/test_efeitos_financeiros_metodo_financeiro.py",
    "tests/test_execucao_historica_fora_analise.py",
    "tests/test_financeiro_aditivos_1236.py",
@@ -5228,7 +5228,7 @@
   },
   {
    "arquivo": "tests/test_compatibilidade_coleta_retroativa.py",
-   "linha": 660,
+   "linha": 665,
    "teste": "test_rp1_coleta_pc_anterior_com_potencial_do_vigente_fica_bloqueada",
    "referencia": "memoria = _valores(nome)[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [
@@ -5976,7 +5976,7 @@
   },
   {
    "arquivo": "tests/test_documentos_coleta_sem_cache_formulas.py",
-   "linha": 239,
+   "linha": 248,
    "teste": "test_documentos_nao_expoem_jargao_tecnico",
    "referencia": "for jargao in (\"parametros!\", \"CONTROLE!B\", \"RESULTADOS!B\", \"fator_acumulado\",",
    "coordenadas": [],
@@ -7030,7 +7030,19 @@
   },
   {
    "arquivo": "tests/test_efeito_financeiro_comprovado.py",
-   "linha": 272,
+   "linha": 177,
+   "teste": "test_financeiro_integro_preserva_retroativo_e_documentos",
+   "referencia": "# Coleta conclui REVISE na aba RESULTADOS e o VTA não é oficial (RP-13).",
+   "coordenadas": [],
+   "aba": "RESULTADOS",
+   "classificacao": "A",
+   "sobrevive_ao_pr1": true,
+   "atualizar_no_pr2": false,
+   "justificativa": "cita intervalo nomeado do contrato vivo ou API do consolidado"
+  },
+  {
+   "arquivo": "tests/test_efeito_financeiro_comprovado.py",
+   "linha": 277,
    "teste": "_valores",
    "referencia": "mem = book.Worksheets(\"MEMORIA_RESULTADOS\")",
    "coordenadas": [
@@ -7681,18 +7693,6 @@
    "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
   },
   {
-   "arquivo": "tests/test_fail_closed_vta_retroativo_ausente.py",
-   "linha": 240,
-   "teste": "test_d_goldens_reais_inalterados",
-   "referencia": "# STATUS-CANON-1: vocabulario do painel = vocabulario da aba RESULTADOS.",
-   "coordenadas": [],
-   "aba": "RESULTADOS",
-   "classificacao": "E",
-   "sobrevive_ao_pr1": false,
-   "atualizar_no_pr2": false,
-   "justificativa": "cita a aba em texto, sem endereco"
-  },
-  {
    "arquivo": "tests/test_financeiro_aditivos_1236.py",
    "linha": 26,
    "teste": "test_bd7_preserva_o_ramo_homologado",
@@ -7770,7 +7770,19 @@
   },
   {
    "arquivo": "tests/test_formalizacao_compat_etapa3.py",
-   "linha": 84,
+   "linha": 73,
+   "teste": "<modulo>",
+   "referencia": "# REVISE na aba RESULTADOS (ou divergem do XLS) e por isso não formalizam.",
+   "coordenadas": [],
+   "aba": "RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "cita a aba em texto, sem endereco"
+  },
+  {
+   "arquivo": "tests/test_formalizacao_compat_etapa3.py",
+   "linha": 102,
    "teste": "_assert_rp1_dupla_contagem_bloqueia",
    "referencia": "memoria = load_workbook(io.BytesIO(_bytes(nome)), data_only=True)[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [
@@ -7786,7 +7798,7 @@
   },
   {
    "arquivo": "tests/test_formalizacao_compat_etapa3.py",
-   "linha": 546,
+   "linha": 603,
    "teste": "test_cl8us_11_4_e_modelo_de_coleta_11_1_sao_independentes",
    "referencia": "# Cl8us 11.5 / Coleta 11.2 (RESULTADOS-EXECUTIVO-V3); a regra testada —",
    "coordenadas": [
@@ -11555,6 +11567,18 @@
    "sobrevive_ao_pr1": false,
    "atualizar_no_pr2": false,
    "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_seguranca_documental_1243.py",
+   "linha": 32,
+   "teste": "<modulo>",
+   "referencia": "EM_REVISAO = \"pre11_l1_financeiro\"               # calculado, RESULTADOS = REVISE, sem bloqueio",
+   "coordenadas": [],
+   "aba": "RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "cita a aba em texto, sem endereco"
   },
   {
    "arquivo": "tests/test_solucao2_excel_real.py",

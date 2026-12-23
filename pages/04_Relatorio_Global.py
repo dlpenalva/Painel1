@@ -44,6 +44,11 @@ def aplicar_css_aditivos25_compacto():
     )
 # <<< UX_ADITIVOS_25_COMPACTO
 from _ui_utils import render_marca_topo, render_aviso_privacidade
+from _seguranca_documental import (
+    VtaNaoOficialError,
+    exigir_vta_oficial,
+    rotulo_vta,
+)
 from _reajuste_utils import (
     FRASE_SEM_CICLOS_COMPUTADOS,
     contar_ciclos_computados,
@@ -168,6 +173,12 @@ def valor_retroativo_estimado_itens(res):
     return 0.0
 
 
+def _vta_ou_indisponivel(res):
+    """VTA ausente é "Indisponível", nunca R$ 0,00."""
+    valor = res.get("valor_atualizado_contrato", res.get("valor_global_estoque", 0))
+    return "Indisponível" if valor is None else moeda(valor)
+
+
 def df_retroativo_estimado_itens(res):
     if not isinstance(res, dict):
         return pd.DataFrame()
@@ -183,7 +194,7 @@ def indicadores_executivos_relatorio(res):
             ["Indicador", "Valor"],
             ["Modo de apuração", texto_seguro(res.get("modo_apuracao"), "Consumo por Itens/Ciclo")],
             ["Valor original", moeda(res.get("valor_original_contrato", 0))],
-            ["Valor Total Atualizado do Contrato", moeda(res.get("valor_atualizado_contrato", res.get("valor_global_estoque", 0)))],
+            [rotulo_vta(res, "Valor Total Atualizado do Contrato"), _vta_ou_indisponivel(res)],
             ["Retroativo financeiro definitivo", "Não calculado"],
             ["Retroativo (itens consumidos/ciclo)", moeda(valor_retroativo_consumo_itens_ciclo(res))],
             ["Execução atualizada por itens/ciclo", moeda(res.get("valor_executado_atualizado", 0))],
@@ -195,7 +206,7 @@ def indicadores_executivos_relatorio(res):
             ["Indicador", "Valor"],
             ["Modo de apuração", texto_seguro(res.get("modo_apuracao"), "Reduzido por Itens/Estoque")],
             ["Valor original", moeda(res.get("valor_original_contrato", 0))],
-            ["Valor Total Atualizado do Contrato", moeda(res.get("valor_atualizado_contrato", res.get("valor_global_estoque", 0)))],
+            [rotulo_vta(res, "Valor Total Atualizado do Contrato"), _vta_ou_indisponivel(res)],
             ["Retroativo financeiro definitivo", "Não calculado"],
             ["Retroativo estimado por itens/estoque", moeda(valor_retroativo_estimado_itens(res))],
             ["Execução estimada por itens/estoque", moeda(res.get("valor_executado_atualizado", 0))],
@@ -212,7 +223,7 @@ def indicadores_executivos_relatorio(res):
         ["Valor executado atualizado por ciclos", moeda(res.get("valor_executado_atualizado", 0))],
         ["Saldo remanescente atualizado", moeda(res.get("remanescente_reajustado", 0))],
         ["Valor total de aditivos/supressões", moeda(res.get("total_aditivos_atualizados", 0))],
-        ["Valor Total Atualizado do Contrato", moeda(res.get("valor_atualizado_contrato", res.get("valor_global_estoque", 0)))],
+        [rotulo_vta(res, "Valor Total Atualizado do Contrato"), _vta_ou_indisponivel(res)],
         ["Metodologia de corte", metodologia_corte_operacional_info(res)["titulo"].replace("Metodologia aplicada: ", "")],
     ]
 
@@ -833,7 +844,7 @@ Saldo Remanescente Atualizado: {moeda(res.get('remanescente_reajustado', 0))}
 4. Consolidação contratual
 
 Valor original do contrato: {moeda(res.get('valor_original_contrato', 0))}
-Valor Total Atualizado do Contrato: {moeda(res.get('valor_atualizado_contrato', res.get('valor_global_estoque', 0)))}
+{rotulo_vta(res, 'Valor Total Atualizado do Contrato')}: {_vta_ou_indisponivel(res)}
 Aditivos/supressões registrados para controle: {moeda(res.get('total_aditivos_atualizados', 0))}
 
 Data/hora de geração: {datetime.now(ZoneInfo('America/Sao_Paulo')).strftime('%d/%m/%Y %H:%M')}
@@ -871,7 +882,7 @@ Saldo remanescente atualizado: {moeda(res.get('remanescente_reajustado', 0))}
 4. Consolidação contratual
 
 Valor original do contrato: {moeda(res.get('valor_original_contrato', 0))}
-Valor Total Atualizado do Contrato: {moeda(res.get('valor_atualizado_contrato', res.get('valor_global_estoque', 0)))}
+{rotulo_vta(res, 'Valor Total Atualizado do Contrato')}: {_vta_ou_indisponivel(res)}
 Aditivos/supressões registrados para controle: {moeda(res.get('total_aditivos_atualizados', 0))}
 
 Data/hora de geração: {datetime.now(ZoneInfo('America/Sao_Paulo')).strftime('%d/%m/%Y %H:%M')}
@@ -893,7 +904,7 @@ Valor represado a pagar: {moeda(res.get('valor_represado_a_pagar', 0))}
 Valor executado total atualizado, considerado até o início do ciclo atual: {moeda(res.get('valor_executado_atualizado', 0))}
 Saldo remanescente atualizado: {moeda(res.get('remanescente_reajustado', 0))}
 Aditivos da análise atual, para controle: {moeda(res.get('total_aditivos_atualizados', 0))}
-Valor Total Atualizado do Contrato: {moeda(res.get('valor_atualizado_contrato', res.get('valor_global_estoque', 0)))}
+{rotulo_vta(res, 'Valor Total Atualizado do Contrato')}: {_vta_ou_indisponivel(res)}
 
 Data/hora de geração: {datetime.now(ZoneInfo('America/Sao_Paulo')).strftime('%d/%m/%Y %H:%M')}
 """.strip()
@@ -1047,7 +1058,7 @@ def criar_pdf_relatorio(adm, res):
             ["Componente", "Valor"],
             ["Valor executado atualizado", moeda(res.get("valor_executado_atualizado", 0))],
             ["Saldo remanescente atualizado", moeda(res.get("remanescente_reajustado", 0))],
-            ["Valor Total Atualizado do Contrato", moeda(res.get("valor_atualizado_contrato", res.get("valor_global_estoque", 0)))],
+            [rotulo_vta(res, "Valor Total Atualizado do Contrato"), _vta_ou_indisponivel(res)],
         ], header=True, col_widths=[10 * cm, 7 * cm]))
         story.append(Paragraph(
             "Aditivos e supressões registrados são apresentados em seção própria para controle e não são somados como parcela autônoma ao Valor Total Atualizado quando já refletidos na execução ou no saldo remanescente.",
@@ -1875,6 +1886,8 @@ def _texto_formula_refs(linhas):
 
 
 def gerar_minuta_apostilamento_docx(adm, res):
+    # RP-13: a trava vale no próprio gerador, não só no botão da página.
+    exigir_vta_oficial(res)
     try:
         from docx import Document
         from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -2093,8 +2106,8 @@ col2.metric("Fator acumulado", fator_fmt(res.get("fator_acumulado", 1.0)))
 st.markdown(
     f"""
     <div class="telebras-kpi-destaque">
-        <div class="telebras-kpi-destaque-label">Valor Total Atualizado do Contrato</div>
-        <div class="telebras-kpi-destaque-valor">{moeda(res.get("valor_atualizado_contrato", res.get("valor_global_estoque", 0)))}</div>
+        <div class="telebras-kpi-destaque-label">{rotulo_vta(res, "Valor Total Atualizado do Contrato")}</div>
+        <div class="telebras-kpi-destaque-valor">{_vta_ou_indisponivel(res)}</div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -2246,6 +2259,9 @@ with tab4:
             type="primary",
             use_container_width=False,
         )
+    except VtaNaoOficialError as exc:
+        st.session_state.pop("arquivo_minuta_apostilamento_docx", None)
+        st.warning(str(exc))
     except Exception as exc:
         st.error(f"Não foi possível gerar a minuta de apostilamento: {exc}")
         st.caption("Verifique se a biblioteca python-docx foi incluída no requirements.txt.")

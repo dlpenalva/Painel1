@@ -20,6 +20,8 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+
+from _seguranca_documental import VtaNaoOficialError
 from openpyxl import load_workbook
 
 from _coleta_oficial import gerar_coleta_oficial_preenchida
@@ -472,6 +474,12 @@ def test_revisao_nao_bloqueia_apostila_nem_saneador() -> None:
     [gerar_despacho_saneador, gerar_termo_apostila],
 )
 def test_documento_em_revisao_mantem_selo_previa_verde(gerador) -> None:
+    if gerador is gerar_termo_apostila:
+        # RP-13: a PRÉVIA segue nos documentos de análise; o Termo formaliza e
+        # por isso recusa valor não validado.
+        with pytest.raises(VtaNaoOficialError):
+            gerador(_leitura_sintetica_26h())
+        return
     conteudo = gerador(_leitura_sintetica_26h())
     xml = _xml_docx(conteudo)
 

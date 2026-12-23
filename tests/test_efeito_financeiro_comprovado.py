@@ -173,7 +173,12 @@ def test_financeiro_integro_preserva_retroativo_e_documentos():
     resultado, _, _ = _processar("coleta_11_financeiro")
     assert resultado["resultado_consolidado"]["retroativo_reconhecido"] == pytest.approx(26_112.0, abs=TOL)
     documentos = resultado["capacidades"]["documentos"]
-    assert all(documentos[d]["habilitado"] for d in DOCS_FORMALIZADORES)
+    # O efeito financeiro não impõe trava. O Termo fecha por outro motivo: esta
+    # Coleta conclui REVISE na aba RESULTADOS e o VTA não é oficial (RP-13).
+    assert resultado["resultado_consolidado"]["status_confiabilidade"] == "PENDENTE DE CONFIRMAÇÃO"
+    assert MENSAGEM_EFEITO_FINANCEIRO_PENDENTE not in documentos["termo_apostila"]["motivo"]
+    for d in DOCS_FORMALIZADORES:
+        assert documentos[d]["habilitado"] is (d != "termo_apostila"), d
 
 
 def test_financeiro_com_efeito_pendente_nao_libera_retro_vta_nem_formalizacao(monkeypatch):

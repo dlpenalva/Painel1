@@ -78,6 +78,17 @@ def id_apuracao_de_assinatura(assinatura: str) -> str:
     return f"APUR-{assinatura_normalizada[:16].upper()}"
 
 
+def descartar_documentos_gerados(estado: MutableMapping[str, Any]) -> None:
+    """Remove arquivos já gerados e a prévia do DOU antes de um novo processamento.
+
+    Se o reprocessamento falhar, nenhum documento da apuração anterior continua
+    disponível para download.
+    """
+    for chave in CHAVES_ESTADO_CASO:
+        if chave.startswith("arquivo_") or chave == "previa_dou":
+            estado.pop(chave, None)
+
+
 def invalidar_estado_caso(
     estado: MutableMapping[str, Any], nova_assinatura: str
 ) -> bool:
