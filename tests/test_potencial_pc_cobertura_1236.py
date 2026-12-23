@@ -222,6 +222,10 @@ def test_coleta_area_bp_t39_t47(coletas):
     com, _ = coletas
     m = com["MEMORIA_RESULTADOS"]
     for addr, formula in rp1.formulas_memoria().items():
+        if addr == "BP3":
+            # A linha vazia 20 da Coleta 12.24 deslocou a confirmação de PCs.
+            assert formula.count('CONTROLE!$G$29="Sim"') == 1
+            formula = formula.replace('CONTROLE!$G$29="Sim"', 'CONTROLE!$G$30="Sim"')
         assert m[addr].value == formula, addr
     assert m.column_dimensions["BP"].hidden
     assert m["T39"].value == "=ROUND($BP$5,2)"
