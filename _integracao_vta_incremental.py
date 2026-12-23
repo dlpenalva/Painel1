@@ -18,8 +18,10 @@ def instalar_vta_incremental(wb):
         raise ValueError("VTA histórico não reconhecido.")
     m["AT3"]=antigo
     pend='OR(AND($B$4="Financeiro",$AL$2>0),AND($B$4="Itens",OR(COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + pendência")>0,COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + outros + pendência")>0,COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + glosa + pendência")>0)))'
+    # OR avalia a subtração mesmo quando a composição histórica é dispensável.
+    # IF limita essa comparação ao ramo que precisa comprovar as pendências.
     m["AT4"]=(f'=IF(CONTROLE!$G$17<>"{MODO}","INATIVO",IFERROR(IF(AND(ISNUMBER(AT2),'
-              f'OR(NOT({pend}),AND(ISNUMBER(AT3),ABS(AT3-AT2)<=0.005))),"OK","REVISAR"),"REVISAR"))')
+              f'IF({pend},IF(ISNUMBER(AT3),ABS(AT3-AT2)<=0.005,FALSE),TRUE)),"OK","REVISAR"),"REVISAR"))')
     m["AT5"]='=IF(AND(ISNUMBER(AT2),ISNUMBER(AT3)),ROUND(AT2-AT3,2),"")'
     m["B26"]=f'=IF(CONTROLE!$G$17="{MODO}",IF(AT4="OK",AT2,""),{antigo[1:]})'
     for r in range(1,6):

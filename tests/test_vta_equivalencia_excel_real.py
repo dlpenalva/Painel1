@@ -222,3 +222,22 @@ def test_ultimo_vta_sem_base_formalizada_nao_recai_no_historico(tmp_path):
     assert memoria["AT4"] != "OK"
     assert memoria["B26"] in (None, "")
     assert _vta_runtime(dados) is None
+
+
+@pytest.mark.parametrize("metodo", [ROTULO_PC, ROTULO_CONSUMIDOS])
+def test_c4_formalizado_sem_execucao_individualizada_anterior(tmp_path, metodo):
+    wb = load_workbook(BytesIO(gerar_coleta_oficial_preenchida(_dados(4))))
+    _preencher(wb, 4, metodo, 300)
+    for coluna in "EGI":
+        wb["itens_Remanesc"][f"{coluna}2"] = None
+    if metodo == ROTULO_PC:
+        for coluna in "ABDG":
+            wb["itens_PC"][f"{coluna}2"] = None
+    else:
+        for coluna in "EGIK":
+            wb["itens_Consumidos"][f"{coluna}2"] = None
+    dados, memoria = _recalculado(tmp_path, "c4-incremental.xlsx", wb)
+    # VTA anterior 10.000 + 900 unidades elegíveis × (11 - 10).
+    assert memoria["AT4"] == "OK"
+    assert memoria["B26"] == 10900
+    assert _vta_runtime(dados) == 10900

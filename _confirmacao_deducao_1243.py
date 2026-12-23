@@ -29,7 +29,7 @@ def instalar_confirmacao_deducao(wb) -> None:
     f["H10"], f["H11"] = TITULO, DECLARACAO
     f["H14"] = (
         f'=IF(SUM($O$2:$O$73)=0,"NÃO SE APLICA: nenhuma dedução informada.",IF(${CELULA[0]}${CELULA[1:]}="Sim","CONFIRMADO.",'
-        f'IF(OR(${CELULA[0]}${CELULA[1:]}="Nao",${CELULA[0]}${CELULA[1:]}="Não"),"RETIRE DA COLUNA O o valor de serviço não executado: a quantidade continua no saldo e não deve ser contada de novo.",'
+        f'IF(OR(${CELULA[0]}${CELULA[1:]}="Nao",${CELULA[0]}${CELULA[1:]}="Não"),"PENDENTE: preserve a dedução e confira no documento se o serviço foi executado e se a quantidade saiu do saldo.",'
         '"PENDENTE: há dedução informada. Responda ao lado para que ela seja considerada na conferência.")))')
     for faixa in ("H10:K10", "H11:J13", "K11:K13", "H14:K16"):
         f.merge_cells(faixa)
@@ -51,8 +51,8 @@ def instalar_confirmacao_deducao(wb) -> None:
     dv = DataValidation(type="list", formula1='"Sim,Nao"', allow_blank=True, showErrorMessage=True,
                         showInputMessage=True, errorStyle="stop")
     dv.promptTitle = "Só se houver dedução"
-    dv.prompt = ("Sim: o serviço foi executado e a quantidade já saiu do saldo. Nao: a quantidade continua no saldo; "
-                 "nesse caso, retire o valor da coluna O.")
+    dv.prompt = ("Sim: o serviço foi executado e a quantidade já saiu do saldo. Nao: preserve o valor e "
+                 "confira a natureza da dedução e o saldo.")
     f.add_data_validation(dv)
     dv.add(CELULA)
 

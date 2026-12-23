@@ -144,3 +144,10 @@ def test_corte_mensal_completo_dispensa_fracionamento_e_preserva_lacuna():
     completo = execucao_na_referencia(REGS, INICIO, date(2026, 8, 13), None, **args)
     assert completo == {"pago": Decimal("300.00"), "atualizado": Decimal("310.00")}
     assert execucao_na_referencia(REGS[1:], INICIO, date(2026, 8, 13), None, **args) is None
+
+
+def test_confirmacao_posterior_nao_separa_pagamento_da_competencia_do_corte():
+    assert execucao_na_referencia(
+        REGS, INICIO, date(2026, 8, 13), date(2026, 8, 31),
+        abertura=False, corte_mensal=True,
+    ) is None

@@ -112,7 +112,7 @@ def execucao_na_referencia(registros, inicio, foto, confirmado_ate, *, abertura,
         pago,atual=mapa.get(comp,(None,None))
         if comp==limite and parcial:
             zero_explicito=_num(pago) and _num(atual) and pago==0 and atual==0
-            if not corte_mensal and not zero_explicito:
+            if (not corte_mensal or (confirmado_ate and confirmado_ate > foto)) and not zero_explicito:
                 if not confirmado_ate or confirmado_ate<foto:
                     return None
                 if (pago not in (None,"",0) or atual not in (None,"",0)) and confirmado_ate!=foto:
@@ -196,6 +196,10 @@ def _formula_execucao(row, abertura, coluna, *, data=None, corte_mensal=False, d
            f'{d}<=CONTROLE!$B$3',f'{data_invalida}=0',f'{erro_pago}=0',cobertura]
     # A separação do mês parcial é dispensada onde a igualdade ao centavo entre
     # pagamentos e consumo físico até a mesma data também é exigida.
+    if corte_mensal or dispensa:
+        # Uma declaração posterior abrange pagamentos que podem estar depois
+        # do corte na própria competência. O total mensal não separa as datas.
+        gates.append(f'OR(NOT({parcial}),N({conf})<={d},NOT({pagamento_mes}))')
     if not corte_mensal:
         gates.append(f'OR({dispensa},{gate_parcial})' if dispensa else gate_parcial)
     fonte=c if coluna=="C" else e

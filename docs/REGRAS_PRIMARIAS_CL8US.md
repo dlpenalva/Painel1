@@ -441,3 +441,37 @@ O último caso é limitação metodológica declarada (categoria E): exigir ou n
 física dos ciclos anteriores depende de decisão de negócio.
 
 Testes: `tests/test_abertura_intermediaria_1243.py`.
+
+
+### Referência formalizada no C4 e conferências da 12.24
+
+Com um único ciclo em apuração, o último VTA válido, suficiente e compatível
+é a referência econômica de partida (decisão de negócio, categoria B).
+Em CONTROLE, G7:G9 identificam a existência, o valor e o instrumento, G14
+registra a data e G15:G16 confirmam abrangência e elegibilidade. G17 seleciona
+a fonte. A data do instrumento deve anteceder ou coincidir com o início dos
+efeitos, que por sua vez deve estar dentro do corte.
+
+O fiscal comprova o preço imediatamente anterior, o novo preço e a quantidade
+elegível de cada item na data de efeito. A origem pode ser a abertura, a
+posição compatível, a reconstituição por movimentos documentados ou BJ em
+itens_Remanesc. G19 recebe o valor líquido dos movimentos ainda não incorporados.
+O impacto de cada item é a diferença entre os valores totais aos dois preços.
+A execução e o saldo elegíveis integram a mesma quantidade uma única vez.
+
+AT2 calcula a soma da base formalizada, dos impactos e dos movimentos. AT4
+condiciona a comparação com a composição histórica à modalidade que utiliza
+pendências. Com a fonte incremental comum, a ausência de AT3 é admissível.
+B26 entrega o total e o leitor recalcula a composição antes de aceitá-lo.
+Os pagamentos e saldos de C0–C3 exclusivamente usados para refazer o total
+podem ser dispensados. Dados do método vigente, preços, retroativos e
+pendências continuam sujeitos às respectivas provas. O bloqueio documental
+de homologação permanece distinto da apuração do VTA.
+
+Na posição física coincidente com o corte, W50 inclui principal pendente e
+seu reajuste quando M:R está validado. O saldo comprometido já integra o
+saldo físico. Uma resposta negativa em K11 mantém a pendência e requer
+conferência da natureza da dedução no documento de origem. O valor informado
+deve ser preservado. Quando a declaração J3 alcança uma data posterior ao
+corte intermediário e existe pagamento na competência do corte, a declaração
+não comprova quanto havia sido pago até o corte.

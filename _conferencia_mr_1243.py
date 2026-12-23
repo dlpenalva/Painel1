@@ -65,6 +65,7 @@ def _formulas() -> dict[str, str]:
     from _abertura_intermediaria_1243 import movimentos_a_precos_originais
     bo, vu = "itens_Remanesc!$BO$2:$BO$200", "itens_Remanesc!$C$2:$C$200"
     contrato, orientacao = '$CF$2="CONTRATO"', "Confira os pagamentos (C), o não pago (M), as deduções (O) e as quantidades em CICLO_EM_EXECUCAO, todos na mesma data de corte. "
+    inicio_contrato = "DATE(YEAR(parametros!$C$2),MONTH(parametros!$C$2),1)"
     parcelas = (f'"Pagos: "&{_dinheiro("$AL$10")}&". Executado e não pago: "&{_dinheiro("$AL$4")}&". Deduções: "&{_dinheiro("$AL$7")}')
     return {
         "CF1": MARCADOR,
@@ -77,7 +78,7 @@ def _formulas() -> dict[str, str]:
                 f'SUMPRODUCT({bo},ROUND({vu}*$BE$201,2))),2)),""))'),
         "CF6": f'=IFERROR(IF(AND(ISNUMBER($CF$3),ISNUMBER($CF$5)),ROUND($CF$3+IF({contrato},$CF$4,0)-$CF$5,2),""),"")',
         "CF7": ('=IFERROR(AND($AL$19=1,ISNUMBER($AL$3),ISNUMBER($AL$10),ROUND($AL$10-N($D$20),2)=0,'
-                f'ROUND({somas('DATE(YEAR(parametros!$C$2),MONTH(parametros!$C$2),1)', fim, (m, o))}-$AL$4-$AL$7,2)=0,ISNUMBER($CF$6),'
+                f'ROUND({somas(inicio_contrato, fim, (m, o))}-$AL$4-$AL$7,2)=0,ISNUMBER($CF$6),'
                 f'OR({contrato},AND(ISNUMBER({foto}),{foto}<={corte},ISNUMBER($BE$201),$BD$9=TRUE))),FALSE)'),
         "CF8": ('=IF($CF$2="","",IF($CF$2="NAO SE APLICA","OK",IF(OR($CF$7<>TRUE,$CF$12<>""),"INDISPONIVEL",'
                 'IF($CF$6=0,"OK",IF(AND($CF$6<0,$CF$6+N($CF$11)>=0),"INDISPONIVEL","DIVERGENTE")))))'),
@@ -86,7 +87,7 @@ def _formulas() -> dict[str, str]:
                 f'". Desde a abertura do ciclo, execução informada: "&{_dinheiro("$CF$3")}&"; consumo físico ao preço pago: "&{_dinheiro("$CF$5")}&". Diferença (informada menos física): "&{_dinheiro("$CF$6")})&'
                 f'". {orientacao}"&"O saldo comprometido (P) já faz parte do saldo. O retroativo calculado permanece disponível para conferência.",'
                 'IF(AND($CF$8="INDISPONIVEL",$CF$12<>""),IF($CF$12="NAO",'
-                '"CORREÇÃO NECESSÁRIA — VTA indisponível: a coluna O do financeiro tem dedução de serviço não executado. Retire-a da coluna O: a quantidade continua no saldo e já está contada nele. O retroativo calculado permanece disponível.",'
+                '"CORREÇÃO NECESSÁRIA — VTA indisponível: K11 não confirma a natureza da dedução. Preserve o valor e confira no documento se a quantidade saiu do saldo. O retroativo calculado permanece disponível.",'
                 '"INFORMAÇÃO INSUFICIENTE — VTA indisponível: há dedução na coluna O do financeiro sem confirmação. Responda em financeiro!K11 se o serviço foi executado e a quantidade já saiu do saldo. O retroativo calculado permanece disponível."),'
                 f'IF(AND($CF$8="INDISPONIVEL",$CF$7=TRUE),"INFORMAÇÃO INSUFICIENTE — VTA indisponível. Os valores da competência "&TEXT({mes},"mm/aaaa")&", de "&{_dinheiro("$CF$11")}&'
                 f'", reúnem execução anterior e posterior à abertura de "&TEXT({foto},"dd/mm/aaaa")&" e há mais de uma base de preço. Não é erro de preenchimento e nada foi rateado. "&'
@@ -122,6 +123,13 @@ def instalar_conferencia_mr(wb) -> None:
     if m["AL20"].value != '=IF($AL$9="OK",ROUND($AL$3-$AL$10,2),"")':
         raise ValueError("MEMORIA_RESULTADOS!AL20 fora do formato homologado.")
     m["AL20"] = '=IF(OR($AL$9="OK",$CF$8="DIVERGENTE",$CF$9<>""),ROUND($AL$3-$AL$10,2),"")'
+    # W66 e a execução corrente consideram somente valores pagos. Na posição
+    # do corte, acrescente o principal pendente e seu reajuste uma única vez.
+    atual = m["W50"].value
+    if not atual.endswith(",2))"):
+        raise ValueError("Fórmula de posição atual W50 fora do formato homologado.")
+    m["W50"] = (atual[:-4] + '+IF(AND($B$4="Financeiro",$AL$9="OK",'
+                'CICLO_EM_EXECUCAO!$D$5=CONTROLE!$B$3),$AL$4+$AL$5,0),2))')
     ref = "MEMORIA_RESULTADOS!$CF$9"
     rs["C13"] = f'=IF({ref}<>"",{ref},{rs["C13"].value[1:]})'
     # Aviso "não foi possível conferir" (12.38) só quando nenhuma conferência
@@ -187,8 +195,8 @@ def conferir_mr(wb, pos: dict[str, Any], corte: date, linhas: list[dict[str, Any
         deducao, resposta = sum((x.get("deducao") or 0 for x in linhas), Decimal(0)), confirmacao(wb)
         if deducao and resposta in ("Nao", ""):
             return {**indisponivel, "motivo": (
-                "VTA indisponível: a coluna O do financeiro tem dedução de serviço não executado. Retire-a da coluna O: a "
-                "quantidade continua no saldo e já está contada nele." if resposta == "Nao" else
+                "VTA indisponível: K11 não confirma a natureza da dedução. Preserve o valor e confira se a quantidade "
+                "continua no saldo ou já saiu dele, conforme o documento." if resposta == "Nao" else
                 "VTA indisponível: há dedução na coluna O do financeiro sem confirmação. Responda em financeiro!K11 se o "
                 "serviço foi executado e a quantidade já saiu do saldo.")}
         if any(x["data"] is None or not inicio <= x["data"] <= corte for x in linhas if x["total"]):

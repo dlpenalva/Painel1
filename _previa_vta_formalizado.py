@@ -367,8 +367,9 @@ def ler_previa_base_formalizada(wb):
             if (not efeito or data_foto==efeito or not all(isinstance(v,(int,float)) and not isinstance(v,bool)
                     for v in (saldo_foto,consumo,alteracoes))):
                 return indisponivel("Reconstrução exige datas distintas e consumo e alterações comprovados por item (inclusive zero).")
+            from _precisao_quantidades import casas_quantidade
             q=quantidade_na_data_efeito(saldo_foto=saldo_foto,data_foto=data_foto,data_efeito=efeito,
-                                       consumo_intervalo=consumo,alteracoes_liquidas_intervalo=alteracoes)
+                                       consumo_intervalo=consumo,alteracoes_liquidas_intervalo=alteracoes,casas=casas_quantidade(wb))
             if q is None:
                 return indisponivel("Movimentos incompatíveis com a quantidade elegível.")
             q=float(q)

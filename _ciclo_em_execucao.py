@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 import re
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any, Iterable, Mapping
 
 from openpyxl.formatting.rule import FormulaRule
@@ -23,6 +24,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.workbook.defined_name import DefinedName
 
+from _classificacao_economica import moeda
 from _layout_aditivos import COLUNAS_ADITIVOS_12_1, colunas_aditivos_do_workbook
 from _precisao_quantidades import (
     CASAS_QTD, FORMATO_QTD, RESIDUO_QTD, texto_quantidade, tolerancia_quantidade,
@@ -104,6 +106,18 @@ TOLERANCIA = RESIDUO_QTD
 # múltiplo de 0,01, o maior desvio possível é 0,01. O 0,0000001 cobre só a
 # representação binária dessa subtração (RP-10); não é folga econômica.
 TOLERANCIA_CENTAVO = 0.0100001
+
+
+def _valor_da_quantidade(quantidade, preco):
+    return float(moeda(Decimal(str(quantidade)) * Decimal(str(preco))))
+
+
+def _saldo_supera_disponivel(atual, disponivel, tolerancia):
+    # Na Coleta 12.24, K e a validação de C comparam diretamente o saldo
+    # informado ao disponível já arredondado a dez casas.
+    if tolerancia == RESIDUO_QTD:
+        return atual > disponivel
+    return atual - disponivel > tolerancia
 
 
 def _data(valor: Any) -> date | None:
@@ -382,7 +396,7 @@ def calcular_posicao_ciclo_por_data(
             erros_item.append("REMANESCENTE_ATUAL_INVALIDO")
         if disponivel is not None and disponivel < -tolerancia:
             erros_item.append("BASE_FISICA_DISPONIVEL_NEGATIVA")
-        if atual is not None and disponivel is not None and atual - disponivel > tolerancia:
+        if atual is not None and disponivel is not None and _saldo_supera_disponivel(atual, disponivel, tolerancia):
             erros_item.append("REMANESCENTE_ATUAL_SUPERA_DISPONIVEL")
         if vu is None or vu < 0:
             erros_item.append("VU_ATUALIZADO_INVALIDO")
@@ -400,10 +414,10 @@ def calcular_posicao_ciclo_por_data(
             if abs(check) > tolerancia:
                 erros_item.append("CHECK_FISICO_DIVERGENTE")
         if atual is not None and vu is not None:
-            valor_remanescente = round(atual * vu, 2)
+            valor_remanescente = _valor_da_quantidade(atual, vu)
         if consumida is not None and vu is not None:
-            valor_consumido = round(consumida * vu, 2)
-            valor_base = round(disponivel * vu, 2)
+            valor_consumido = _valor_da_quantidade(consumida, vu)
+            valor_base = _valor_da_quantidade(disponivel, vu)
             if abs(valor_consumido + valor_remanescente - valor_base) > TOLERANCIA_CENTAVO:
                 erros_item.append("RECONCILIACAO_MONETARIA_DIVERGENTE")
 
@@ -1309,7 +1323,7 @@ def validar_posicao_ciclo_lida(
             esperado = round(disponivel - atual, CASAS_QTD)
             if sem_consumo and ciclo_referencia == ciclo and abs(esperado) > tolerancia:
                 erros_item.append("DECLARADO_SEM_CONSUMO_MAS_QTD_DIVERGE")
-            if atual - disponivel > tolerancia:
+            if _saldo_supera_disponivel(atual, disponivel, tolerancia):
                 erros_item.append("REMANESCENTE_ATUAL_SUPERA_DISPONIVEL")
             if consumida is None or abs(consumida - esperado) > tolerancia:
                 erros_item.append("CONSUMO_DIVERGENTE_DO_BALANCO")
@@ -1318,9 +1332,9 @@ def validar_posicao_ciclo_lida(
             if check is None or abs(check) > tolerancia:
                 erros_item.append("CHECK_FISICO_DIVERGENTE")
             if vu is not None and not erros_item:
-                valor_consumido = round(esperado * vu, 2)
-                valor_remanescente = round(atual * vu, 2)
-                valor_base = round(disponivel * vu, 2)
+                valor_consumido = _valor_da_quantidade(esperado, vu)
+                valor_remanescente = _valor_da_quantidade(atual, vu)
+                valor_base = _valor_da_quantidade(disponivel, vu)
                 if abs(valor_consumido + valor_remanescente - valor_base) > TOLERANCIA_CENTAVO:
                     erros_item.append("RECONCILIACAO_MONETARIA_DIVERGENTE")
                 else:

@@ -327,6 +327,10 @@ def formula_esperada_1233(aba: str, celula: str, legado: str) -> str:
     + RP-1 e apresentação de bloqueados (12.36) + terminologia da dedução (R7, 12.37)."""
     from _terminologia_deducao import reescrever_formula
 
+    if (aba, celula) == ("MEMORIA_RESULTADOS", "W50"):
+        base = _formula_esperada_1242(aba, celula, legado)
+        assert base.endswith(",2))")
+        return base[:-4] + '+IF(AND($B$4="Financeiro",$AL$9="OK",CICLO_EM_EXECUCAO!$D$5=CONTROLE!$B$3),$AL$4+$AL$5,0),2))'
     if (aba, celula) in ENVOLTORIOS_1243:
         cond, novo = ENVOLTORIOS_1243[(aba, celula)]
         return f"=IF({cond},{novo},{_corpo(_formula_esperada_1242(aba, celula, legado))})"

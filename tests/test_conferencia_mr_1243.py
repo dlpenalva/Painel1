@@ -202,6 +202,10 @@ def test_excel_e_python(tmp_path, nome, kw, vta, diferenca):
     recalcular(destino)
     m = load_workbook(destino, data_only=True)["MEMORIA_RESULTADOS"]
     assert m["B26"].value in ((None, "") if vta is None else (pytest.approx(vta, abs=.001),))
+    if nome == "legitimo":
+        assert m["W50"].value == 10900
+        assert m["W51"].value == 0
+        assert m["W52"].value == "VALORES CORRESPONDENTES"
     if diferenca is not None:
         assert m["CF6"].value == diferenca
     resultado, _ = processar_coleta_oficial_runtime(destino.read_bytes())

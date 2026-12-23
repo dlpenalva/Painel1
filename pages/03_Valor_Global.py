@@ -5069,7 +5069,24 @@ def _render_conferencias_candidata_1214(resultado):
     Cada bloco só aparece com a respectiva modalidade ativa; nenhum repete os
     quatro cards de resumo nem substitui o VTA oficial ou libera documentos.
     """
-    _render_fotografias_economicas(resultado)
+    pendente = resultado.get("financeiro_pendente") or {}
+    mr = pendente.get("conferencia_mr") or {}
+    mr_validado = pendente.get("disponivel") and mr.get("status") == "OK" and mr.get("modo") in ("CONTRATO", "PERIODO")
+    parcelas_adicionais = pendente.get("principal_pendente") or pendente.get("glosa")
+    comparar_pago = mr_validado and bool(parcelas_adicionais)
+    if comparar_pago:
+        st.caption("A conferência da execução inclui pagamentos, principal pendente e deduções confirmadas. "
+                   "As comparações auxiliares baseadas apenas em pagamentos não abrangem essas parcelas.")
+    fotografias = resultado.get("fotografias_economicas") or {}
+    atual = next((ref for ref in fotografias.get("referencias", []) if ref.get("referencia") == "atual"), {})
+    demonstrativo = atual.get("vta_demonstrativo")
+    parcelas_pendentes = round((pendente.get("principal_pendente") or 0) + (pendente.get("retroativo_potencial_vta") or 0), 2)
+    falta_apenas_pendente = (
+        comparar_pago and demonstrativo is not None and pendente.get("vta") is not None
+        and round(pendente["vta"] - demonstrativo, 2) == parcelas_pendentes
+    )
+    if not falta_apenas_pendente or fotografias.get("divergencias_excel_python") or fotografias.get("disponivel"):
+        _render_fotografias_economicas(resultado)
     conferencia_fin = resultado.get("conferencia_vta_financeiro") or {}
     if conferencia_fin:
         with st.expander("Conferência temporal do VTA Financeiro — em homologação"):
@@ -5091,7 +5108,9 @@ def _render_conferencias_candidata_1214(resultado):
                 fis.metric("Consumo físico atualizado", moeda(comp["fisico"]))
                 fin.metric("Execução financeira atualizada", moeda(comp["financeiro"]))
                 dif.metric("Diferença físico − financeiro", moeda(comp["diferenca"]))
-                if abs(comp["diferenca"]) > .05:
+                if comparar_pago and round(comp["diferenca"], 2) == parcelas_pendentes:
+                    st.caption("A execução financeira deste quadro abrange somente pagamentos. A conferência M:R inclui as parcelas adicionais.")
+                elif abs(comp["diferenca"]) > .05:
                     st.warning("As fontes apresentam valores distintos. Confira os dados; a diferença não é automaticamente adicionada ao VTA.")
     temporal=resultado.get("saldo_temporal_comum") or {}
     if temporal.get("ativo"):
@@ -5324,6 +5343,7 @@ def _render_conferencia_economica(conferencia):
     if not c.get("aplicavel") or estado in (None, "NAO_APLICAVEL"):
         return
     texto = " ".join(p for p in (c.get("mensagem"), c.get("orientacao")) if p)
+    texto = texto.replace("R$", r"R\$")
     if estado in ("PENDENTE", "BLOQUEADO"):
         st.error(f"**{c.get('titulo') or 'ATENÇÃO! Conferência econômica pendente.'}**\n\n{texto}")
     elif estado == "VALIDADO_COM_RESSALVA":
@@ -5355,7 +5375,7 @@ def render_resultado_consolidado(resultado, diagnostico):
             else:
                 for titulo,chave in (("Execução paga","pago"),("Retroativo reconhecido","retroativo_reconhecido"),("Principal não pago","principal_pendente"),("Retroativo potencial","retroativo_potencial_vta"),("Saldo comprometido (parte do saldo)","saldo_comprometido"),("Saldo disponível","saldo_disponivel"),("Dedução definitiva — informativa, não somada","glosa")):
                     st.write(f"{titulo}: {_moeda_resultado(classe.get(chave))}")
-                st.caption("O saldo comprometido não é somado novamente. A diferença física/financeira é apenas informativa.")
+                st.caption("O saldo comprometido já está incluído no saldo físico.")
     previa = consolidado.get("pagamento_pendente_experimental")
     if previa:
         with st.container(border=True):

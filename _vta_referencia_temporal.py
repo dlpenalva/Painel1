@@ -84,7 +84,7 @@ def observar_composicao(resultado):
 
 def quantidade_na_data_efeito(*, saldo_foto, data_foto, data_efeito,
                               sem_movimentos=False, consumo_intervalo=None,
-                              alteracoes_liquidas_intervalo=None):
+                              alteracoes_liquidas_intervalo=None, casas=2):
     """Reconstrói a quantidade elegível sem assumir movimentos ausentes.
 
     Consumo e alterações líquidas referem-se ao intervalo cronológico
@@ -94,7 +94,10 @@ def quantidade_na_data_efeito(*, saldo_foto, data_foto, data_efeito,
     if not isinstance(data_foto,date) or not isinstance(data_efeito,date):
         return None
     try:
-        q=_valor(saldo_foto)
+        from _precisao_quantidades import quantidade
+        from _vta_ciclo_isolado import _decimal
+        ler = _valor if casas == 2 else _decimal
+        q=ler(saldo_foto)
         if q<0:
             return None
         if data_foto==data_efeito:
@@ -103,11 +106,12 @@ def quantidade_na_data_efeito(*, saldo_foto, data_foto, data_efeito,
             if consumo_intervalo not in (None,0) or alteracoes_liquidas_intervalo not in (None,0):
                 return None
             return q
-        consumo=_valor(consumo_intervalo)
-        alteracoes=_valor(alteracoes_liquidas_intervalo)
+        consumo=ler(consumo_intervalo)
+        alteracoes=ler(alteracoes_liquidas_intervalo)
         if consumo<0:
             return None
         qtd=q+consumo-alteracoes if data_foto>data_efeito else q-consumo+alteracoes
+        qtd=quantidade(qtd, casas)
         return qtd if qtd>=0 else None
     except (InvalidOperation,ValueError,TypeError):
         return None

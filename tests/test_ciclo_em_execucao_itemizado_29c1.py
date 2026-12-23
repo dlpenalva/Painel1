@@ -646,3 +646,13 @@ def test_nativo_fotografia_fisica_exata(tmp_path, foto, corte, modo):
             assert ce["Q13"].value in (None,"")
             assert ce["B13"].value in (None,"")
     w.close()
+
+def test_meio_centavo_por_parcela_e_excesso_fisico():
+    # F e G no Excel aplicam ROUND(0,5 × 2,25; 2) separadamente.
+    posicao = _calcular(inicio=1, atual=0.5, vu=2.25)
+    linha = _linha(posicao)
+    assert posicao["valido"]
+    assert linha["valor_consumido"] == linha["valor_remanescente_atualizado"] == 1.13
+    assert linha["valor_base_fisica_atualizada"] == 2.25
+    excesso = _linha(_calcular(inicio=1, atual=1.00000001, vu=2.25))
+    assert "REMANESCENTE_ATUAL_SUPERA_DISPONIVEL" in excesso["erros"]

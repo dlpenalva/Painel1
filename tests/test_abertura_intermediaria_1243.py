@@ -61,7 +61,8 @@ def _datas(wb, *, abertura=None, inicio=None, corte=None, pago_abertura=None):
     (dict(pago=2400), dict(abertura=15, pago_abertura=500), None, "Diferença"),
     (dict(n=2, anterior=.05, pago=2625), dict(abertura=15, pago_abertura=525), None, "INFORMAÇÃO INSUFICIENTE"),
     (dict(M=1000), dict(corte=date(2024, 12, 15)), 1000 + 2200 + 1100 + 6600, None),
-], ids=["inicio_dia_15", "divergencia", "insuficiente", "corte_dia_15_mr"])
+    (dict(M=1000, confirmado=date(2024, 12, 31)), dict(corte=date(2024, 12, 15)), None, None),
+], ids=["inicio_dia_15", "divergencia", "insuficiente", "corte_dia_15_mr", "declaracao_posterior_com_pagamento"])
 def test_excel_e_python(tmp_path, kw, datas, vta, aviso):
     from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
     from _excel_com import recalcular
