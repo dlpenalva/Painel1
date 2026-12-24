@@ -509,13 +509,8 @@ def _verificar_documentos(tmp_path, com_saldo):
             for p in doc.paragraphs:
                 if "Valor Total Atualizado do Contrato" in p.text:
                     assert _brl(_q(6000 + retro)) not in p.text, (nome, p.text)
-        termo = documentos["termo"]
-        quadros_financeiros = [t for t in termo.tables
-                              if "Valor devido após o reajuste" in [c.text.strip() for c in t.rows[0].cells]]
-        assert len(quadros_financeiros) == 1
-        total = [c.text.strip() for c in quadros_financeiros[0].rows[-1].cells]
-        assert total == ["Total", "R$ 6.000,00", "R$ " + _brl(_q(6000 + retro)),
-                         "R$ " + _brl(_q(retro))]
+        # RP-13: sem VTA oficial não existe Termo; os valores apurados só saem no Despacho.
+        assert set(documentos) == {"despacho"}
         assert "O Valor Total Atualizado do Contrato ainda precisa ser apurado e validado." in textos["despacho"]
     # Valor de produção (sem o fator anterior) não pode aparecer.
     assert "6.170,40" not in textos.get("termo", "") and "6.170,40" not in textos["despacho"]
