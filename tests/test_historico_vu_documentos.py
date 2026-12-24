@@ -19,7 +19,7 @@ from _sumario_executivo import _montar_secao_historico_vu, _ultimo_ciclo_analisa
 from _templates_documentos import (
     _secao_valores_unitarios_por_ciclo,
     gerar_despacho_saneador,
-    gerar_termo_apostila,
+    _renderizar_termo_apostila as gerar_termo_apostila,  # redação com dados de exemplo, sem apuração; a trava (RP-13) tem testes próprios
 )
 from test_sumario_executivo import leitura_multiciclo_pc
 

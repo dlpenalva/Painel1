@@ -27,7 +27,7 @@ from _sumario_executivo import (  # noqa: E402
 from _templates_documentos import (  # noqa: E402
     _extrair_dados,
     gerar_despacho_saneador,
-    gerar_termo_apostila,
+    _renderizar_termo_apostila as gerar_termo_apostila,  # redação com dados de exemplo, sem apuração; a trava (RP-13) tem testes próprios
 )
 from test_sumario_executivo import (  # noqa: E402
     leitura_multiciclo_pc,

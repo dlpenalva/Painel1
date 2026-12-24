@@ -22,7 +22,7 @@ from _templates_documentos import (
     _situacao_retroativos_pc,
     _vta_texto_doc,
     gerar_despacho_saneador,
-    gerar_termo_apostila,
+    _renderizar_termo_apostila as gerar_termo_apostila,  # redação com dados de exemplo, sem apuração; a trava (RP-13) tem testes próprios
 )
 from test_sumario_executivo import (
     leitura_multiciclo_pc,

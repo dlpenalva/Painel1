@@ -98,7 +98,10 @@ def test_status_de_conferencia_e_reconhecido_sem_virar_outro(status, metodo):
     assert "não está disponível" not in c["mensagem_status"]
     assert "recalcule" not in c["mensagem_status"]
     assert status in c["mensagem_status"]
-    assert any("não altera o VTA nem bloqueia" in r for r in c["ressalvas"])
+    # Decisão de 24/12/2026 (RP-13): o valor não muda, mas a situação passou a
+    # impedir a formalização; a autorização é de _seguranca_documental.situacao_vta.
+    ressalva = next(r for r in c["ressalvas"] if "impede a formalização" in r)
+    assert "não altera o valor do VTA" in ressalva
     assert c["formalizacao"] == {
         "bloqueada": False,
         "status": "SEM BLOQUEIO",

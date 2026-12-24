@@ -1283,13 +1283,28 @@ def _secao_valores_unitarios_por_ciclo(
 # ---------------------------------------------------------------------------
 
 def gerar_termo_apostila(
+    resultado: dict,
+    identificacao: dict | None = None,
+    campos_manuais: dict | None = None,
+) -> bytes:
+    """Gera o Termo de Apostila de uma apuração com VTA oficial.
+
+    RP-13: a autorização é exigida no próprio gerador, não só no botão da página.
+    Use sempre esta função para emitir o documento.
+    """
+    from _seguranca_documental import exigir_vta_oficial
+    exigir_vta_oficial(resultado)
+    return _renderizar_termo_apostila(resultado, identificacao, campos_manuais)
+
+
+def _renderizar_termo_apostila(
     leitura_ou_objeto: dict,
     identificacao: dict | None = None,
     campos_manuais: dict | None = None,
     *,
     modo_modelo_em_branco: bool = False,
 ) -> bytes:
-    """Gera o Termo de Apostila em DOCX e retorna os bytes.
+    """Monta o DOCX do Termo, sem decidir autorização (uso interno e testes de redação).
 
     Estrutura do modelo aprovado em 09/09/2026: qualificacao, CONSIDERANDO,
     secoes 1 a 8, assinaturas e ANEXO 1 (historico dos valores unitarios) ao
@@ -1308,13 +1323,10 @@ def gerar_termo_apostila(
         raise ValueError(
             "Emissão bloqueada: pagamento pendente experimental aguarda homologação documental."
         )
-    if not modo_modelo_em_branco:
-        # RP-13: a trava vale no próprio gerador, não só no botão da página.
-        from _seguranca_documental import exigir_vta_oficial
-        exigir_vta_oficial(
-            leitura_ou_objeto,
-            previa=dados.get("vta_previa") if dados.get("vta") is None else None,
-        )
+    if not modo_modelo_em_branco and dados.get("vta") is None and dados.get("vta_previa") is not None:
+        # Nem a montagem aceita um valor em PRÉVIA no lugar do VTA oficial.
+        from _seguranca_documental import MENSAGEM_VTA_EM_ANALISE, VtaNaoOficialError
+        raise VtaNaoOficialError("Emissão bloqueada: " + MENSAGEM_VTA_EM_ANALISE)
     dados["_modo_branco"] = bool(modo_modelo_em_branco)
     doc = _configurar_documento()
 
@@ -1349,7 +1361,7 @@ def gerar_modelo_branco_despacho() -> bytes:
 
 def gerar_modelo_branco_termo() -> bytes:
     """Modelo em branco do Termo de Apostila (sem dados de Coleta/sessao)."""
-    return gerar_termo_apostila({}, {}, {}, modo_modelo_em_branco=True)
+    return _renderizar_termo_apostila({}, {}, {}, modo_modelo_em_branco=True)
 
 
 # Modelo aprovado em 09/09/2026. A parcela potencial e SEMPRE nomeada em caixa

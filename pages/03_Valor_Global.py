@@ -20,7 +20,7 @@ from _reajuste_utils import (
     percentual_de_fator,
 )
 from _politica_entrega_segura import MENSAGEM_COLETA_PRECISAO_ANTERIOR
-from _seguranca_documental import documento_formalizacao_liberado, rotulo_vta
+from _seguranca_documental import documento_formalizacao_liberado, rotulo_vta, situacao_vta as situacao_documental_vta
 from _estado_apuracao_upload import (
     apuracao_persistida_valida,
     assinatura_conteudo_upload,
@@ -5452,7 +5452,7 @@ def render_resultado_consolidado(resultado, diagnostico):
         "VALIDADO": "confiavel",
         "VALIDADO COM RESSALVAS": "ressalvas",
         "ESTIMADO": "ressalvas",
-        # Coleta 12.7: conclusoes com conferencia informativa (nao bloqueiam).
+        # Coleta 12.7: conclusoes com conferencia a esclarecer (RP-13: nao formalizam).
         "CONFERIR": "ressalvas",
         "BASE INSUFICIENTE": "ressalvas",
         "PENDENTE DE CONFIRMAÇÃO": "ressalvas",
@@ -5463,8 +5463,8 @@ def render_resultado_consolidado(resultado, diagnostico):
     ciclo = consolidado.get("ciclo_vigente") or "—"
 
     situacao_vta = ("VTA indisponível" if consolidado.get("vta") is None else
-                    "VTA em análise" if status_em_conferencia or status in ("PENDENTE DE CONFIRMAÇÃO", "REVISE") else
-                    "VTA oficial")
+                    "VTA oficial" if situacao_documental_vta(resultado)["oficial"] else
+                    "VTA em análise")
     with st.container(border=True):
         st.markdown('<div class="resultado-cabecalho">Resultado da apuração</div>', unsafe_allow_html=True)
         st.markdown(

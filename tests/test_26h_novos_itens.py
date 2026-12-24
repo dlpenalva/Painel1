@@ -419,7 +419,7 @@ def test_saneador_mostra_vta_previa_com_highlight_verde():
 
 
 def test_termo_apostila_reusa_quadro_de_vus_existente():
-    from _templates_documentos import gerar_termo_apostila
+    from _templates_documentos import _renderizar_termo_apostila as gerar_termo_apostila
     # Sem o número em PRÉVIA: o Termo não formaliza valor não validado (RP-13).
     xml = _xml_docx(gerar_termo_apostila(_leitura_sintetica_26h(com_vta=True)))
     # Quadro unico Item | VU_C0 | VU_C1 com o novo item presente.

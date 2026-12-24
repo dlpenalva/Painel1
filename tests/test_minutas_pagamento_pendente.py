@@ -5,7 +5,7 @@ import pytest
 from docx import Document
 from _validacao_pagamento_pendente import avaliar_liberacao_documental_pendente, projetar_composicao_pendente
 from _sumario_executivo import montar_dados_sumario_executivo, gerar_sumario_executivo_pdf
-from _templates_documentos import gerar_termo_apostila, gerar_despacho_saneador
+from _templates_documentos import _renderizar_termo_apostila as gerar_termo_apostila, gerar_despacho_saneador
 from test_consumo_pendente_integracao import leitura, _objeto_documental
 from test_templates_documentos import CAMPOS_TERMO, CAMPOS_SANEADOR
 from _consumo_pagamento_pendente import OPCOES_PENDENCIA

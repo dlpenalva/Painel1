@@ -20,9 +20,11 @@ from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
 from _estado_apuracao_upload import (
     CHAVE_ASSINATURA_UPLOAD, descartar_documentos_gerados, invalidar_estado_caso,
 )
+from _capacidades_apuracao import avaliar_suficiencia_resultados
+from _resultado_consolidado import montar_resultado_consolidado
 from _seguranca_documental import (
     CHAVE_VTA_EM_PREVIA, DOCUMENTOS_FORMALIZACAO, VtaNaoOficialError, documento_formalizacao_liberado,
-    aplicar_trava_documental, exigir_vta_oficial, rotulo_vta, situacao_vta,
+    STATUS_VALIDADOS, aplicar_trava_documental, exigir_vta_oficial, rotulo_vta, situacao_vta,
 )
 from _sumario_executivo import gerar_sumario_executivo, montar_dados_sumario_executivo
 from _templates_documentos import gerar_despacho_saneador, gerar_termo_apostila
@@ -112,17 +114,155 @@ def test_vta_validado_continua_gerando(gerador):
     assert "PRÉVIA" not in texto and "não validado" not in texto
 
 
-@pytest.mark.parametrize("mudanca", [
-    {"formalizacao_bloqueada": True},
-    {"bloqueios_formalizacao": ["pendência"]},
-    {CHAVE_VTA_EM_PREVIA: True},
-    {"suficiencia_resultados": {"resultados": {"vta": {"valido": False, "motivos": ["x"]}}}},
+CORTE = "2026-12-18"
+IDENTIDADE = {"status": "VALIDADO", "impede_formalizacao": False, "quadro_fiscal": True,
+              "base_original": 100.0, "execucao": 60.0, "saldo_original": 40.0, "diferenca": 0.0,
+              "corte": CORTE, "cobertura": CORTE}
+
+
+def _apuracao(status="VALIDADO", **mudancas):
+    """Apuração mínima com todas as evidências positivas, montada pelo consolidado real."""
+    selos = {"geral": status, "vta": "CALCULADO — CONFERIR", "valores": {"retroativo_oficial": 5.0}}
+    res = {
+        "diagnostico_coleta": {"metadados": {
+            "status_resultados": selos, "formula_status_resultados_presente": True}},
+        "status_resultados": selos, "valor_atualizado_contrato": 105.0, "valor_represado_a_pagar": 5.0,
+        "controle": {"modo": "financeiro", "ciclo_vigente": "C1"},
+        "memoria_por_ciclo": {"vta": {"metodo": "financeiro"}},
+        "politica_entrega_segura": {"status": "PRONTO_PARA_VALIDACAO_FISCAL", "pode_confirmar": True,
+            "pendencias": [], "bloqueios": [], "ciclos_apuracao": ["C1"],
+            "indices": [{"ciclo": "C1", "completo": True, "indice_acumulado": 0.05}]},
+        "reconciliacao_xls_python": {"status_geral": "CONCILIADO"},
+        "formalizacao_bloqueada": False, "bloqueios_formalizacao": [], **mudancas,
+    }
+    res["resultado_consolidado"] = montar_resultado_consolidado(res)
+    res["suficiencia_resultados"] = avaliar_suficiencia_resultados(res)
+    return res
+
+
+def _aninhar(res, caminho, valor):
+    res = deepcopy(res)
+    alvo = res
+    *pais, ultimo = caminho.split(".")
+    for p in pais:
+        alvo = alvo[p]
+    if valor is AUSENTE:
+        alvo.pop(ultimo, None)
+    else:
+        alvo[ultimo] = valor
+    return res
+
+
+AUSENTE = object()
+
+
+@pytest.mark.parametrize("status", STATUS_VALIDADOS)
+def test_status_validado_com_todas_as_evidencias_autoriza(status):
+    s = situacao_vta(_apuracao(status))
+    assert s["oficial"] and s["formaliza"] and s["motivo"] == ""
+
+
+@pytest.mark.parametrize("status", [
+    "CONFERIR", "ESTIMADO", "BASE INSUFICIENTE", "PENDENTE DE CONFIRMAÇÃO", "REVISE",
+    "PRÉVIA", "EM ANÁLISE", "PRELIMINAR", "INDISPONÍVEL", "HOMOLOGADO", "OK", "", None,
 ])
-def test_cada_sinal_isolado_basta_para_bloquear(mudanca):
-    base = {"resultado_consolidado": {"vta": 10.0, "status_confiabilidade": "VALIDADO"}}
+def test_status_nao_validado_desconhecido_ou_ausente_nao_autoriza(status):
+    res = _apuracao(status)
+    assert res["resultado_consolidado"]["vta"] == 105.0       # o valor existe e continua visível
+    s = situacao_vta(res)
+    assert not s["oficial"] and not s["formaliza"] and s["motivo"]
+    for gerador in (_termo, _minuta, _dou):
+        with pytest.raises(VtaNaoOficialError):
+            gerador(res)
+
+
+def test_vocabulario_canonico_inteiro_esta_classificado():
+    """Status novo no consolidado precisa de decisão expressa aqui."""
+    from _resultado_consolidado import _STATUS_OFICIAL_PARA_PAINEL
+    autoriza = {s for s in _STATUS_OFICIAL_PARA_PAINEL if situacao_vta(_apuracao(s))["oficial"]}
+    assert autoriza == set(STATUS_VALIDADOS)
+    assert set(_STATUS_OFICIAL_PARA_PAINEL) - autoriza == {
+        "ESTIMADO", "REVISE", "CONFERIR", "BASE INSUFICIENTE", "PENDENTE DE CONFIRMAÇÃO"}
+
+
+@pytest.mark.parametrize("caminho, valor", [
+    ("formalizacao_bloqueada", True),
+    ("bloqueios_formalizacao", ["pendência"]),
+    ("campos_nao_confiaveis_documentos", ["VTA_FINAL"]),
+    ("conferencia_economica", {"status": "PENDENTE"}),
+    ("conferencia_economica", {"status": "NAO_CONFERIVEL", "impede_formalizacao": True}),
+    (CHAVE_VTA_EM_PREVIA, True),
+    ("status_resultados.vta", "INCOMPLETO — CÁLCULO MANUAL REQUERIDO"),
+    ("status_resultados.vta", AUSENTE),
+    ("suficiencia_resultados", AUSENTE),
+    ("suficiencia_resultados.resultados.vta.valido", AUSENTE),
+    ("suficiencia_resultados.resultados.vta.valido", False),
+    ("resultado_consolidado.status_apuracao", AUSENTE),
+    ("resultado_consolidado.status_apuracao.conclusivo", False),
+    ("resultado_consolidado.status_apuracao.codigo", "ESTIMADO"),
+    ("resultado_consolidado.status_apuracao.origem", "motor_canonico_python"),
+    ("resultado_consolidado.status_apuracao.origem", "origem_nova"),
+    ("resultado_consolidado.status_confiabilidade", AUSENTE),
+    ("resultado_consolidado.vta", None),
+    ("resultado_consolidado.vta", "105,00"),
+    ("resultado_consolidado", AUSENTE),
+])
+def test_basta_faltar_uma_evidencia_positiva(caminho, valor):
+    base = _apuracao()
     exigir_vta_oficial(base)
     with pytest.raises(VtaNaoOficialError):
-        exigir_vta_oficial({**base, **mudanca})
+        exigir_vta_oficial(_aninhar(base, caminho, valor))
+
+
+def test_requisito_obrigatorio_ausente_impede_o_documento_sem_desqualificar_o_vta():
+    res = _aninhar(_apuracao(), "suficiencia_resultados.formalizacao_possivel", False)
+    s = situacao_vta(res)
+    assert s["oficial"] is True and s["formaliza"] is False
+    assert rotulo_vta(res, "VTA") == "VTA"
+
+
+def test_pendencia_complementar_preserva_o_vta_validado():
+    res = _apuracao(conferencia_economica={"status": "NAO_CONFERIVEL", "impede_formalizacao": False},
+                    campos_nao_confiaveis_documentos=["RETRO_PC"])
+    res["politica_entrega_segura"]["pendencias"] = ["Informação complementar não aplicável."]
+    res["resultado_consolidado"] = montar_resultado_consolidado(res)
+    assert res["resultado_consolidado"]["ressalvas"]
+    exigir_vta_oficial(res)
+
+
+def test_base_insuficiente_so_e_complementar_com_o_contrato_integralmente_conferido():
+    exigir_vta_oficial(_apuracao("BASE INSUFICIENTE", conferencia_economica=IDENTIDADE))
+    for falha in ({"diferenca": 0.01}, {"saldo_original": 39.99}, {"cobertura": None},
+                  {"cobertura": "2026-11-30"}, {"quadro_fiscal": None}, {"execucao": None},
+                  {"impede_formalizacao": True}):
+        with pytest.raises(VtaNaoOficialError):
+            exigir_vta_oficial(_apuracao(
+                "BASE INSUFICIENTE", conferencia_economica={**IDENTIDADE, **falha}))
+    # Diferença encontrada (CONFERIR) e saldo estimado atingem o próprio VTA.
+    for status in ("CONFERIR", "ESTIMADO"):
+        assert not situacao_vta(_apuracao(status, conferencia_economica=IDENTIDADE))["oficial"]
+
+
+def test_trava_alinha_o_painel_quando_a_situacao_nao_autoriza():
+    res = _apuracao("CONFERIR")
+    assert res["resultado_consolidado"]["formalizacao"]["status"] == "SEM BLOQUEIO"
+    res["capacidades"] = {"documentos": {
+        c: {"habilitado": True} for c in (*DOCUMENTOS_FORMALIZACAO, "sumario_executivo")}}
+    aplicar_trava_documental(res)
+    formalizacao = res["resultado_consolidado"]["formalizacao"]
+    assert formalizacao["status"] == "AGUARDA CONFIRMAÇÃO" and "CONFERIR" in formalizacao["mensagem"]
+    documentos = res["capacidades"]["documentos"]
+    assert not any(documentos[c]["habilitado"] for c in DOCUMENTOS_FORMALIZACAO)
+    assert documentos["sumario_executivo"]["habilitado"]
+
+
+@pytest.mark.parametrize("campo", ["vta_preliminar", "vta_calculado", "vta_oficial"])
+def test_campo_preliminar_em_qualquer_lugar_nunca_autoriza(campo):
+    """Contrato com a frente do VTA preliminar: campos novos não são evidência."""
+    res = _apuracao("PRELIMINAR")
+    res[campo] = 105.0
+    res["resultado_consolidado"][campo] = {"valor": 105.0, "status": "VALIDADO"}
+    assert not situacao_vta(res)["formaliza"]
 
 
 def test_valor_preliminar_separado_nao_libera_formalizacao():

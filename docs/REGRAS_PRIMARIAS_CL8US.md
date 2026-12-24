@@ -487,20 +487,32 @@ que falta. `REVISE` continua reservado às travas impeditivas e tem prioridade.
 **Proteção dos documentos.** `_seguranca_documental.py` é a trava única.
 
 - *Formalização:* Termo de Apostila, minuta de apostilamento e extrato do DOU só saem
-  com VTA oficial. O VTA não é oficial quando está indisponível, quando há bloqueio de
-  formalização, quando o status é `PENDENTE DE CONFIRMAÇÃO` ou `REVISE`, ou quando os
-  documentos o recebem como PRÉVIA. A recusa ocorre na tela e no próprio gerador
+  com autorização expressa. A recusa ocorre na tela e no próprio gerador
   (`VtaNaoOficialError`). Modelo em branco e extrato sem apuração, com campos a
   preencher, continuam disponíveis porque não trazem VTA.
+- *Autorização expressa (24/12/2026):* o VTA só é oficial com todas as evidências
+  positivas: valor numérico; nenhum bloqueio; conferência econômica sem pendência; selo
+  próprio do VTA; suficiência demonstrada para o VTA; e conclusão `VALIDADO` ou `VALIDADO
+  COM RESSALVAS` gravada na Coleta. Evidência ausente e status desconhecido não autorizam.
+  A formalização exige ainda os demais resultados obrigatórios (percentual e retroativo).
+- *Situações que não autorizam:* `CONFERIR` indica diferença encontrada nas decomposições
+  do VTA ou na execução de um período; `ESTIMADO` indica saldo estimado dentro do VTA. As
+  duas atingem o próprio VTA. `BASE INSUFICIENTE` também impede, com uma única exceção:
+  quando execução e saldo físico recompõem o contrato, ao centavo e até o corte, a falta de
+  base de um período isolado é complementar.
+- *Pendência complementar:* ressalva, comparação não aplicável ou campo alheio ao VTA não
+  impede a formalização de um VTA validado.
 - *Análise:* Sumário, Saneador e Relatório continuam disponíveis e identificam o valor
   como "em análise, não validado". O Saneador não declara inexistência de pendências
   enquanto houver resultado não emitido.
 - *Arquivos anteriores:* trocar a Coleta ou reprocessá-la descarta os documentos já
   gerados. A Central de Arquivos não entrega Termo nem DOU sem VTA oficial na apuração
   atual.
-- *VTA preliminar:* pode ser exibido em campo próprio, mas nunca libera formalização.
-- *Limite:* `CONFERIR`, `ESTIMADO` e `BASE INSUFICIENTE`, sem outro bloqueio e com VTA
-  calculado, seguem a regra anterior e não acionam esta trava.
+- *VTA preliminar:* pode ser exibido em campo próprio, mas nenhum campo novo é lido como
+  evidência e, portanto, nunca libera formalização.
+- *Pendência histórica:* a fotografia de testes da Coleta de 25/08
+  (`goldens/financeiro_ciclo_vigente_validado.json`) está parada desde a 11.1, com 67
+  diferenças e o VTA antigo de 8.713.821,69. Não foi regravada: exige revisão específica.
 
 Até o commit `ea11e1e`, esta regra afirmava que o valor em análise ficava fora dos
 documentos, mas a minuta, o DOU, o Saneador e o Sumário ainda o recebiam.

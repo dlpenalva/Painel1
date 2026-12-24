@@ -36,7 +36,9 @@ from openpyxl import load_workbook
 from _coleta_oficial import gerar_coleta_oficial_preenchida
 from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
 from _sumario_executivo import montar_dados_sumario_executivo
-from _templates_documentos import gerar_despacho_saneador, gerar_termo_apostila
+from _templates_documentos import (
+    _renderizar_termo_apostila, gerar_despacho_saneador, gerar_termo_apostila,
+)
 
 
 CICLO = "C1"
@@ -125,7 +127,7 @@ def texto_saneador(payload: dict) -> str:
 
 @pytest.fixture(scope="module")
 def texto_apostila(payload: dict) -> str:
-    return _texto_docx(gerar_termo_apostila(_leitura_sem_conclusao(payload)))
+    return _texto_docx(_renderizar_termo_apostila(_leitura_sem_conclusao(payload)))
 
 
 # --- pre-condicao: o arquivo realmente nao tem valor calculado nas formulas ---
@@ -254,7 +256,7 @@ def test_documentos_nao_expoem_jargao_tecnico(
 
 def test_saneador_e_apostila_consomem_o_mesmo_payload(payload: dict) -> None:
     primeiro = gerar_despacho_saneador(payload)
-    segundo = gerar_termo_apostila(_leitura_sem_conclusao(payload))
+    segundo = _renderizar_termo_apostila(_leitura_sem_conclusao(payload))
     assert primeiro and segundo
     for texto in (_texto_docx(primeiro), _texto_docx(segundo)):
         assert "3,08%" in texto

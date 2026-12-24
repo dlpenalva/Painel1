@@ -5976,7 +5976,7 @@
   },
   {
    "arquivo": "tests/test_documentos_coleta_sem_cache_formulas.py",
-   "linha": 248,
+   "linha": 250,
    "teste": "test_documentos_nao_expoem_jargao_tecnico",
    "referencia": "for jargao in (\"parametros!\", \"CONTROLE!B\", \"RESULTADOS!B\", \"fator_acumulado\",",
    "coordenadas": [],
@@ -11570,7 +11570,7 @@
   },
   {
    "arquivo": "tests/test_seguranca_documental_1243.py",
-   "linha": 32,
+   "linha": 34,
    "teste": "<modulo>",
    "referencia": "EM_REVISAO = \"pre11_l1_financeiro\"               # calculado, RESULTADOS = REVISE, sem bloqueio",
    "coordenadas": [],
@@ -11651,7 +11651,7 @@
   },
   {
    "arquivo": "tests/test_status_conferir_base_insuficiente.py",
-   "linha": 193,
+   "linha": 196,
    "teste": "test_c13_so_troca_o_texto_quando_o_status_pede_conferencia",
    "referencia": "assert formula.endswith(\",MEMORIA_RESULTADOS!$T$67)\")",
    "coordenadas": [
@@ -11666,7 +11666,7 @@
   },
   {
    "arquivo": "tests/test_status_conferir_base_insuficiente.py",
-   "linha": 195,
+   "linha": 198,
    "teste": "test_c13_so_troca_o_texto_quando_o_status_pede_conferencia",
    "referencia": "assert ('&IF(MEMORIA_RESULTADOS!$T$67=RESULTADOS_DETALHE!$B$7,\"\",'",
    "coordenadas": [
@@ -11681,7 +11681,7 @@
   },
   {
    "arquivo": "tests/test_status_conferir_base_insuficiente.py",
-   "linha": 196,
+   "linha": 199,
    "teste": "test_c13_so_troca_o_texto_quando_o_status_pede_conferencia",
    "referencia": "'\" \"&MEMORIA_RESULTADOS!$T$67)') in formula",
    "coordenadas": [],
@@ -11693,7 +11693,7 @@
   },
   {
    "arquivo": "tests/test_status_conferir_base_insuficiente.py",
-   "linha": 210,
+   "linha": 213,
    "teste": "<modulo>",
    "referencia": "# (2) RESULTADOS!B12:G13: CONFERIR/BASE INSUFICIENTE fora do verde de VALIDADO.",
    "coordenadas": [
@@ -11709,7 +11709,7 @@
   },
   {
    "arquivo": "tests/test_status_conferir_base_insuficiente.py",
-   "linha": 335,
+   "linha": 338,
    "teste": "_regras_faixa",
    "referencia": "ws = wb[\"RESULTADOS\"]",
    "coordenadas": [
@@ -11724,7 +11724,7 @@
   },
   {
    "arquivo": "tests/test_status_conferir_base_insuficiente.py",
-   "linha": 365,
+   "linha": 368,
    "teste": "test_faixa_situacao_conferir_em_ambar_antes_do_verde",
    "referencia": "prioridades = [r.priority for f in wb[\"RESULTADOS\"].conditional_formatting",
    "coordenadas": [],

@@ -25,7 +25,7 @@ from _sumario_executivo import (  # noqa: E402
     montar_dados_sumario_executivo,
     gerar_sumario_executivo_pdf,
 )
-from _templates_documentos import gerar_despacho_saneador, gerar_termo_apostila  # noqa: E402
+from _templates_documentos import gerar_despacho_saneador, _renderizar_termo_apostila as gerar_termo_apostila  # noqa: E402
 from test_sumario_executivo import leitura_simples_financeiro  # noqa: E402
 
 

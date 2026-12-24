@@ -6,7 +6,7 @@ from typing import Any
 import streamlit as st
 
 from _capacidades_apuracao import avaliar_capacidades_apuracao, SEIS_DOCUMENTOS_CANONICOS
-from _seguranca_documental import documento_formalizacao_liberado, vta_nao_validado
+from _seguranca_documental import documento_formalizacao_liberado, situacao_vta
 from _ui_utils import render_marca_topo
 
 
@@ -271,7 +271,7 @@ def render_documento(documento: dict[str, str], estrutura_valida: bool) -> None:
     # atual. O DOU sem apuração continua disponível com campos a preencher.
     formalizacao = documento.get("formalizacao")
     resultado = st.session_state.get("resultado_valor_global")
-    bloqueado = bool(formalizacao) and vta_nao_validado(resultado)
+    bloqueado = bool(formalizacao and resultado) and not situacao_vta(resultado)["formaliza"]
     if formalizacao and arquivo and (resultado or formalizacao != "dou"):
         if not documento_formalizacao_liberado(resultado, formalizacao):
             arquivo = None

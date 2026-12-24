@@ -23,7 +23,7 @@ except Exception:
     def render_cabecalho_pagina(titulo, descricao=""):
         st.markdown(f"### {titulo}")
 
-from _seguranca_documental import exigir_vta_oficial, situacao_vta, vta_nao_validado
+from _seguranca_documental import exigir_vta_oficial, situacao_vta
 
 st.set_page_config(page_icon="assets/cl8us_favicon_512.png", page_title="TLB · cl8us - DOU", layout="wide")
 
@@ -323,9 +323,11 @@ def _add_texto_com_destaque(paragraph, texto, bold=False):
             run.font.highlight_color = WD_COLOR_INDEX.YELLOW
 
 
-def gerar_docx_dou(texto, resultado=None):
-    # RP-13: o extrato publica o VTA; com apuração processada, só o VTA oficial.
-    exigir_vta_oficial(resultado)
+def gerar_docx_dou(texto, resultado):
+    # RP-13: o extrato publica o VTA; com apuração processada, só o VTA
+    # oficial. Sem apuração ({} ou None), o modelo sai com campos a preencher.
+    if resultado:
+        exigir_vta_oficial(resultado)
     if not DOCX_OK:
         raise RuntimeError("python-docx não está disponível neste ambiente.")
     # Nenhum arquivo entregue pode conter emoji/pictograma (a web pode).
@@ -424,7 +426,7 @@ auto = {
     "apostilado": extrair_apostilado(res, adm),
     "reajuste": ciclos_reajuste_texto(res, adm),
 }
-vta_bloqueado = vta_nao_validado(res)
+vta_bloqueado = bool(res) and not situacao_vta(res)["formaliza"]
 valor_total = 0.0 if vta_bloqueado else valor_total_atualizado(res)
 auto["valor_total"] = moeda(valor_total) if valor_total else "[preencher campo]"
 auto["valor_total_extenso"] = valor_por_extenso(valor_total) if valor_total else "[preencher campo]"

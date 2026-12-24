@@ -25,7 +25,7 @@ from _templates_documentos import (  # noqa: E402
     gerar_despacho_saneador,
     gerar_modelo_branco_despacho,
     gerar_modelo_branco_termo,
-    gerar_termo_apostila,
+    _renderizar_termo_apostila as gerar_termo_apostila,  # redação com dados de exemplo, sem apuração; a trava (RP-13) tem testes próprios
 )
 
 from test_sumario_executivo import (  # noqa: E402

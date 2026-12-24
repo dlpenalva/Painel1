@@ -32,7 +32,7 @@ from _coleta_reajuste_documentos import (
 from _templates_documentos import (
     ROTULO_PREVIA,
     gerar_despacho_saneador,
-    gerar_termo_apostila,
+    _renderizar_termo_apostila as gerar_termo_apostila,  # redação com dados de exemplo, sem apuração; a trava (RP-13) tem testes próprios
 )
 from test_26h_novos_itens import _leitura_sintetica_26h
 from test_sumario_executivo import leitura_ausencias
@@ -108,7 +108,13 @@ def _xml_docx(conteudo: bytes) -> str:
 
 def _texto_dou(resultado: dict) -> str:
     from streamlit.testing.v1 import AppTest
+    from test_seguranca_documental_1243 import _apuracao
 
+    # O adaptador isolado não conclui a apuração. O extrato exige VTA oficial
+    # (RP-13), então a conclusão validada é acrescentada para conferir o texto.
+    validada = _apuracao()
+    resultado = {**resultado, **{c: validada[c] for c in (
+        "resultado_consolidado", "suficiencia_resultados", "status_resultados")}}
     at = AppTest.from_file(str(ROOT / "pages" / "13_DOU.py"), default_timeout=90)
     at.session_state["resultado_valor_global"] = resultado
     at.run()
