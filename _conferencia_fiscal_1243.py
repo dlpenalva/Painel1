@@ -162,9 +162,11 @@ def _situacao_vta(m, rs):
     status, selo = "RESULTADOS_DETALHE!$B$3", "RESULTADOS_DETALHE!$H$8"
     identidade = ('IFERROR(AND($BQ$28,ISNUMBER($BQ$32),$BQ$32=0,ISNUMBER($BQ$39),'
                   'ROUND($BQ$30+$BQ$36-$BQ$39,2)=0),FALSE)')
-    m["CH5"] = (f'=IF(AND(ISNUMBER($B$26),{selo}="VALIDADO",$BQ$16<>"PENDENTE",$BQ$16<>"BLOQUEADO",'
+    from _conferencia_incremental_1243 import formula_conferencia
+    m["CH6"] = formula_conferencia()
+    m["CH5"] = (f'=IF(AND(ISNUMBER($B$26),{selo}="VALIDADO",OR($CH$6="INATIVO",$CH$6="OK"),$BQ$16<>"PENDENTE",$BQ$16<>"BLOQUEADO",'
                 f'OR({status}="VALIDADO",{status}="VALIDADO COM RESSALVAS",'
-                f'AND({status}="BASE INSUFICIENTE",{identidade}))),"OFICIAL",'
+                f'AND({status}="BASE INSUFICIENTE",OR($CH$6="OK",{identidade})))),"OFICIAL",'
                 'IF(OR(ISNUMBER($B$26),ISNUMBER($CH$3)),"PRELIMINAR","INDISPONIVEL"))')
     situacao = "MEMORIA_RESULTADOS!$CH$5"
     def conforme(oficial, preliminar, indisponivel):

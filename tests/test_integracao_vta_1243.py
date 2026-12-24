@@ -2,6 +2,7 @@
 
 A mesma decisão vale no Excel (MEMORIA_RESULTADOS!CH5 e RESULTADOS!B8), no Python
 (``situacao_vta``) e na Web (``rotulo_situacao_vta``)."""
+from datetime import datetime
 from io import BytesIO
 import os
 from pathlib import Path
@@ -173,7 +174,7 @@ def _mr(**k):
     return _cenario(**k)
 
 
-def _c4_incremental():
+def _c4_incremental(*, historico=None, **celulas):
     """Último VTA formalizado de R$ 1.100.000,00 e impacto elegível de R$ 15.000,00."""
     from datetime import date
     from _previa_vta_formalizado import MODO
@@ -184,10 +185,14 @@ def _c4_incremental():
     for r in range(2, 74):
         d = f.cell(r, 1).value
         if isinstance(d, date):
-            f.cell(r, 3).value = (12500 if r == 61 else 0) if d.year == 2027 else None
+            f.cell(r, 3).value = (12500 if r == 61 else 0) if d.year == 2027 else (
+                None if historico is None else historico if r == 49 else 0)
     for k in range(1, 5):
-        ir.cell(2, 2 * k + 3).value = None
+        ir.cell(2, 2 * k + 3).value = None if historico is None else (8800 if k < 4 else 2400)
     wb["CICLO_EM_EXECUCAO"]["C13"] = 2300
+    for nome, conteudo in celulas.items():
+        aba, celula = nome.split("__")
+        wb[aba][celula] = conteudo
     return wb
 
 
@@ -196,7 +201,19 @@ CENARIOS = {
     "mr_validado": (lambda: _mr(M=1000, P=1000), OFICIAL, 10900, False, "homologação"),
     "mr_divergente": (lambda: _mr(pago=2900, M=0), PRELIMINAR, 10790, False, "não fecham"),
     "mr_conferir": (lambda: _mr(pago=1500, M=1000, O=500), PRELIMINAR, 10350, False, "CONFERIR"),
-    "c4_incremental": (_c4_incremental, PRELIMINAR, 1115000, False, "não é preciso reconstruir"),
+    "c4_incremental": (_c4_incremental, OFICIAL, 1115000, True, ""),
+    "c4_historico_igual": (lambda: _c4_incremental(historico=800000), OFICIAL, 1115000, True, ""),
+    "c4_historico_e_mes_da_abertura_pago": (
+        lambda: _c4_incremental(historico=800000, financeiro__C50=5000), OFICIAL, 1115000, True, ""),
+    "c4_historico_diverge": (lambda: _c4_incremental(historico=799000), PRELIMINAR, 1115000, False, "histórico completo"),
+    "c4_base_menor_que_saldo": (lambda: _c4_incremental(CONTROLE__G8=290000), PRELIMINAR, 305000, False, "supera o último"),
+    "c4_pagou_mais_que_elegivel": (lambda: _c4_incremental(financeiro__C61=300001), PRELIMINAR, 1115000, False, "supera o valor elegível"),
+    "c4_supressao": (lambda: _c4_incremental(CONTROLE__G19=-1000.25), OFICIAL, 1113999.75, True, ""),
+    "c4_pcs": (lambda: _c4_incremental(CONTROLE__B1="PCs", itens_PC__A2="PC1", itens_PC__B2=datetime(2027, 3, 1),
+                                       itens_PC__D2=12500, itens_PC__G2="Sim"), OFICIAL, 1115000, True, ""),
+    "c4_sem_data": (lambda: _c4_incremental(CONTROLE__G14=None), INDISPONIVEL, None, False, ""),
+    "c4_sem_conferencia_de_itens": (lambda: _c4_incremental(CONTROLE__G16="Não"), INDISPONIVEL, None, False, ""),
+    "c4_quantidade_fracionada": (lambda: _c4_incremental(itens_Remanesc__BJ2=2400.33), OFICIAL, 1115002.06, True, ""),
     "preco_ausente": (lambda: _sem_preco(None), INDISPONIVEL, None, False, "sem preço unitário"),
     "preco_em_texto": (lambda: _sem_preco("dez"), INDISPONIVEL, None, False, "sem preço unitário"),
     "preco_zero_digitado": (lambda: _sem_preco(0), PRELIMINAR, 1000, False, "diferença"),
@@ -228,6 +245,14 @@ def test_excel_python_e_web_dizem_a_mesma_situacao(tmp_path, nome):
     assert decisao["formaliza"] is formaliza and trecho in decisao["motivo"]
     oficial = valor if rotulo == OFICIAL else None
     assert resultado["valor_atualizado_contrato"] == resultado["resultado_consolidado"]["vta"] == oficial
+    if nome.startswith("c4_") and formaliza:
+        # No Termo, as parcelas do Quadro 3 têm de somar o VTA oficial.
+        from docx import Document
+        from _templates_documentos import gerar_termo_apostila
+        quadro = next(t for t in Document(BytesIO(gerar_termo_apostila(resultado))).tables
+                      if t.rows[-1].cells[0].text.startswith("Total (A + B"))
+        numeros = [float(re.sub(r"[^0-9,-]", "", linha.cells[2].text).replace(",", ".")) for linha in quadro.rows[1:]]
+        assert round(sum(numeros[:-1]), 2) == numeros[-1] == valor
 
 
 @pytest.mark.parametrize("situacao,metodo,trecho", [

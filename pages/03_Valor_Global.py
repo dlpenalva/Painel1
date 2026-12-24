@@ -5144,8 +5144,8 @@ def _render_conferencias_candidata_1214(resultado):
                 st.warning(temporal.get("motivo") or "Base insuficiente.")
     previa_vta = resultado.get("previa_vta_formalizado") or {}
     if previa_vta.get("selecionada"):
-        with st.expander("Composição pelo último VTA — fonte em homologação" if previa_vta.get("modo_integrado") else "Composição pelo último VTA — prévia", expanded=True):
-            st.caption("Fonte selecionada na candidata. Documentos formalizadores permanecem bloqueados." if previa_vta.get("modo_integrado") else "Referência comparativa legada. Não substitui o VTA.")
+        with st.expander("Composição pelo último VTA formalizado" if previa_vta.get("modo_integrado") else "Composição pelo último VTA — prévia", expanded=True):
+            st.caption(("Base formalizada, impacto do reajuste e movimentos ainda não incorporados." if previa_vta.get("homologada") else previa_vta.get("divergencia") or "Cálculo ainda não conferido; documentos de formalização bloqueados.") if previa_vta.get("modo_integrado") else "Referência comparativa legada. Não substitui o VTA.")
             if previa_vta.get("disponivel"):
                 st.metric("Último VTA formalizado", moeda(previa_vta["base"]))
                 st.metric("Impacto econômico do ciclo", moeda(previa_vta["impacto"]))

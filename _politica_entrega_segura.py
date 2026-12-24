@@ -235,7 +235,11 @@ def classificar_bloqueios_documentais(leitura: dict[str, Any]) -> list[dict[str,
     if (leitura.get("financeiro_pendente") or {}).get("ativo"):
         _add(MENSAGEM_FINANCEIRO_PENDENTE, ESCOPO_RESULTADO,
              ("retroativo", "potencial", "vta"), CATEGORIA_HOMOLOGACAO)
-    if (leitura.get("previa_vta_formalizado") or {}).get("modo_integrado"):
+    previa = leitura.get("previa_vta_formalizado") or {}
+    if previa.get("modo_integrado") and previa.get("divergencia"):
+        _add(previa["divergencia"], ESCOPO_RESULTADO, ("vta",), CATEGORIA_PENDENTE_CONFIRMACAO)
+    elif previa.get("modo_integrado") and previa.get("homologada") is not True:
+        # Coleta anterior às conferências da modalidade, ou cálculo indisponível.
         _add(MENSAGEM_PREVIA_INTEGRADA, ESCOPO_RESULTADO, ("vta",), CATEGORIA_HOMOLOGACAO)
     if (leitura.get("saldo_temporal_comum") or {}).get("ativo"):
         _add(MENSAGEM_SALDO_TEMPORAL, ESCOPO_RESULTADO, ("vta", "saldo"), CATEGORIA_HOMOLOGACAO)
@@ -509,7 +513,7 @@ def avaliar_entrega_segura(
         )
     if not remanescente_demonstrado:
         pendencias.append(
-            "Remanescentes não demonstrados; o VTA incremental parte do último VTA formalizado e continua preliminar."
+            "O saldo por ciclo não foi demonstrado. O VTA parte do último valor formalizado e não depende dele."
             if incremental_calculada else
             "Remanescentes não demonstrados; o valor futuro e o VTA permanecem indisponíveis."
         )

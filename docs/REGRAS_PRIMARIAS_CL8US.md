@@ -465,8 +465,8 @@ pendências. Com a fonte incremental comum, a ausência de AT3 é admissível.
 B26 entrega o total e o leitor recalcula a composição antes de aceitá-lo.
 Os pagamentos e saldos de C0–C3 exclusivamente usados para refazer o total
 podem ser dispensados. Dados do método vigente, preços, retroativos e
-pendências continuam sujeitos às respectivas provas. O bloqueio documental
-de homologação permanece distinto da apuração do VTA.
+pendências continuam sujeitos às respectivas provas. As condições para o valor ser
+oficial estão em "VTA pelo último valor formalizado: quando é oficial (12.43)".
 
 Na posição física coincidente com o corte, W50 inclui principal pendente e
 seu reajuste quando M:R está validado. O saldo comprometido já integra o
@@ -577,3 +577,26 @@ parcela sumia da soma: com R$ 1.000,00 pagos e um único item sem preço, o VTA 
 Zero digitado é preço válido. A fonte incremental usa o preço vigente e já falha fechada.
 
 Testes: `tests/test_integracao_vta_1243.py`.
+
+### VTA pelo último valor formalizado: quando é oficial (12.43)
+
+Homologação autorizada em 24/12/2026. O cálculo não mudou: base formalizada + impacto sobre a
+quantidade elegível na data do efeito + movimentos ainda não incorporados. Se falta informação
+indispensável, continua indisponível. `MEMORIA_RESULTADOS!CH6` e `conferir_incremental` (Python)
+decidem separadamente e precisam coincidir. O resultado é preliminar quando:
+
+- `BASE`: o saldo elegível, aos preços anteriores, supera o último valor formalizado (mais acréscimos);
+- `EXECUCAO`: a execução do ciclo, a partir do efeito, supera o valor elegível (Financeiro e PCs);
+- `HISTORICO`: o histórico está completo e chega a outro valor;
+- `REVISAR`: Excel e Python não concordam.
+
+O histórico não é exigido. Só serve de conferência com o saldo do ciclo vigente demonstrado e, em
+todos os ciclos anteriores, cobertura financeira confirmada, Pedido de Compra ou consumo informado.
+Histórico incompleto não aprova nem reprova. No Financeiro e nos PCs a comparação usa a posição na
+abertura do ciclo (`W66+W53+W54` ou `W48`), e só quando a abertura coincide com o início dos efeitos: `AT3` somaria a
+execução do ciclo ao saldo da abertura. As demais travas da RP-13 continuam valendo. Coleta
+gerada sem `CH6` permanece em homologação.
+
+No Termo e no Saneador, a composição desta modalidade é base, impacto e movimentos.
+
+Testes: `tests/test_incremental_homologado_1243.py` e `tests/test_integracao_vta_1243.py`.

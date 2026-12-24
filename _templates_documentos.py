@@ -664,6 +664,7 @@ def _extrair_dados(leitura_ou_objeto: dict, identificacao: dict | None) -> dict:
     return {
         "disponivel": True,
         **({"parcelas_candidatas":dados["parcelas_candidatas"]} if dados.get("parcelas_candidatas") else {}),
+        **({"composicao_incremental": dados["composicao_incremental"]} if dados.get("composicao_incremental") else {}),
         **({"pagamento_pendente_experimental": True}
            if dados.get("pagamento_pendente_experimental") else {}),
         **({"pagamento_pendente_documental": dados["pagamento_pendente_documental"]}
@@ -1176,6 +1177,10 @@ def _composicao_didatica_vta(dados: dict) -> list[tuple[str, float | None]]:
     comp_pendente = dados.get("pagamento_pendente_documental")
     if comp_pendente:
         return [(r["descricao"], r["valor"]) for r in comp_pendente["componentes"]]
+    if dados.get("composicao_incremental"):
+        # Movimento zero já está na base: a linha só aparece quando há valor.
+        return [(r["descricao"], r["valor"]) for i, r in enumerate(dados["composicao_incremental"])
+                if i < 2 or round(r["valor"], 2)]
     executado = _num_ou_none(dados.get("vta_execucao_atualizada"))
     saldo = _num_ou_none(dados.get("vta_saldo_remanescente_atualizado"))
     potencial = _num_ou_none(dados.get("vta_retroativo_potencial")) or 0.0
@@ -2528,6 +2533,12 @@ def _ta_secao3_composicao_vta(doc: Document, dados: dict) -> None:
             "ajustes contratuais aplicáveis, quando houver. O Quadro 3 deverá "
             "ter uma linha para cada parcela da composição, acrescentando-se "
             "outras além de A, B e C quando necessário.")
+    elif dados.get("composicao_incremental"):
+        _adicionar_run(p,
+            "O Valor Total Atualizado do Contrato parte do último valor total "
+            "formalizado, que já contempla os reajustes anteriores, e acrescenta o "
+            "impacto do reajuste sobre as quantidades elegíveis na data de início "
+            "dos efeitos e as alterações contratuais ainda não incorporadas, quando houver.")
     else:
         _adicionar_run(p,
             "O Valor Total Atualizado do Contrato considera a execução já "
@@ -2592,6 +2603,13 @@ def _ta_secao3_composicao_vta(doc: Document, dados: dict) -> None:
     elif dados.get("pagamento_pendente_documental"):
         from _sumario_executivo import TEXTO_NATUREZA_PAGAMENTO_PENDENTE
         _adicionar_run(par(), TEXTO_NATUREZA_PAGAMENTO_PENDENTE)
+    elif dados.get("composicao_incremental"):
+        retro = _ta_retroativo_do_metodo(dados)
+        if retro is not None and round(retro, 2):
+            _adicionar_run(par(),
+                f"O retroativo de {formatar_moeda(retro)} já está contido no impacto "
+                "elegível do reajuste indicado no Quadro 3 e não é somado novamente, "
+                "vedada a dupla contagem do mesmo valor.")
     else:
         incorporado, _apurado, _dif = _ta_potenciais(dados)
         vta_txt = _vta_texto_doc(dados)

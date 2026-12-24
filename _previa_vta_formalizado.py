@@ -1,4 +1,4 @@
-"""Prévia incremental, deliberadamente NÃO oficial durante a homologação.
+"""Cálculo pelo último VTA formalizado. Só `_conferencia_incremental_1243` o torna oficial.
 
 Cobertura: ciclo único vigente C1–C4, base formalizada e elegibilidade
 confirmadas; fotografia na data do efeito, ausência de movimentos confirmada
@@ -412,6 +412,11 @@ def ler_previa_base_formalizada(wb):
             return indisponivel("VTA incremental não demonstrado na memória oficial.")
         if abs(Decimal(str(m["B26"].value))-resultado["valor"])>Decimal("0.005"):
             return indisponivel("VTA oficial diverge do cálculo incremental independente.")
-    return dict(_serializar(resultado),selecionada=True,oficial=integrado,
+    conferencia={}
+    if integrado:
+        from _conferencia_incremental_1243 import conferir_incremental
+        conferencia=conferir_incremental(wb,n=n,valor=resultado["valor"],base=resultado["base"],
+            movimentos=resultado["movimentos"],parcelas=parcelas,efeito=efeito,corte=corte)
+    return dict(_serializar(resultado),selecionada=True,oficial=integrado,**conferencia,
                 **({"modo_integrado":True} if integrado else {}),
                 fontes=sorted(fontes),data_efeito=efeito.isoformat())

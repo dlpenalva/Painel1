@@ -17,6 +17,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from _conferencia_incremental_1243 import incremental_comprovado
 from _conferencias_execucao import CE_IMPEDE_FORMALIZACAO
 from _resultado_consolidado import (
     ORIGEM_STATUS_MOTOR_PYTHON, ORIGEM_STATUS_RESULTADOS,
@@ -143,11 +144,13 @@ def _pendencia_do_vta(resultado: Mapping[str, Any], consolidado: Mapping[str, An
     if concluida and rotulo in STATUS_VALIDADOS and apuracao.get("codigo") in STATUS_VALIDADOS:
         return None
     if (concluida and rotulo == apuracao.get("codigo") == STATUS_BASE_INSUFICIENTE
-            and _identidade_integral_ate_o_corte(conferencia)):
+            and (_identidade_integral_ate_o_corte(conferencia)
+                 # Ciclos já consolidados no último VTA formalizado não precisam ser reconstruídos.
+                 or incremental_comprovado(resultado, consolidado.get("vta")))):
         return None
     if rotulo == STATUS_BASE_INSUFICIENTE and _fonte_incremental_em_homologacao(homologacao):
         return ("O valor parte do último VTA formalizado; não é preciso reconstruir os ciclos anteriores. "
-                "Falta a homologação dessa modalidade para que ele possa ser validado.")
+                "Esta Coleta não traz as conferências dessa modalidade: gere a Coleta novamente para validá-lo.")
     return _MOTIVO_STATUS.get(rotulo) or str(consolidado.get("mensagem_status") or "") or (
         "A situação da apuração não comprova a validação do VTA.")
 

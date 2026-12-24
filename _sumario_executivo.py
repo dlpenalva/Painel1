@@ -176,6 +176,10 @@ def montar_dados_sumario_executivo(
     return {
         "vta_nao_validado": nao_validado,
         **({"parcelas_candidatas":parcelas_candidatas} if parcelas_candidatas else {}),
+        # Base formalizada + impacto + movimentos: a única composição que fecha nesta modalidade.
+        **({"composicao_incremental": composicao_sec["componentes"]}
+           if composicao_sec.get("exibivel")
+           and (dados_op.get("composicao_vta") or {}).get("fonte_vta") == "ultimo_formalizado" else {}),
         **({"pagamento_pendente_experimental": pendencia_experimental}
            if pendencia_experimental else {}),
         **({"pagamento_pendente_documental": pendencia_documental} if pendencia_documental else {}),
