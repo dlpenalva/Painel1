@@ -14,7 +14,7 @@ def _wb(ch6="OK", **celulas):
     from test_previa_vta_formalizado import _wb as base
     w = base()
     w["CONTROLE"]["G17"] = MODO
-    for nome in ("financeiro", "itens_PC", "itens_Consumidos"):
+    for nome in ("financeiro", "itens_PC", "itens_Consumidos", "CICLO_EM_EXECUCAO", "cobertura_temporal"):
         w.create_sheet(nome)
     valores = dict(AT1="VTA_INCREMENTAL_1214", AT2=12440000, AT4="OK", B26=12440000, B4="Financeiro",
                    T26=1, CH6=ch6)
@@ -95,10 +95,11 @@ def test_termo_mostra_so_parcelas_que_somam_o_vta():
     assert len(_composicao_didatica_vta(dados)) == 3
 
 
-def _itens(ch6, *, consumo=100000, antes=None, posicao=900000, corte=date(2026, 12, 7), nome="1", d5=None):
+def _itens(ch6, *, consumo=100000, antes=None, posicao=900000, corte=date(2026, 12, 7), nome="1", d5=None, d6=None,
+           ch8=None):
     """1.000.000 elegíveis em C4; o consumo do ciclo e a posição no corte têm de fechar por item."""
-    w = _wb(ch6, MEMORIA_RESULTADOS__B4="Itens")
-    ce = w.create_sheet("CICLO_EM_EXECUCAO")
+    w = _wb(ch6, MEMORIA_RESULTADOS__B4="Itens", MEMORIA_RESULTADOS__CH8=ch8, CICLO_EM_EXECUCAO__D6=d6)
+    ce = w["CICLO_EM_EXECUCAO"]
     ce["C3"], ce["D5"], ce["A13"], ce["C13"] = "C4", d5 or corte, nome, posicao
     ic = w["itens_Consumidos"]
     ic["A2"], ic["M2"], ic["AT2"] = "1", consumo, antes
@@ -109,7 +110,10 @@ def _itens(ch6, *, consumo=100000, antes=None, posicao=900000, corte=date(2026, 
 @pytest.mark.parametrize("ch6, dados, aprovado", [
     ("OK", {}, True),
     ("OK", dict(consumo=150000, antes=50000), True),            # consumo anterior ao efeito fica fora
-    ("OK", dict(consumo=0, posicao=1000000), True),
+    ("OK", dict(consumo=0, posicao=1000000, ch8=True), True),
+    ("OK", dict(consumo=None, posicao=1000000), True),           # saldo provado, zero não comprovado
+    ("OK", dict(consumo=0, posicao=1000000), False),             # só o Python vê o zero: REVISAR
+    ("OK", dict(consumo=None, posicao=1000000, ch8=True), False),  # só o Excel vê o zero: REVISAR
     ("SALDO", dict(posicao=899999.99), False),
     ("SALDO", dict(consumo=1100000, posicao=0), False),          # consumiu mais que o elegível
     ("SALDO", dict(d5=date(2026, 11, 30)), False),               # posição de outra data não prova
@@ -125,7 +129,8 @@ def test_itens_provam_o_saldo_sem_exigir_historico(ch6, dados, aprovado):
         assert r["saldo_itens"] == {"quantidade": saldo, "base": saldo * 8, "atualizado": saldo * 10.44}
     else:
         assert r["divergencia"] == MOTIVOS["SALDO" if ch6 == "SALDO" else "REVISAR"]
-        assert "saldo_itens" not in r
+        # Posição provada com zero discordante: há saldo, mas não há VTA oficial.
+        assert ("saldo_itens" in r) is (dados.get("posicao") == 1000000)
 
 
 def test_remanescente_do_modelo_usa_a_posicao_so_quando_provada():
@@ -139,3 +144,46 @@ def test_remanescente_do_modelo_usa_a_posicao_so_quando_provada():
     h24 = w["RESULTADOS_DETALHE"]["H24"].value
     assert h24.startswith('=IF(AND(MEMORIA_RESULTADOS!$CH$6="OK",MEMORIA_RESULTADOS!$B$4="Itens"),"VALIDADO",')
     assert m.column_dimensions["CL"].hidden
+
+
+_CORTE, _DEPOIS = date(2026, 12, 7), date(2026, 12, 31)
+_MESES = {f"financeiro__{c}{i + 2}": v for i in range(5)
+          for c, v in (("A", date(2026, 8 + i, 1)), ("B", "c4"), ("C", 0))}
+_ZERO_FIN = dict(_MESES, parametros__C6=date(2026, 8, 1))
+_ZERO_PCS = dict(MEMORIA_RESULTADOS__B4="PCs", cobertura_temporal__B15=_CORTE)
+
+
+@pytest.mark.parametrize("dados, zero", [
+    (_ZERO_FIN, True),
+    (dict(_ZERO_FIN, financeiro__C4=None), False),                                  # vazio não é zero
+    (dict(_ZERO_FIN, financeiro__C4=None, financeiro__J3=_DEPOIS), True),           # histórico conferido
+    (dict(_ZERO_FIN, financeiro__C4=0.01, financeiro__J3=_DEPOIS), False),
+    (dict(_ZERO_FIN, financeiro__M4=10), False),                                    # executado e não pago
+    (dict(_ZERO_FIN, CICLO_EM_EXECUCAO__D5=_CORTE, CICLO_EM_EXECUCAO__A13="1", CICLO_EM_EXECUCAO__C13=1000000), True),
+    (dict(_ZERO_FIN, CICLO_EM_EXECUCAO__D5=_CORTE, CICLO_EM_EXECUCAO__A13="1", CICLO_EM_EXECUCAO__C13=999999), False),
+    (_ZERO_PCS, True),
+    (dict(_ZERO_PCS, cobertura_temporal__B15=None), False),
+    (dict(_ZERO_PCS, cobertura_temporal__B15=date(2026, 12, 6)), False),
+    (dict(_ZERO_PCS, itens_PC__B2=date(2026, 9, 1), itens_PC__C2="C4", itens_PC__D2=1), False),
+])
+def test_consumo_zero_so_com_prova_expressa(dados, zero):
+    r = ler_previa_base_formalizada(_wb(**dict(dados, MEMORIA_RESULTADOS__CH8=zero)))
+    assert r["homologada"] is True and r.get("ciclo_consumo_zero") == ("C4" if zero else None)
+    r = ler_previa_base_formalizada(_wb(**dict(dados, MEMORIA_RESULTADOS__CH8=not zero)))
+    assert r["homologada"] is False and r["divergencia"] == MOTIVOS["REVISAR"]
+
+
+def test_modelo_so_zera_o_retroativo_com_consumo_zero_comprovado():
+    from _coleta_oficial import obter_coleta_oficial_bytes
+    from openpyxl import load_workbook
+    w = load_workbook(BytesIO(obter_coleta_oficial_bytes()))
+    m, d = w["MEMORIA_RESULTADOS"], w["RESULTADOS_DETALHE"]
+    f = m["CH8"].value
+    assert len(f) < 8192 and f.count("(") == f.count(")")
+    assert f.startswith('=IFERROR(AND(CONTROLE!$G$17="Último VTA formalizado",') and f.endswith(",FALSE)")
+    for n in range(1, 5):
+        for coluna, metodo in zip("BCD", ("Financeiro", "PCs", "Itens")):
+            assert m[f"{coluna}{10 + n}"].value.startswith(
+                f'=IF(AND($CH$8=TRUE,$B$4="{metodo}",$T$20={n}),0,IF(')
+        assert d[f"B{16 + n}"].value.startswith("=IF(AND(MEMORIA_RESULTADOS!$CH$8=TRUE,")
+    assert "IF(AND($T$57=0,$CH$8<>TRUE),1," in m["T58"].value

@@ -261,7 +261,26 @@ CENARIOS = {
     "c4_itens_historico_igual": (lambda: _itens(historico=True), OFICIAL, 1095000, True, ""),
     "c4_itens_historico_diverge": (lambda: _itens(historico=True, c3=1590), PRELIMINAR, 1095000, False, ""),
     # Sem consumo no ciclo, o retroativo de Itens fica sem base (regra anterior à modalidade).
-    "c4_itens_sem_consumo_no_ciclo": (lambda: _itens(vigente=0), PRELIMINAR, 1095000, False, "REVISE"),
+    "c4_itens_zero_digitado": (lambda: _itens(vigente=0), OFICIAL, 1095000, True, ""),
+    "c4_itens_zero_declarado": (
+        lambda: _itens(vigente=0, itens_Consumidos__M2=None, CICLO_EM_EXECUCAO__D6="Não"), OFICIAL, 1095000, True, ""),
+    "c4_itens_consumo_nao_informado": (
+        lambda: _itens(historico=True, vigente=0, itens_Consumidos__M2=None), PRELIMINAR, 1095000, False, ""),
+    "c4_itens_aba_vazia": (
+        lambda: _itens(vigente=0, itens_Consumidos__M2=None), INDISPONIVEL, None, False, ""),
+    "c4_itens_zero_posicao_diverge": (
+        lambda: _itens(vigente=0, CICLO_EM_EXECUCAO__C13=2300), PRELIMINAR, 1095000, False, "posição física"),
+    "c4_fin_zero_digitado": (
+        lambda: _c4_incremental(financeiro__C61=0, CICLO_EM_EXECUCAO__C13=2400), OFICIAL, 1115000, True, ""),
+    "c4_fin_mes_vazio": (
+        lambda: _c4_incremental(financeiro__C61=None, CICLO_EM_EXECUCAO__C13=2400), PRELIMINAR, 1115000, False, ""),
+    "c4_fin_zero_posicao_diverge": (lambda: _c4_incremental(financeiro__C61=0), PRELIMINAR, 1115000, False, ""),
+    "c4_pcs_zero_declarado": (
+        lambda: _pcs(historico=False, vigente=0, cobertura_temporal__B15=datetime(2027, 12, 31)),
+        OFICIAL, 1095000, True, ""),
+    "c4_pcs_zero_nao_declarado": (
+        lambda: _pcs(vigente=0), PRELIMINAR, 1095000, False, ""),
+    "c4_pcs_aba_vazia": (lambda: _pcs(historico=False, vigente=0), INDISPONIVEL, None, False, ""),
     "c4_itens_consumo_maior_que_elegivel": (lambda: _itens(vigente=2500), PRELIMINAR, 1095000, False, "posição física"),
     "c4_itens_posicao_diverge": (lambda: _itens(CICLO_EM_EXECUCAO__C13=2250), PRELIMINAR, 1095000, False, "posição física"),
     "c4_itens_supressao": (lambda: _itens(CONTROLE__G19=-1000.25), OFICIAL, 1093999.75, True, ""),
@@ -296,7 +315,10 @@ def test_excel_python_e_web_dizem_a_mesma_situacao(tmp_path, nome):
     if nome.startswith("c4_itens") and rotulo == OFICIAL:
         # O remanescente oficial é a posição medida, nunca o contratado menos só o consumo de C4.
         m = load_workbook(destino, data_only=True)["MEMORIA_RESULTADOS"]
-        assert (m["B35"].value, m["C35"].value, m["D35"].value) == (2300, 230000, 301875)
+        esperado = (2400, 240000, 315000) if "zero" in nome else (2300, 230000, 301875)
+        assert (m["B35"].value, m["C35"].value, m["D35"].value) == esperado
+        # Consumo zero comprovado: retroativo zero (e não vazio) no Excel.
+        assert not ("zero" in nome) or (m["D14"].value, m["B16"].value) == (0, 0)
         assert resultado["reconciliacao_xls_python"]["status_geral"] == "CONCILIADO"
     decisao = situacao_vta(resultado)
     assert rotulo_situacao_vta(resultado) == rotulo, decisao["motivo"]
@@ -304,6 +326,8 @@ def test_excel_python_e_web_dizem_a_mesma_situacao(tmp_path, nome):
     assert decisao["formaliza"] is formaliza and trecho in decisao["motivo"]
     oficial = valor if rotulo == OFICIAL else None
     assert resultado["valor_atualizado_contrato"] == resultado["resultado_consolidado"]["vta"] == oficial
+    if "zero" in nome and rotulo == OFICIAL and "itens" not in nome:
+        assert r["C9"].value == 0 and resultado["valor_represado_a_pagar"] == 0
     if nome.startswith("c4_") and formaliza:
         # No Termo, as parcelas do Quadro 3 têm de somar o VTA oficial.
         from docx import Document

@@ -603,8 +603,22 @@ No método Itens, a prova `SALDO` substitui, só nesta modalidade, a comparaçã
 contratado menos o consumo de todos os ciclos (`F36`). Essa comparação exigia o histórico anterior
 e acusava como divergência o próprio consumo do ciclo vigente. É preciso informar a abertura do
 ciclo vigente, o consumo do ciclo e a posição física no corte. Provada a posição, ela é também o
-remanescente oficial (`B35:D35`). Sem nenhum consumo no ciclo, o retroativo de Itens fica sem base
-e o VTA permanece preliminar, como já ocorria fora desta modalidade.
+remanescente oficial (`B35:D35`).
+
+**Consumo zero no ciclo vigente (decisão de 24/12/2026).** Só nesta modalidade. Consumo
+comprovadamente zero dá retroativo zero e não impede, por si só, o VTA oficial. O saldo elegível
+continua a ser atualizado. `MEMORIA_RESULTADOS!CH8` e `_consumo_zero` decidem separadamente e
+precisam coincidir. Se a posição física for informada, tem de ser a própria quantidade elegível.
+
+| Método | O que comprova o zero |
+|---|---|
+| Itens | `0` digitado em todos os itens do ciclo, ou "Não" em `CICLO_EM_EXECUCAO!D6`; em ambos, posição física provada item a item (`CH7`) |
+| Financeiro | R$ 0,00 em todas as competências do ciclo até o corte, ou histórico conferido em `financeiro!J3` até o corte; sem valor em C, M ou O |
+| PCs | nenhum PC com valor no ciclo até o corte e `cobertura_temporal!B15` com data igual ou posterior ao corte |
+
+Campo vazio, sozinho, não é zero: o retroativo continua sem base e o VTA não é oficial. Zero com
+posição física diferente da quantidade elegível é divergência e permanece preliminar. A falta de
+consumo físico não prova a falta de PC; por isso os PCs exigem a data de conferência.
 
 No Termo e no Saneador, a composição desta modalidade é base, impacto e movimentos.
 

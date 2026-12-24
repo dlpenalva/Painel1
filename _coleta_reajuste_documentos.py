@@ -404,6 +404,10 @@ def adaptar_coleta_reajuste_para_documentos(
             metodo_canonico = str((memoria.get("vta") or {}).get("metodo") or "")
             if metodo_canonico and metodo_canonico != "consumidos":
                 retroativo = _retroativo_python(memoria, metodo_canonico)
+        if retroativo is None and (
+                (leitura or {}).get("previa_vta_formalizado") or {}).get("ciclo_consumo_zero"):
+            # Consumo zero comprovado (RP-13): zero apurado, não ausência de base.
+            retroativo = 0.0
     rem_original = _numero(resultados["C35"].value)
     if int(residual_vigente.get("itens") or 0) > 0:
         rem_original = _numero(residual_vigente.get("valor_original"))

@@ -49,6 +49,34 @@ def formula_saldo_itens() -> str:
             'COUNTIF($CL$2:$CL$200,0)=COUNTIF(itens_Remanesc!$A$2:$A$200,"<>")),FALSE)')
 
 
+def formula_consumo_zero() -> str:
+    """MEMORIA_RESULTADOS!CH8: consumo do ciclo vigente comprovadamente igual a zero.
+
+    Vazio nunca é zero: exige zero digitado ou a declaração que a Coleta já oferece
+    (CICLO_EM_EXECUCAO!D6, financeiro!J3 ou cobertura_temporal!B15). A posição física
+    informada tem de ser a própria quantidade elegível.
+    """
+    corte = "CONTROLE!$B$3"
+    item, ce = "itens_Consumidos!$A$2:$A$200", "CICLO_EM_EXECUCAO!"
+    consumo = "CHOOSE($T$20," + ",".join(f"itens_Consumidos!${c}$2:${c}$200" for c in "GIKM") + ")"
+    itens = (f'AND($CH$7=TRUE,COUNTIF(itens_Consumidos!$AG$2:$AG$6,"REVISAR*")=0,'
+             f'SUMPRODUCT(({item}<>"")*({consumo}<>0))=0,OR({ce}$D$6="Não",{ce}$D$6="Nao",'
+             f'SUMPRODUCT(({item}<>"")*ISNUMBER({consumo}))=SUMPRODUCT(--({item}<>""))))')
+    posicao = (f'OR({ce}$D$5="",AND({ce}$D$5={corte},SUMPRODUCT((itens_Remanesc!$A$2:$A$200<>"")*'
+               f'(itens_Remanesc!$BK$2:$BK$200<>{ce}$C$13:$C$211))=0))')
+    pcs = (f'AND({posicao},ISNUMBER(cobertura_temporal!$B$15),cobertura_temporal!$B$15>={corte},'
+           f'SUMPRODUCT((itens_PC!$C$2:$C$5001="C"&$T$20)*(itens_PC!$B$2:$B$5001<={corte})*'
+           '(itens_PC!$D$2:$D$5001<>0))=0)')
+    mes = f'(financeiro!$B$2:$B$73="c"&$T$20)*(financeiro!$A$2:$A$73<={corte})'
+    inicio = "INDEX(parametros!$C$2:$C$6,$T$20+1)"
+    meses = f"(YEAR({corte})-YEAR({inicio}))*12+MONTH({corte})-MONTH({inicio})+1"
+    pago = (f'AND({posicao},SUMPRODUCT({mes}*((financeiro!$C$2:$C$73<>0)+(financeiro!$M$2:$M$73<>0)+'
+            f'(financeiro!$O$2:$O$73<>0)))=0,OR(AND(ISNUMBER(financeiro!$J$3),financeiro!$J$3>={corte}),'
+            f'SUMPRODUCT({mes}*ISNUMBER(financeiro!$C$2:$C$73))={meses}))')
+    return (f'=IFERROR(AND(CONTROLE!$G$17="{MODO}",ISNUMBER({corte}),IF($B$4="Itens",{itens},'
+            f'IF($B$4="PCs",{pcs},IF($B$4="Financeiro",{pago},FALSE)))),FALSE)')
+
+
 def formula_conferencia() -> str:
     """MEMORIA_RESULTADOS!CH6: conclusão das conferências da modalidade."""
     precos = ",".join(f"historico_VU!${c}$2:${c}$200" for c in "CDEF")
@@ -151,6 +179,44 @@ def _saldo_itens(wb, n, parcelas, corte) -> dict | None:
     return {k: float(v) for k, v in saldo.items()} if parcelas else None
 
 
+def _consumo_zero(wb, n, parcelas, corte, saldo) -> bool:
+    """Espelho independente de MEMORIA_RESULTADOS!CH8."""
+    m, ce, ic = wb["MEMORIA_RESULTADOS"], wb["CICLO_EM_EXECUCAO"], wb["itens_Consumidos"]
+    metodo = m["B4"].value
+
+    def nulo(v):
+        return v is None or _num(v) == 0
+
+    def ate_o_corte(v):
+        return _data(v) is not None and _data(v) >= corte
+
+    if metodo == "Itens":
+        if saldo is None or any(str(ic[f"AG{r}"].value or "").startswith("REVISAR") for r in range(2, 7)):
+            return False
+        valores = [ic[f"{_COL_CONSUMO[n]}{r}"].value for r in range(2, 201) if ic.cell(r, 1).value not in (None, "")]
+        declarado = ce["D6"].value in ("Não", "Nao")
+        return bool(valores) and all(nulo(v) and (declarado or v is not None) for v in valores)
+    if ce["D5"].value not in (None, ""):
+        posicao = {ce.cell(r, 1).value: _num(ce.cell(r, 3).value) for r in range(13, 212)}
+        if _data(ce["D5"].value) != corte or any(posicao.get(p["item"]) != _num(p["quantidade"]) for p in parcelas):
+            return False
+    if metodo == "PCs":
+        ws = wb["itens_PC"]
+        return ate_o_corte(wb["cobertura_temporal"]["B15"].value) and all(
+            nulo(ws.cell(r, 4).value) for r in range(2, 5002)
+            if ws.cell(r, 3).value == f"C{n}" and _data(ws.cell(r, 2).value) and _data(ws.cell(r, 2).value) <= corte)
+    if metodo == "Financeiro":
+        ws, inicio = wb["financeiro"], _data(wb["parametros"].cell(n + 2, 3).value)
+        meses = [r for r in range(2, 74) if str(ws.cell(r, 2).value or "").lower() == f"c{n}"
+                 and _data(ws.cell(r, 1).value) and _data(ws.cell(r, 1).value) <= corte]
+        if inicio is None or any(not nulo(ws[f"{c}{r}"].value) for r in meses for c in "CMO"):
+            return False
+        esperados = (corte.year - inicio.year) * 12 + corte.month - inicio.month + 1
+        return (ate_o_corte(ws["J3"].value)
+                or sum(ws.cell(r, 3).value is not None for r in meses) == esperados)
+    return False
+
+
 def conferir_incremental(wb, *, n, valor, base, movimentos, parcelas, efeito, corte) -> dict:
     """Refaz as conferências com os dados lidos; só homologa se CH6 disser o mesmo.
 
@@ -188,10 +254,12 @@ def conferir_incremental(wb, *, n, valor, base, movimentos, parcelas, efeito, co
             historico = _historico(wb, n, movimentos)
             if historico is not None and abs(historico - Decimal(valor)) > TOLERANCIA:
                 conclusao = HISTORICO
-    if gravado != conclusao:
+    zero = _consumo_zero(wb, n, parcelas, corte, saldo)
+    if gravado != conclusao or (m["CH8"].value is True) is not zero:
         conclusao = REVISAR
     return {"homologada": conclusao == OK, "divergencia": MOTIVOS.get(conclusao),
-            **({"saldo_itens": saldo} if saldo else {})}
+            **({"saldo_itens": saldo} if saldo else {}),
+            **({"ciclo_consumo_zero": f"C{n}"} if zero else {})}
 
 
 def incremental_comprovado(resultado, vta) -> bool:

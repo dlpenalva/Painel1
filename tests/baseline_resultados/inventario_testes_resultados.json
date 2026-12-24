@@ -1,13 +1,13 @@
 {
  "resumo": {
   "arquivos": 123,
-  "ocorrencias": 1031,
+  "ocorrencias": 1041,
   "por_classificacao": {
-   "A": 92,
+   "A": 91,
    "B": 86,
    "C": 23,
    "D": 130,
-   "E": 700
+   "E": 711
   },
   "arquivos_que_tocam_a_aba_executiva": [
    "tests/_extensoes_coleta_1214.py",
@@ -1469,6 +1469,79 @@
     "E65",
     "T52"
    ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/_precisao_literal_1243.py",
+   "linha": 73,
+   "teste": "<modulo>",
+   "referencia": "(\"MEMORIA_RESULTADOS\", \"B35\"): (\"IF($CH$7=TRUE,ROUND(SUM($AQ$2:$AQ$200),10),\", _BLOQUEIO),",
+   "coordenadas": [
+    "B35",
+    "C35",
+    "D35"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/_precisao_literal_1243.py",
+   "linha": 74,
+   "teste": "<modulo>",
+   "referencia": "(\"MEMORIA_RESULTADOS\", \"C35\"): (\"IF($CH$7=TRUE,$AL$12,\", _BLOQUEIO),",
+   "coordenadas": [
+    "B35",
+    "C35",
+    "D35"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/_precisao_literal_1243.py",
+   "linha": 75,
+   "teste": "<modulo>",
+   "referencia": "(\"MEMORIA_RESULTADOS\", \"D35\"): (\"IF($CH$7=TRUE,$AL$11,\", _BLOQUEIO),",
+   "coordenadas": [
+    "C35",
+    "D35"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/_precisao_literal_1243.py",
+   "linha": 76,
+   "teste": "<modulo>",
+   "referencia": "**{(\"MEMORIA_RESULTADOS\", f\"{c}{10 + n}\"): (f'IF(AND($CH$8=TRUE,$B$4=\"{m}\",$T$20={n}),0,', \"=\")",
+   "coordenadas": [
+    "D35"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/_precisao_literal_1243.py",
+   "linha": 79,
+   "teste": "<modulo>",
+   "referencia": "f\"IF(AND(MEMORIA_RESULTADOS!$CH$8=TRUE,MEMORIA_RESULTADOS!$T$20={n}),0,\", \"=\")",
+   "coordenadas": [],
    "aba": "MEMORIA_RESULTADOS",
    "classificacao": "E",
    "sobrevive_ao_pr1": false,
@@ -8869,9 +8942,9 @@
   },
   {
    "arquivo": "tests/test_incremental_homologado_1243.py",
-   "linha": 100,
+   "linha": 101,
    "teste": "_itens",
-   "referencia": "w = _wb(ch6, MEMORIA_RESULTADOS__B4=\"Itens\")",
+   "referencia": "w = _wb(ch6, MEMORIA_RESULTADOS__B4=\"Itens\", MEMORIA_RESULTADOS__CH8=ch8, CICLO_EM_EXECUCAO__D6=d6)",
    "coordenadas": [
     "A13",
     "C13",
@@ -8887,7 +8960,7 @@
   },
   {
    "arquivo": "tests/test_incremental_homologado_1243.py",
-   "linha": 135,
+   "linha": 140,
    "teste": "test_remanescente_do_modelo_usa_a_posicao_so_quando_provada",
    "referencia": "m = w[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [
@@ -8903,7 +8976,7 @@
   },
   {
    "arquivo": "tests/test_incremental_homologado_1243.py",
-   "linha": 140,
+   "linha": 145,
    "teste": "test_remanescente_do_modelo_usa_a_posicao_so_quando_provada",
    "referencia": "assert h24.startswith('=IF(AND(MEMORIA_RESULTADOS!$CH$6=\"OK\",MEMORIA_RESULTADOS!$B$4=\"Itens\"),\"VALIDADO\",')",
    "coordenadas": [
@@ -8914,6 +8987,74 @@
    "sobrevive_ao_pr1": false,
    "atualizar_no_pr2": true,
    "justificativa": "verifica apresentacao (formato, cor, geometria ou visibilidade)"
+  },
+  {
+   "arquivo": "tests/test_incremental_homologado_1243.py",
+   "linha": 153,
+   "teste": "<modulo>",
+   "referencia": "_ZERO_PCS = dict(MEMORIA_RESULTADOS__B4=\"PCs\", cobertura_temporal__B15=_CORTE)",
+   "coordenadas": [],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_incremental_homologado_1243.py",
+   "linha": 170,
+   "teste": "test_consumo_zero_so_com_prova_expressa",
+   "referencia": "r = ler_previa_base_formalizada(_wb(**dict(dados, MEMORIA_RESULTADOS__CH8=zero)))",
+   "coordenadas": [
+    "C4"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_incremental_homologado_1243.py",
+   "linha": 172,
+   "teste": "test_consumo_zero_so_com_prova_expressa",
+   "referencia": "r = ler_previa_base_formalizada(_wb(**dict(dados, MEMORIA_RESULTADOS__CH8=not zero)))",
+   "coordenadas": [
+    "C4"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_incremental_homologado_1243.py",
+   "linha": 180,
+   "teste": "test_modelo_so_zera_o_retroativo_com_consumo_zero_comprovado",
+   "referencia": "m, d = w[\"MEMORIA_RESULTADOS\"], w[\"RESULTADOS_DETALHE\"]",
+   "coordenadas": [
+    "CH8"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_incremental_homologado_1243.py",
+   "linha": 188,
+   "teste": "test_modelo_so_zera_o_retroativo_com_consumo_zero_comprovado",
+   "referencia": "assert d[f\"B{16 + n}\"].value.startswith(\"=IF(AND(MEMORIA_RESULTADOS!$CH$8=TRUE,\")",
+   "coordenadas": [
+    "T58"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
   },
   {
    "arquivo": "tests/test_integracao_vta_1243.py",
@@ -9023,7 +9164,7 @@
   },
   {
    "arquivo": "tests/test_integracao_vta_1243.py",
-   "linha": 288,
+   "linha": 307,
    "teste": "test_excel_python_e_web_dizem_a_mesma_situacao",
    "referencia": "r = load_workbook(destino, data_only=True)[\"RESULTADOS\"]",
    "coordenadas": [
@@ -9040,7 +9181,7 @@
   },
   {
    "arquivo": "tests/test_integracao_vta_1243.py",
-   "linha": 298,
+   "linha": 317,
    "teste": "test_excel_python_e_web_dizem_a_mesma_situacao",
    "referencia": "m = load_workbook(destino, data_only=True)[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [
@@ -9050,14 +9191,14 @@
     "D35"
    ],
    "aba": "MEMORIA_RESULTADOS",
-   "classificacao": "A",
-   "sobrevive_ao_pr1": true,
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
    "atualizar_no_pr2": false,
-   "justificativa": "cita intervalo nomeado do contrato vivo ou API do consolidado"
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
   },
   {
    "arquivo": "tests/test_integracao_vta_1243.py",
-   "linha": 329,
+   "linha": 353,
    "teste": "test_web_nao_mostra_valor_que_o_excel_declara_indisponivel",
    "referencia": "wb.create_sheet(\"MEMORIA_RESULTADOS\")[\"CH5\"] = situacao",
    "coordenadas": [

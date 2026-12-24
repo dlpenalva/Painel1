@@ -67,8 +67,31 @@ def esperada(aba: str, celula: str):
     return faixa[2:] if faixa and faixa[0] <= int(linha) <= faixa[1] else None
 
 
+# Ramos da RP-13 (último VTA formalizado), literais: (texto inserido, fecho no fim da fórmula).
+_BLOQUEIO = '=IF($BF$11="BLOQUEADO","",'
+RAMOS: dict[tuple[str, str], tuple[str, str]] = {
+    ("MEMORIA_RESULTADOS", "B35"): ("IF($CH$7=TRUE,ROUND(SUM($AQ$2:$AQ$200),10),", _BLOQUEIO),
+    ("MEMORIA_RESULTADOS", "C35"): ("IF($CH$7=TRUE,$AL$12,", _BLOQUEIO),
+    ("MEMORIA_RESULTADOS", "D35"): ("IF($CH$7=TRUE,$AL$11,", _BLOQUEIO),
+    **{("MEMORIA_RESULTADOS", f"{c}{10 + n}"): (f'IF(AND($CH$8=TRUE,$B$4="{m}",$T$20={n}),0,', "=")
+       for n in range(1, 5) for c, m in (("B", "Financeiro"), ("C", "PCs"), ("D", "Itens"))},
+    **{("RESULTADOS_DETALHE", f"B{16 + n}"): (
+        f"IF(AND(MEMORIA_RESULTADOS!$CH$8=TRUE,MEMORIA_RESULTADOS!$T$20={n}),0,", "=")
+       for n in range(1, 5)},
+}
+
+
+def sem_ramo(aba: str, celula: str, formula):
+    """Retira só o ramo exato da célula; qualquer outra mudança continua aparecendo."""
+    ramo, antes = RAMOS.get((aba, celula), ("", ""))
+    if ramo and isinstance(formula, str) and formula.startswith(antes + ramo) and formula.endswith(")"):
+        return antes + formula[len(antes + ramo):-1]
+    return formula
+
+
 def conferir(aba: str, celula: str, atual, anterior) -> None:
     """``atual`` é ``anterior`` com exatamente a precisão declarada para a célula."""
+    atual, anterior = sem_ramo(aba, celula, atual), sem_ramo(aba, celula, anterior)
     declarada = esperada(aba, celula)
     if declarada is None or not isinstance(atual, str):
         assert atual == anterior, (aba, celula)

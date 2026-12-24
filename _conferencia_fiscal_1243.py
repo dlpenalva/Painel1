@@ -166,8 +166,22 @@ def _situacao_vta(m, rs):
     identidade = ('IFERROR(AND($BQ$28,ISNUMBER($BQ$32),$BQ$32=0,ISNUMBER($BQ$39),'
                   'ROUND($BQ$30+$BQ$36-$BQ$39,2)=0),FALSE)')
     from _conferencia_incremental_1243 import (
-        formula_conferencia, formula_saldo_item, formula_saldo_itens)
-    m["CH6"], m["CH7"] = formula_conferencia(), formula_saldo_itens()
+        formula_conferencia, formula_consumo_zero, formula_saldo_item, formula_saldo_itens)
+    m["CH6"], m["CH7"], m["CH8"] = formula_conferencia(), formula_saldo_itens(), formula_consumo_zero()
+    # Consumo zero comprovado (CH8) dá retroativo zero no ciclo vigente, em vez de "sem base".
+    # A aba do método vazia só é pendência quando o zero não está comprovado.
+    vazia = "IF($T$57=0,1,"
+    if m["T58"].value.count(vazia) != 1:
+        raise ValueError("MEMORIA_RESULTADOS!T58 fora do formato homologado.")
+    m["T58"] = m["T58"].value.replace(vazia, "IF(AND($T$57=0,$CH$8<>TRUE),1,")
+    detalhe = rs.parent["RESULTADOS_DETALHE"]
+    for n in range(1, 5):
+        for coluna, metodo in zip("BCD", ("Financeiro", "PCs", "Itens")):
+            celula = m[f"{coluna}{10 + n}"]
+            celula.value = f'=IF(AND($CH$8=TRUE,$B$4="{metodo}",$T$20={n}),0,{celula.value[1:]})'
+        celula = detalhe[f"B{16 + n}"]
+        celula.value = (f'=IF(AND(MEMORIA_RESULTADOS!$CH$8=TRUE,MEMORIA_RESULTADOS!$T$20={n}),0,'
+                        f'{celula.value[1:]})')
     # Provada a posição, ela é o remanescente oficial: contratado menos consumo só do ciclo
     # vigente daria um saldo falso quando os ciclos anteriores não foram informados.
     for celula, posicao in (("B35", "ROUND(SUM($AQ$2:$AQ$200),10)"), ("C35", "$AL$12"), ("D35", "$AL$11")):

@@ -215,6 +215,11 @@ def reconciliar_xls_python(leitura: dict[str, Any]) -> dict[str, Any]:
         qtd_rem_py = _num(saldo_incremental["quantidade"])
         rem_base_py = _num(saldo_incremental["base"])
         rem_atualizado_py = _num(saldo_incremental["atualizado"])
+    if (leitura.get("previa_vta_formalizado") or {}).get("ciclo_consumo_zero"):
+        # Zero comprovado vale zero; os demais ciclos continuam com o que foi apurado.
+        retro_oficial_py = retro_oficial_py or 0.0
+        if modo == "d":
+            retro_itens_py = retro_itens_py or 0.0
     if modo == "d" and memoria.get("a3n_bloqueado"):
         qtd_rem_py = rem_base_py = rem_atualizado_py = None
     fin_pendente=leitura.get("financeiro_pendente") or {}
