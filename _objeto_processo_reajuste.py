@@ -22,6 +22,13 @@ VERSAO_SCHEMA = "1.1"
 CHAVE_OBJETO_PROCESSO = "objeto_processo"
 
 
+def _produto_em_centavos(quantidade: float, preco: float) -> float:
+    """ROUND(qtd*preço;2) do Excel. O produto binário 899,915 x 11 vale 9899,0649..., um centavo a menos."""
+    from decimal import Decimal, ROUND_HALF_UP
+    produto = Decimal(repr(float(quantidade))) * Decimal(repr(float(preco)))
+    return float(produto.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
 def obter_objeto_processo_reajuste(leitura_ou_objeto: dict[str, Any] | None) -> dict[str, Any] | None:
     """Retorna o Objeto Processo quando ele ja estiver materializado."""
     if not isinstance(leitura_ou_objeto, dict):
@@ -901,12 +908,12 @@ def _montar_memoria_por_ciclo(
             if (vu is None or qtd is None or vu_vigente is None
                     or fator_vigente is None):
                 continue
-            original = round(qtd * vu, 2)
+            original = _produto_em_centavos(qtd, vu)
             residual = ciclos[vigente]["residuais"]
             residual["quantidade"] = round(residual["quantidade"] + qtd, 10)
             residual["valor_original"] = round(residual["valor_original"] + original, 2)
             residual["valor_atualizado"] = round(
-                residual["valor_atualizado"] + round(qtd * vu_vigente, 2), 2
+                residual["valor_atualizado"] + _produto_em_centavos(qtd, vu_vigente), 2
             )
             residual["itens"] += 1
             residual["fotografias"].append({

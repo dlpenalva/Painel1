@@ -238,7 +238,9 @@ def test_descritor_bate_com_template_e_coleta_gerada():
         }
         if "GRAFICOS" in wb.sheetnames:
             from _guia_visual_vta import formula_alerta_vta, formula_observacao_vta
-            esperado_gerado = dict(esperado, C13=formula_alerta_vta(esperado["C13"]),
+            from _conferencias_execucao import FORMULAS_MENSAGENS_1243
+            esperado_gerado = dict(esperado, C13=formula_alerta_vta(FORMULAS_MENSAGENS_1243["C13"]),
+                                   D32=FORMULAS_MENSAGENS_1243["D32"],
                                    D20=formula_observacao_vta())
         else:
             esperado_gerado = esperado
@@ -275,10 +277,10 @@ def test_descritor_bate_com_template_e_coleta_gerada():
                 esperado_gerado[f"E{67 + ciclo}"] = a1238.formula_situacao_referencia(ciclo)
             esperado_gerado["C13"] = c13_corte_mensal(PREFIXO_ALERTA_C13 + esperado_gerado["C13"][1:])
             esperado_gerado["D20"] = a1238.formula_data_neutra(esperado_gerado["D20"])
-            from tests._extensoes_coleta_1214 import B8_1243, QUADRO_1243, situacao_1243
+            from tests._extensoes_coleta_1214 import B8_1243, C14_1243, COMPARATIVO_1243, QUADRO_1243, situacao_1243
             esperado_gerado = {k: situacao_1243(k, v) for k, v in esperado_gerado.items()}
-            esperado_gerado["B8"] = B8_1243
-            formulas = {k: v for k, v in formulas.items() if k not in QUADRO_1243}
+            esperado_gerado["B8"], esperado_gerado["C14"] = B8_1243, C14_1243
+            formulas = {k: v for k, v in formulas.items() if k not in QUADRO_1243 | COMPARATIVO_1243}
             assert set(formulas)==set(esperado_gerado)
             for k in alteradas:
                 assert esperado_gerado[k][1:] in formulas[k], k

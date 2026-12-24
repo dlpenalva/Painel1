@@ -82,7 +82,7 @@ def _formulas() -> dict[str, str]:
                 f'OR({contrato},AND(ISNUMBER({foto}),{foto}<={corte},ISNUMBER($BE$201),$BD$9=TRUE))),FALSE)'),
         "CF8": ('=IF($CF$2="","",IF($CF$2="NAO SE APLICA","OK",IF(OR($CF$7<>TRUE,$CF$12<>""),"INDISPONIVEL",'
                 'IF($CF$6=0,"OK",IF(AND($CF$6<0,$CF$6+N($CF$11)>=0),"INDISPONIVEL","DIVERGENTE")))))'),
-        "CF9": (f'=IF($CF$8="DIVERGENTE","CORREÇÃO NECESSÁRIA — VTA indisponível: as informações complementares do financeiro não fecham. "&{parcelas}&'
+        "CF9": (f'=IF($CF$8="DIVERGENTE","CORREÇÃO NECESSÁRIA — VTA não validado: as informações complementares do financeiro não fecham. "&{parcelas}&'
                 f'IF({contrato},". Saldo físico a preços originais: "&{_dinheiro("$CF$4")}&IF($BH$2=0,". Contrato original: ",". Contrato e movimentos a preços originais: ")&{_dinheiro("$CF$5")}&". Diferença (soma menos contrato): "&{_dinheiro("$CF$6")},'
                 f'". Desde a abertura do ciclo, execução informada: "&{_dinheiro("$CF$3")}&"; consumo físico ao preço pago: "&{_dinheiro("$CF$5")}&". Diferença (informada menos física): "&{_dinheiro("$CF$6")})&'
                 f'". {orientacao}"&"O saldo comprometido (P) já faz parte do saldo. O retroativo calculado permanece disponível para conferência.",'
@@ -244,7 +244,7 @@ def conferir_mr(wb, pos: dict[str, Any], corte: date, linhas: list[dict[str, Any
     except (ValueError, TypeError, KeyError, IndexError, ArithmeticError):
         return indisponivel
     motivo = "" if not dif else (
-        "VTA indisponível: as informações complementares do financeiro não fecham. Execução informada (pago + não pago + "
+        "VTA não validado: as informações complementares do financeiro não fecham. Execução informada (pago + não pago + "
         f"deduções): {_reais(informado)}. " + (
             f"Saldo físico a preços originais: {_reais(saldo)}. Contrato e movimentos a preços originais: {_reais(referencia)}. "
             if modo == "CONTRATO" else f"Consumo físico desde a abertura do ciclo, ao preço pago: {_reais(referencia)}. ")
@@ -275,6 +275,7 @@ def situar_conferencia(wb, leitura: dict[str, Any]) -> None:
         if mr["status"] == "DIVERGENTE":
             from _conferencia_fiscal_1243 import FISICO, FINANCEIRO
             conf.update(status="PENDENTE", impede_formalizacao=True, mensagem=mr["motivo"],
+                        titulo="Conferência entre o consumo dos itens e o financeiro",
                         orientacao=FISICO if mr["diferenca"] < 0 else FINANCEIRO)
     temporal = (leitura.get("auditoria_c4_referencia") or {}).get("temporal") or {}
     if temporal.get("quadro_fiscal"):

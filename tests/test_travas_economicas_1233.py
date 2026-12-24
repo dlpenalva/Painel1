@@ -35,6 +35,10 @@ def test_travas_instaladas_e_b26_envolvido(gerada):
     m = gerada["MEMORIA_RESULTADOS"]
     assert m["BF1"].value == tv.MARCADOR
     for cel, f in tv._formulas().items():
+        if cel == "BF5":  # 12.43: preço unitário ausente também bloqueia
+            f = f'=IF($CH$4=TRUE,"BLOQUEADO",{f[1:]})'
+        elif cel == "BF6":
+            f = f'=IF($CH$4=TRUE,"{tv.MOTIVO_PRECO} ","")&{f[1:]}'
         conferir("MEMORIA_RESULTADOS", cel, controle_1242(m[cel].value), f)
     assert m["B26"].value.startswith('=IF($BF$5="BLOQUEADO","",')
     assert m["E26"].value.startswith('=IF($BF$5="BLOQUEADO",')
@@ -112,6 +116,7 @@ def _wb(metodo="Financeiro (Mensalidade)", ciclo="C4", abertura=(664,), posicao=
     ir = wb.create_sheet("itens_Remanesc")
     for i, q in enumerate(abertura):
         ir.cell(2 + i, 1, f"I{i + 1}")
+        ir.cell(2 + i, 3, 10.0)  # preço informado: aqui se testam só as demais travas
         ir.cell(2 + i, 2 * k + 3, q)
     cee = wb.create_sheet("CICLO_EM_EXECUCAO")
     if posicao is not None:

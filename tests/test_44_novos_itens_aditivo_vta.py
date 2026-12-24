@@ -326,8 +326,7 @@ def test_orientacao_nao_desloca_layout(wb_runtime, wb_template):
     # Coleta 12.14: itens_Remanesc ganha somente BJ:BO, à direita da grade
     # homologada (BK:BL ocultas); nenhuma coluna existente é deslocada.
     # Coleta 12.17: + BP (E3, consumo do ciclo vigente antes do efeito), também à direita.
-    novas_colunas = {"aditivos": (), "itens_Remanesc": ("BJ", "BK", "BL", "BM", "BN", "BO", "BP",
-                                                           "BQ", "BR", "BS", "BT")}  # 12.43: conferência opcional
+    novas_colunas = {"aditivos": (), "itens_Remanesc": ("BJ", "BK", "BL", "BM", "BN", "BO", "BP")}
     for aba in ("aditivos", "itens_Remanesc"):
         runtime, template = wb_runtime[aba], wb_template[aba]
         assert runtime.max_row == template.max_row
@@ -347,4 +346,4 @@ def test_orientacao_nao_desloca_layout(wb_runtime, wb_template):
         assert all(runtime[f"{c}1"].value for c in novas_colunas[aba])
         altura_rt = getattr(runtime.row_dimensions.get(1), "height", None)
         altura_tp = getattr(template.row_dimensions.get(1), "height", None)
-        assert altura_rt == (92 if aba == "itens_Remanesc" else altura_tp)  # 12.43
+        assert altura_rt == (118 if aba == "itens_Remanesc" else altura_tp)  # 12.43

@@ -386,7 +386,9 @@ def _confere(leitura: dict, esperado: dict[str, int], metodo: str) -> None:
     for aba, estado in esperado.items():
         a = leitura["abas"][aba]
         assert a["estado"] == estado, (aba, a)
-        assert a["visivel"] == "", aba                      # celula de estado invisivel
+        # O número de estado nunca aparece; na 12.43 L1 de financeiro mostra o título da coluna.
+        titulo = "O que conferir nesta linha (automático)" if aba == "financeiro" else ""
+        assert a["visivel"] == titulo, aba
         assert a["texto"].startswith(TITULOS[estado]), (aba, a["texto"])
         if estado in (1, 2, 3):
             assert metodo in a["texto"], (aba, a["texto"])   # nome real de CONTROLE!B1

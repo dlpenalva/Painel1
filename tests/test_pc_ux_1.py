@@ -396,7 +396,7 @@ def test_saneador_pc_restaura_vta_canonico_sem_duplicar_e_outros_metodos_preserv
         rotulos = [c.text for t in doc.tables for linha in t.rows for c in linha.cells]
         # Valor em PRÉVIA leva a ressalva no próprio rótulo (RP-13).
         assert rotulos.count(
-            "Valor Total Atualizado do Contrato (em análise, não validado)") == 1
+            "Valor Total Atualizado do Contrato (preliminar, não validado)") == 1
         assert rotulos.count("Valor Total Atualizado do Contrato") == 0
         assert texto.count(canonico) == 1
         assert "O Valor Total Atualizado do Contrato ainda precisa ser apurado e validado." in texto

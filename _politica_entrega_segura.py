@@ -164,7 +164,7 @@ def _classificar_motivo_auditoria(motivo: str) -> tuple[str, tuple[str, ...], st
     """
     from _itens_posicao_1214 import MOTIVO_A3N
     from _travas_economicas_1233 import (
-        MOTIVO_E1, MOTIVO_E3, MOTIVO_E4, MOTIVO_E6, MOTIVO_E7, MOTIVO_PE,
+        MOTIVO_E1, MOTIVO_E3, MOTIVO_E4, MOTIVO_E6, MOTIVO_E7, MOTIVO_PE, MOTIVO_PRECO,
     )
     from _travas_temporais_1236 import MOTIVO_DIVERGENCIA
     from _vta_referencia_financeiro_segura import MOTIVO_P, MOTIVO_T
@@ -176,6 +176,7 @@ def _classificar_motivo_auditoria(motivo: str) -> tuple[str, tuple[str, ...], st
         MOTIVO_P: (("vta", "precos_atualizados", "saldo", "retroativo", "potencial"),
                    CATEGORIA_INDETERMINAVEL),
         MOTIVO_E1: (("vta", "saldo"), CATEGORIA_AUSENTE),
+        MOTIVO_PRECO: (("vta", "saldo", "precos_atualizados"), CATEGORIA_AUSENTE),
         MOTIVO_E3: (("vta",), CATEGORIA_INDETERMINAVEL),
         MOTIVO_E4: (("vta",), CATEGORIA_INDETERMINAVEL),
         MOTIVO_E6: (("vta", "retroativo"), CATEGORIA_INDETERMINAVEL),
@@ -421,7 +422,10 @@ def avaliar_entrega_segura(
     # continua rebaixando — um zero contraditorio permanece bloqueado.
     independentes_execucao: set[str] = set()
     composicao = leitura.get("composicao_vta") or {}
-    if composicao.get("bloqueia_formalizacao"):
+    # Composição incremental calculada: o bloqueio é só da homologação e tem mensagem própria.
+    incremental_calculada = (composicao.get("disponivel") and composicao.get("fonte_vta") == "ultimo_formalizado"
+                             and (leitura.get("previa_vta_formalizado") or {}).get("modo_integrado"))
+    if composicao.get("bloqueia_formalizacao") and not incremental_calculada:
         bloqueios.append("A composição do valor contratual possui diferença material pendente.")
         independentes_execucao.add("A composição do valor contratual possui diferença material pendente.")
     # REGRA PETREA — Coleta antiga (metodo Financeiro): os valores financeiros
@@ -505,6 +509,8 @@ def avaliar_entrega_segura(
         )
     if not remanescente_demonstrado:
         pendencias.append(
+            "Remanescentes não demonstrados; o VTA incremental parte do último VTA formalizado e continua preliminar."
+            if incremental_calculada else
             "Remanescentes não demonstrados; o valor futuro e o VTA permanecem indisponíveis."
         )
     # Quando TODOS os ciclos da apuracao tiveram execucao zero conhecida nao ha

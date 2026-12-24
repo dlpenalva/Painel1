@@ -118,19 +118,30 @@ def test_celulas_executivas_alteradas_tem_forma_exata(coleta_bytes):
         if isinstance(c.value, str) and c.value.startswith("=")
     }
     ft, fg = formulas(template), formulas(gerada)
+    # 12.43: os quadros comparativos só espelham a memória, na mesma linha.
+    from tests._extensoes_coleta_1214 import COMPARATIVO_1243
+    memoria = {"C": "CI", "D": "CJ", "E": "CK"}
+    for celula in COMPARATIVO_1243 & set(fg):
+        formula = fg.pop(celula)
+        if celula[0] in memoria:
+            assert formula == f"=MEMORIA_RESULTADOS!{memoria[celula[0]]}{celula[1:]}", celula
     # F8 e os quatro títulos de fotografia passaram de rótulos fixos a fórmulas.
     from tests._extensoes_coleta_1214 import _referencia_1237
     assert template["F8"].value == "SALDO REMANESCENTE"
     novos = {"F8": _referencia_1237("F8", template["F8"].value)}
     novos.update({f"B{67 + k}": formula_rotulo_referencia(k) for k in range(1, 5)})
     # 12.43 / RP-13: B8 diz a situação do VTA e B85:G92 é o quadro da conferência, só espelho.
-    from tests._extensoes_coleta_1214 import B8_1243, QUADRO_1243 as quadro, situacao_1243
+    from tests._extensoes_coleta_1214 import B8_1243, C14_1243, QUADRO_1243 as quadro, situacao_1243
     assert all("MEMORIA_RESULTADOS!BQ29" in fg[c] for c in quadro)
-    assert template["B8"].value == "VTA OFICIAL" and fg["B8"] == B8_1243
-    assert set(ft) | set(novos) | quadro | {"B8"} == set(fg)
+    assert template["B8"].value == "VTA OFICIAL" and fg["B8"] == B8_1243 and fg["C14"] == C14_1243
+    assert set(ft) | set(novos) | quadro | {"B8", "C14"} == set(fg)
     for celula, esperado in novos.items():
         assert fg[celula] == esperado, celula
     situacoes = {f"E{67 + k}": formula_situacao_referencia(k) for k in range(1, 5)}
+    from _conferencias_execucao import FORMULAS_MENSAGENS_1243, FORMULAS_MENSAGENS_RESULTADOS
+    for celula in ("C13", "D32"):  # 12.43 (RP-13): só a Coleta gerada troca estes dois textos
+        assert ft[celula] == FORMULAS_MENSAGENS_RESULTADOS[celula]
+        ft[celula] = FORMULAS_MENSAGENS_1243[celula]
     for celula, formula in ft.items():
         esperado = (
             formula_esperada_1233("RESULTADOS", celula, formula)

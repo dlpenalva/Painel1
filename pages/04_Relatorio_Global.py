@@ -48,6 +48,7 @@ from _seguranca_documental import (
     VtaNaoOficialError,
     exigir_vta_oficial,
     rotulo_vta,
+    vta_para_exibicao,
 )
 from _reajuste_utils import (
     FRASE_SEM_CICLOS_COMPUTADOS,
@@ -173,9 +174,16 @@ def valor_retroativo_estimado_itens(res):
     return 0.0
 
 
+def _vta_relatorio(res):
+    """VTA oficial ou preliminar, para exibição identificada; None quando indisponível."""
+    if res.get("resultado_consolidado"):
+        return vta_para_exibicao(res)
+    return res.get("valor_atualizado_contrato", res.get("valor_global_estoque", 0))
+
+
 def _vta_ou_indisponivel(res):
     """VTA ausente é "Indisponível", nunca R$ 0,00."""
-    valor = res.get("valor_atualizado_contrato", res.get("valor_global_estoque", 0))
+    valor = _vta_relatorio(res)
     return "Indisponível" if valor is None else moeda(valor)
 
 
@@ -514,7 +522,7 @@ def _info_corte_operacional_relatorio(res):
         "remanescente_atualizado": rem_final,
         "remanescente_original": rem_orig,
         "execucao_corte": exec_corte,
-        "valor_total": _numero_br_relatorio(res.get("valor_atualizado_contrato", res.get("valor_global_estoque", 0)), 0.0),
+        "valor_total": _vta_ou_indisponivel(res),
     }
 
 
@@ -537,7 +545,7 @@ def aviso_metodologia_corte_html(res):
             <strong>Fonte da execução realizada:</strong> {info['fonte']}{c0}<br>
             <strong>Execução atualizada do ciclo até o corte:</strong> {moeda(info['execucao_corte'])}<br>
             <strong>Remanescente atualizado informado:</strong> {moeda(info['remanescente_atualizado'])}<br>
-            <strong>Valor Total Atualizado:</strong> {moeda(info['valor_total'])}
+            <strong>{rotulo_vta(res, 'Valor Total Atualizado')}:</strong> {info['valor_total']}
         </div>
     </div>
     """
@@ -550,7 +558,7 @@ def dados_metodologia_corte_tabela(res):
             ["Item", "Informação"],
             ["Metodologia aplicada", "Corte padrão no início dos ciclos"],
             ["Composição", "Execução atualizada por ciclo + saldo remanescente atualizado"],
-            ["Valor Total Atualizado", moeda(info.get("valor_total", 0))],
+            [rotulo_vta(res, "Valor Total Atualizado"), info["valor_total"]],
         ]
     linhas = [
         ["Item", "Informação"],
@@ -560,7 +568,7 @@ def dados_metodologia_corte_tabela(res):
         ["Fonte da execução realizada", info.get("fonte", "Não informada")],
         ["Execução atualizada do ciclo até o corte", moeda(info.get("execucao_corte", 0))],
         ["Remanescente atualizado informado", moeda(info.get("remanescente_atualizado", 0))],
-        ["Valor Total Atualizado", moeda(info.get("valor_total", 0))],
+        [rotulo_vta(res, "Valor Total Atualizado"), info["valor_total"]],
     ]
     if info.get("tem_c0"):
         linhas.insert(5, ["C0 financeiro manual", moeda(info.get("c0_val", 0))])
@@ -1829,9 +1837,9 @@ def _linhas_quadro_memoria_fiscal(res):
     if abs(total_aditivos_computaveis) > 0.004:
         _adicionar("Aditivos/supressões computáveis atualizados", total_aditivos_computaveis)
 
-    total = _numero_br_relatorio(res.get("valor_atualizado_contrato", res.get("valor_global_estoque", 0)), 0.0)
+    total = _numero_br_relatorio(_vta_relatorio(res), 0.0)
     if abs(total) > 0.004:
-        linhas.append(["Total", "Valor Total Atualizado do Contrato", moeda(total)])
+        linhas.append(["Total", rotulo_vta(res, "Valor Total Atualizado do Contrato"), moeda(total)])
 
     # Fallback de segurança: se a memória evolutiva não conseguiu ser formada,
     # usa a composição final para evitar quadro vazio.
@@ -1871,9 +1879,9 @@ def _linhas_quadro_composicao_sintetica(res):
             linhas.append(["B", "Saldo remanescente atualizado", moeda(remanescente)])
         if abs(aditivos) > 0.004:
             linhas.append(["C", "Aditivos/supressões registrados", moeda(aditivos)])
-    total = _numero_br_relatorio(res.get("valor_atualizado_contrato", res.get("valor_global_estoque", 0)), 0.0)
+    total = _numero_br_relatorio(_vta_relatorio(res), 0.0)
     if abs(total) > 0.004:
-        linhas.append(["Total", "Valor Total Atualizado", moeda(total)])
+        linhas.append(["Total", rotulo_vta(res, "Valor Total Atualizado"), moeda(total)])
     return linhas
 
 
@@ -2024,7 +2032,7 @@ def gerar_minuta_apostilamento_docx(adm, res):
             total_last=True,
         )
         formula = _texto_formula_refs(linhas_comp[:-1] if linhas_comp and str(linhas_comp[-1][0]).upper() == "TOTAL" else linhas_comp)
-        total = _numero_br_relatorio(res.get("valor_atualizado_contrato", res.get("valor_global_estoque", 0)), 0.0)
+        total = _numero_br_relatorio(_vta_relatorio(res), 0.0)
         if formula:
             _docx_add_texto(document, f"4.2. A composição do Quadro 4 pode ser lida da seguinte forma: {formula} = {moeda(total)}.")
 

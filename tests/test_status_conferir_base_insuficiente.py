@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from _conferencias_execucao import FORMULAS_MENSAGENS_RESULTADOS
+from _conferencias_execucao import FORMULAS_MENSAGENS_1243
 from _resultado_consolidado import (
     ORIGEM_STATUS_RESULTADOS,
     STATUS_BASE_INSUFICIENTE,
@@ -186,7 +186,7 @@ def test_painel_tem_classe_visual_de_ressalva_para_os_dois_status():
 
 
 def test_c13_so_troca_o_texto_quando_o_status_pede_conferencia():
-    formula = FORMULAS_MENSAGENS_RESULTADOS["C13"]
+    formula = FORMULAS_MENSAGENS_1243["C13"]
     # Gate: apuracao sem pendencias (regra de A7) E status de conferencia.
     assert formula.startswith(
         '=IF(AND(LEFT(RESULTADOS_DETALHE!$A$7,4)="APUR",'
@@ -200,8 +200,9 @@ def test_c13_so_troca_o_texto_quando_o_status_pede_conferencia():
     assert "Nenhuma pendência registrada" not in formula
     literais = re.findall(r'"((?:[^"]|"")*)"', formula)
     assert all(len(t) <= 255 for t in literais)  # limite do Excel por literal
-    assert sum("não altera o VTA nem bloqueia a formalização" in t
-               for t in literais) == 2
+    # 12.43 (RP-13): CONFERIR e BASE INSUFICIENTE não autorizam a formalização.
+    assert not any("nem bloqueia a formalização" in t for t in literais)
+    assert sum("a formalização permanece bloqueada" in t for t in literais) == 3
     sem_literais = re.sub(r'"(?:[^"]|"")*"', '""', formula)
     assert sem_literais.isascii()
     assert sem_literais.count("(") == sem_literais.count(")")

@@ -181,6 +181,9 @@ def test_excel_real_solucao2(tmp_path, tipo, entrada, outros, taxa, pago,
             from _sumario_executivo import gerar_sumario_executivo
             from test_templates_documentos import CAMPOS_TERMO, CAMPOS_SANEADOR
             objeto = leitura["objeto_processo"]
-            assert gerar_termo_apostila(objeto, campos_manuais=CAMPOS_TERMO).startswith(b"PK")
+            # 12.43 (RP-13): a leitura bruta não passou pela apuração; o Termo não sai por esse atalho.
+            from _seguranca_documental import VtaNaoOficialError
+            with pytest.raises(VtaNaoOficialError):
+                gerar_termo_apostila(objeto, campos_manuais=CAMPOS_TERMO)
             assert gerar_despacho_saneador(objeto, campos_manuais=CAMPOS_SANEADOR).startswith(b"PK")
             assert gerar_sumario_executivo(objeto).startswith(b"%PDF")

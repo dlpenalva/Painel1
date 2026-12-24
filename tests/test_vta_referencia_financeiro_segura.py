@@ -6,6 +6,7 @@ import os
 import pytest
 from openpyxl import Workbook, load_workbook
 from _vta_referencia_financeiro_segura import auditar_referencia, instalar_referencia_segura, MARCADOR
+from tests._vta_1243 import vta_conferido
 
 
 def _base():
@@ -168,7 +169,7 @@ def _executar_financeiro_ref_e_c4_isolado(tmp_path,pago,esperado,recalcular):
     r,d=processar_coleta_oficial_runtime(caminho.read_bytes())
     if esperado=='ATUAL':
         assert m['B26'].value==pytest.approx(11466,abs=.005)
-        assert r['valor_atualizado_contrato']==pytest.approx(11466,abs=.005)
+        assert vta_conferido(r,m['CH5'].value)==pytest.approx(11466,abs=.005)
         assert r['reconciliacao_xls_python']['status_geral']=='CONCILIADO'
     else:
         assert m['B26'].value in (None,'') and r['valor_atualizado_contrato'] is None

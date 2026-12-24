@@ -88,7 +88,7 @@ def test_guia_tem_orcamento_proprio_restrito(violacao):
 def test_guia_sem_comentarios_e_mensagens_idempotentes(wb):
     from _conferencias_execucao import aplicar_conferencias
     from _guia_visual_vta import formula_alerta_vta, formula_observacao_vta
-    from _conferencias_execucao import FORMULAS_MENSAGENS_RESULTADOS
+    from _conferencias_execucao import FORMULAS_MENSAGENS_1243
     assert wb["CONTROLE"]["G18"].comment is None
     assert wb["CONTROLE"]["G19"].comment is None
     assert wb["itens_Remanesc"]["BJ1"].comment is None
@@ -103,7 +103,7 @@ def test_guia_sem_comentarios_e_mensagens_idempotentes(wb):
     from _conferencias_execucao import PREFIXO_ALERTA_C13
     from tests._extensoes_coleta_1214 import c13_corte_mensal
     from tests._extensoes_coleta_1214 import situacao_1243
-    assert anterior==(situacao_1243("C13",c13_corte_mensal(PREFIXO_ALERTA_C13+formula_alerta_vta(FORMULAS_MENSAGENS_RESULTADOS["C13"])[1:])),
+    assert anterior==(situacao_1243("C13",c13_corte_mensal(PREFIXO_ALERTA_C13+formula_alerta_vta(FORMULAS_MENSAGENS_1243["C13"])[1:])),
                       formula_data_neutra(f"=IF({cond},{novo},{formula_observacao_vta()[1:]})"))
 
 

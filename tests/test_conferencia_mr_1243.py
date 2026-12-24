@@ -196,6 +196,7 @@ def _cenario(n=1, anterior=0., pago=2000, M=None, O=None, P=None, confirmado=Non
 def test_excel_e_python(tmp_path, nome, kw, vta, diferenca):
     from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
     from _excel_com import recalcular
+    from _seguranca_documental import situacao_vta, vta_para_exibicao
 
     destino = tmp_path / f"{nome}.xlsx"
     _cenario(**kw).save(destino)
@@ -209,4 +210,10 @@ def test_excel_e_python(tmp_path, nome, kw, vta, diferenca):
     if diferenca is not None:
         assert m["CF6"].value == diferenca
     resultado, _ = processar_coleta_oficial_runtime(destino.read_bytes())
-    assert resultado["valor_atualizado_contrato"] == (None if vta is None else pytest.approx(vta, abs=.001))
+    # Mesmo valor e mesma situação no Excel e no Python; só o oficial ocupa o campo do contrato.
+    situacao = situacao_vta(resultado)["situacao"]
+    assert {"OFICIAL": "oficial", "PRELIMINAR": "preliminar", "INDISPONIVEL": "indisponível"}[m["CH5"].value] == situacao
+    if vta is not None:
+        assert vta_para_exibicao(resultado) == pytest.approx(vta, abs=.001)
+    oficial = vta if situacao == "oficial" else None
+    assert resultado["valor_atualizado_contrato"] == (None if oficial is None else pytest.approx(oficial, abs=.001))

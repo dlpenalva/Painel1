@@ -159,6 +159,20 @@ def montar_dados_sumario_executivo(
     if nao_validado and sintese.get("vta") is not None:
         sintese["vta_previa"] = round(float(sintese["vta"]), 2)
         sintese["vta"] = None
+    sem_oficial = (leitura.get("resultado_consolidado") or {}).get("vta") is None
+    if nao_validado and "vta_preliminar" in leitura and (
+            leitura["vta_preliminar"] is not None or sem_oficial):
+        sintese["vta"] = None
+        if "vta_previa" in sintese:
+            sintese["vta_previa"] = None  # o espelho do arquivo não vira prévia
+        if leitura["vta_preliminar"] is not None:
+            sintese["vta_previa"] = leitura["vta_preliminar"]
+        comp = dados_op.get("composicao_vta") or {}
+        # A mesma conferência de parcelas também serve à composição identificada como prévia.
+        composicao_sec = _montar_composicao_vta(
+            {**dados_op, "composicao_vta": {**comp, "vta_composicao": comp.get("vta_preliminar")}},
+            {**sintese, "vta": leitura["vta_preliminar"]},
+        )
     return {
         "vta_nao_validado": nao_validado,
         **({"parcelas_candidatas":parcelas_candidatas} if parcelas_candidatas else {}),
@@ -1292,7 +1306,7 @@ TEXTO_FOTOGRAFIAS = (
 
 
 TEXTO_FOTOGRAFIAS_NAO_VALIDADO = (
-    "Quadro demonstrativo. O VTA desta apuração está em análise e ainda não foi validado. "
+    "Quadro demonstrativo. O VTA desta apuração é preliminar e ainda não foi validado. "
     "Cada abertura mostra a posição na data da fotografia, sem aditivos, consumos ou "
     "reajustes posteriores e sem a execução da própria data; a posição atual inclui os "
     "movimentos até a data de corte. Nenhum valor deste quadro é oficial nem produz efeito "

@@ -91,7 +91,9 @@ def _pagina(nome, res, monkeypatch, **estado):
 @pytest.mark.parametrize("gerador", [_termo, _minuta, _dou])
 @pytest.mark.parametrize("nome", NAO_OFICIAIS)
 def test_gerador_recusa_vta_nao_oficial(gerador, nome):
-    assert _resultado(nome)["valor_atualizado_contrato"] is not None  # há valor calculado
+    assert _resultado(nome)["vta_preliminar"] is not None
+    assert _resultado(nome)["valor_atualizado_contrato"] is None
+    assert _resultado(nome)["resultado_consolidado"]["vta"] is None
     with pytest.raises(VtaNaoOficialError, match="Emissão bloqueada"):
         gerador(_resultado(nome))
 
@@ -273,6 +275,16 @@ def test_valor_preliminar_separado_nao_libera_formalizacao():
         gerar_termo_apostila(res)
 
 
+@pytest.mark.parametrize("previa", [None, 0.0, 374.68])
+def test_campo_preliminar_isolado_nunca_autoriza_documento(previa):
+    resultado = {"resultado_consolidado": {"vta": None}, "vta_preliminar": previa}
+    decisao = situacao_vta(resultado)
+    assert decisao["situacao"] == ("indisponível" if previa is None else "preliminar")
+    assert not decisao["oficial"]
+    with pytest.raises(VtaNaoOficialError):
+        exigir_vta_oficial(resultado)
+
+
 def test_selo_que_so_rebaixa_a_previa_fecha_os_tres_geradores(monkeypatch):
     import _sumario_executivo as sumario
     res = deepcopy(_resultado(VALIDADA))
@@ -370,7 +382,7 @@ def test_saneador_e_sumario_identificam_o_valor_nao_validado():
     res = _com_conferencia_pendente()
     texto = _texto(gerar_despacho_saneador(res))
     assert "Não existem pendências" not in texto and "SANEADO PARA FORMALIZAÇÃO" not in texto
-    assert "Valor Total Atualizado do Contrato (em análise, não validado)" in texto
+    assert "Valor Total Atualizado do Contrato (preliminar, não validado)" in texto
     assert "R$ 2.602,40 — PRÉVIA" in texto and "diferença não esclarecida" in texto
     sintese = montar_dados_sumario_executivo(res)["sintese"]
     assert sintese["vta"] is None and sintese["vta_previa"] == 2602.40

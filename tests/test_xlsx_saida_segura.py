@@ -9,7 +9,7 @@ from zipfile import ZipFile
 import openpyxl
 import pandas as pd
 
-from _seguranca_documental import rotulo_vta
+from _seguranca_documental import rotulo_vta, vta_para_exibicao
 from _seguranca_xlsx import opcoes_excel_writer_seguro
 from _adequacao_ui import gerar_xlsx_projecao
 
@@ -43,6 +43,7 @@ def _carregar_gerador(nome: str):
         "re": re,
         "opcoes_excel_writer_seguro": opcoes_excel_writer_seguro,
         "rotulo_vta": rotulo_vta,
+        "vta_para_exibicao": vta_para_exibicao,
     }
     exec(compile(modulo, str(PAGINA), "exec"), espaco)
     return espaco[nome]

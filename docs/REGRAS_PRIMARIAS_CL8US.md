@@ -479,10 +479,21 @@ não comprova quanto havia sido pago até o corte.
 
 ## RP-13 — Situação da apuração e diferença entre consumo e financeiro (12.43 / Coleta 12.24)
 
-**Três situações.** Base suficiente e consistente: `VALIDADO`. Base suficiente com
-diferença: `PENDENTE DE CONFIRMAÇÃO`, com o VTA calculado à vista, em análise, e
-fora dos documentos de formalização. Base insuficiente: `BASE INSUFICIENTE`, com a competência ou o campo
-que falta. `REVISE` continua reservado às travas impeditivas e tem prioridade.
+**Três situações do VTA.** O nome é o mesmo em `RESULTADOS!B8` e na Web.
+
+| Situação | Quando ocorre | Onde fica o valor |
+|---|---|---|
+| `VTA OFICIAL VALIDADO` | todas as evidências positivas existem | campos oficiais |
+| `VTA PRELIMINAR — NÃO VALIDADO` | há valor calculado, mas falta evidência ou há diferença | só em `vta_preliminar` |
+| `VTA INDISPONÍVEL — BASE INSUFICIENTE` | falta informação indispensável ao cálculo | nenhum; a tela diz o que falta |
+
+No Excel, `MEMORIA_RESULTADOS!CH5` guarda a situação, lida por B8, C13, C14, B20 e D27. No
+Python, a decisão é de `_seguranca_documental.situacao_vta`. O status da apuração (G6)
+continua próprio: `BASE INSUFICIENTE` numa conferência complementar não torna o VTA
+indisponível. `REVISE` continua reservado às travas impeditivas e tem prioridade.
+
+Quando a Coleta recalculada declara o VTA indisponível, a Web também não mostra valor. Exemplo:
+método ainda em `SELECIONE AQUI`; a Web pede a seleção em `CONTROLE!B1` em vez de supor Financeiro.
 
 **Proteção dos documentos.** `_seguranca_documental.py` é a trava única.
 
@@ -491,10 +502,15 @@ que falta. `REVISE` continua reservado às travas impeditivas e tem prioridade.
   (`VtaNaoOficialError`). Modelo em branco e extrato sem apuração, com campos a
   preencher, continuam disponíveis porque não trazem VTA.
 - *Autorização expressa (24/12/2026):* o VTA só é oficial com todas as evidências
-  positivas: valor numérico; nenhum bloqueio; conferência econômica sem pendência; selo
+  positivas: valor numérico; nenhum bloqueio ao cálculo; conferência econômica sem pendência; selo
   próprio do VTA; suficiência demonstrada para o VTA; e conclusão `VALIDADO` ou `VALIDADO
   COM RESSALVAS` gravada na Coleta. Evidência ausente e status desconhecido não autorizam.
   A formalização exige ainda os demais resultados obrigatórios (percentual e retroativo).
+- *Homologação:* modalidade em homologação (principal pendente no Financeiro, fonte
+  incremental, saldo temporal) impede os três documentos, mas não desqualifica um VTA com
+  todas as evidências. `oficial` qualifica o valor; `formaliza` autoriza o documento.
+- *Fonte incremental:* não se exige reconstruir os ciclos anteriores ao último VTA
+  formalizado. Com `BASE INSUFICIENTE`, o valor fica preliminar até a homologação da modalidade.
 - *Situações que não autorizam:* `CONFERIR` indica diferença encontrada nas decomposições
   do VTA ou na execução de um período; `ESTIMADO` indica saldo estimado dentro do VTA. As
   duas atingem o próprio VTA. `BASE INSUFICIENTE` também impede, com uma única exceção:
@@ -503,16 +519,16 @@ que falta. `REVISE` continua reservado às travas impeditivas e tem prioridade.
 - *Pendência complementar:* ressalva, comparação não aplicável ou campo alheio ao VTA não
   impede a formalização de um VTA validado.
 - *Análise:* Sumário, Saneador e Relatório continuam disponíveis e identificam o valor
-  como "em análise, não validado". O Saneador não declara inexistência de pendências
+  como "preliminar, não validado". O Saneador não declara inexistência de pendências
   enquanto houver resultado não emitido.
 - *Arquivos anteriores:* trocar a Coleta ou reprocessá-la descarta os documentos já
   gerados. A Central de Arquivos não entrega Termo nem DOU sem VTA oficial na apuração
   atual.
-- *VTA preliminar:* pode ser exibido em campo próprio, mas nenhum campo novo é lido como
-  evidência e, portanto, nunca libera formalização.
+- *VTA preliminar:* fica em campo próprio, só descreve a situação e nunca libera formalização.
 - *Pendência histórica:* a fotografia de testes da Coleta de 25/08
   (`goldens/financeiro_ciclo_vigente_validado.json`) está parada desde a 11.1, com 67
-  diferenças e o VTA antigo de 8.713.821,69. Não foi regravada: exige revisão específica.
+  diferenças e o VTA antigo de 8.713.821,69. As diferenças foram classificadas em
+  `docs/diagnostico_goldens_1234.md`. Não foi regravada.
 
 Até o commit `ea11e1e`, esta regra afirmava que o valor em análise ficava fora dos
 documentos, mas a minuta, o DOU, o Saneador e o Sumário ainda o recebiam.
@@ -539,3 +555,25 @@ Fórmulas protegidas sem senha; entradas livres.
 `RESULTADOS!B85:G92`; `_financeiro_complementar_1243.py`; `pages/03_Valor_Global.py`.
 
 Testes: `tests/test_conferencia_fiscal_1243.py` e `tests/test_cenarios_fiscal_1243.py`.
+
+### Quadros comparativos (Coleta 12.24, só no Excel)
+
+`RESULTADOS!B94:G102` mostra os valores sem atualização e `B104:G113`, com atualização. Cada
+quadro traz Executado, Saldo e Total nas bases financeira e física, com a diferença.
+
+- As contas ficam em `MEMORIA_RESULTADOS!CI:CK`, na mesma linha do quadro; `RESULTADOS` só
+  espelha. Nenhuma dessas células alimenta o VTA.
+- O saldo financeiro sem atualização é calculado (base ajustada menos executado) e assim
+  identificado. Fechar com a base, por construção, não é prova.
+- `CONFERE` e `DIVERGÊNCIA` só aparecem quando datas, cobertura e preços já foram demonstrados
+  na mesma base. Fora disso, `NÃO COMPARÁVEL`.
+- Os quadros não existem na Web nem nos documentos.
+
+### Preço unitário ausente (12.43)
+
+Item com quantidade no ciclo vigente e preço original vazio, em texto ou negativo impede o VTA
+nos métodos Financeiro, PCs e Itens (`MEMORIA_RESULTADOS!CH4` e `itens_sem_preco`). Antes, a
+parcela sumia da soma: com R$ 1.000,00 pagos e um único item sem preço, o VTA saía R$ 1.000,00.
+Zero digitado é preço válido. A fonte incremental usa o preço vigente e já falha fechada.
+
+Testes: `tests/test_integracao_vta_1243.py`.

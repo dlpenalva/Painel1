@@ -29,3 +29,14 @@ desabilitados; o teste garante que esse valor nunca aparece sem o rótulo PRÉVI
 e passa a dizer "nenhum, porque o VTA esta bloqueado pela trava de seguranca". Nesse cenário o
 VTA já não era emitido (trava "VTA PCs não emitido: há consumo entre a fotografia do ciclo vigente
 e o início do efeito financeiro") e a formalização já estava bloqueada. É a mesma regra da decisão.
+
+## 12.43 (24/12/2026): três situações do VTA
+Nenhum cálculo mudou. Foram atualizadas só as linhas abaixo; as demais seguem como estavam.
+
+| Fotografia | Campo | O que mudou | Por quê |
+|---|---|---|---|
+| `financeiro_multiciclo_validado` (26/08) | `web.status_resultados_xls.valores.vta_calculado` e `vta_oficial` | valor lido do XLS → vazio | o VTA está indisponível; o total antigo não pode ficar em campo exclusivo do oficial. O espelho do arquivo continua na auditoria XLS × Python (`VTA_FINAL`) |
+| `financeiro_multiciclo_validado` (26/08) e cenário `11_pcs_sem_efeito_financeiro` | `documentos.termo_apostila.erro` | mensagem genérica → motivo real da trava | o Termo já era recusado; agora diz o que precisa ser resolvido |
+
+A fotografia de 25/08 (`financeiro_ciclo_vigente_validado`) não foi regravada: ver
+`docs/diagnostico_goldens_1234.md`.

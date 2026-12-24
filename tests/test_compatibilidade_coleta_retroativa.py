@@ -374,9 +374,13 @@ def _runtime(nome: str):
     if nome not in _CACHE_RUNTIME:
         from _baseline_fotografia import fotografar_web
         from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
+        from _seguranca_documental import vta_para_exibicao
 
         resultado, diagnostico = processar_coleta_oficial_runtime(_bytes(nome))
-        _CACHE_RUNTIME[nome] = (resultado, diagnostico, fotografar_web(resultado, diagnostico))
+        web = fotografar_web(resultado, diagnostico)
+        # RP-13: o valor apurado é exibido como oficial ou preliminar; o número é o mesmo.
+        web["vta_apurado"] = vta_para_exibicao(resultado)
+        _CACHE_RUNTIME[nome] = (resultado, diagnostico, web)
     return _CACHE_RUNTIME[nome]
 
 
@@ -486,7 +490,7 @@ def test_numeros_canonicos_iguais_ao_11(lin, metodo):
 def test_valores_do_caso_equivalente_sao_os_esperados():
     """Ancora numerica (11.0): o caso e pequeno o bastante para conferir a mao."""
     _, _, w = _runtime("coleta_11_financeiro")
-    assert w["vta_oficial"] == 1_340_973.60
+    assert w["vta_apurado"] == 1_340_973.60
     assert w["retroativo_total"] == 26_112.00
     # (120+10 un x 250 + 80 x 1.500 + 40 x 3.200) x 1,0512; o +10 e o aditivo
     assert w["remanescente_atualizado"] == 294_861.60
@@ -494,7 +498,7 @@ def test_valores_do_caso_equivalente_sao_os_esperados():
     assert p["retroativo_total"] == 14_156.80                  # (180.000 + 96.500) x 5,12%
     assert p["retroativo_potencial"] == 7_436.80               # 145.250 x 5,12% (PC nao pago)
     _, _, c = _runtime("coleta_11_consumidos")
-    assert c["vta_oficial"] == 289_514.88
+    assert c["vta_apurado"] == 289_514.88
 
 
 def test_pc_l1_recompoe_retroativo_reconhecido_e_potencial():
@@ -532,7 +536,7 @@ def test_l2_com_aditivo_e_fail_closed_e_a_diferenca_e_so_o_aditivo(nome):
         "L2_ADITIVO_SEM_EFEITO_NA_POSICAO"
     ]
     _, _, ref = _runtime("coleta_11_financeiro")
-    assert round(ref["vta_oficial"] - web["vta_oficial"], 2) == 2_628.00
+    assert round(ref["vta_apurado"] - web["vta_apurado"], 2) == 2_628.00
     assert round(ref["remanescente_atualizado"] - web["remanescente_atualizado"], 2) == 2_628.00
     # o que nao depende da posicao remanescente e identico ao 11.0
     assert web["retroativo_total"] == ref["retroativo_total"] == 26_112.00
@@ -636,7 +640,7 @@ def test_divergencia_xls_python_fica_exposta_e_nao_e_adotada():
     assert campos["RETRO_FIN"]["status"] == "DIVERGENCIA_COMPATIBILIZADA"
     assert campos["RETRO_FIN"]["python_legado_reproduzido"] == pytest.approx(26_131.44, abs=0.01)
     assert campos["RETRO_FIN"]["causa"] == "precisao_percentual_anterior"
-    assert web["vta_oficial"] == 1_340_973.60            # a web usa o canonico, nao o XLS
+    assert web["vta_apurado"] == 1_340_973.60            # a web usa o canonico, nao o XLS
     assert campos["QTD_REM_OFICIAL"]["status"] == "CONCILIADO"
 
 
@@ -677,7 +681,7 @@ def test_rp1_coleta_pc_anterior_com_potencial_do_vigente_fica_bloqueada(nome):
     vta = campos["VTA_FINAL"]
     assert vta["status"] == "DIVERGENCIA_RELEVANTE"
     assert vta["python"] == pytest.approx(292_233.60, abs=0.005)
-    assert web["vta_oficial"] == pytest.approx(292_233.60, abs=0.005)   # canônico, não o XLS
+    assert web["vta_apurado"] == pytest.approx(292_233.60, abs=0.005)   # canônico, não o XLS
     decisao = resultado["compatibilidade_formalizacao"]
     if nome == "coleta_11_pc":
         assert vta["xls"] - vta["python"] == pytest.approx(t39, abs=0.005)

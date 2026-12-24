@@ -262,7 +262,10 @@ def test_excel_com_runtime_financeiro_pc_reconciliacao_e_bloqueio(tmp_path: Path
     resultado_fin, _ = processar_coleta_oficial_runtime(caminho_fin.read_bytes())
     assert resultado_fin["valor_represado_a_pagar"] == pytest.approx(60.0, abs=0.01)
     assert resultado_fin["remanescente_reajustado"] == pytest.approx(440.0, abs=0.01)
-    assert resultado_fin["valor_atualizado_contrato"] == pytest.approx(1100.0, abs=0.01)
+    # 12.43: sem método escolhido em CONTROLE!B1 o Excel não apura VTA; o Python também não presume.
+    from _seguranca_documental import situacao_vta, vta_para_exibicao
+    assert vta_para_exibicao(resultado_fin) is None
+    assert "Selecione o método" in situacao_vta(resultado_fin)["motivo"]
     assert resultado_fin["reconciliacao_xls_python"]["status_geral"] == "CONCILIADO"
     assert not resultado_fin["formalizacao_bloqueada"]
 

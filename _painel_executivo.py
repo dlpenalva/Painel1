@@ -459,13 +459,15 @@ def render_painel_executivo(leitura: dict[str, Any]) -> None:
         else "Valor do contrato hoje"
     )
     m1.metric(rotulo_valor, _brl(sc.get("valor_hoje")))
+    previa = vta.get("vta_preliminar")
     m2.metric(
-        "Valor Total Atualizado (VTA)",
-        _brl(vta.get("valor_total_atualizado")) if vta.get("vta_disponivel") else "Indisponível",
+        "Valor Total Atualizado (VTA)" + (" — preliminar, não validado" if previa is not None else ""),
+        _brl(previa) if previa is not None
+        else _brl(vta.get("valor_total_atualizado")) if vta.get("vta_disponivel") else "Indisponível",
     )
     m3.metric("Retroativo apurado", _brl(retro.get("total_apurado")))
     m4.metric("Delta pago × devido", _brl(fin["totais"].get("delta")))
-    if not vta.get("vta_disponivel") and vta.get("motivo_vta_indisponivel"):
+    if previa is None and not vta.get("vta_disponivel") and vta.get("motivo_vta_indisponivel"):
         st.caption(f"VTA indisponível: {vta['motivo_vta_indisponivel']}")
 
     # --- Conferencia: tudo abaixo responde "como esse calculo foi produzido?" ---

@@ -280,6 +280,9 @@ def test_nenhuma_validacao_do_template_desaparece(entrega):
         assert encontradas[destino] == esperadas[origem], destino
         esperadas[destino] = esperadas.pop(origem)
     assert not (set(esperadas) - set(encontradas))
+    # 12.43: B13 passou a refletir financeiro!J3 e ficou travada; a data é digitada em J3.
+    assert encontradas[("cobertura_temporal", "B13")][:2] == ("custom", "FALSE")
+    assert encontradas[("financeiro", "J3")][0] == esperadas.pop(("cobertura_temporal", "B13"))[0] == "date"
     assert {chave: encontradas[chave][0] for chave in esperadas} == {
         chave: assinatura[0] for chave, assinatura in esperadas.items()
     }

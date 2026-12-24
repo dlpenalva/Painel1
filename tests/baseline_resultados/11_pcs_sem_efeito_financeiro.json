@@ -645,7 +645,7 @@
    "status_vta": null
   },
   "termo_apostila": {
-   "erro": "VtaNaoOficialError: Emissão bloqueada: O Valor Total Atualizado (VTA) não está disponível nesta apuração. A composição do valor contratual possui diferença material pendente."
+   "erro": "VtaNaoOficialError: Emissão bloqueada: O Valor Total Atualizado (VTA) não está disponível nesta apuração. VTA PCs não emitido: há consumo entre a fotografia do ciclo vigente e o início do efeito financeiro do próprio ciclo; a posição física aplicaria a esse consumo um reajuste ainda não devido. Informe a fotografia na data do início do efeito ou use a fonte Último VTA formalizado."
   }
  },
  "valores_xls": {

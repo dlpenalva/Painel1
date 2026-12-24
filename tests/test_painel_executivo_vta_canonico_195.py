@@ -29,6 +29,7 @@ from _painel_executivo import (
     vincular_vta_canonico,
     vta_canonico_da_memoria,
 )
+from _seguranca_documental import vta_para_exibicao
 from _resultado_consolidado import ORIGEM_VTA_CANONICA, ORIGEM_VTA_INDISPONIVEL
 
 warnings.filterwarnings("ignore")
@@ -122,7 +123,7 @@ def test_vincular_preserva_zero_real_no_painel_e_no_assistente():
 ])
 def test_painel_assistente_e_valor_global_convergem_no_vta(nome, metodo):
     resultado, leitura, painel = _fixture(nome)
-    vta_global = resultado["resultado_consolidado"]["vta"]
+    vta_global = vta_para_exibicao(resultado)  # 12.43: preliminar fica fora do campo oficial
     memoria = leitura["objeto_processo"]["memoria_por_ciclo"]["vta"]
     assert vta_global is not None and vta_global > 0
     assert memoria["metodo"] == metodo
@@ -161,7 +162,7 @@ def test_pc_mantem_referencia_historica_separada_do_vta_com_potencial():
     # prudencial); a soma de itens_PC do resumo segue como referencia.
     assert "retroativo_potencial_vta" in memoria
     assert pv["valor_total_atualizado"] == pytest.approx(
-        resultado["resultado_consolidado"]["vta"], abs=TOL
+        vta_para_exibicao(resultado), abs=TOL
     )
     assert pv["sombra_aplicavel"] is True
     assert pv["oficial"] == pytest.approx(

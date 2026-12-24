@@ -5,8 +5,8 @@ Ela não calcula nem altera valores: lê as conclusões que a apuração já pro
 
 Autorização expressa: o VTA só é oficial quando TODAS as evidências positivas
 existem. Ausência de bloqueio, status desconhecido ou evidência faltante nunca
-autorizam. Um valor preliminar, em qualquer campo, não é lido aqui e portanto
-nunca autoriza.
+autorizam. O valor preliminar tem campo próprio (``vta_preliminar``), só descreve a
+situação e nunca autoriza.
 
 Documentos de formalização: Termo de Apostila, minuta de apostilamento e extrato
 do DOU. Sumário, Saneador e relatórios seguem disponíveis, com o valor
@@ -30,15 +30,15 @@ DOCUMENTOS_FORMALIZACAO = ("termo_apostila", "minuta_apostilamento", "dou")
 STATUS_VALIDADOS = (STATUS_CONFIAVEL, STATUS_RESSALVAS)
 
 VTA_OFICIAL = "oficial"
-VTA_EM_ANALISE = "em análise"
+VTA_PRELIMINAR = "preliminar"
 VTA_INDISPONIVEL = "indisponível"
 
-ROTULO_NAO_VALIDADO = "em análise, não validado"
+ROTULO_NAO_VALIDADO = "preliminar, não validado"
 # Marca gravada na apuração quando os documentos receberiam o VTA como PRÉVIA.
 CHAVE_VTA_EM_PREVIA = "vta_documental_em_previa"
 MENSAGEM_SEM_APURACAO = "Não há apuração concluída que valide o Valor Total Atualizado (VTA)."
 MENSAGEM_VTA_INDISPONIVEL = "O Valor Total Atualizado (VTA) não está disponível nesta apuração."
-MENSAGEM_VTA_EM_ANALISE = "O Valor Total Atualizado (VTA) está em análise e ainda não foi validado."
+MENSAGEM_VTA_PRELIMINAR = "O Valor Total Atualizado (VTA) é preliminar e ainda não foi validado."
 MENSAGEM_REQUISITO = "A formalização depende de resultado obrigatório ainda não emitido."
 
 _MOTIVO_STATUS = {
@@ -80,14 +80,33 @@ def _identidade_integral_ate_o_corte(conferencia: Mapping[str, Any]) -> bool:
     )
 
 
+def _bloqueios_de_homologacao(resultado: Mapping[str, Any]) -> set[str]:
+    """Modalidade em homologação impede documentos, mas não diz que o VTA está errado."""
+    from _politica_entrega_segura import CATEGORIA_HOMOLOGACAO
+    return {str(b.get("mensagem")) for b in resultado.get("bloqueios_documentais_classificados") or []
+            if isinstance(b, Mapping) and b.get("categoria") == CATEGORIA_HOMOLOGACAO and b.get("mensagem")}
+
+
+def _fonte_incremental_em_homologacao(homologacao: set[str]) -> bool:
+    from _politica_entrega_segura import MENSAGEM_PREVIA_INTEGRADA
+    return MENSAGEM_PREVIA_INTEGRADA in homologacao
+
+
 def _pendencia_do_vta(resultado: Mapping[str, Any], consolidado: Mapping[str, Any]) -> str | None:
     """Primeira evidência positiva que falta ao VTA; None quando todas existem."""
     from _sumario_executivo import _selo_vta_validado
 
-    # 1. Nenhum bloqueio declarado pela apuração.
+    # 1. Nenhum bloqueio declarado, salvo o de homologação, que só alcança os documentos.
+    homologacao = _bloqueios_de_homologacao(resultado)
     motivos = [str(m) for m in resultado.get("bloqueios_formalizacao") or [] if m]
-    if motivos or resultado.get("formalizacao_bloqueada") or _mapa(consolidado.get("formalizacao")).get("bloqueada"):
-        return next(iter(motivos), "") or "Há bloqueio explícito à formalização."
+    bloqueada = resultado.get("formalizacao_bloqueada") or _mapa(consolidado.get("formalizacao")).get("bloqueada")
+    impeditivos = [m for m in motivos if m not in homologacao]
+    # A causa do próprio resultado explica melhor do que o aviso global ou o genérico.
+    ordem = {str(b.get("mensagem")): int(b.get("escopo") != "resultado")
+             for b in resultado.get("bloqueios_documentais_classificados") or [] if isinstance(b, Mapping)}
+    impeditivos.sort(key=lambda m: ordem.get(m, 2))
+    if impeditivos or (bloqueada and not motivos):
+        return next(iter(impeditivos), "") or "Há bloqueio explícito à formalização."
 
     # 2. Conferência econômica sem diferença pendente.
     conferencia = _mapa(resultado.get("conferencia_economica") or consolidado.get("conferencia_economica"))
@@ -95,6 +114,8 @@ def _pendencia_do_vta(resultado: Mapping[str, Any], consolidado: Mapping[str, An
         return str(conferencia.get("mensagem") or "Conferência econômica pendente.")
 
     # 3. Selo próprio do VTA e confiabilidade do campo.
+    if resultado.get("vta_indisponivel_na_coleta"):
+        return str(resultado["vta_indisponivel_na_coleta"])
     diagnostico = _mapa(_mapa(resultado.get("diagnostico_coleta")).get("metadados"))
     selos = resultado.get("status_resultados") or diagnostico.get("status_resultados")
     if resultado.get(CHAVE_VTA_EM_PREVIA) or not _selo_vta_validado(_mapa(selos)):
@@ -104,7 +125,8 @@ def _pendencia_do_vta(resultado: Mapping[str, Any], consolidado: Mapping[str, An
 
     # 4. Suficiência demonstrada especificamente para o VTA.
     matriz = _mapa(_mapa(_mapa(resultado.get("suficiencia_resultados")).get("resultados")).get("vta"))
-    if matriz.get("valido") is not True:
+    motivos_matriz = {str(m) for m in matriz.get("motivos") or [] if m}
+    if matriz.get("valido") is not True and not (motivos_matriz and motivos_matriz <= homologacao):
         return next((str(m) for m in matriz.get("motivos") or [] if m), "") or (
             "A suficiência da base do VTA não foi demonstrada.")
 
@@ -123,6 +145,9 @@ def _pendencia_do_vta(resultado: Mapping[str, Any], consolidado: Mapping[str, An
     if (concluida and rotulo == apuracao.get("codigo") == STATUS_BASE_INSUFICIENTE
             and _identidade_integral_ate_o_corte(conferencia)):
         return None
+    if rotulo == STATUS_BASE_INSUFICIENTE and _fonte_incremental_em_homologacao(homologacao):
+        return ("O valor parte do último VTA formalizado; não é preciso reconstruir os ciclos anteriores. "
+                "Falta a homologação dessa modalidade para que ele possa ser validado.")
     return _MOTIVO_STATUS.get(rotulo) or str(consolidado.get("mensagem_status") or "") or (
         "A situação da apuração não comprova a validação do VTA.")
 
@@ -143,17 +168,31 @@ def situacao_vta(resultado: Mapping[str, Any] | None) -> dict[str, Any]:
         return saida
     pendencia = _pendencia_do_vta(resultado, consolidado)
     if _numero(consolidado.get("vta")) is None:
+        if _numero(resultado.get("vta_preliminar")) is not None:
+            return {**saida, "situacao": VTA_PRELIMINAR,
+                    "motivo": f"{MENSAGEM_VTA_PRELIMINAR} {pendencia or ''}".strip()}
         detalhe = pendencia or str(consolidado.get("mensagem_status") or "")
         return {**saida, "situacao": VTA_INDISPONIVEL, "motivo": f"{MENSAGEM_VTA_INDISPONIVEL} {detalhe}".strip()}
     if pendencia is not None:
-        return {**saida, "situacao": VTA_EM_ANALISE, "motivo": f"{MENSAGEM_VTA_EM_ANALISE} {pendencia}".strip()}
+        return {**saida, "situacao": VTA_PRELIMINAR, "motivo": f"{MENSAGEM_VTA_PRELIMINAR} {pendencia}".strip()}
     saida.update(oficial=True, situacao=VTA_OFICIAL)
+    homologacao = sorted(_bloqueios_de_homologacao(resultado))
+    if homologacao or resultado.get("formalizacao_bloqueada"):
+        return {**saida, "motivo": " ".join(homologacao) or MENSAGEM_REQUISITO}
     suficiencia = _mapa(resultado.get("suficiencia_resultados"))
     if suficiencia.get("formalizacao_possivel") is not True:
         faltam = [_mapa(_mapa(suficiencia.get("resultados")).get(c)).get("rotulo") or c
                   for c in suficiencia.get("indispensaveis_bloqueados") or []]
         return {**saida, "motivo": MENSAGEM_REQUISITO + (f" Falta: {', '.join(faltam)}." if faltam else "")}
     return {**saida, "formaliza": True, "motivo": ""}
+
+
+def rotulo_situacao_vta(resultado: Mapping[str, Any] | None) -> str:
+    """Nome da situação, igual ao de RESULTADOS!B8."""
+    from _conferencia_fiscal_1243 import (
+        VTA_INDISPONIVEL_BASE, VTA_OFICIAL_VALIDADO, VTA_PRELIMINAR_NAO_VALIDADO)
+    return {VTA_OFICIAL: VTA_OFICIAL_VALIDADO, VTA_PRELIMINAR: VTA_PRELIMINAR_NAO_VALIDADO}.get(
+        situacao_vta(resultado)["situacao"], VTA_INDISPONIVEL_BASE)
 
 
 def vta_nao_validado(resultado: Mapping[str, Any] | None) -> bool:
@@ -167,6 +206,15 @@ def exigir_vta_oficial(resultado: Mapping[str, Any] | None) -> None:
     situacao = situacao_vta(resultado)
     if not situacao["formaliza"]:
         raise VtaNaoOficialError("Emissão bloqueada: " + situacao["motivo"])
+
+
+def vta_para_exibicao(resultado: Mapping[str, Any] | None) -> float | None:
+    """Valor a mostrar em tela ou documento de análise, sempre com ``rotulo_vta``."""
+    resultado = _mapa(resultado)
+    consolidado = _mapa(resultado.get("resultado_consolidado"))
+    # Sem Coleta consolidada (cálculo manual da tela), vale o total da própria tela.
+    oficial = _numero(consolidado.get("vta") if consolidado else resultado.get("valor_atualizado_contrato"))
+    return oficial if oficial is not None else _numero(resultado.get("vta_preliminar"))
 
 
 def aplicar_trava_documental(resultado: dict[str, Any]) -> None:
@@ -206,4 +254,4 @@ def rotulo_vta(resultado: Mapping[str, Any] | None, rotulo: str) -> str:
     situacao = situacao_vta(resultado)
     if not situacao["avaliado"] or situacao["oficial"]:
         return rotulo
-    return f"{rotulo} ({ROTULO_NAO_VALIDADO if situacao['situacao'] == VTA_EM_ANALISE else VTA_INDISPONIVEL})"
+    return f"{rotulo} ({ROTULO_NAO_VALIDADO if situacao['situacao'] == VTA_PRELIMINAR else VTA_INDISPONIVEL})"

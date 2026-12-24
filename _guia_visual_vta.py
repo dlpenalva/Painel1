@@ -261,8 +261,8 @@ def orientar_parametros(wb):
 
 def alertar_resultados(wb):
     ws = wb["RESULTADOS"]
-    from _conferencias_execucao import FORMULAS_MENSAGENS_RESULTADOS
-    ws["C13"] = formula_alerta_vta(FORMULAS_MENSAGENS_RESULTADOS["C13"])
+    from _conferencias_execucao import FORMULAS_MENSAGENS_1243
+    ws["C13"] = formula_alerta_vta(FORMULAS_MENSAGENS_1243["C13"])
     ws.row_dimensions[13].height = max(ws.row_dimensions[13].height or 0, 56)
     for r in (6, 9):
         ws[f"{'F' if r == 6 else 'G'}{r}"].number_format = PCT

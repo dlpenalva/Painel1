@@ -38,6 +38,35 @@ FORMULAS_MENSAGENS_RESULTADOS = {
         'MEMORIA_RESULTADOS!$T$67)'),
 }
 
+# 12.43 (RP-13): textos da Coleta gerada. O modelo-base mantém os anteriores (acima).
+FORMULAS_MENSAGENS_1243 = {
+    **FORMULAS_MENSAGENS_RESULTADOS,
+    'D32': (
+        '=MEMORIA_RESULTADOS!W52&"; C0: "&RESULTADOS_DETALHE!E73&'
+        '"; C1: "&RESULTADOS_DETALHE!E74&"; C2: "&RESULTADOS_DETALHE!E75&'
+        '"; C3: "&RESULTADOS_DETALHE!E76&"; C4: "&RESULTADOS_DETALHE!E77&'
+        '". Não altera o valor do VTA; divergência impede a validação."'),
+    'C13': (
+        '=IF(AND(LEFT(RESULTADOS_DETALHE!$A$7,4)="APUR",'
+        'OR(STATUS_RESULTADOS="CONFERIR",STATUS_RESULTADOS="BASE INSUFICIENTE")),'
+        'IF(STATUS_RESULTADOS="CONFERIR",'
+        '"Nenhuma pendência de preenchimento. Status CONFERIR: há diferença a '
+        'esclarecer em VERIFICAÇÕES. O VTA fica preliminar, não validado, e a '
+        'formalização permanece bloqueada.",'
+        '"Nenhuma pendência de preenchimento. Status BASE INSUFICIENTE: "&'
+        # A fonte incremental não exige reconstruir os ciclos já consolidados.
+        'IF(MEMORIA_RESULTADOS!$AT$4="OK","o VTA parte do último VTA formalizado, '
+        'sem reconstruir os ciclos anteriores. A modalidade está em homologação: o '
+        'valor é preliminar, não validado, e a formalização permanece bloqueada.",'
+        'IF(MEMORIA_RESULTADOS!$CH$5="OFICIAL","falta base apenas para uma '
+        'conferência complementar. A conferência integral até o corte sustenta o VTA.",'
+        '"parte das conferências não teve base comparável (ver VERIFICAÇÕES). O VTA '
+        'fica preliminar, não validado, e a formalização permanece bloqueada.")))'
+        '&IF(MEMORIA_RESULTADOS!$T$67=RESULTADOS_DETALHE!$B$7,"",'
+        '" "&MEMORIA_RESULTADOS!$T$67),'
+        'MEMORIA_RESULTADOS!$T$67)'),
+}
+
 # Coleta 12.8: legenda do card RETROATIVO RECONHECIDO (RESULTADOS!C10 =
 # MEMORIA_RESULTADOS!$AG$9). Antes: "Diferença reconhecida a pagar à
 # contratada." — sugeria aprovacao administrativa; o valor e o reconhecido NO
@@ -132,13 +161,14 @@ def aplicar_conferencias(wb):
     c13_mensal = wb["RESULTADOS"]["C13"].value if mem["BT1"].value == "POSICAO_CORTE_MENSAL" else None
     c13_1238 = str(wb['RESULTADOS']['C13'].value or '').startswith(PREFIXO_ALERTA_C13)
     d20_1238 = 'RIGHT("0"&DAY(' in str(wb['RESULTADOS']['D20'].value or '')
-    for endereco, formula in FORMULAS_MENSAGENS_RESULTADOS.items():
+    mensagens = FORMULAS_MENSAGENS_1243 if mem["CH5"].value else FORMULAS_MENSAGENS_RESULTADOS
+    for endereco, formula in mensagens.items():
         wb['RESULTADOS'][endereco] = formula
     # A apresentação da 12.14 é uma extensão explícita e idempotente.
     # Não aplicar a mudança ao template nem aos arquivos anteriores sem guia.
     if ("GRAFICOS" in wb.sheetnames) != ("GUIA_VISUAL" in wb.sheetnames):
         from _guia_visual_vta import formula_alerta_vta, formula_observacao_vta
-        wb["RESULTADOS"]["C13"] = formula_alerta_vta(FORMULAS_MENSAGENS_RESULTADOS["C13"])
+        wb["RESULTADOS"]["C13"] = formula_alerta_vta(FORMULAS_MENSAGENS_1243["C13"])
         from _travas_economicas_1233 import preservar_trava_d20
         wb["RESULTADOS"]["D20"] = preservar_trava_d20(wb["RESULTADOS"]["D20"].value, formula_observacao_vta())
     if c13_1238:

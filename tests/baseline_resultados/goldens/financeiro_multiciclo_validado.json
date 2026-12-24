@@ -582,7 +582,7 @@
    "status_vta": null
   },
   "termo_apostila": {
-   "erro": "VtaNaoOficialError: Emissão bloqueada: O Valor Total Atualizado (VTA) não está disponível nesta apuração. A composição do valor contratual possui diferença material pendente."
+   "erro": "VtaNaoOficialError: Emissão bloqueada: O Valor Total Atualizado (VTA) não está disponível nesta apuração. VTA Financeiro: pagamento em competência alcançada pela fotografia de abertura; execução e saldo na mesma referência não comprovados. Não somar datas distintas. Confira a cobertura, a posição física e as parcelas pagas/pendentes ou a base formalizada."
   }
  },
  "valores_xls": {
@@ -1108,9 +1108,9 @@
     "vta_ajuste_manual": null,
     "vta_ajuste_remanescente": 38992.69,
     "vta_base_contratual": 8261188,
-    "vta_calculado": 8324859.61,
+    "vta_calculado": null,
     "vta_manual_oficial": null,
-    "vta_oficial": 8713820.26,
+    "vta_oficial": null,
     "vta_pc_execucao_anterior": 0,
     "vta_pc_parcelas_intermediarias": 0,
     "vta_pc_remanescente_corte": 1388251.07,

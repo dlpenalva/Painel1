@@ -435,20 +435,32 @@ def c13_corte_mensal(formula):
 
 # 12.43 (RP-13): situação do VTA e quadro da conferência. Prefixos externos exatos;
 # a fórmula homologada segue intacta por dentro.
-_ANALISE_1243 = ('AND(ISNUMBER(VTA_FINAL),OR(G6="PENDENTE DE CONFIRMAÇÃO",G6="REVISE",'
-                 'AND(G6="BASE INSUFICIENTE",MEMORIA_RESULTADOS!$BQ$24)))')
-B8_1243 = f'=IF(NOT(ISNUMBER(VTA_FINAL)),"VTA INDISPONÍVEL",IF({_ANALISE_1243},"VTA EM ANÁLISE","VTA OFICIAL"))'
-PREFIXOS_1243 = {
-    "B20": f'=IF({_ANALISE_1243},"(=) VTA em análise",',
-    "C12": '=IF(OR(G6="BASE INSUFICIENTE",G6="CONFERIR",G6="PENDENTE DE CONFIRMAÇÃO"),G6,',
-    "C13": ('=IF(AND(AND(MEMORIA_RESULTADOS!$BQ$24,MEMORIA_RESULTADOS!$BQ$29="BQ"),G6<>"REVISE"),'
-            'MEMORIA_RESULTADOS!$BQ$33&" Veja as parcelas no quadro de conferência (linha 85).",'),
-    "D27": f'=IF({_ANALISE_1243},"Valor calculado em análise. Confira a situação da apuração.",',
+_CH5 = "MEMORIA_RESULTADOS!$CH$5"
+B8_1243 = (f'=IF({_CH5}="OFICIAL","VTA OFICIAL VALIDADO",IF({_CH5}="PRELIMINAR",'
+           '"VTA PRELIMINAR — NÃO VALIDADO","VTA INDISPONÍVEL — BASE INSUFICIENTE"))')
+_PRECO = '=IF(MEMORIA_RESULTADOS!$CH$4=TRUE,"{}",'
+# Prefixo e sufixo exatos em torno da fórmula homologada.
+ENVELOPES_1243 = {
+    "B9": ('=IF(AND(NOT(ISNUMBER(VTA_FINAL)),ISNUMBER(MEMORIA_RESULTADOS!CH3)),MEMORIA_RESULTADOS!CH3,', ")"),
+    "B20": (f'=IF({_CH5}="OFICIAL",', f',IF({_CH5}="PRELIMINAR","(=) VTA preliminar, não validado","(=) VTA indisponível"))'),
+    "C12": ('=IF(OR(G6="BASE INSUFICIENTE",G6="CONFERIR",G6="PENDENTE DE CONFIRMAÇÃO"),G6,', ")"),
+    "C13": (_PRECO + 'IF(AND(AND(MEMORIA_RESULTADOS!$BQ$24,MEMORIA_RESULTADOS!$BQ$29="BQ"),G6<>"REVISE"),'
+            'MEMORIA_RESULTADOS!$BQ$33&" Veja as parcelas no quadro de conferência (linha 85).",', "))"),
+    "D27": (f'=IF({_CH5}="OFICIAL",', f',IF({_CH5}="PRELIMINAR","Valor preliminar, não validado. Confira a situação '
+            'da apuração.","VTA indisponível. Faltam informações para o cálculo."))'),
 }
 QUADRO_1243 = {f"{col}{r}" for r in range(86, 92) for col in "DG"} | {"B92"}
+# Quadros 1 e 2: valores só espelhados de MEMORIA_RESULTADOS!CI:CK, mais a nota em G.
+COMPARATIVO_1243 = {f"{col}{r}" for r in range(96, 114) for col in "CDEG"}
+C14_1243 = (f'=IF({_CH5}="OFICIAL","VTA validado. A formalização ainda depende das verificações documentais do '
+            f'Cl8us.",IF({_CH5}="PRELIMINAR","Valor para análise. Não use em Termo de Apostila, minuta ou DOU.",'
+            '"Sem VTA nesta apuração. Complete as informações indicadas acima."))')
 AMBAR_1243 = 'OR($C$12="CONFERIR",$C$12="PENDENTE DE CONFIRMAÇÃO",$C$12="BASE INSUFICIENTE")'
 
 
 def situacao_1243(celula, esperado):
-    prefixo = PREFIXOS_1243.get(celula)
-    return f"{prefixo}{esperado[1:]})" if prefixo else esperado
+    from _travas_economicas_1233 import MOTIVO_PRECO
+    if celula not in ENVELOPES_1243:
+        return esperado
+    prefixo, sufixo = ENVELOPES_1243[celula]
+    return prefixo.replace("{}", MOTIVO_PRECO) + esperado[1:] + sufixo

@@ -22,6 +22,8 @@ from _previa_vta_formalizado import MODO
 from _leitor_masterfile_v10 import ler_masterfile_v10
 from test_coleta_oficial_runtime_excel import _recalcular_excel
 
+from tests._vta_1243 import vta_conferido
+
 pytestmark=pytest.mark.skipif(os.environ.get("RUN_EXCEL_INTEGRATION")!="1",
                             reason="Gate exige Excel COM nativo; execute explicitamente no Windows.")
 
@@ -95,6 +97,7 @@ def test_excel_python_documentos_mesma_base(tmp_path,n,metodo,consumo):
     if metodo==ROTULO_PRINCIPAL:
         assert guia["G66"].value==pytest.approx(esperado,abs=.005,rel=0)
     oficial=cache["MEMORIA_RESULTADOS"]["B26"].value
+    situacao=cache["MEMORIA_RESULTADOS"]["CH5"].value
     cache.close()
     dados=caminho.read_bytes()
     leitura=ler_masterfile_v10(dados,exigir_modelo_oficial=True)
@@ -104,7 +107,7 @@ def test_excel_python_documentos_mesma_base(tmp_path,n,metodo,consumo):
         assert leitura["conferencia_vta_financeiro"]["valor"]==pytest.approx(esperado,abs=.005,rel=0)
     resultado,_=processar_coleta_oficial_runtime(dados)
     assert oficial==pytest.approx(esperado,abs=.005,rel=0), "VTA_FINAL não corresponde à base econômica"
-    assert resultado["valor_atualizado_contrato"]==pytest.approx(esperado,abs=.005,rel=0)
+    assert vta_conferido(resultado,situacao)==pytest.approx(esperado,abs=.005,rel=0)
     assert not any(d.get("campo")=="VTA_FINAL" for d in resultado["reconciliacao_xls_python"]["divergencias_relevantes"])
 
 
@@ -165,7 +168,10 @@ def _vta_runtime(dados):
         resultado, _ = processar_coleta_oficial_runtime(dados)
     except ValueError:
         return None
-    return resultado.get("valor_atualizado_contrato")
+    cache = load_workbook(BytesIO(dados), data_only=True)
+    situacao = cache["MEMORIA_RESULTADOS"]["CH5"].value
+    cache.close()
+    return vta_conferido(resultado, situacao)
 
 
 @pytest.mark.parametrize("n", [2, 3])

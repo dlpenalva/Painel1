@@ -330,7 +330,7 @@ def test_gerado_preserva_aba_executiva_no_roundtrip_openpyxl():
     ws = _gerado()[ABA_RESULTADOS]
     # Coleta 12.5: bloco PCs em B74:G83 (aplicar_coleta_125_saldo_posicao).
     import aplicar_coleta_125_saldo_posicao as c125
-    from _conferencias_execucao import FORMULAS_MENSAGENS_RESULTADOS
+    from _conferencias_execucao import FORMULAS_MENSAGENS_1243
     from tests._extensoes_coleta_1214 import formula_esperada_1233
 
     # Coleta 12.8 reescreve C13 (status CONFERIR/BASE INSUFICIENTE); a
@@ -342,7 +342,7 @@ def test_gerado_preserva_aba_executiva_no_roundtrip_openpyxl():
     from _conferencias_execucao import PREFIXO_ALERTA_C13
     from tests._extensoes_coleta_1214 import c13_corte_mensal, situacao_1243
     for endereco, formula in c125.formulas_executivo().items():
-        base = FORMULAS_MENSAGENS_RESULTADOS.get(endereco, formula)
+        base = FORMULAS_MENSAGENS_1243.get(endereco, formula)
         esperado = formula_data_neutra(formula_esperada_1233(ABA_RESULTADOS, endereco, base))
         if endereco == "C13":
             esperado = c13_corte_mensal(PREFIXO_ALERTA_C13 + esperado[1:])
@@ -371,7 +371,9 @@ def test_formatacao_condicional_executiva_sobrevive_a_geracao():
         assert len(regras) >= 30
         for faixa, formula in regras:
             assert "!" not in formula, f"{faixa}: {formula}"
-    assert _faixas(_template()[ABA_RESULTADOS]) == _faixas(_gerado()[ABA_RESULTADOS])
+    # 12.43: a Coleta gerada acrescenta só as cores de CONFERE/DIVERGÊNCIA dos quadros.
+    quadros = ["G106", "G108", "G96"]
+    assert sorted(_faixas(_template()[ABA_RESULTADOS]) + quadros) == _faixas(_gerado()[ABA_RESULTADOS])
     # Regras sobrepostas (bordas x ambar) so convivem sem "parar se verdadeiro".
     for ws in (_template()[ABA_RESULTADOS], _gerado()[ABA_RESULTADOS]):
         for faixa in ws.conditional_formatting:

@@ -687,7 +687,9 @@ def test_r11_saldo_comprovado_somente_canonico_e_adequacao_sem_teto_sem_ele(resu
 _ROTULOS_SALDO = {
     # cid: (rótulo esperado, data esperada pelo oráculo: "corte" | "inicio" | None)
     "A3_sem_posicao": ("Saldo estimado", "corte"),                  # antes: abertura 01/01/2027
-    "E6N_AD_novo_itens_sem_posicao": ("Saldo estimado", "corte"),   # antes: abertura 01/01/2027
+    # 12.43 (RP-10): I2 tem quantidade atual, mas falta a data da posição. Posição pela
+    # metade não é base para saldo; antes saía 8.576,30 com o Python em "não comprovado".
+    "E6N_AD_novo_itens_sem_posicao": ("Saldo indisponível", None),
     "E4_S2_itens": ("Saldo estimado", "corte"),                     # Itens com posição no corte
     "E6_AD_novo_sem_execucao_posterior_fin": ("Saldo estimado", "corte"),  # posição; antes 01/12
     "S1_fin": ("Saldo físico", "corte"),
@@ -725,6 +727,8 @@ def test_rotulo_do_saldo_datado_pelo_horizonte_do_valor(resultados, cid):
         assert f8 == f"{titulo} {det_b35.strftime('%d/%m/%Y')}", (cid, f8, det_b35)
     else:
         assert f8 == titulo, (cid, f8)
-    if cid in ("A3_sem_posicao", "E6N_AD_novo_itens_sem_posicao"):
+    if cid == "E6N_AD_novo_itens_sem_posicao":
+        assert not isinstance(r["RESULTADOS!F9"], (int, float)), r["RESULTADOS!F9"]
+    if cid == "A3_sem_posicao":
         assert det_b35.date() == w.ciclos[-1].inicio < w.corte, (cid, det_b35)  # B35 intacta
         assert r["RESULTADOS!F9"] == float(w.saldo_corte()), (cid, r["RESULTADOS!F9"])

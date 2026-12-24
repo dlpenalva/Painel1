@@ -2327,6 +2327,8 @@ def obter_coleta_oficial_bytes() -> bytes:
     instalar_financeiro_complementar(wb)
     from _conferencia_fiscal_1243 import instalar as instalar_conferencia_fiscal
     instalar_conferencia_fiscal(wb)
+    from _quadros_execucao_vta import instalar as instalar_comparativo
+    instalar_comparativo(wb)
     from _layout_controle_1243 import separar_orientador
     separar_orientador(wb)
     if wb.sheetnames != ABAS_COLETA_GERADA:

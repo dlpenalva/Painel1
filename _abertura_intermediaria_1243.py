@@ -29,9 +29,10 @@ FOTO = "INDEX(parametros!$I$2:$I$6,$T$20+1)"
 CORTE = "CONTROLE!$B$3"
 
 
-def movimentos_a_precos_originais() -> str:
+def movimentos_a_precos_originais(sinal=None) -> str:
+    filtro = f',aditivos!$N$2:$N$200,"{sinal}0"' if sinal in ("<", ">") else ""
     return ('SUMPRODUCT(SUMIFS(aditivos!$N$2:$N$200,aditivos!$A$2:$A$200,itens_Remanesc!$A$2:$A$200,'
-            f'aditivos!$B$2:$B$200,"<="&{CORTE}),itens_Remanesc!$C$2:$C$200)')
+            f'aditivos!$B$2:$B$200,"<="&{CORTE}{filtro}),itens_Remanesc!$C$2:$C$200)')
 
 
 def _reais(ref: str) -> str:

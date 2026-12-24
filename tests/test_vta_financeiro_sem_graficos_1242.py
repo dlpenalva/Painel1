@@ -153,6 +153,8 @@ CASOS_FIN = {
     "AD_supressao_C4": ("AD_supressao_C4", _confirma_movimentos, "oraculo"),
     "A1_pago_a_maior": ("S2_c4_precluso_intercalado_efeito_parcial", _pago_a_maior_no_ciclo, "fechado"),
 }
+from tests._vta_1243 import vta_conferido
+
 CELULAS = ("B26", "BD2", "BD7", "T49", "D20", "B21", "D35")
 
 
@@ -180,10 +182,11 @@ def _ler(caminho):
     out["espelho"]["BZ8"] = m["BZ8"].value
     out["previa"] = {f"{c}{r}": g[f"{c}{r}"].value for c in "DFHJ" for r in range(60, 66)}
     out["previa"]["G66"] = g["G66"].value
+    situacao = m["CH5"].value
     wb.close()
     try:
         res, _ = processar_coleta_oficial_runtime(Path(caminho).read_bytes())
-        out["py.vta"] = res.get("valor_atualizado_contrato")
+        out["py.vta"] = vta_conferido(res, situacao)
         out["py.res"] = res
     except ValueError as exc:
         out["py.vta"], out["py.res"], out["py.erro"] = None, None, str(exc)
@@ -270,9 +273,15 @@ def test_espelho_reproduz_a_previa_do_financeiro(financeiro, cid):
 
 @excel
 def test_documentos_reproduzem_o_vta_oficial(financeiro):
+    from _seguranca_documental import VtaNaoOficialError, situacao_vta
     from _templates_documentos import gerar_termo_apostila
     for cid in ("C2_S4", "C3_S3_efeito_parcial", "AD_supressao_C4"):
         r = financeiro[(cid, "sem_previa")]
+        if not situacao_vta(r["py.res"])["formaliza"]:
+            # Diferença nas conferências (CONFERIR): valor preliminar não vai ao Termo.
+            with pytest.raises(VtaNaoOficialError):
+                gerar_termo_apostila(r["py.res"])
+            continue
         texto = _texto_docx(gerar_termo_apostila(r["py.res"]))
         assert _brl(r["B26"]) in texto, (cid, _brl(r["B26"]))
 
@@ -323,11 +332,12 @@ def ultimo_vta(tmp_path_factory):
             c = load_workbook(arq, data_only=True)
             m = c["MEMORIA_RESULTADOS"]
             leitura = {a: m[a].value for a in ("AT2", "AT4", "B26", "BD2")}
+            situacao = m["CH5"].value
             leitura["BK2"] = c["itens_Remanesc"]["BK2"].value
             c.close()
             try:
                 res, _ = processar_coleta_oficial_runtime(arq.read_bytes())
-                leitura["py.vta"] = res.get("valor_atualizado_contrato")
+                leitura["py.vta"] = vta_conferido(res, situacao)
             except ValueError:
                 leitura["py.vta"] = None
             saida[(cid, variante)] = leitura

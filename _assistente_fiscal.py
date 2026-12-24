@@ -587,9 +587,11 @@ def render_assistente_fiscal(leitura: dict[str, Any],
         st.write(
             "**Valor Total Atualizado (VTA):** "
             + (f"{_brl(vta_ass.get('valor_total_atualizado'))}."
-               if vta_ass.get("vta_disponivel") else "Indisponível.")
+               if vta_ass.get("vta_disponivel")
+               else f"{_brl(vta_ass['vta_preliminar'])} (preliminar, não validado)."
+               if vta_ass.get("vta_preliminar") is not None else "Indisponível.")
         )
-        if not vta_ass.get("vta_disponivel") and vta_ass.get("motivo_vta_indisponivel"):
+        if vta_ass.get("vta_preliminar") is None and not vta_ass.get("vta_disponivel") and vta_ass.get("motivo_vta_indisponivel"):
             st.caption(vta_ass["motivo_vta_indisponivel"])
         if vta_ass.get("valor") is not None:
             st.caption(

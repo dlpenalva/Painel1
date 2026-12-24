@@ -165,7 +165,9 @@ def test_metodos_integros_preservam_vta_e_formalizacao(nome, vta):
     assert leitura["financeiro_efeito_pendente"] == []
     assert resultado["pendencia_efeito_financeiro"] is False
     esperado = round(vta - DUPLA_CONTAGEM_RP1.get(nome, 0.0), 2)
-    assert resultado["resultado_consolidado"]["vta"] == pytest.approx(esperado, abs=TOL)
+    # RP-13: sem todas as evidências, o mesmo valor fica no campo do preliminar.
+    assert resultado["resultado_consolidado"]["vta"] is None
+    assert resultado["vta_preliminar"] == pytest.approx(esperado, abs=TOL)
     assert MENSAGEM_EFEITO_FINANCEIRO_PENDENTE not in (resultado.get("bloqueios_formalizacao") or [])
 
 

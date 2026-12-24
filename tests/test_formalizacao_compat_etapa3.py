@@ -308,7 +308,9 @@ def test_documentos_usam_somente_valores_canonicos_e_o_painel_converge():
     resultado, _ = _runtime("pre11_l1_financeiro")
     xls = {c["campo"]: c["xls"] for c in resultado["reconciliacao_xls_python"]["campos"]}
     assert xls["VTA_FINAL"] == 1_341_003.94           # o XLS legado diz isto...
-    assert resultado["valor_atualizado_contrato"] == 1_340_973.60   # ...o canonico e isto
+    # ...o canonico e isto, preliminar enquanto a Coleta conclui REVISE (RP-13).
+    assert resultado["vta_preliminar"] == 1_340_973.60
+    assert resultado["valor_atualizado_contrato"] is None
     with pytest.raises(VtaNaoOficialError):          # REVISE: o Termo nao formaliza (RP-13)
         gerar_termo_apostila(resultado)
     saneador = " ".join(_texto_docx(gerar_despacho_saneador(resultado)))
@@ -320,8 +322,7 @@ def test_documentos_usam_somente_valores_canonicos_e_o_painel_converge():
     # Status do XLS = REVISE neste cenario sintetico: o Sumario publica a PREVIA.
     assert (sintese["vta"] or sintese["vta_previa"]) == 1_340_973.60
     assert sintese["retroativo_total"] == 26_112.00
-    # Fonte canonica unica: o painel (consolidado) publica o mesmo VTA.
-    assert resultado["resultado_consolidado"]["vta"] == 1_340_973.60
+    assert resultado["resultado_consolidado"]["vta"] is None
 
 
 def test_auditoria_do_xls_legado_permanece_disponivel():

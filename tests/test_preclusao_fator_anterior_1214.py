@@ -25,6 +25,8 @@ from openpyxl import Workbook, load_workbook
 
 import _fator_anterior_preservado as fa
 from _coleta_oficial import gerar_coleta_oficial_preenchida, obter_coleta_oficial_bytes
+from _seguranca_documental import VtaNaoOficialError, situacao_vta, vta_para_exibicao
+from tests._vta_1243 import vta_conferido
 from _itens_posicao_1214 import aplicar_prioridade_itens, formula_prova_itens, ler_prova_posicao_itens
 from _metodo_apuracao import ROTULO_CONSUMIDOS, ROTULO_PC, ROTULO_PRINCIPAL
 from _seguranca_xlsx import guia_visual_delimitado
@@ -319,7 +321,7 @@ def _verificar_financeiro(cenario, tmp_path, com_saldo):
         assert m["BF2"].value == "OK"
         assert m["D35"].value == pytest.approx(saldo, abs=0.01)
         assert m["B26"].value == pytest.approx(vta, abs=0.01)
-        assert resultado["valor_atualizado_contrato"] == pytest.approx(vta, abs=0.01)
+        assert vta_conferido(resultado, m["CH5"].value) == pytest.approx(vta, abs=0.01)
         assert resultado["reconciliacao_xls_python"]["status_geral"] == "CONCILIADO"
     else:
         _assert_vta_sem_saldo(m, resultado, diag)
@@ -379,7 +381,7 @@ def _verificar_pc(cenario, tmp_path, com_saldo):
         vta = _q(500 + retro + 995 * oraculo.vu(4))
         assert m["BF2"].value == "OK"
         assert m["B26"].value == pytest.approx(vta, abs=0.01)
-        assert resultado["valor_atualizado_contrato"] == pytest.approx(vta, abs=0.01)
+        assert vta_conferido(resultado, m["CH5"].value) == pytest.approx(vta, abs=0.01)
         assert resultado["reconciliacao_xls_python"]["status_geral"] == "CONCILIADO"
     else:
         _assert_vta_sem_saldo(m, resultado, diag)
@@ -421,7 +423,7 @@ def test_nativo_itens_posicao_oficial_sem_dupla_contagem(qtd, oficial, tmp_path)
         saldo = _q(qtd * oraculo.vu(4)) if oficial else saldo_derivado
         assert m["D35"].value == pytest.approx(saldo, abs=0.01)
         assert m["B26"].value == pytest.approx(_q(execucao + saldo), abs=0.01)
-        assert resultado["valor_atualizado_contrato"] == pytest.approx(m["B26"].value, abs=0.01)
+        assert vta_conferido(resultado, m["CH5"].value) == pytest.approx(m["B26"].value, abs=0.01)
         assert resultado["remanescente_reajustado"] == pytest.approx(saldo, abs=0.01)
 
 
@@ -472,6 +474,11 @@ def _verificar_documentos(tmp_path, com_saldo):
     textos = {}
     documentos = {}
     for nome, gerar in (("termo", gerar_termo_apostila), ("despacho", gerar_despacho_saneador)):
+        if nome == "termo" and not situacao_vta(resultado)["formaliza"]:
+            # 12.43 (RP-13): sem VTA oficial o Termo é recusado; o Despacho segue para análise.
+            with pytest.raises(VtaNaoOficialError):
+                gerar(resultado)
+            continue
         doc = Document(io.BytesIO(gerar(resultado)))
         documentos[nome] = doc
         partes = [p.text for p in doc.paragraphs]
@@ -479,8 +486,8 @@ def _verificar_documentos(tmp_path, com_saldo):
         textos[nome] = "\n".join(partes)
     vta_esperado = _q(6000 + retro + 940 * oraculo.vu(4))
     if com_saldo:
-        assert resultado["valor_atualizado_contrato"] == pytest.approx(vta_esperado, abs=0.01)
-        assert _brl(vta_esperado) in textos["termo"]
+        assert vta_para_exibicao(resultado) == pytest.approx(vta_esperado, abs=0.01)
+        assert "termo" not in textos or _brl(vta_esperado) in textos["termo"]
         assert _brl(vta_esperado) in textos["despacho"]
     else:
         assert resultado["valor_atualizado_contrato"] is None
@@ -511,7 +518,7 @@ def _verificar_documentos(tmp_path, com_saldo):
                          "R$ " + _brl(_q(retro))]
         assert "O Valor Total Atualizado do Contrato ainda precisa ser apurado e validado." in textos["despacho"]
     # Valor de produção (sem o fator anterior) não pode aparecer.
-    assert "6.170,40" not in textos["termo"] and "6.170,40" not in textos["despacho"]
+    assert "6.170,40" not in textos.get("termo", "") and "6.170,40" not in textos["despacho"]
     assert gerar_sumario_executivo(resultado)[:4] == b"%PDF"
 
 
@@ -613,5 +620,5 @@ def test_nativo_itens_fotografia_anterior_ao_corte(confirmacao, oficial, tmp_pat
     if oficial:
         resultado, diag = _runtime(caminho)
         assert diag["valido"]
-        assert resultado["valor_atualizado_contrato"] == pytest.approx(execucao + saldo, abs=.01)
+        assert vta_conferido(resultado, m["CH5"].value) == pytest.approx(execucao + saldo, abs=.01)
         assert resultado["remanescente_reajustado"] == pytest.approx(saldo, abs=.01)

@@ -58,10 +58,11 @@ def test_excel_e_python_coincidem(tmp_path, nome):
     # O valor calculado continua à vista; só muda o que se diz dele. A exceção é a trava já
     # homologada: pagamento a partir do mês da fotografia sem posição física no corte.
     if status == "REVISE":
-        assert r["B8"].value == "VTA INDISPONÍVEL"
+        assert r["B8"].value == "VTA INDISPONÍVEL — BASE INSUFICIENTE"
     else:
         assert isinstance(r["B9"].value, (int, float))
-        assert r["B8"].value == ("VTA OFICIAL" if status == "VALIDADO" else "VTA EM ANÁLISE")
+        assert r["B8"].value == (
+            "VTA OFICIAL VALIDADO" if status == "VALIDADO" else "VTA PRELIMINAR — NÃO VALIDADO")
         assert (r["B20"].value == "(=) VTA Oficial") == (status == "VALIDADO")
     # As parcelas do quadro recompõem o contrato.
     assert round(r["D87"].value + r["D88"].value, 2) == r["D86"].value == 10000
@@ -73,7 +74,14 @@ def test_excel_e_python_coincidem(tmp_path, nome):
         assert conf["status"] == status_py
     assert bool(conf.get("impede_formalizacao")) == (status != "VALIDADO")
     vta = resultado["valor_atualizado_contrato"]
-    assert vta is None if status == "REVISE" else vta == pytest.approx(r["B9"].value)
+    from _seguranca_documental import situacao_vta
+    decisao = situacao_vta(resultado)
+    if decisao["oficial"]:
+        assert status == "VALIDADO" and vta == pytest.approx(r["B9"].value)
+    else:
+        assert vta is None and resultado["resultado_consolidado"]["vta"] is None
+        previa = resultado.get("vta_preliminar")
+        assert previa is None if status == "REVISE" else previa == pytest.approx(r["B9"].value)
 
 
 @nativo

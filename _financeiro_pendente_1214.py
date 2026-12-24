@@ -276,7 +276,15 @@ def ler_financeiro_pendente(wb, leitura):
                                 tem_aditivos=bool(movimentos.get("quantidade_aditivos")))
         if conferencia["status"]!="OK":
             # O retroativo reconhecido depende só dos pagamentos comprovados: permanece.
-            return falha(conferencia["motivo"],conferencia_mr=conferencia, pago=float(execucao["pago"]),
+            previa = None
+            if conferencia["status"] == "DIVERGENTE" and m["CH1"].value == "VTA_PRELIMINAR_MR" and _num(m["CH3"].value):
+                composicao = compor_financeiro_por_competencia(pago=execucao["pago"], pago_atualizado=execucao["atualizado"],
+                                                               registros=registros, saldo=saldo)
+                if composicao.get("disponivel"):
+                    soma = moeda(composicao["vta"]) + moeda(movimentos["movimentos_liquidos"])
+                    if soma >= 0 and soma == moeda(m["CH3"].value):
+                        previa = float(soma)
+            return falha(conferencia["motivo"],conferencia_mr=conferencia, vta_preliminar=previa, pago=float(execucao["pago"]),
                          principal_pendente=float(sum(r["principal"] for r in registros)),
                          glosa=float(sum(r["glosa"] for r in registros)),
                          saldo_comprometido=float(sum(r["comprometido"] for r in registros)),

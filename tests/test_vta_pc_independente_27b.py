@@ -441,6 +441,7 @@ def test_excel_com_vta_identico_e_retroativo_classificado(tmp_path: Path):
             gc.collect()
             pythoncom.CoUninitialize()
 
+    from tests._vta_1243 import vta_conferido
     resultados = {}
     for g in VARIANTES_G:
         caminho = tmp_path / f"pc_27b_{g or 'vazio'}.xlsx"
@@ -451,7 +452,7 @@ def test_excel_com_vta_identico_e_retroativo_classificado(tmp_path: Path):
         wb = load_workbook(io.BytesIO(conteudo), data_only=True)
         mem = wb["MEMORIA_RESULTADOS"]
         resultados[g] = {
-            "vta_runtime": resultado.get("valor_atualizado_contrato"),
+            "vta_runtime": vta_conferido(resultado, mem["CH5"].value),
             "vta_xls": mem["B26"].value,
             "represado": resultado.get("valor_represado_a_pagar"),
             "check_k2": wb["itens_PC"]["K2"].value,

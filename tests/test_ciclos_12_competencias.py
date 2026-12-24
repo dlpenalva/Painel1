@@ -581,7 +581,7 @@ def test_36_resultado_consolidado_preserva_payload_canonico():
     fonte = (RAIZ / "pages" / "03_Valor_Global.py").read_text(encoding="utf-8")
     consolidacao = (RAIZ / "_resultado_consolidado.py").read_text(encoding="utf-8")
     assert "render_resultado_consolidado(resultado, diagnostico_coleta)" in fonte
-    assert "Valor Total Atualizado — VTA" in fonte
+    assert "Valor Total Atualizado — {rotulo_vta_atual}" in fonte
     assert "Retroativo reconhecido" in fonte
     assert "Retroativo potencial" in fonte
     assert 'resumo_indice.metric("Índice"' in fonte

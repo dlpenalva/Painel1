@@ -1325,8 +1325,8 @@ def _renderizar_termo_apostila(
         )
     if not modo_modelo_em_branco and dados.get("vta") is None and dados.get("vta_previa") is not None:
         # Nem a montagem aceita um valor em PRÉVIA no lugar do VTA oficial.
-        from _seguranca_documental import MENSAGEM_VTA_EM_ANALISE, VtaNaoOficialError
-        raise VtaNaoOficialError("Emissão bloqueada: " + MENSAGEM_VTA_EM_ANALISE)
+        from _seguranca_documental import MENSAGEM_VTA_PRELIMINAR, VtaNaoOficialError
+        raise VtaNaoOficialError("Emissão bloqueada: " + MENSAGEM_VTA_PRELIMINAR)
     dados["_modo_branco"] = bool(modo_modelo_em_branco)
     doc = _configurar_documento()
 

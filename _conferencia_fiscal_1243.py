@@ -9,6 +9,9 @@ DATAS = "O pagamento do mês da fotografia não separa os dias. Informe em CICLO
 COBERTURA = "Confira a competência indicada em financeiro, coluna C. Informe zero onde não houve pagamento ou confirme o histórico conferido em J3."
 FALTA_FOTO = "Complete a quantidade da fotografia em itens_Remanesc, coluna E, e o preço original em C."
 ANALISE = "A origem da diferença ainda não foi identificada. Esclareça-a antes de formalizar o VTA."
+VTA_OFICIAL_VALIDADO = "VTA OFICIAL VALIDADO"
+VTA_PRELIMINAR_NAO_VALIDADO = "VTA PRELIMINAR — NÃO VALIDADO"
+VTA_INDISPONIVEL_BASE = "VTA INDISPONÍVEL — BASE INSUFICIENTE"
 MARCA = "CONFERENCIA_FISCAL_C1"
 AMBAR_ANTERIOR = 'AND(LEFT($C$12,4)="APUR",OR(STATUS_RESULTADOS="CONFERIR",STATUS_RESULTADOS="BASE INSUFICIENTE"))'
 AMBAR_SITUACAO = 'OR($C$12="CONFERIR",$C$12="PENDENTE DE CONFIRMAÇÃO",$C$12="BASE INSUFICIENTE")'
@@ -144,13 +147,7 @@ def instalar(wb):
     rs["C12"] = ('=IF(OR(G6="BASE INSUFICIENTE",G6="CONFERIR",G6="PENDENTE DE CONFIRMAÇÃO"),G6,' + rs["C12"].value[1:] + ')')
     rs["C13"] = (f'=IF(AND({cond},G6<>"REVISE"),MEMORIA_RESULTADOS!$BQ$33&" Veja as parcelas no quadro de conferência (linha 85).",'
                  + rs["C13"].value[1:] + ')')
-    # Só estados impeditivos deixam o valor "em análise"; CONFERIR e ESTIMADO continuam informativos.
-    analise = ('AND(ISNUMBER(VTA_FINAL),OR(G6="PENDENTE DE CONFIRMAÇÃO",G6="REVISE",'
-               'AND(G6="BASE INSUFICIENTE",MEMORIA_RESULTADOS!$BQ$24)))')
-    rs["B8"] = (f'=IF(NOT(ISNUMBER(VTA_FINAL)),"VTA INDISPONÍVEL",IF({analise},"VTA EM ANÁLISE",'
-                '"VTA OFICIAL"))')
-    rs["B20"] = f'=IF({analise},"(=) VTA em análise",{rs["B20"].value[1:]})'
-    rs["D27"] = f'=IF({analise},"Valor calculado em análise. Confira a situação da apuração.",' + rs["D27"].value[1:] + ')'
+    _situacao_vta(m, rs)
     link = rs["B14"]
     link.value = "Ver conferência física e financeira ↓"
     from openpyxl.worksheet.hyperlink import Hyperlink
@@ -158,6 +155,38 @@ def instalar(wb):
     link.style = "Hyperlink"
     rs.row_dimensions[14].height = 19
     _quadro(rs)
+
+
+def _situacao_vta(m, rs):
+    """RP-13 no Excel: CH5 guarda a situação única lida por B8, C14, B20, D27 e C13."""
+    status, selo = "RESULTADOS_DETALHE!$B$3", "RESULTADOS_DETALHE!$H$8"
+    identidade = ('IFERROR(AND($BQ$28,ISNUMBER($BQ$32),$BQ$32=0,ISNUMBER($BQ$39),'
+                  'ROUND($BQ$30+$BQ$36-$BQ$39,2)=0),FALSE)')
+    m["CH5"] = (f'=IF(AND(ISNUMBER($B$26),{selo}="VALIDADO",$BQ$16<>"PENDENTE",$BQ$16<>"BLOQUEADO",'
+                f'OR({status}="VALIDADO",{status}="VALIDADO COM RESSALVAS",'
+                f'AND({status}="BASE INSUFICIENTE",{identidade}))),"OFICIAL",'
+                'IF(OR(ISNUMBER($B$26),ISNUMBER($CH$3)),"PRELIMINAR","INDISPONIVEL"))')
+    situacao = "MEMORIA_RESULTADOS!$CH$5"
+    def conforme(oficial, preliminar, indisponivel):
+        return f'=IF({situacao}="OFICIAL",{oficial},IF({situacao}="PRELIMINAR","{preliminar}","{indisponivel}"))'
+    rs["B8"] = conforme(f'"{VTA_OFICIAL_VALIDADO}"', VTA_PRELIMINAR_NAO_VALIDADO, VTA_INDISPONIVEL_BASE)
+    rs["C14"] = conforme('"VTA validado. A formalização ainda depende das verificações documentais do Cl8us."',
+                         "Valor para análise. Não use em Termo de Apostila, minuta ou DOU.",
+                         "Sem VTA nesta apuração. Complete as informações indicadas acima.")
+    rs.merge_cells("C14:G14")
+    rs["B20"] = conforme(rs["B20"].value[1:], "(=) VTA preliminar, não validado", "(=) VTA indisponível")
+    rs["D27"] = conforme(rs["D27"].value[1:], "Valor preliminar, não validado. Confira a situação da apuração.",
+                         "VTA indisponível. Faltam informações para o cálculo.")
+    from _conferencias_execucao import FORMULAS_MENSAGENS_1243, FORMULAS_MENSAGENS_RESULTADOS
+    if rs["D32"].value != FORMULAS_MENSAGENS_RESULTADOS["D32"]:
+        raise ValueError("RESULTADOS!D32 fora do formato homologado.")
+    rs["D32"] = FORMULAS_MENSAGENS_1243["D32"]
+    # A aba técnica repete os rótulos: também não pode chamar de oficial o que não foi validado.
+    d = rs.parent["RESULTADOS_DETALHE"]
+    for addr in ("A4", "A86"):
+        d[addr] = conforme(d[addr].value[1:] if d[addr].value.startswith("=") else f'"{d[addr].value}"',
+                           VTA_PRELIMINAR_NAO_VALIDADO, VTA_INDISPONIVEL_BASE)
+    rs.row_dimensions[8].height = max(rs.row_dimensions[8].height or 0, 48)
 
 
 def _quadro(ws):
