@@ -12,15 +12,41 @@ from decimal import Decimal, ROUND_HALF_UP
 
 MODO = "Último VTA formalizado"
 OK, INATIVO, INDISPONIVEL = "OK", "INATIVO", "INDISPONIVEL"
-BASE, EXECUCAO, HISTORICO, REVISAR = "BASE", "EXECUCAO", "HISTORICO", "REVISAR"
+BASE, EXECUCAO, SALDO, HISTORICO, REVISAR = "BASE", "EXECUCAO", "SALDO", "HISTORICO", "REVISAR"
 MOTIVOS = {
     BASE: "O saldo elegível, aos preços anteriores, supera o último VTA formalizado. Confira a base e as quantidades.",
     EXECUCAO: "A execução informada no ciclo supera o valor elegível na data do efeito. Confira a execução e as quantidades.",
+    SALDO: "Em algum item, a quantidade elegível menos o consumo do ciclo não coincide com a posição física na data de corte.",
     HISTORICO: "O histórico completo informado chega a um VTA diferente do calculado pelo último valor formalizado.",
     REVISAR: "As conferências do cálculo pelo último VTA formalizado não coincidem entre o Excel e o Cl8us.",
 }
 TOLERANCIA = Decimal("0.005")
-_COL_CONSUMO = {0: "E", 1: "G", 2: "I", 3: "K"}
+_COL_CONSUMO = {0: "E", 1: "G", 2: "I", 3: "K", 4: "M"}
+_COL_ANTES_DO_EFEITO = {1: "AQ", 2: "AR", 3: "AS", 4: "AT"}
+
+
+def formula_saldo_item(r) -> str:
+    """MEMORIA_RESULTADOS!CL: elegível - consumo do ciclo desde o efeito - posição no corte."""
+    item = f"itens_Remanesc!$A{r}"
+    ids = "itens_Consumidos!$A$2:$A$200"
+
+    def soma(colunas):
+        refs = ",".join(f"itens_Consumidos!${c}$2:${c}$200" for c in colunas)
+        return f"SUMIFS(CHOOSE($T$20,{refs}),{ids},{item})"
+
+    consumo = f"({soma('GIKM')}-{soma(_COL_ANTES_DO_EFEITO.values())})"
+    nome, qtd = f"CICLO_EM_EXECUCAO!$A{r + 11}", f"CICLO_EM_EXECUCAO!$C{r + 11}"
+    posicao = f'IF({nome}="",0,{qtd})'
+    return (f'=IF(OR($B$4<>"Itens",{item}=""),"",IFERROR(IF(AND(ISNUMBER(itens_Remanesc!$BK{r}),'
+            f'COUNTIF({ids},{item})=1,OR({nome}="",AND({nome}={item},ISNUMBER({qtd})))),'
+            f'ROUND(itens_Remanesc!$BK{r}-{consumo}-{posicao},10),"REVISAR"),"REVISAR"))')
+
+
+def formula_saldo_itens() -> str:
+    """MEMORIA_RESULTADOS!CH7: posição de todos os itens provada desde a quantidade elegível."""
+    return (f'=IFERROR(AND(CONTROLE!$G$17="{MODO}",$B$4="Itens",$W$49=1,$AL$19=1,'
+            'CICLO_EM_EXECUCAO!$C$3=CONTROLE!$B$2,CICLO_EM_EXECUCAO!$D$5=CONTROLE!$B$3,'
+            'COUNTIF($CL$2:$CL$200,0)=COUNTIF(itens_Remanesc!$A$2:$A$200,"<>")),FALSE)')
 
 
 def formula_conferencia() -> str:
@@ -34,7 +60,7 @@ def formula_conferencia() -> str:
             'financeiro!$A$2:$A$73,">="&INDEX(parametros!$H$2:$H$6,$T$20+1),'
             'financeiro!$A$2:$A$73,"<="&CONTROLE!$B$3)')
     pcs = ",".join(f'OR($T$20<={k},SUMIFS(itens_PC!$D$2:$D$5001,itens_PC!$C$2:$C$5001,"C{k}")>0)' for k in range(4))
-    itens = ",".join(f"OR($T$20<={k},SUM(itens_Consumidos!${c}$2:${c}$200)>0)" for k, c in _COL_CONSUMO.items())
+    itens = ",".join(f"OR($T$20<={k},SUM(itens_Consumidos!${c}$2:${c}$200)>0)" for k, c in _COL_CONSUMO.items() if k < 4)
     abertura = ('ISNUMBER($W$48),$W$46=$T$20,'
                 'INDEX(parametros!$H$2:$H$6,$T$20+1)=INDEX(parametros!$I$2:$I$6,$T$20+1)')
     completo = (f'IF($T$26<>0,FALSE,IF($B$4="Itens",AND(ISNUMBER($AT$3),{itens}),'
@@ -47,7 +73,8 @@ def formula_conferencia() -> str:
     return (f'=IF(CONTROLE!$G$17<>"{MODO}","{INATIVO}",IF($AT$4<>"OK","{INDISPONIVEL}",IFERROR('
             f'IF(ROUND({elegivel}-N(CONTROLE!$G$8)-{acrescimo},2)>0,"{BASE}",'
             f'IF(AND($B$4<>"Itens",ROUND(IF($B$4="PCs",{pcs_ciclo},{pago})-{elegivel}-{acrescimo},2)>0),"{EXECUCAO}",'
-            f'IF({completo},IF(ABS({referencia}-$AT$2)>0.005,"{HISTORICO}","{OK}"),"{OK}"))),"{REVISAR}")))')
+            f'IF(AND($B$4="Itens",$CH$7<>TRUE),"{SALDO}",'
+            f'IF({completo},IF(ABS({referencia}-$AT$2)>0.005,"{HISTORICO}","{OK}"),"{OK}")))),"{REVISAR}")))')
 
 
 def _num(v) -> Decimal | None:
@@ -90,6 +117,40 @@ def _historico(wb, n, movimentos) -> Decimal | None:
     return na_abertura + Decimal(movimentos) if completo else None
 
 
+def _saldo_itens(wb, n, parcelas, corte) -> dict | None:
+    """Saldo no corte, se em cada item elegível - consumo do ciclo desde o efeito = posição."""
+    ce, ic, ir = wb["CICLO_EM_EXECUCAO"], wb["itens_Consumidos"], wb["itens_Remanesc"]
+    if ce["C3"].value != f"C{n}" or _data(ce["D5"].value) != corte:
+        return None
+    consumo = {}
+    for r in range(2, 201):
+        nome = ic.cell(r, 1).value
+        if nome not in (None, ""):
+            if nome in consumo:
+                return None
+            consumo[nome] = ((_num(ic[f"{_COL_CONSUMO[n]}{r}"].value) or Decimal(0))
+                             - (_num(ic[f"{_COL_ANTES_DO_EFEITO[n]}{r}"].value) or Decimal(0)))
+    posicao, original = {}, {}
+    for r in range(2, 201):
+        nome = ir.cell(r, 1).value
+        if nome not in (None, ""):
+            na_posicao = ce.cell(r + 11, 1).value
+            if na_posicao not in (None, "", nome):
+                return None
+            original[nome] = _num(ir.cell(r, 3).value)
+            posicao[nome] = _num(ce.cell(r + 11, 3).value) if na_posicao else Decimal(0)
+    centavo, saldo = Decimal("0.01"), dict(quantidade=Decimal(0), base=Decimal(0), atualizado=Decimal(0))
+    for p in parcelas:
+        qtd, vu = posicao.get(p["item"]), original.get(p["item"])
+        if (p["item"] not in consumo or None in (qtd, vu)
+                or round(_num(p["quantidade"]) - consumo[p["item"]] - qtd, 10) != 0):
+            return None
+        saldo["quantidade"] += qtd
+        saldo["base"] += (qtd * vu).quantize(centavo, ROUND_HALF_UP)
+        saldo["atualizado"] += (qtd * _num(p["vu_novo"])).quantize(centavo, ROUND_HALF_UP)
+    return {k: float(v) for k, v in saldo.items()} if parcelas else None
+
+
 def conferir_incremental(wb, *, n, valor, base, movimentos, parcelas, efeito, corte) -> dict:
     """Refaz as conferências com os dados lidos; só homologa se CH6 disser o mesmo.
 
@@ -104,6 +165,7 @@ def conferir_incremental(wb, *, n, valor, base, movimentos, parcelas, efeito, co
     elegivel = sum((_num(p["quantidade"]) * _num(p["vu_anterior"]) for p in parcelas), Decimal(0))
     limite = max(Decimal(0), Decimal(movimentos))
     conclusao = OK
+    saldo = _saldo_itens(wb, n, parcelas, corte) if m["B4"].value == "Itens" else None
     if (elegivel - Decimal(base) - limite).quantize(centavo, ROUND_HALF_UP) > 0:
         conclusao = BASE
     else:
@@ -120,13 +182,16 @@ def conferir_incremental(wb, *, n, valor, base, movimentos, parcelas, efeito, co
                     pago += _num(ws.cell(r, fonte[2]).value) or Decimal(0)
         if (pago - elegivel - limite).quantize(centavo, ROUND_HALF_UP) > 0:
             conclusao = EXECUCAO
+        elif metodo == "Itens" and saldo is None:
+            conclusao = SALDO
         else:
             historico = _historico(wb, n, movimentos)
             if historico is not None and abs(historico - Decimal(valor)) > TOLERANCIA:
                 conclusao = HISTORICO
     if gravado != conclusao:
         conclusao = REVISAR
-    return {"homologada": conclusao == OK, "divergencia": MOTIVOS.get(conclusao)}
+    return {"homologada": conclusao == OK, "divergencia": MOTIVOS.get(conclusao),
+            **({"saldo_itens": saldo} if saldo else {})}
 
 
 def incremental_comprovado(resultado, vta) -> bool:

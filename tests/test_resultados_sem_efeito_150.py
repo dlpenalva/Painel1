@@ -22,20 +22,19 @@ Excel). Cenarios gerados sobre o template oficial e recalculados no Excel:
     fica fora; sem pagamento no periodo; multiciclo com fator encadeado;
   * Consumidos: sem data de consumo => "nao mensuravel", sem estimativa;
     consumo zero => 0,00 conhecido; sem consumo informado => quadro oculto;
-  * SEGURANCA: comparacao A/B, celula a celula, do workbook recalculado com o
-    template BASE (PR #171) e com o template novo — VTA, retroativo
+  * SEGURANCA: comparacao A/B, celula a celula, do workbook recalculado SEM o
+    quadro e COM o quadro, no mesmo modelo vigente — VTA, retroativo
     reconhecido/potencial, remanescente e tudo mais ficam identicos fora da
-    allowlist (RESULTADOS_DETALHE!E15:H21 + D17:D20 de borda e MEMORIA S78:W120).
+    allowlist (RESULTADOS_DETALHE!E15:H21, MEMORIA S78:W120 e o espelho do quadro
+    na RESULTADOS executiva). O modelo do PR #171, usado ate a 12.42, ja nao serve
+    de base: outras frentes mudaram abas e regras desde entao.
 """
 from __future__ import annotations
 
 from _resultados_abas import aba_resultados_tecnica as _aba_tecnica_resultados
-import gc
 import io
 import os
 import re
-import subprocess
-import time
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
@@ -48,8 +47,6 @@ from tools import aplicar_resultados_sem_efeito_150 as ap
 
 RAIZ = Path(__file__).resolve().parents[1]
 TEMPLATE = RAIZ / "templates" / "COLETA_REAJUSTE_OFICIAL.xlsx"
-# Commit da main imediatamente ANTES desta frente (merge do PR #171).
-COMMIT_BASE = "b947ccb8eed2f7a8daf99522f9fdeb736debcfad"
 
 com = pytest.mark.skipif(
     os.environ.get("RUN_EXCEL_INTEGRATION") != "1",
@@ -290,14 +287,25 @@ def test_coleta_11_0_existente_continua_aceita_sem_adaptacao(fixture):
 # =========================================================================== #
 # 2. VALORES (Excel real, opt-in)
 # =========================================================================== #
-def _bytes_template_base() -> bytes | None:
-    try:
-        return subprocess.check_output(
-            ["git", "-C", str(RAIZ), "show", f"{COMMIT_BASE}:templates/COLETA_REAJUSTE_OFICIAL.xlsx"],
-            stderr=subprocess.DEVNULL, timeout=60,
-        )
-    except Exception:
-        return None
+def _bytes_template_sem_quadro() -> bytes:
+    """O modelo vigente com todas as formulas do quadro apagadas."""
+    wb = load_workbook(TEMPLATE, data_only=False)
+    for aba, formulas in ((ap.ABA_MEMORIA, ap.formulas_helpers()),
+                          (ap.ABA_RESULTADOS, ap.formulas_resultados())):
+        for endereco in formulas:
+            assert wb[aba][endereco].value, (aba, endereco)
+            wb[aba][endereco].value = None
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
+
+
+def _espelhos_do_quadro() -> set[str]:
+    """Celulas da RESULTADOS executiva que so exibem o quadro."""
+    ref = re.compile(r"RESULTADOS_DETALHE!\$?[E-H]\$?(1[5-9]|2[01])\b"
+                     r"|MEMORIA_RESULTADOS!\$?[S-W]\$?(7[89]|8\d|9\d|10\d|11\d|120)\b")
+    return {c.coordinate for linha in load_workbook(TEMPLATE)["RESULTADOS"].iter_rows()
+            for c in linha if isinstance(c.value, str) and c.value.startswith("=") and ref.search(c.value)}
 
 
 def _montar(template, ajustar) -> bytes:
@@ -315,43 +323,11 @@ def _recalcular(conteudo: bytes, chave: str, tmp_path_factory):
     """Recalcula no Excel real e devolve o workbook com os valores em cache."""
     if chave in _CACHE_VALORES:
         return _CACHE_VALORES[chave]
-    import pythoncom
-    import pywintypes
-    import win32com.client as win32
+    from _excel_com import recalcular
 
-    pasta = tmp_path_factory.mktemp("sem_efeito_150")
-    origem, destino = pasta / f"{chave}.xlsx", pasta / f"{chave}.recalc.xlsx"
-    origem.write_bytes(conteudo)
-    for tentativa in range(1, 5):
-        pythoncom.CoInitialize()
-        excel = wb = None
-        try:
-            excel = win32.DispatchEx("Excel.Application")
-            excel.Visible = False
-            excel.DisplayAlerts = False
-            wb = excel.Workbooks.Open(str(origem), UpdateLinks=0)
-            excel.CalculateFull()
-            wb.SaveAs(str(destino), FileFormat=51)
-            wb.Close(SaveChanges=False)
-            break
-        except pywintypes.com_error as erro:
-            if erro.args[0] != -2147418111 or tentativa == 4:
-                raise
-            time.sleep(8.0)
-        finally:
-            if excel is not None:
-                for _ in range(10):
-                    try:
-                        excel.Quit()
-                        break
-                    except Exception:
-                        time.sleep(1.0)
-            # Soltar os proxies COM ANTES de desinicializar: CoUninitialize com
-            # referencias vivas a um servidor ja encerrado derruba o Python
-            # (0x80010108, objeto desconectado).
-            wb = excel = None
-            gc.collect()
-            pythoncom.CoUninitialize()
+    destino = tmp_path_factory.mktemp("sem_efeito_150") / f"{chave}.xlsx"
+    destino.write_bytes(conteudo)
+    recalcular(destino)          # filtro de mensagens COM do projeto
     resultado = load_workbook(destino, data_only=True)
     _CACHE_VALORES[chave] = resultado
     return resultado
@@ -634,10 +610,9 @@ def _fora_da_allowlist(aba: str, linha: int, coluna: int) -> bool:
 
 
 def _comparar_ab(ajustar, chave, tpf):
-    """Recalcula o MESMO cenario com o template base e o novo e compara."""
-    base = _bytes_template_base()
-    if base is None:
-        pytest.skip(f"template do commit {COMMIT_BASE[:7]} indisponivel (git)")
+    """Recalcula o MESMO cenario sem o quadro e com o quadro e compara."""
+    base = _bytes_template_sem_quadro()
+    espelhos = _espelhos_do_quadro()
     antes = _recalcular(_montar(io.BytesIO(base), ajustar), f"ab_antes_{chave}", tpf)
     depois = _recalcular(_montar(TEMPLATE, ajustar), f"ab_depois_{chave}", tpf)
 
@@ -663,7 +638,7 @@ def _comparar_ab(ajustar, chave, tpf):
                 if not _fora_da_allowlist(aba, linha, coluna):
                     continue
                 coordenada = a.cell(linha, coluna).coordinate
-                if (aba, coordenada) in IGNORAR_AB:
+                if (aba, coordenada) in IGNORAR_AB or (aba == "RESULTADOS" and coordenada in espelhos):
                     continue
                 if a.cell(linha, coluna).value != d.cell(linha, coluna).value:
                     diferencas.append(f"{aba}!{coordenada}")

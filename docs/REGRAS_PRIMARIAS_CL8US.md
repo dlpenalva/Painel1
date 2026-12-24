@@ -587,6 +587,8 @@ decidem separadamente e precisam coincidir. O resultado é preliminar quando:
 
 - `BASE`: o saldo elegível, aos preços anteriores, supera o último valor formalizado (mais acréscimos);
 - `EXECUCAO`: a execução do ciclo, a partir do efeito, supera o valor elegível (Financeiro e PCs);
+- `SALDO`: no método Itens, a quantidade elegível menos o consumo do ciclo não é igual, em algum item,
+  à posição física na data de corte, ou essa posição não foi informada (`MEMORIA_RESULTADOS!CL`);
 - `HISTORICO`: o histórico está completo e chega a outro valor;
 - `REVISAR`: Excel e Python não concordam.
 
@@ -596,6 +598,13 @@ Histórico incompleto não aprova nem reprova. No Financeiro e nos PCs a compara
 abertura do ciclo (`W66+W53+W54` ou `W48`), e só quando a abertura coincide com o início dos efeitos: `AT3` somaria a
 execução do ciclo ao saldo da abertura. As demais travas da RP-13 continuam valendo. Coleta
 gerada sem `CH6` permanece em homologação.
+
+No método Itens, a prova `SALDO` substitui, só nesta modalidade, a comparação da abertura com o
+contratado menos o consumo de todos os ciclos (`F36`). Essa comparação exigia o histórico anterior
+e acusava como divergência o próprio consumo do ciclo vigente. É preciso informar a abertura do
+ciclo vigente, o consumo do ciclo e a posição física no corte. Provada a posição, ela é também o
+remanescente oficial (`B35:D35`). Sem nenhum consumo no ciclo, o retroativo de Itens fica sem base
+e o VTA permanece preliminar, como já ocorria fora desta modalidade.
 
 No Termo e no Saneador, a composição desta modalidade é base, impacto e movimentos.
 

@@ -465,6 +465,9 @@ def adaptar_coleta_reajuste_para_documentos(
     if metodo_python == "consumidos" and saldo_itens and not incremental:
         rem_original = saldo_itens["valor_original"]
         rem_atualizado = saldo_itens["valor_atualizado"]
+    if metodo_python == "consumidos" and previa.get("saldo_itens"):
+        rem_original = previa["saldo_itens"]["base"]
+        rem_atualizado = previa["saldo_itens"]["atualizado"]
     a3n_bloqueado = bool(memoria.get("a3n_bloqueado"))
     if a3n_bloqueado:
         rem_original = rem_atualizado = None

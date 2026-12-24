@@ -332,14 +332,15 @@ def test_financeiro_e_consumidos_nao_herdam_a_parcela(wb):
 )
 def test_excel_real_fecha_a_regra_com_potencial_positivo_e_negativo(tmp_path):
     """Um XLS PC por cenario: recalculo total, Save, Close e Reopen."""
-    import shutil
     from datetime import date
 
-    client = pytest.importorskip("win32com.client")
-    pythoncom = pytest.importorskip("pythoncom")
+    pytest.importorskip("win32com.client")
+    from _excel_com import recalcular
 
     def montar(destino, variacao_c1):
-        shutil.copy2(TEMPLATE, destino)
+        # A Coleta ENTREGUE, nao o modelo bruto: so ela traz a camada da RP-1,
+        # que tira de T39 o potencial do ciclo vigente ja valorizado no saldo.
+        destino.write_bytes(obter_coleta_oficial_bytes())
         livro = load_workbook(destino)
         ctl = livro["CONTROLE"]
         ctl["B1"], ctl["B2"], ctl["B3"] = "PCs", "C2", date(2027, 6, 30)
@@ -372,44 +373,32 @@ def test_excel_real_fecha_a_regra_com_potencial_positivo_e_negativo(tmp_path):
         return destino
 
     def medir(caminho):
-        pythoncom.CoInitialize()
-        excel = client.DispatchEx("Excel.Application")
-        excel.Visible = False
-        excel.DisplayAlerts = False
-        livro = None
-        try:
-            livro = excel.Workbooks.Open(str(caminho), UpdateLinks=0,
-                                         ReadOnly=False, CorruptLoad=0)
-            excel.CalculateFullRebuild()
-            livro.Save()
-            livro.Close(False)
-            livro = excel.Workbooks.Open(str(caminho), UpdateLinks=0,
-                                         ReadOnly=True, CorruptLoad=0)
-            res = livro.Worksheets("RESULTADOS_DETALHE")
-            mem = livro.Worksheets("MEMORIA_RESULTADOS")
-            pcs = livro.Worksheets("itens_PC")
-            enderecos = {
-                "q18": (pcs, "Q18"), "s18": (pcs, "S18"), "s19": (pcs, "S19"),
-                "t39": (mem, "T39"), "t40": (mem, "T40"), "t41": (mem, "T41"),
-                "vta": (mem, "B26"), "c5": (res, "C5"), "c8": (res, "C8"),
-                "e8": (res, "E8"), "d22": (res, "D22"), "b61": (res, "B61"),
-                "b62": (res, "B62"), "b65": (res, "B65"), "b84": (res, "B84"),
-                "b86": (res, "B86"), "b87": (res, "B87"),
-            }
-            return {nome: float(aba.Range(endereco).Value)
-                    for nome, (aba, endereco) in enderecos.items()}
-        finally:
-            if livro is not None:
-                try:
-                    livro.Close(False)
-                except Exception:  # noqa: BLE001 - encerramento best-effort
-                    pass
-            excel.Quit()
-            pythoncom.CoUninitialize()
+        # Filtro de mensagens COM do projeto: tolera o Excel ocupado sem repetir calculo.
+        recalcular(caminho)
+        livro = load_workbook(caminho, data_only=True)
+        res, mem, pcs = (livro[nome] for nome in ("RESULTADOS_DETALHE", "MEMORIA_RESULTADOS", "itens_PC"))
+        enderecos = {
+            "q18": (pcs, "Q18"), "s18": (pcs, "S18"), "s19": (pcs, "S19"),
+            "t39": (mem, "T39"), "t40": (mem, "T40"), "t41": (mem, "T41"),
+            "bp2": (mem, "BP2"), "bp4": (mem, "BP4"),
+            "vta": (mem, "B26"), "c5": (res, "C5"), "c8": (res, "C8"),
+            "e8": (res, "E8"), "d22": (res, "D22"), "b61": (res, "B61"),
+            "b62": (res, "B62"), "b65": (res, "B65"), "b84": (res, "B84"),
+            "b86": (res, "B86"), "b87": (res, "B87"),
+        }
+        return {nome: float(aba[endereco].value) for nome, (aba, endereco) in enderecos.items()}
 
     positivo = medir(montar(tmp_path / "pc_potencial_positivo.xlsx", 0.05))
     # A regra do VTA, no proprio Excel.
     assert positivo["vta"] == pytest.approx(positivo["t40"] + positivo["t39"])
+    # A mao: C0 200 x 10 + C1 pago 1.000 x 1,05 + C1 nao pago 2.000 + adicional 100
+    # + saldo de C2 700 x 11,03 = 2.000 + 1.050 + 2.000 + 100 + 7.721.
+    assert positivo["vta"] == pytest.approx(12871.0)
+    # RP-1: potencial apurado = 2.000 x 5% (C1) + 4.000 x 10,25% (C2) = 510,00.
+    # Os 410,00 do ciclo vigente ja estao no saldo de C2 ao VU atualizado; so os
+    # 100,00 de C1 sao parcela adicional do VTA.
+    assert positivo["bp2"] == pytest.approx(510.0)
+    assert positivo["bp4"] == pytest.approx(410.0)
     assert positivo["t39"] == pytest.approx(100.0)
     # Um unico VTA em toda area visivel.
     for chave in ("c5", "b65", "b86"):
@@ -418,7 +407,9 @@ def test_excel_real_fecha_a_regra_com_potencial_positivo_e_negativo(tmp_path):
     assert positivo["b87"] == pytest.approx(0.0)
     assert positivo["b84"] == pytest.approx(positivo["t39"])
     # O fechamento "considerado no VTA" bate nas tres areas visiveis.
-    considerado = positivo["d22"] + positivo["t39"]
+    # (RP-1: reconhecido + todo o potencial positivo, inclusive o ja contido no saldo).
+    considerado = positivo["d22"] + positivo["t39"] + positivo["bp4"]
+    assert considerado == pytest.approx(560.0)
     for chave in ("e8", "b62", "s19"):
         assert positivo[chave] == pytest.approx(considerado), chave
     assert positivo["c8"] == pytest.approx(positivo["t39"])

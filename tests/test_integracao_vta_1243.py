@@ -196,6 +196,49 @@ def _c4_incremental(*, historico=None, **celulas):
     return wb
 
 
+def _c4_por_ciclo(metodo, *, historico, vigente, c3=1600, **celulas):
+    """Itens ou PCs: último VTA formalizado de R$ 1.080.000,00 e impacto de R$ 15.000,00.
+
+    C0 a C3: 800 x 100,00 + (2.000 + 2.000 + 1.600) x 125,00 = 780.000,00.
+    Abertura de C4: 2.400 x 125,00 = 300.000,00, que passa a 315.000,00 (131,25).
+    VTA = 1.080.000,00 + 15.000,00 = 780.000,00 + 315.000,00 = 1.095.000,00.
+    ``vigente`` é a quantidade consumida em C4, já contida nas 2.400.
+    """
+    wb = _c4_incremental(CONTROLE__B1=metodo, CONTROLE__G8=1080000, itens_Remanesc__K2=2400)
+    if historico:
+        for coluna, saldo in zip("EGI", (8000, 6000, 4000)):
+            wb["itens_Remanesc"][f"{coluna}2"] = saldo
+    for r in range(2, 74):
+        wb["financeiro"].cell(r, 3).value = None
+    quantidades = [800, 2000, 2000, c3] if historico else [None] * 4
+    if metodo.startswith("Itens"):
+        ic = wb["itens_Consumidos"]
+        ic["A2"], ic["B2"], ic["C2"] = "I1", 8800, 100
+        for coluna, quantidade in zip("EGIKM", [*quantidades, vigente]):
+            ic[f"{coluna}2"] = quantidade
+    else:
+        linha = 2
+        for k, quantidade in enumerate([*quantidades, vigente]):
+            if quantidade:
+                pago = quantidade * (125 if k else 100)
+                for coluna, valor in zip("ABDG", (f"PC{k}", datetime(2023 + k, 3, 1), pago, "Sim")):
+                    wb["itens_PC"][f"{coluna}{linha}"] = valor
+                linha += 1
+    wb["CICLO_EM_EXECUCAO"]["C13"] = max(0, 2400 - vigente)
+    for nome, conteudo in celulas.items():
+        aba, celula = nome.split("__")
+        wb[aba][celula] = conteudo
+    return wb
+
+
+def _itens(**k):
+    return _c4_por_ciclo("Itens Consumidos", **{"historico": False, "vigente": 100, **k})
+
+
+def _pcs(**k):
+    return _c4_por_ciclo("PC (Pedidos de Compra)", **{"historico": True, "vigente": 100, **k})
+
+
 CENARIOS = {
     # nome: (Coleta, situação, valor exibido, formaliza, trecho do motivo)
     "mr_validado": (lambda: _mr(M=1000, P=1000), OFICIAL, 10900, False, "homologação"),
@@ -214,6 +257,16 @@ CENARIOS = {
     "c4_sem_data": (lambda: _c4_incremental(CONTROLE__G14=None), INDISPONIVEL, None, False, ""),
     "c4_sem_conferencia_de_itens": (lambda: _c4_incremental(CONTROLE__G16="Não"), INDISPONIVEL, None, False, ""),
     "c4_quantidade_fracionada": (lambda: _c4_incremental(itens_Remanesc__BJ2=2400.33), OFICIAL, 1115002.06, True, ""),
+    "c4_itens_sem_historico": (_itens, OFICIAL, 1095000, True, ""),
+    "c4_itens_historico_igual": (lambda: _itens(historico=True), OFICIAL, 1095000, True, ""),
+    "c4_itens_historico_diverge": (lambda: _itens(historico=True, c3=1590), PRELIMINAR, 1095000, False, ""),
+    # Sem consumo no ciclo, o retroativo de Itens fica sem base (regra anterior à modalidade).
+    "c4_itens_sem_consumo_no_ciclo": (lambda: _itens(vigente=0), PRELIMINAR, 1095000, False, "REVISE"),
+    "c4_itens_consumo_maior_que_elegivel": (lambda: _itens(vigente=2500), PRELIMINAR, 1095000, False, "posição física"),
+    "c4_itens_posicao_diverge": (lambda: _itens(CICLO_EM_EXECUCAO__C13=2250), PRELIMINAR, 1095000, False, "posição física"),
+    "c4_itens_supressao": (lambda: _itens(CONTROLE__G19=-1000.25), OFICIAL, 1093999.75, True, ""),
+    "c4_pcs_historico_igual": (_pcs, OFICIAL, 1095000, True, ""),
+    "c4_pcs_historico_diverge": (lambda: _pcs(c3=1592), PRELIMINAR, 1095000, False, "histórico completo"),
     "preco_ausente": (lambda: _sem_preco(None), INDISPONIVEL, None, False, "sem preço unitário"),
     "preco_em_texto": (lambda: _sem_preco("dez"), INDISPONIVEL, None, False, "sem preço unitário"),
     "preco_zero_digitado": (lambda: _sem_preco(0), PRELIMINAR, 1000, False, "diferença"),
@@ -237,8 +290,14 @@ def test_excel_python_e_web_dizem_a_mesma_situacao(tmp_path, nome):
     assert r["B9"].value == (valor if valor is not None else "—")
     assert not [c.coordinate for linha in r for c in linha if isinstance(c.value, str) and c.value.startswith("#")]
     # O total do Quadro 2 é o próprio VTA exibido, nunca um segundo resultado.
-    assert r["C108"].value == (valor if valor is not None else "—")
+    # No método Itens a base é física, e o total fica na coluna correspondente.
+    assert r["D108" if "itens" in nome else "C108"].value == (valor if valor is not None else "—")
     resultado, _ = processar_coleta_oficial_runtime(destino.read_bytes())
+    if nome.startswith("c4_itens") and rotulo == OFICIAL:
+        # O remanescente oficial é a posição medida, nunca o contratado menos só o consumo de C4.
+        m = load_workbook(destino, data_only=True)["MEMORIA_RESULTADOS"]
+        assert (m["B35"].value, m["C35"].value, m["D35"].value) == (2300, 230000, 301875)
+        assert resultado["reconciliacao_xls_python"]["status_geral"] == "CONCILIADO"
     decisao = situacao_vta(resultado)
     assert rotulo_situacao_vta(resultado) == rotulo, decisao["motivo"]
     assert vta_para_exibicao(resultado) == (pytest.approx(valor) if valor is not None else None)

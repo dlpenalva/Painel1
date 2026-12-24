@@ -157,13 +157,37 @@ def instalar(wb):
     _quadro(rs)
 
 
+H24_HOMOLOGADA = '=IF(ISNUMBER(SEARCH("CONFERIR",MEMORIA_RESULTADOS!$F$36)),"VALIDADO","REVISE")'
+
+
 def _situacao_vta(m, rs):
     """RP-13 no Excel: CH5 guarda a situação única lida por B8, C14, B20, D27 e C13."""
     status, selo = "RESULTADOS_DETALHE!$B$3", "RESULTADOS_DETALHE!$H$8"
     identidade = ('IFERROR(AND($BQ$28,ISNUMBER($BQ$32),$BQ$32=0,ISNUMBER($BQ$39),'
                   'ROUND($BQ$30+$BQ$36-$BQ$39,2)=0),FALSE)')
-    from _conferencia_incremental_1243 import formula_conferencia
-    m["CH6"] = formula_conferencia()
+    from _conferencia_incremental_1243 import (
+        formula_conferencia, formula_saldo_item, formula_saldo_itens)
+    m["CH6"], m["CH7"] = formula_conferencia(), formula_saldo_itens()
+    # Provada a posição, ela é o remanescente oficial: contratado menos consumo só do ciclo
+    # vigente daria um saldo falso quando os ciclos anteriores não foram informados.
+    for celula, posicao in (("B35", "ROUND(SUM($AQ$2:$AQ$200),10)"), ("C35", "$AL$12"), ("D35", "$AL$11")):
+        trava = '=IF($BF$11="BLOQUEADO","",'
+        if not m[celula].value.startswith(trava):
+            raise ValueError(f"MEMORIA_RESULTADOS!{celula} fora do formato homologado.")
+        m[celula] = f"{trava}IF($CH$7=TRUE,{posicao},{m[celula].value[len(trava):-1]}))"
+    if any(m[f"CL{r}"].value is not None for r in range(1, 201)):
+        raise ValueError("MEMORIA_RESULTADOS!CL ocupada.")
+    m["CL1"] = "INCREMENTAL_ITENS_DIFERENCA"
+    for r in range(2, 201):
+        m[f"CL{r}"] = formula_saldo_item(r)
+    m.column_dimensions["CL"].hidden = True
+    # No método Itens, F36 compara a abertura com o contratado menos o consumo de TODOS os
+    # ciclos. Partindo do último VTA formalizado, a prova é a de CL, item a item.
+    h24 = rs.parent["RESULTADOS_DETALHE"]["H24"]
+    if h24.value != H24_HOMOLOGADA:
+        raise ValueError("RESULTADOS_DETALHE!H24 fora do formato homologado.")
+    h24.value = f'=IF(AND($CH$6="OK",$B$4="Itens"),"VALIDADO",{H24_HOMOLOGADA[1:]})'.replace(
+        "$CH$6", "MEMORIA_RESULTADOS!$CH$6").replace("$B$4", "MEMORIA_RESULTADOS!$B$4")
     m["CH5"] = (f'=IF(AND(ISNUMBER($B$26),{selo}="VALIDADO",OR($CH$6="INATIVO",$CH$6="OK"),$BQ$16<>"PENDENTE",$BQ$16<>"BLOQUEADO",'
                 f'OR({status}="VALIDADO",{status}="VALIDADO COM RESSALVAS",'
                 f'AND({status}="BASE INSUFICIENTE",OR($CH$6="OK",{identidade})))),"OFICIAL",'

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import io
 import os
-import time
 from datetime import date
 from pathlib import Path
 
@@ -78,50 +77,14 @@ def _cenario(destino: Path, pagamentos: list[tuple[date, float, str]]) -> Path:
     return destino
 
 
-@pytest.fixture
-def excel():
-    client = pytest.importorskip("win32com.client")
-    pythoncom = pytest.importorskip("pythoncom")
-    pythoncom.CoInitialize()
-    app = client.DispatchEx("Excel.Application")
-    app.Visible = False
-    app.DisplayAlerts = False
-    yield app
-    try:
-        app.Quit()
-    except Exception:
-        pass
-    pythoncom.CoUninitialize()
+def _valores(caminho: Path) -> dict[str, object]:
+    pytest.importorskip("win32com.client")
+    from _excel_com import recalcular
 
-
-def _recalcular(excel) -> None:
-    import pythoncom
-
-    ultimo = None
-    for _ in range(8):
-        try:
-            excel.CalculateFullRebuild()
-            return
-        except Exception as exc:
-            ultimo = exc
-            pythoncom.PumpWaitingMessages()
-            time.sleep(0.5)
-    raise ultimo
-
-
-def _valores(excel, caminho: Path) -> dict[str, object]:
-    book = excel.Workbooks.Open(str(caminho), UpdateLinks=0, ReadOnly=False)
-    try:
-        _recalcular(excel)
-        mem = book.Worksheets("MEMORIA_RESULTADOS")
-        out = {
-            c: mem.Range(c).Value2
-            for c in ("B11", "B16", "B26", "T21", "T23", "T25", "W48", "W50", "W51", "W52")
-        }
-        book.Save()
-        return out
-    finally:
-        book.Close(SaveChanges=False)
+    recalcular(caminho)          # filtro de mensagens COM do projeto
+    mem = load_workbook(caminho, data_only=True)["MEMORIA_RESULTADOS"]
+    return {c: mem[c].value
+            for c in ("B11", "B16", "B26", "T21", "T23", "T25", "W48", "W50", "W51", "W52")}
 
 
 com = pytest.mark.skipif(
@@ -131,12 +94,12 @@ com = pytest.mark.skipif(
 
 
 @com
-def test_c1_execucao_antes_dos_efeitos_retro_zero_e_vta(excel, tmp_path):
+def test_c1_execucao_antes_dos_efeitos_retro_zero_e_vta(tmp_path):
     arq = _cenario(tmp_path / "c1_zero.xlsx", [
         (date(2025, 8, 15), 12_000.0, "Nao"),
         (date(2025, 9, 15), 12_000.0, "Nao"),
     ])
-    v = _valores(excel, arq)
+    v = _valores(arq)
     # Execucao: 100.000,00 + 2 x 12.000,00. Remanescente atualizado com o VU
     # atualizado arredondado antes da quantidade: 250,00 x 1,0375 = 259,375 ->
     # 259,38; 1.234,5 x 259,38 = 320.204,61. VTA = execucao + remanescente.
@@ -149,22 +112,22 @@ def test_c1_execucao_antes_dos_efeitos_retro_zero_e_vta(excel, tmp_path):
     assert float(v["W48"]) == pytest.approx(444_204.61, abs=TOL)
     assert float(v["W50"]) == pytest.approx(444_204.61, abs=TOL)
     assert float(v["W51"]) == pytest.approx(0.0, abs=TOL)
-    assert v["W52"] == "RECONCILIADO"
+    assert v["W52"] == "VALORES CORRESPONDENTES"  # terminologia da 12.38
 
 
 @com
-def test_c1_sem_execucao_permanece_ausente(excel, tmp_path):
-    v = _valores(excel, _cenario(tmp_path / "c1_ausente.xlsx", []))
+def test_c1_sem_execucao_permanece_ausente(tmp_path):
+    v = _valores(_cenario(tmp_path / "c1_ausente.xlsx", []))
     assert v["B11"] in (None, "")
 
 
 @com
-def test_c1_misto_soma_somente_parcela_elegivel(excel, tmp_path):
+def test_c1_misto_soma_somente_parcela_elegivel(tmp_path):
     arq = _cenario(tmp_path / "c1_misto.xlsx", [
         (date(2025, 9, 15), 12_000.0, "Nao"),
         (date(2025, 10, 10), 12_000.0, "Sim"),
     ])
-    v = _valores(excel, arq)
+    v = _valores(arq)
     # Apenas a parcela com efeito financeiro: 12.000,00 x 3,75% = 450,00.
     assert float(v["B11"]) == pytest.approx(450.0, abs=TOL)
     assert float(v["B16"]) == pytest.approx(450.0, abs=TOL)

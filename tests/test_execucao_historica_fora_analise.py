@@ -330,7 +330,7 @@ def test_com_financeiro_e_pcs(tmp_path):
     """F+G: Financeiro/PCs -> parcela B nao reconciliavel, mas parcela A calculavel."""
     for metodo in ("Financeiro", "PCs"):
         c1 = _abrir(_cenario(tmp_path), lambda p, m=metodo: _edit(p, metodo=m, cons_c1=10.0), _ler)["linhas"]["C1"]
-        assert c1["cob"] == "NAO RECONCILIAVEL"
+        assert c1["cob"] == "NAO COMPARAVEL"            # terminologia da 12.38
         assert c1["parc_b"] in (None, "")                    # parcela B bloqueada
         assert _num(c1["parc_a"]) is not None                # parcela A independe do metodo
 

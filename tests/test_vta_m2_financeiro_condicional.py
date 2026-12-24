@@ -204,10 +204,13 @@ def test_j_excel_real_recalcula_e_reabre_sem_reparo():
     try:
         wb_com = excel.Workbooks.Open(str(TEMPLATE), UpdateLinks=0, ReadOnly=True)
         try:
-            assert wb_com.Worksheets.Count == 15
+            # Nenhuma aba perdida, criada ou reordenada pelo Excel ao abrir.
+            esperadas = load_workbook(TEMPLATE, read_only=True).sheetnames
+            assert [ws.Name for ws in wb_com.Worksheets] == esperadas
+            assert len(esperadas) == 16  # 15 + RESULTADOS executiva (Coleta 11.2)
             mem = wb_com.Worksheets("MEMORIA_RESULTADOS")
             assert str(mem.Range("B26").Formula)
-            res = wb_com.Worksheets("RESULTADOS")
+            res = wb_com.Worksheets("RESULTADOS_DETALHE")
             assert str(res.Range("A70").Formula).startswith("=IF(")
         finally:
             wb_com.Close(False)

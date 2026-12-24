@@ -81,7 +81,7 @@ def test_coleta_anterior_sem_a_conferencia_continua_em_homologacao():
 def test_formula_cabe_no_excel_e_nao_exige_historico():
     f = formula_conferencia()
     assert len(f) < 8192 and f.isprintable() and f.count("(") == f.count(")")
-    assert f.endswith(')>0.005,"HISTORICO","OK"),"OK"))),"REVISAR")))')
+    assert f.endswith(')>0.005,"HISTORICO","OK"),"OK")))),"REVISAR")))')
 
 
 def test_termo_mostra_so_parcelas_que_somam_o_vta():
@@ -93,3 +93,49 @@ def test_termo_mostra_so_parcelas_que_somam_o_vta():
     assert _composicao_didatica_vta(dados) == linhas[:2]
     dados["composicao_incremental"][2]["valor"] = -1000.25
     assert len(_composicao_didatica_vta(dados)) == 3
+
+
+def _itens(ch6, *, consumo=100000, antes=None, posicao=900000, corte=date(2026, 12, 7), nome="1", d5=None):
+    """1.000.000 elegíveis em C4; o consumo do ciclo e a posição no corte têm de fechar por item."""
+    w = _wb(ch6, MEMORIA_RESULTADOS__B4="Itens")
+    ce = w.create_sheet("CICLO_EM_EXECUCAO")
+    ce["C3"], ce["D5"], ce["A13"], ce["C13"] = "C4", d5 or corte, nome, posicao
+    ic = w["itens_Consumidos"]
+    ic["A2"], ic["M2"], ic["AT2"] = "1", consumo, antes
+    w["itens_Remanesc"]["C2"] = 8
+    return w
+
+
+@pytest.mark.parametrize("ch6, dados, aprovado", [
+    ("OK", {}, True),
+    ("OK", dict(consumo=150000, antes=50000), True),            # consumo anterior ao efeito fica fora
+    ("OK", dict(consumo=0, posicao=1000000), True),
+    ("SALDO", dict(posicao=899999.99), False),
+    ("SALDO", dict(consumo=1100000, posicao=0), False),          # consumiu mais que o elegível
+    ("SALDO", dict(d5=date(2026, 11, 30)), False),               # posição de outra data não prova
+    ("SALDO", dict(nome="2"), False),
+    ("SALDO", dict(posicao=None), False),
+    ("OK", dict(posicao=899999.99), False),                      # só o Excel aprova: REVISAR
+])
+def test_itens_provam_o_saldo_sem_exigir_historico(ch6, dados, aprovado):
+    r = ler_previa_base_formalizada(_itens(ch6, **dados))
+    assert r["disponivel"] and r["homologada"] is aprovado
+    if aprovado:
+        saldo = dados.get("posicao", 900000)
+        assert r["saldo_itens"] == {"quantidade": saldo, "base": saldo * 8, "atualizado": saldo * 10.44}
+    else:
+        assert r["divergencia"] == MOTIVOS["SALDO" if ch6 == "SALDO" else "REVISAR"]
+        assert "saldo_itens" not in r
+
+
+def test_remanescente_do_modelo_usa_a_posicao_so_quando_provada():
+    from _coleta_oficial import obter_coleta_oficial_bytes
+    from openpyxl import load_workbook
+    w = load_workbook(BytesIO(obter_coleta_oficial_bytes()))
+    m = w["MEMORIA_RESULTADOS"]
+    for celula, posicao in (("B35", "ROUND(SUM($AQ$2:$AQ$200),10)"), ("C35", "$AL$12"), ("D35", "$AL$11")):
+        assert m[celula].value.startswith(f'=IF($BF$11="BLOQUEADO","",IF($CH$7=TRUE,{posicao},IF($AL$2>0,'), celula
+    assert m["CH7"].value.startswith('=IFERROR(AND(CONTROLE!$G$17="Último VTA formalizado",$B$4="Itens",')
+    h24 = w["RESULTADOS_DETALHE"]["H24"].value
+    assert h24.startswith('=IF(AND(MEMORIA_RESULTADOS!$CH$6="OK",MEMORIA_RESULTADOS!$B$4="Itens"),"VALIDADO",')
+    assert m.column_dimensions["CL"].hidden
