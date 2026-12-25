@@ -49,6 +49,18 @@ def formula_saldo_itens() -> str:
             'COUNTIF($CL$2:$CL$200,0)=COUNTIF(itens_Remanesc!$A$2:$A$200,"<>")),FALSE)')
 
 
+def _partes_consumo_zero() -> tuple[str, str, str]:
+    """(posição igual à elegível ou não informada; ciclo sem PC; ciclo sem valor no financeiro)."""
+    corte, ce = "CONTROLE!$B$3", "CICLO_EM_EXECUCAO!"
+    posicao = (f'OR({ce}$D$5="",AND({ce}$D$5={corte},SUMPRODUCT((itens_Remanesc!$A$2:$A$200<>"")*'
+               f'(itens_Remanesc!$BK$2:$BK$200<>{ce}$C$13:$C$211))=0))')
+    sem_pc = (f'SUMPRODUCT((itens_PC!$C$2:$C$5001="C"&$T$20)*(itens_PC!$B$2:$B$5001<={corte})*'
+              '(itens_PC!$D$2:$D$5001<>0))=0')
+    sem_valor = (f'SUMPRODUCT((financeiro!$B$2:$B$73="c"&$T$20)*(financeiro!$A$2:$A$73<={corte})*'
+                 '((financeiro!$C$2:$C$73<>0)+(financeiro!$M$2:$M$73<>0)+(financeiro!$O$2:$O$73<>0)))=0')
+    return posicao, sem_pc, sem_valor
+
+
 def formula_consumo_zero() -> str:
     """MEMORIA_RESULTADOS!CH8: consumo do ciclo vigente comprovadamente igual a zero.
 
@@ -62,16 +74,12 @@ def formula_consumo_zero() -> str:
     itens = (f'AND($CH$7=TRUE,COUNTIF(itens_Consumidos!$AG$2:$AG$6,"REVISAR*")=0,'
              f'SUMPRODUCT(({item}<>"")*({consumo}<>0))=0,OR({ce}$D$6="Não",{ce}$D$6="Nao",'
              f'SUMPRODUCT(({item}<>"")*ISNUMBER({consumo}))=SUMPRODUCT(--({item}<>""))))')
-    posicao = (f'OR({ce}$D$5="",AND({ce}$D$5={corte},SUMPRODUCT((itens_Remanesc!$A$2:$A$200<>"")*'
-               f'(itens_Remanesc!$BK$2:$BK$200<>{ce}$C$13:$C$211))=0))')
-    pcs = (f'AND({posicao},ISNUMBER(cobertura_temporal!$B$15),cobertura_temporal!$B$15>={corte},'
-           f'SUMPRODUCT((itens_PC!$C$2:$C$5001="C"&$T$20)*(itens_PC!$B$2:$B$5001<={corte})*'
-           '(itens_PC!$D$2:$D$5001<>0))=0)')
+    posicao, sem_pc, sem_valor = _partes_consumo_zero()
+    pcs = f'AND({posicao},ISNUMBER(cobertura_temporal!$B$15),cobertura_temporal!$B$15>={corte},{sem_pc})'
     mes = f'(financeiro!$B$2:$B$73="c"&$T$20)*(financeiro!$A$2:$A$73<={corte})'
     inicio = "INDEX(parametros!$C$2:$C$6,$T$20+1)"
     meses = f"(YEAR({corte})-YEAR({inicio}))*12+MONTH({corte})-MONTH({inicio})+1"
-    pago = (f'AND({posicao},SUMPRODUCT({mes}*((financeiro!$C$2:$C$73<>0)+(financeiro!$M$2:$M$73<>0)+'
-            f'(financeiro!$O$2:$O$73<>0)))=0,OR(AND(ISNUMBER(financeiro!$J$3),financeiro!$J$3>={corte}),'
+    pago = (f'AND({posicao},{sem_valor},OR(AND(ISNUMBER(financeiro!$J$3),financeiro!$J$3>={corte}),'
             f'SUMPRODUCT({mes}*ISNUMBER(financeiro!$C$2:$C$73))={meses}))')
     return (f'=IFERROR(AND(CONTROLE!$G$17="{MODO}",ISNUMBER({corte}),IF($B$4="Itens",{itens},'
             f'IF($B$4="PCs",{pcs},IF($B$4="Financeiro",{pago},FALSE)))),FALSE)')
@@ -98,10 +106,15 @@ def formula_conferencia() -> str:
     # Financeiro ela inclui a competência do mês de abertura, por isso W66 (só anteriores).
     referencia = ('IF($B$4="Itens",$AT$3,IF($B$4="Financeiro",$W$66+$W$53+$W$54,$W$48)'
                   '+ROUND(N(CONTROLE!$G$19),2))')
+    # Sem consumo registrado no ciclo, a posição física informada tem de ser a elegível (RP-13).
+    # A data de conferência dos PCs declara o zero, mas não explica a quantidade que falta.
+    posicao, sem_pc, sem_valor = _partes_consumo_zero()
+    diverge = (f'IF($B$4="Itens",$CH$7<>TRUE,IF($B$4="PCs",AND({sem_pc},NOT({posicao})),'
+               f'IF($B$4="Financeiro",AND({sem_valor},NOT({posicao})),FALSE)))')
     return (f'=IF(CONTROLE!$G$17<>"{MODO}","{INATIVO}",IF($AT$4<>"OK","{INDISPONIVEL}",IFERROR('
             f'IF(ROUND({elegivel}-N(CONTROLE!$G$8)-{acrescimo},2)>0,"{BASE}",'
             f'IF(AND($B$4<>"Itens",ROUND(IF($B$4="PCs",{pcs_ciclo},{pago})-{elegivel}-{acrescimo},2)>0),"{EXECUCAO}",'
-            f'IF(AND($B$4="Itens",$CH$7<>TRUE),"{SALDO}",'
+            f'IF({diverge},"{SALDO}",'
             f'IF({completo},IF(ABS({referencia}-$AT$2)>0.005,"{HISTORICO}","{OK}"),"{OK}")))),"{REVISAR}")))')
 
 
@@ -179,13 +192,36 @@ def _saldo_itens(wb, n, parcelas, corte) -> dict | None:
     return {k: float(v) for k, v in saldo.items()} if parcelas else None
 
 
+def _nulo(v) -> bool:
+    return v is None or _num(v) == 0
+
+
+def _posicao_e_elegivel(wb, parcelas, corte) -> bool:
+    """Posição física não informada, ou igual à quantidade elegível em todos os itens."""
+    ce = wb["CICLO_EM_EXECUCAO"]
+    if ce["D5"].value in (None, ""):
+        return True
+    posicao = {ce.cell(r, 1).value: _num(ce.cell(r, 3).value) for r in range(13, 212)}
+    return _data(ce["D5"].value) == corte and all(
+        posicao.get(p["item"]) == _num(p["quantidade"]) for p in parcelas)
+
+
+def _ciclo_sem_valor(wb, n, corte) -> bool:
+    """Nenhum valor registrado no ciclo vigente até o corte (Financeiro ou PCs)."""
+    if wb["MEMORIA_RESULTADOS"]["B4"].value == "PCs":
+        aba, data, ciclo, colunas, ultima = wb["itens_PC"], 2, 3, "D", 5001
+    else:
+        aba, data, ciclo, colunas, ultima = wb["financeiro"], 1, 2, "CMO", 73
+    return all(_nulo(aba[f"{c}{r}"].value) for r in range(2, ultima + 1)
+               if str(aba.cell(r, ciclo).value or "").lower() == f"c{n}"
+               and _data(aba.cell(r, data).value) and _data(aba.cell(r, data).value) <= corte
+               for c in colunas)
+
+
 def _consumo_zero(wb, n, parcelas, corte, saldo) -> bool:
     """Espelho independente de MEMORIA_RESULTADOS!CH8."""
     m, ce, ic = wb["MEMORIA_RESULTADOS"], wb["CICLO_EM_EXECUCAO"], wb["itens_Consumidos"]
     metodo = m["B4"].value
-
-    def nulo(v):
-        return v is None or _num(v) == 0
 
     def ate_o_corte(v):
         return _data(v) is not None and _data(v) >= corte
@@ -195,21 +231,17 @@ def _consumo_zero(wb, n, parcelas, corte, saldo) -> bool:
             return False
         valores = [ic[f"{_COL_CONSUMO[n]}{r}"].value for r in range(2, 201) if ic.cell(r, 1).value not in (None, "")]
         declarado = ce["D6"].value in ("Não", "Nao")
-        return bool(valores) and all(nulo(v) and (declarado or v is not None) for v in valores)
-    if ce["D5"].value not in (None, ""):
-        posicao = {ce.cell(r, 1).value: _num(ce.cell(r, 3).value) for r in range(13, 212)}
-        if _data(ce["D5"].value) != corte or any(posicao.get(p["item"]) != _num(p["quantidade"]) for p in parcelas):
-            return False
+        return bool(valores) and all(_nulo(v) and (declarado or v is not None) for v in valores)
+    if metodo not in ("PCs", "Financeiro") or not (
+            _posicao_e_elegivel(wb, parcelas, corte) and _ciclo_sem_valor(wb, n, corte)):
+        return False
     if metodo == "PCs":
-        ws = wb["itens_PC"]
-        return ate_o_corte(wb["cobertura_temporal"]["B15"].value) and all(
-            nulo(ws.cell(r, 4).value) for r in range(2, 5002)
-            if ws.cell(r, 3).value == f"C{n}" and _data(ws.cell(r, 2).value) and _data(ws.cell(r, 2).value) <= corte)
+        return ate_o_corte(wb["cobertura_temporal"]["B15"].value)
     if metodo == "Financeiro":
         ws, inicio = wb["financeiro"], _data(wb["parametros"].cell(n + 2, 3).value)
         meses = [r for r in range(2, 74) if str(ws.cell(r, 2).value or "").lower() == f"c{n}"
                  and _data(ws.cell(r, 1).value) and _data(ws.cell(r, 1).value) <= corte]
-        if inicio is None or any(not nulo(ws[f"{c}{r}"].value) for r in meses for c in "CMO"):
+        if inicio is None:
             return False
         esperados = (corte.year - inicio.year) * 12 + corte.month - inicio.month + 1
         return (ate_o_corte(ws["J3"].value)
@@ -248,7 +280,8 @@ def conferir_incremental(wb, *, n, valor, base, movimentos, parcelas, efeito, co
                     pago += _num(ws.cell(r, fonte[2]).value) or Decimal(0)
         if (pago - elegivel - limite).quantize(centavo, ROUND_HALF_UP) > 0:
             conclusao = EXECUCAO
-        elif metodo == "Itens" and saldo is None:
+        elif (saldo is None if metodo == "Itens" else fonte is not None
+              and _ciclo_sem_valor(wb, n, corte) and not _posicao_e_elegivel(wb, parcelas, corte)):
             conclusao = SALDO
         else:
             historico = _historico(wb, n, movimentos)

@@ -274,12 +274,16 @@ CENARIOS = {
         lambda: _c4_incremental(financeiro__C61=0, CICLO_EM_EXECUCAO__C13=2400), OFICIAL, 1115000, True, ""),
     "c4_fin_mes_vazio": (
         lambda: _c4_incremental(financeiro__C61=None, CICLO_EM_EXECUCAO__C13=2400), PRELIMINAR, 1115000, False, ""),
-    "c4_fin_zero_posicao_diverge": (lambda: _c4_incremental(financeiro__C61=0), PRELIMINAR, 1115000, False, ""),
+    "c4_fin_zero_posicao_diverge": (lambda: _c4_incremental(financeiro__C61=0), PRELIMINAR, 1115000, False, "posição física"),
     "c4_pcs_zero_declarado": (
         lambda: _pcs(historico=False, vigente=0, cobertura_temporal__B15=datetime(2027, 12, 31)),
         OFICIAL, 1095000, True, ""),
     "c4_pcs_zero_nao_declarado": (
         lambda: _pcs(vigente=0), PRELIMINAR, 1095000, False, ""),
+    # Os PCs anteriores e a data de conferência não explicam os 100 que faltam na posição física.
+    "c4_pcs_zero_posicao_diverge": (
+        lambda: _pcs(vigente=0, cobertura_temporal__B15=datetime(2027, 12, 31), CICLO_EM_EXECUCAO__C13=2300),
+        PRELIMINAR, 1095000, False, "posição física"),
     "c4_pcs_aba_vazia": (lambda: _pcs(historico=False, vigente=0), INDISPONIVEL, None, False, ""),
     "c4_itens_consumo_maior_que_elegivel": (lambda: _itens(vigente=2500), PRELIMINAR, 1095000, False, "posição física"),
     "c4_itens_posicao_diverge": (lambda: _itens(CICLO_EM_EXECUCAO__C13=2250), PRELIMINAR, 1095000, False, "posição física"),

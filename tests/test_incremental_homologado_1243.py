@@ -160,7 +160,6 @@ _ZERO_PCS = dict(MEMORIA_RESULTADOS__B4="PCs", cobertura_temporal__B15=_CORTE)
     (dict(_ZERO_FIN, financeiro__C4=0.01, financeiro__J3=_DEPOIS), False),
     (dict(_ZERO_FIN, financeiro__M4=10), False),                                    # executado e não pago
     (dict(_ZERO_FIN, CICLO_EM_EXECUCAO__D5=_CORTE, CICLO_EM_EXECUCAO__A13="1", CICLO_EM_EXECUCAO__C13=1000000), True),
-    (dict(_ZERO_FIN, CICLO_EM_EXECUCAO__D5=_CORTE, CICLO_EM_EXECUCAO__A13="1", CICLO_EM_EXECUCAO__C13=999999), False),
     (_ZERO_PCS, True),
     (dict(_ZERO_PCS, cobertura_temporal__B15=None), False),
     (dict(_ZERO_PCS, cobertura_temporal__B15=date(2026, 12, 6)), False),
@@ -171,6 +170,25 @@ def test_consumo_zero_so_com_prova_expressa(dados, zero):
     assert r["homologada"] is True and r.get("ciclo_consumo_zero") == ("C4" if zero else None)
     r = ler_previa_base_formalizada(_wb(**dict(dados, MEMORIA_RESULTADOS__CH8=not zero)))
     assert r["homologada"] is False and r["divergencia"] == MOTIVOS["REVISAR"]
+
+
+@pytest.mark.parametrize("dados", [_ZERO_FIN, _ZERO_PCS, dict(_ZERO_PCS, cobertura_temporal__B15=None)])
+@pytest.mark.parametrize("d5, posicao", [(_CORTE, 999999), (_CORTE, None), (date(2026, 11, 30), 1000000)])
+def test_sem_consumo_no_ciclo_a_posicao_tem_de_ser_a_elegivel(dados, d5, posicao):
+    """RP-13: a conferência dos PCs declara o zero, mas não explica a quantidade que falta."""
+    dados = dict(dados, MEMORIA_RESULTADOS__CH8=False, CICLO_EM_EXECUCAO__D5=d5,
+                 CICLO_EM_EXECUCAO__A13="1", CICLO_EM_EXECUCAO__C13=posicao)
+    for ch6, motivo in (("SALDO", "SALDO"), ("OK", "REVISAR")):
+        r = ler_previa_base_formalizada(_wb(ch6, **dados))
+        assert r["disponivel"] and not r["homologada"] and r["divergencia"] == MOTIVOS[motivo]
+        assert "ciclo_consumo_zero" not in r
+
+
+def test_com_consumo_no_ciclo_a_posicao_nao_e_comparada_com_a_elegivel():
+    r = ler_previa_base_formalizada(_wb(**dict(
+        _ZERO_PCS, itens_PC__B2=date(2026, 9, 1), itens_PC__C2="C4", itens_PC__D2=1,
+        CICLO_EM_EXECUCAO__D5=_CORTE, CICLO_EM_EXECUCAO__A13="1", CICLO_EM_EXECUCAO__C13=999999)))
+    assert r["homologada"] and r["divergencia"] is None
 
 
 def test_modelo_so_zera_o_retroativo_com_consumo_zero_comprovado():

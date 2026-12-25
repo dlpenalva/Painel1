@@ -56,6 +56,10 @@ def test_formulas_exigem_efeito_comprovado(origem):
         # reajuste próprio (fator anterior preservado); a guarda 12.6 de
         # efeito comprovado permanece integral.
         esperado = formula if origem == "template" else forma_retro_ciclo_1214(celula, formula)
+        ciclo = int(celula[1:]) - 10
+        if origem == "gerada" and ciclo:
+            # RP-13 (24/12/2026): zero comprovado no ciclo vigente (CH8) dá retroativo zero.
+            esperado = f'=IF(AND($CH$8=TRUE,$B$4="Financeiro",$T$20={ciclo}),0,{esperado[1:]})'
         assert mem[celula].value == esperado
         assert 'financeiro!$G$2:$G$73="Nao"' in formula
         assert "ISNUMBER(financeiro!$F$2:$F$73)" in formula
@@ -78,6 +82,8 @@ def test_migracao_aceita_12_5_e_12_6_v1_e_rejeita_formato_desconhecido():
         assert all(mem[c].value == f for c, f in _FORMULAS_RETRO_FINANCEIRO_126.items())
         assert mem["B15"].value == _FORMULA_B15_126 and mem["B44"].value == _FORMULA_B44_126
     wb = load_workbook(io.BytesIO(obter_coleta_oficial_bytes()))
+    for celula, formula in _FORMULAS_RETRO_FINANCEIRO_126.items():
+        wb["MEMORIA_RESULTADOS"][celula].value = formula  # a migração antecede a camada 12.43
     wb["MEMORIA_RESULTADOS"]["B44"].value = "=0"
     with pytest.raises(ValueError, match="B44"):
         _garantir_retro_zero_e_referencias_temporais(wb)

@@ -589,6 +589,8 @@ decidem separadamente e precisam coincidir. O resultado é preliminar quando:
 - `EXECUCAO`: a execução do ciclo, a partir do efeito, supera o valor elegível (Financeiro e PCs);
 - `SALDO`: no método Itens, a quantidade elegível menos o consumo do ciclo não é igual, em algum item,
   à posição física na data de corte, ou essa posição não foi informada (`MEMORIA_RESULTADOS!CL`);
+  no Financeiro e nos PCs, não há valor registrado no ciclo até o corte e a posição física informada
+  não é a própria quantidade elegível, mesmo com PCs de ciclos anteriores ou data de conferência;
 - `HISTORICO`: o histórico está completo e chega a outro valor;
 - `REVISAR`: Excel e Python não concordam.
 
