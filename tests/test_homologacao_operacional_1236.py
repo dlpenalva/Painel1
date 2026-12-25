@@ -100,13 +100,19 @@ def test_coleta_homologada(hm, lidos, nome):
         # VTA oficialmente bloqueado: nenhuma parcela intermediária vira resultado.
         assert r["MEMORIA_RESULTADOS!B26"] in (None, "")
         assert r["py.vta"] is None and r["py.bloq"] is True
+        assert r["py.vta_preliminar"] is None and r["py.cons_vta"] is None
         for c in ("C17", "C18", "C19", "C20", "C21"):
             assert r[f"RESULTADOS!{c}"] == indisponivel, c
     else:
-        for chave in ("MEMORIA_RESULTADOS!B26", "RESULTADOS!B9", "RESULTADOS!C20", "py.vta",
-                      "py.cons_vta"):
+        # RP-13: o mesmo valor homologado, no campo próprio da situação esperada.
+        preliminar = "preliminar" in esp
+        for chave in ("MEMORIA_RESULTADOS!B26", "RESULTADOS!B9", "RESULTADOS!C20",
+                      *(("py.vta_preliminar",) if preliminar else ("py.vta", "py.cons_vta"))):
             assert _igual(r[chave], esp["vta"]), (chave, r[chave])
+        if preliminar:
+            assert r["py.vta"] is None and r["py.cons_vta"] is None, (r["py.vta"], r["py.cons_vta"])
         assert r["py.bloq"] is False
+    _conferir_situacao_rp13(r, esp)
     if "retro" in esp:
         assert _igual(r["py.retro"], esp["retro"]) and _igual(r["RESULTADOS!C9"], esp["retro"])
     if "pos" in esp:
@@ -124,6 +130,22 @@ def test_coleta_homologada(hm, lidos, nome):
             # Cada parcela uma única vez: T25 = execução + saldo + adicional.
             t = {k: r[f"MEMORIA_RESULTADOS!{k}"] for k in ("T21", "T22", "T50", "T23", "T39")}
             assert _igual(round(sum(t.values()), 2), esp["vta"]), t
+
+
+def _conferir_situacao_rp13(r, esp):
+    """Uma única situação por Coleta, declarada em ESPERADOS; fora do oficial, sem documentos."""
+    if esp["vta"] is None:
+        situacao, excel, rotulo = "indisponível", "INDISPONIVEL", "VTA INDISPONÍVEL — BASE INSUFICIENTE"
+    elif "preliminar" in esp:
+        situacao, excel, rotulo = "preliminar", "PRELIMINAR", "VTA PRELIMINAR — NÃO VALIDADO"
+        assert r["RESULTADOS_DETALHE!B3"] == esp["preliminar"] and esp["preliminar"] in r["py.motivo"]
+    else:
+        situacao, excel, rotulo = "oficial", "OFICIAL", "VTA OFICIAL VALIDADO"
+    assert (r["MEMORIA_RESULTADOS!CH5"], r["py.situacao"]) == (excel, situacao), r["py.motivo"]
+    assert r["RESULTADOS!B8"] == r["py.rotulo"] == rotulo
+    assert r["py.gerador_recusa"] is (not r["py.formaliza"])
+    if situacao != "oficial":
+        assert r["py.motivo"] and r["py.formaliza"] is False and r["py.formalizacao_habilitada"] == []
 
 
 def test_pago_e_nao_pago_mesmo_vta(lidos):

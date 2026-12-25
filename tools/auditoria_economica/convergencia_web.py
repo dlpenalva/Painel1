@@ -12,8 +12,11 @@ página é executada no runtime real (streamlit.testing.v1.AppTest).
 
 Verificação SEMÂNTICA (cada campo da página pelo seu rótulo, contra a célula do Excel
 que o define; não basta o valor aparecer em algum lugar da página):
-  - cartão "Valor Total Atualizado — VTA" = RESULTADOS!B9 = MEMORIA_RESULTADOS!B26 =
-    Python; VTA fechado: o cartão não exibe valor monetário e o Python não emite VTA;
+  - cartão "Valor Total Atualizado — <situação>" = RESULTADOS!B9 = MEMORIA_RESULTADOS!B26 =
+    Python; VTA fechado: o cartão não exibe valor monetário e o Python não emite VTA.
+    RP-13 (12.43): a situação esperada (oficial, preliminar ou indisponível) é a declarada
+    em classificacao_esperada.py; há um só cartão, com o rótulo dela, e fora do oficial a
+    página mostra a justificativa;
   - cartão e métrica "Retroativo reconhecido" = RESULTADOS!C9 ("—" quando não há);
   - "Percentual acumulado" = RESULTADOS!F6; "Índice" = RESULTADOS!E6; "Ciclos analisados"
     = ciclos com parametros!A = "Sim";
@@ -171,9 +174,12 @@ def _fator_no_corte(x: dict, ciclo):
 
 
 def _semantica(campos: dict, x: dict, emitido: bool, consolidado: bool, texto: str,
-               anteriores: list[str]) -> list[str]:
+               anteriores: list[str], rotulo: str) -> list[str]:
     achados = []
-    vta = campos.get(f"cartao|{ROT_VTA}", [])
+    cartoes = [k for k in campos if k.startswith(f"cartao|{ROT_VTA}")]
+    if cartoes != [f"cartao|{rotulo}"]:
+        achados.append(f"cartões do VTA {cartoes} != {rotulo!r}")
+    vta = campos.get(f"cartao|{rotulo}", [])
     if emitido:
         alvo = "R$ " + _moeda(float(x["B26"]))
         if not vta or any(v != alvo for v in vta):
@@ -253,10 +259,20 @@ def _semantica(campos: dict, x: dict, emitido: bool, consolidado: bool, texto: s
     return achados
 
 
-def avaliar(caminho: Path) -> dict:
+def avaliar(caminho: Path, esperada: tuple[str, str | None] | None = None) -> dict:
     from streamlit.testing.v1 import AppTest
     from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
 
+    # Árvore anterior à 12.43 (CL8US_REPO, modo --comparar): sem RP-13, vale a regra antiga.
+    rp13 = (REPO / "_seguranca_documental.py").exists()
+    if rp13:
+        from openpyxl import load_workbook
+        from classificacao_esperada import (
+            OFICIAL, PRELIMINAR, ROTULO, classificacao_esperada, conferir_situacao, ler_situacao)
+        esperada = esperada or classificacao_esperada(caminho.name)
+        wb = load_workbook(caminho, read_only=True, data_only=True)
+        declarada = ler_situacao(wb)
+        wb.close()
     x = _excel(caminho)
     b26 = x["B26"]
     resultado, diagnostico = processar_coleta_oficial_runtime(caminho.read_bytes())
@@ -273,7 +289,15 @@ def avaliar(caminho: Path) -> dict:
     consolidado = any(m.label == "VTA pela referência compatível" for m in at.metric)
     vta_py = resultado.get("valor_atualizado_contrato")
     emitido = isinstance(b26, (int, float))
-    achados = []
+    achados, rotulo = [], ROT_VTA
+    if rp13:
+        from _seguranca_documental import situacao_vta
+        achados += conferir_situacao(declarada, resultado, esperada)
+        rotulo = f"Valor Total Atualizado — {ROTULO[esperada[0]]}"
+        if esperada[0] == PRELIMINAR:  # campo próprio; conferir_situacao já exige o oficial vazio
+            vta_py = resultado.get("vta_preliminar")
+        if esperada[0] != OFICIAL and _limpo(situacao_vta(resultado)["motivo"]) not in _limpo(texto):
+            achados.append("página sem a justificativa da situação do VTA")
     if at.exception:
         achados.append(f"exceção na página: {str(at.exception)[:200]}")
     if emitido:
@@ -285,9 +309,9 @@ def avaliar(caminho: Path) -> dict:
         if _VALOR_TOTAL.search(texto):
             achados.append("página exibe Valor Total Atualizado com VTA fechado")
     anteriores: list[str] = []
-    achados += _semantica(campos, x, emitido, consolidado, texto, anteriores)
+    achados += _semantica(campos, x, emitido, consolidado, texto, anteriores, rotulo)
     d35 = x["D35"]
-    return {"arquivo": caminho.name, "b26": b26, "py_vta": vta_py, "d35": d35,
+    return {"arquivo": caminho.name, "esperada": esperada[0] if rp13 else None, "b26": b26, "py_vta": vta_py, "d35": d35,
             "saldo_exibido": (True if isinstance(d35, (int, float)) and _moeda(float(d35)) in texto
                               else "consolidado na referência compatível" if consolidado else False),
             "achados": achados, "divergencias_anteriores": anteriores, "mapa": campos}
