@@ -444,8 +444,11 @@ ENVELOPES_1243 = {
     "B9": ('=IF(AND(NOT(ISNUMBER(VTA_FINAL)),ISNUMBER(MEMORIA_RESULTADOS!CH3)),MEMORIA_RESULTADOS!CH3,', ")"),
     "B20": (f'=IF({_CH5}="OFICIAL",', f',IF({_CH5}="PRELIMINAR","(=) VTA preliminar, não validado","(=) VTA indisponível"))'),
     "C12": ('=IF(OR(G6="BASE INSUFICIENTE",G6="CONFERIR",G6="PENDENTE DE CONFIRMAÇÃO"),G6,', ")"),
-    "C13": (_PRECO + 'IF(AND(AND(MEMORIA_RESULTADOS!$BQ$24,MEMORIA_RESULTADOS!$BQ$29="BQ"),G6<>"REVISE"),'
-            'MEMORIA_RESULTADOS!$BQ$33&" Veja as parcelas no quadro de conferência (linha 85).",', "))"),
+    # PD-5: os alertas de MEMORIA_RESULTADOS!CH22 abrem C13 em qualquer situação.
+    "C13": ("=MEMORIA_RESULTADOS!$CH$22&(" + _PRECO[1:] + 'IF(AND(AND(MEMORIA_RESULTADOS!$BQ$24,MEMORIA_RESULTADOS!$BQ$29="BQ"),G6<>"REVISE"),'
+            'MEMORIA_RESULTADOS!$BQ$33&" Veja as parcelas no quadro de conferência (linha 85).",', ")))"),
+    # RP-13: a nota de D32 termina com o aviso da posição física (CH20).
+    "D32": ("=", "&MEMORIA_RESULTADOS!$CH$20"),
     "D27": (f'=IF({_CH5}="OFICIAL",', f',IF({_CH5}="PRELIMINAR","Valor preliminar, não validado. Confira a situação '
             'da apuração.","VTA indisponível. Faltam informações para o cálculo."))'),
 }

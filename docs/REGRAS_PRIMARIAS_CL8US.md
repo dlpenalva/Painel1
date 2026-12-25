@@ -704,3 +704,8 @@ consumo físico não prova a falta de PC; por isso os PCs exigem a data de confe
 No Termo e no Saneador, a composição desta modalidade é base, impacto e movimentos.
 
 Testes: `tests/test_incremental_homologado_1243.py` e `tests/test_integracao_vta_1243.py`.
+
+**Cobertura do gate LibreOffice (12.43): 516 → 674 casos.** A RP-13 acrescentou dois testes em cada
+um dos 79 cenários: classificação do VTA e exigência de VTA oficial nos documentos (2 × 79 = 158).
+Nenhum caso anterior foi removido. A guarda exige exatamente 674 casos, sem falhas nem erros, e só
+admite os skips `AD_acr_fin` e `AD_sup_fin` de `test_composicao_resultados_fecha_com_vta`.

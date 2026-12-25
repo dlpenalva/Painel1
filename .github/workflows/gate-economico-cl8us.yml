@@ -112,7 +112,9 @@ jobs:
           # (E6N_AD_novo_itens_sem_posicao e EPE_N_dois_pendentes_pc): 426 -> 505.
           # Fechamento definitivo 12.37: data do rótulo do saldo (RESULTADOS!F8) pelo
           # horizonte do valor em 11 cenários (Itens sem posição e controles): 505 -> 516.
-          assert len(cases) == 516, f'Cobertura inesperada: {len(cases)}'
+          # 12.43 (RP-13): dois testes novos nos 79 cenários, classificação do VTA e documentos
+          # que exigem VTA oficial (2 x 79 = 158): 516 -> 674 (nenhum removido).
+          assert len(cases) == 674, f'Cobertura inesperada: {len(cases)}'
           assert all(c.find('failure') is None and c.find('error') is None for c in cases)
           permitidos = {f'test_composicao_resultados_fecha_com_vta[{id}]' for id in ('AD_acr_fin','AD_sup_fin')}
           pulados = {c.get('name') for c in cases if c.find('skipped') is not None}
