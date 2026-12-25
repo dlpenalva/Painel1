@@ -148,6 +148,8 @@ def instalar(wb):
     rs["C13"] = (f'=IF(AND({cond},G6<>"REVISE"),MEMORIA_RESULTADOS!$BQ$33&" Veja as parcelas no quadro de conferência (linha 85).",'
                  + rs["C13"].value[1:] + ')')
     _situacao_vta(m, rs)
+    from _mesma_base_1243 import instalar as comparar_na_mesma_base
+    comparar_na_mesma_base(wb)
     link = rs["B14"]
     link.value = "Ver conferência física e financeira ↓"
     from openpyxl.worksheet.hyperlink import Hyperlink

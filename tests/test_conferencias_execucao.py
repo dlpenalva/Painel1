@@ -112,6 +112,12 @@ def test_template_runtime_e_layout():
         if n == 4:
             assert 'Sem historico quantitativo suficiente' in f
             continue
+        if n:
+            # 12.43: quantidade executada ao preço pago; N/P/R já trazem o reajuste em apuração.
+            qtd = {'N': 'M', 'P': 'O', 'R': 'Q'}[col]
+            assert (f'SUMPRODUCT(--(itens_Remanesc!$A$2:$A$201<>""),itens_Remanesc!${qtd}$2:${qtd}$201,'
+                    'itens_Remanesc!$C$2:$C$201)') in f
+            continue
         assert f'SUMIF(itens_Remanesc!$A$2:$A$201,"<>",itens_Remanesc!${col}$2:${col}$201)' in f
     assert 'VTA_FINAL<MEMORIA_RESULTADOS!B20' in after['RESULTADOS']['D27'].value
     assert 'MEMORIA_RESULTADOS!$W$52' in after['RESULTADOS_DETALHE']['B3'].value

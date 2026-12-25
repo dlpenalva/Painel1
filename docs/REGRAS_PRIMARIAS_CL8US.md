@@ -547,6 +547,20 @@ já calculada, em qualquer ciclo ou método, precede `ESTIMADO`. A estimativa se
 do saldo não rebaixa a identidade integral provada até o corte. Zero explícito em todas
 as competências do ciclo comprova execução zero, sem segunda declaração.
 
+**Mesma base de comparação.** Uma conferência só aponta diferença entre grandezas iguais:
+
+- *Financeiro, ciclos encerrados:* a quantidade executada é avaliada ao preço em que o ciclo
+  foi pago (original mais os reajustes já concedidos). O reajuste em apuração não é diferença
+  de execução. Item incluído por aditivo não tem execução antes de existir.
+- *Financeiro, ciclo vigente:* a posição física no corte encerra o período. Sem ela, ou sem a
+  abertura do ciclo, continua `BASE INSUFICIENTE`.
+- *Itens:* a abertura do ciclo não é comparada com o saldo no corte. Vale a prova item a item
+  entre a posição física no corte e o consumo declarado. Sem posição, nada muda.
+- *PCs:* a abertura é avaliada com cada quantidade ao seu preço, antes e depois do efeito.
+
+Diferença de R$ 0,01 continua a impedir. Fórmulas em `_mesma_base_1243.py`; testes em
+`tests/test_mesma_base_1243.py`.
+
 **Financeiro.** O preenchimento comum é só a coluna C. M:P é opcional e só fica
 amarelo quando usado. A coluna L diz o que conferir em cada linha. Vazio não é zero.
 Fórmulas protegidas sem senha; entradas livres.

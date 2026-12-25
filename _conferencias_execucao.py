@@ -222,6 +222,9 @@ def conferir_workbook(wb, justificativas=None):
         fisicos = [wb['itens_Remanesc'][f'{col}{r}'].value for r in itens]
         financeiro = round(sum(pagos),2) if pagos else None
         fisico = round(sum(fisicos),2) if n < 4 and fisicos and all(number(v) for v in fisicos) else None
+        if n < 4 and wb['MEMORIA_RESULTADOS']['CH13'].value == 'MESMA_BASE_DE_PRECO':
+            from _mesma_base_1243 import execucao_ao_preco_pago, execucao_c0
+            fisico = execucao_ao_preco_pago(wb, n) if n else execucao_c0(wb)
         metodo = wb['MEMORIA_RESULTADOS']['B4'].value
         vigente = str(wb['CONTROLE']['B2'].value or '').upper()
         aplicavel = metodo=='Financeiro' and ciclo<=vigente
@@ -231,6 +234,12 @@ def conferir_workbook(wb, justificativas=None):
         if (m["BQ27"].value == "CONFERENCIA_FISCAL_C1" and n in (0,1)
                 and (m["BQ28"].value is True or m["BQ24"].value is True) and (not b or pp != pf)):
             status = "COMPARAÇÃO NÃO APLICÁVEL"
+        if (m["CH13"].value == "MESMA_BASE_DE_PRECO" and n and m["T20"].value == n
+                and m["BD2"].value == "ATUAL" and m["BD8"].value is True
+                and m["BT2"].value is not True and m["CG2"].value is not True):
+            # Ciclo vigente: a posição física no corte encerra o período (RESULTADOS_DETALHE!E77).
+            fisico = round(sum(v for (v,) in m["BE2:BE200"] for v in (v.value,) if number(v)), 2)
+            status = "VALIDADO" if financeiro is not None and round(fisico-financeiro,2)==0 else "CONFERIR"
         registros.append(dict(ciclo=ciclo,financeiro=financeiro,fisico=fisico,
             diferenca=round(fisico-financeiro,2) if fisico is not None and financeiro is not None else None,
             periodo_financeiro=pf,periodo_fisico=pp,completo=completo,
