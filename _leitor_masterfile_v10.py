@@ -4580,6 +4580,8 @@ def ler_masterfile_v10(
         res["conferencia_economica"] = conferir_consumo_execucao(wb)
         from _conferencia_mr_1243 import situar_conferencia
         situar_conferencia(wb, res)
+        from _posicao_fisica_1243 import situar_posicao_fisica
+        situar_posicao_fisica(wb, res)
 
     # RFC Motor de Reconciliacao: camada paralela por ciclo, com decisoes
     # manuais vigentes carregadas do log apartado (JSONL por hash da entrada).

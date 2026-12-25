@@ -515,7 +515,8 @@ método ainda em `SELECIONE AQUI`; a Web pede a seleção em `CONTROLE!B1` em ve
   do VTA ou na execução de um período; `ESTIMADO` indica saldo estimado dentro do VTA. As
   duas atingem o próprio VTA. `BASE INSUFICIENTE` também impede, com uma única exceção:
   quando execução e saldo físico recompõem o contrato, ao centavo e até o corte, a falta de
-  base de um período isolado é complementar.
+  base de um período isolado é complementar. Desde 25/12/2026, a exceção alcança também a
+  ausência da abertura do ciclo vigente no Financeiro (ver adiante).
 - *Pendência complementar:* ressalva, comparação não aplicável ou campo alheio ao VTA não
   impede a formalização de um VTA validado.
 - *Análise:* Sumário, Saneador e Relatório continuam disponíveis e identificam o valor
@@ -552,14 +553,52 @@ as competências do ciclo comprova execução zero, sem segunda declaração.
 - *Financeiro, ciclos encerrados:* a quantidade executada é avaliada ao preço em que o ciclo
   foi pago (original mais os reajustes já concedidos). O reajuste em apuração não é diferença
   de execução. Item incluído por aditivo não tem execução antes de existir.
-- *Financeiro, ciclo vigente:* a posição física no corte encerra o período. Sem ela, ou sem a
-  abertura do ciclo, continua `BASE INSUFICIENTE`.
+- *Financeiro, ciclo vigente:* a posição física no corte encerra o período. Sem ela, continua
+  `BASE INSUFICIENTE`. Sem a abertura do ciclo, vale a regra a seguir.
 - *Itens:* a abertura do ciclo não é comparada com o saldo no corte. Vale a prova item a item
   entre a posição física no corte e o consumo declarado. Sem posição, nada muda.
 - *PCs:* a abertura é avaliada com cada quantidade ao seu preço, antes e depois do efeito.
 
 Diferença de R$ 0,01 continua a impedir. Fórmulas em `_mesma_base_1243.py`; testes em
 `tests/test_mesma_base_1243.py`.
+
+**Financeiro sem a abertura do ciclo vigente (decisão de 25/12/2026).** A abertura só separa o
+ciclo vigente do anterior. O VTA pode ser oficial sem ela quando os dois ciclos, em conjunto,
+fecham ao centavo até o corte: contratado menos posição física, ao preço original, igual ao total
+pago. São exigidos, ao mesmo tempo:
+
+- C2, C3 ou C4 vigente, com os ciclos anteriores conferidos um a um;
+- posição física de todos os itens na data de corte e preço original de todos eles;
+- cobertura financeira comprovada até o corte (`BT3`) e retroativo validado;
+- nenhum reajuste já concedido no preço pago, nenhum aditivo, ajuste manual ou lançamento em M:P.
+
+Fora disso, a abertura é indispensável para separar preços ou quantidades e o VTA continua
+preliminar. Diferença de R$ 0,01 é `CONFERIR`. A abertura não é estimada nem preenchida: C3 e C4
+aparecem como `COMPARAÇÃO NÃO APLICÁVEL`, com o aviso de que foram conferidos em conjunto. Um
+pagamento lançado no ciclo errado, entre os dois, não é percebido por essa prova. Em C1, a
+fotografia continua exigida.
+
+**PCs e posição física (decisão de 25/12/2026).** PC emitido não prova consumo nem pagamento. Com
+posição física informada, os PCs do ciclo vigente são comparados com o consumo físico do mesmo
+período (da fotografia de abertura até a data da posição), ao preço pago e com os aditivos do
+período. A tolerância é a da conferência de abertura (`BQ21`: meio centavo por item, mínimo de
+R$ 0,01).
+
+| Resultado | Situação |
+|---|---|
+| Período fecha | nada muda |
+| Período não fecha | `CONFERIR`: VTA preliminar e documentos bloqueados |
+| Sem a abertura do ciclo | `BASE INSUFICIENTE`; se o acumulado do contrato já diverge, `CONFERIR` |
+| Reajuste já concedido no meio do ciclo, sem preço único | não comparável; não impede, como na conferência de abertura |
+
+PC emitido depois da data da posição, ou antes da abertura e já consumido nela, pertence a outro
+período e não gera diferença. PC de um ciclo consumido no seguinte gera: ele entraria no VTA pelo PC
+e pelo consumo. A Coleta não registra a data de execução do PC. Por isso, PC emitido e ainda não executado no corte
+deixa o VTA preliminar: a diferença existe e a causa não é presumida. Sem posição física, o VTA já é
+preliminar (`ESTIMADO`). Na modalidade do último VTA formalizado valem as conferências próprias dela.
+
+Excel em `MEMORIA_RESULTADOS!CH14:CH20`; Python em `_posicao_fisica_1243.py`, a partir das entradas.
+Se discordarem, o VTA fica pendente. Testes em `tests/test_posicao_fisica_1243.py`.
 
 **Financeiro.** O preenchimento comum é só a coluna C. M:P é opcional e só fica
 amarelo quando usado. A coluna L diz o que conferir em cada linha. Vazio não é zero.

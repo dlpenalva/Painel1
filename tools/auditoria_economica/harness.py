@@ -45,9 +45,9 @@ CELULAS = {
     "MEMORIA_RESULTADOS": ["BF2", "BF3", "BF4", "BF5", "BF9", "BF10", "BF11", "B26", "B23", "B20", "B21", "B22", "B35", "C35", "D35", "T25", "T49", "AT2", "AT3", "AT4", "AT5",
                            "B15", "B16", "C15", "D15", "D20", "F20", "D33", "BB2", "AL2", "AL9", "AL11", "BA2", "BA3",
                            "BI2", "BI3", "BI4", "BI5", "BG2", "BG3", "C33",
-                           "E26", "W51", "B45", "BQ16"],  # selo e conferência econômica
-    "RESULTADOS_DETALHE": ["H8"],
-    "RESULTADOS": ["B9", "C9", "D9", "E9", "F9", "C17", "C18", "C19", "C20", "C23", "C27", "C12"],
+                           "E26", "W51", "B45", "BQ16", "CH5", "CH14", "CH19"],  # selo e conferência econômica
+    "RESULTADOS_DETALHE": ["B3", "H8"],
+    "RESULTADOS": ["B8", "B9", "C9", "D9", "E9", "F9", "C17", "C18", "C19", "C20", "C23", "C27", "C12"],
     "CICLO_EM_EXECUCAO": ["A9", "A11"],
 }
 
@@ -66,6 +66,7 @@ def ler(caminho):
         out["py.a3n"] = bool(mem.get("a3n_bloqueado"))
         out["py.fonte_saldo"] = (mem.get("saldo_consumidos_oficial") or {}).get("fonte")
         out["py.composicao"] = (r.get("composicao_vta") or {}).get("vta_composicao")
+        out["py.composicao_preliminar"] = (r.get("composicao_vta") or {}).get("vta_preliminar")
         out["py.status"] = (r.get("reconciliacao_xls_python") or {}).get("status_geral")
         out["py.selo"] = (r.get("status_resultados") or {}).get("vta")
         out["py.fotografias"] = r.get("fotografias_economicas") or {}  # R2 (12.37)
@@ -75,8 +76,22 @@ def ler(caminho):
         suf = ((r.get("suficiencia_resultados") or {}).get("resultados") or {}).get("saldo") or {}
         out["py.saldo_r11"] = suf.get("estado")
         out["py.saldo_elegivel"] = saldo_elegivel_da_apuracao(r).get("valor")
+        # RP-13 (12.43): valor preliminar em campo próprio, classificação e segurança documental.
+        from _seguranca_documental import (DOCUMENTOS_FORMALIZACAO, VtaNaoOficialError,
+                                           exigir_vta_oficial, rotulo_situacao_vta, situacao_vta)
+        situacao = situacao_vta(r)
+        out["py.vta_preliminar"] = r.get("vta_preliminar")
+        out["py.situacao"], out["py.formaliza"] = situacao["situacao"], situacao["formaliza"]
+        out["py.motivo"], out["py.rotulo"] = situacao["motivo"], rotulo_situacao_vta(r)
+        try:
+            exigir_vta_oficial(r)
+            out["py.gerador_recusa"] = False
+        except VtaNaoOficialError:
+            out["py.gerador_recusa"] = True
         docs = (r.get("capacidades") or {}).get("documentos") or {}
         out["py.adequacao_habilitada"] = bool((docs.get("adequacao_orcamentaria") or {}).get("habilitado"))
+        out["py.formalizacao_habilitada"] = [d for d in DOCUMENTOS_FORMALIZACAO
+                                             if (docs.get(d) or {}).get("habilitado")]
     except Exception as e:  # bloqueio do upload é resultado válido (fail-closed)
         out["py.erro"] = f"{type(e).__name__}: {str(e)[:200]}"
     return out

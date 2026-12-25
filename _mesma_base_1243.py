@@ -90,12 +90,10 @@ def instalar(wb):
         f'IFERROR(LEFT({_M}$F$36,10)="DIVERGENTE",{_M}$BI$13=TRUE)),"VALIDADO","REVISE")'))
 
 
-def execucao_ao_preco_pago(wb, ciclo):
-    """Espelho independente de C74:C76; None sem base comparável."""
-    p, ir = wb["parametros"], wb["itens_Remanesc"]
-    pc = wb["posicao_contratual"] if "posicao_contratual" in wb.sheetnames else None
-    numero = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
-    fator, abertura = 1.0, p.cell(ciclo + 2, 9).value
+def fator_concedido(wb, ciclo):
+    """Reajustes já concedidos no preço pago em todo o ciclo; None sem preço único."""
+    p, fator = wb["parametros"], 1.0
+    abertura = p.cell(ciclo + 2, 9).value
     for k in range(1, ciclo + 1):
         situacao, pct, efeito = (p.cell(k + 2, c).value for c in (1, 5, 8))
         if situacao == "Sim" or (situacao in ("Nao", "Não") and pct == 0):
@@ -105,6 +103,17 @@ def execucao_ao_preco_pago(wb, ciclo):
                 or "PRECLUSO" in str(p.cell(k + 2, 7).value or "").upper()):
             return None
         fator *= 1 + pct
+    return fator
+
+
+def execucao_ao_preco_pago(wb, ciclo):
+    """Espelho independente de C74:C76; None sem base comparável."""
+    ir = wb["itens_Remanesc"]
+    pc = wb["posicao_contratual"] if "posicao_contratual" in wb.sheetnames else None
+    numero = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    fator = fator_concedido(wb, ciclo)
+    if fator is None:
+        return None
     total = 0.0
     for r in range(2, 202):
         if ir.cell(r, 1).value in (None, ""):

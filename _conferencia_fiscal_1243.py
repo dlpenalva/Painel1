@@ -150,6 +150,8 @@ def instalar(wb):
     _situacao_vta(m, rs)
     from _mesma_base_1243 import instalar as comparar_na_mesma_base
     comparar_na_mesma_base(wb)
+    from _posicao_fisica_1243 import instalar as conferir_posicao
+    conferir_posicao(wb)
     link = rs["B14"]
     link.value = "Ver conferência física e financeira ↓"
     from openpyxl.worksheet.hyperlink import Hyperlink

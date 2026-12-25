@@ -12,6 +12,10 @@ DEVEM falhar fechado; os casos de saldo zero informado NÃO podem ser
 bloqueados pela trava de ausência. O retroativo (Financeiro/PCs) deve
 coincidir com o oráculo (preserva E5) e nenhum VTA Financeiro emitido pode
 divergir do oráculo (preserva E2).
+
+12.43 (RP-13): quatro verificações separadas. O valor é sempre conferido com o mesmo
+oráculo; a base, a classificação e a trava dos documentos têm testes próprios. Só os
+casos de PRELIMINARES podem sair sem VTA oficial, e cada um pelo motivo declarado.
 """
 from __future__ import annotations
 
@@ -299,6 +303,25 @@ CASOS = {
 }
 
 
+# RP-13: valor igual ao do oráculo, mas falta evidência para ser oficial.
+# cid: (status em RESULTADOS!G6, regra que impede a validação)
+_ESTIMADO = ("ESTIMADO", "RP-13, situações que não autorizam: o saldo dentro do VTA é estimado, sem "
+                         "posição física na data de corte")
+_RETROATIVO = ("REVISE", "RP-13, autorização expressa: item incluído por aditivo sem execução posterior, "
+                         "retroativo sem validação (RESULTADOS_DETALHE!H14)")
+PRELIMINARES = {
+    "V2_pc_so_abertura": _ESTIMADO,
+    "PE_S9_pc_abertura": _ESTIMADO,
+    "E3R_S3_pc_abertura": _ESTIMADO,
+    "E3R_S3_pc_abertura_acrescimo_antes_do_efeito": _ESTIMADO,
+    "E3R_S3_pc_abertura_supressao_apos_efeito": _ESTIMADO,
+    "A3_sem_posicao": ("REVISE", "RP-13, mesma base de comparação (Itens): sem posição física no corte, o "
+                                 "saldo deriva do consumo declarado e não tem prova (RESULTADOS_DETALHE!H24)"),
+    "E6_AD_novo_sem_execucao_posterior_fin": _RETROATIVO,
+    "E6_AD_novo_sem_execucao_posterior_pc": _RETROATIVO,
+}
+
+
 @pytest.fixture(scope="module")
 def resultados():
     from harness import RUNS, coleta_base, ler, recalcular
@@ -335,6 +358,14 @@ def _fechado(r):
     return r["MEMORIA_RESULTADOS!B26"] in (None, "") and r.get("py.vta") is None
 
 
+def _vta_py(r, cid):
+    """Valor calculado pelo Python. Só os casos de PRELIMINARES são lidos no campo preliminar."""
+    if cid in PRELIMINARES:
+        assert r.get("py.vta") is None, (cid, "preliminar em campo oficial", r.get("py.vta"))
+        return r.get("py.vta_preliminar")
+    return r.get("py.vta")
+
+
 def _igual(v, esp):
     return v not in (None, "") and abs(D(str(v)) - esp) <= C
 
@@ -353,7 +384,11 @@ def test_fotografias_demonstrativas_convergem_ou_nao_sao_apresentadas(resultados
         return
     assert f["converge_com_vta_oficial"] and not f["divergencias_excel_python"], (cid, f)
     b26 = D(str(r["MEMORIA_RESULTADOS!B26"]))
-    assert abs(D(str(f["vta_oficial"])) - b26) <= C, (cid, f["vta_oficial"], b26)
+    vta = f["vta_oficial"]
+    if cid in PRELIMINARES:  # a demonstração não apresenta como oficial o que não é
+        assert vta is None, (cid, vta)
+        vta = f["vta_preliminar"]
+    assert abs(D(str(vta)) - b26) <= C, (cid, vta, b26)
     oficiais = [x for x in f["referencias"] if x.get("oficial")]
     assert len(oficiais) == 1 and abs(D(str(oficiais[0]["vta_demonstrativo"])) - b26) <= C, (cid, oficiais)
 
@@ -363,7 +398,7 @@ def test_vta_oraculo_ou_falha_fechada(resultados, cid):
     nome, idx, _, expectativa = CASOS[cid]
     r, w = resultados[cid]
     esp = _esperado(w, idx)
-    emitido = _igual(r["MEMORIA_RESULTADOS!B26"], esp) and _igual(r.get("py.vta"), esp)
+    emitido = _igual(r["MEMORIA_RESULTADOS!B26"], esp) and _igual(_vta_py(r, cid), esp)
     if expectativa == "fechado":
         assert _fechado(r), (cid, r["MEMORIA_RESULTADOS!B26"], r.get("py.vta"))
         if cid.startswith("E"):  # travas 12.33; A1N fecha pela prova BD2
@@ -373,13 +408,42 @@ def test_vta_oraculo_ou_falha_fechada(resultados, cid):
     elif expectativa == "saldo_derivado":
         from oraculo import vta_itens_saldo_derivado
         esp = vta_itens_saldo_derivado(w)
-        derivado = _igual(r["MEMORIA_RESULTADOS!B26"], esp) and _igual(r.get("py.vta"), esp)
+        derivado = _igual(r["MEMORIA_RESULTADOS!B26"], esp) and _igual(_vta_py(r, cid), esp)
         assert derivado, (cid, esp, r["MEMORIA_RESULTADOS!B26"], r.get("py.vta"))
     else:
         assert emitido or _fechado(r), (cid, esp, r["MEMORIA_RESULTADOS!B26"], r.get("py.vta"))
     # Saldo informado como zero nunca é tratado como ausência.
     if cid.startswith("Z"):
         assert r.get("MEMORIA_RESULTADOS!BF2") == "OK"
+
+
+# ------------------------------------------- 12.43 (RP-13) — classificação e documentos
+@pytest.mark.parametrize("cid", list(CASOS))
+def test_classificacao_do_vta_conforme_a_rp13(resultados, cid):
+    """Suficiência e classificação, sem olhar o valor: cada caso tem uma única situação válida."""
+    r, _ = resultados[cid]
+    excel, status = r["MEMORIA_RESULTADOS!CH5"], r["RESULTADOS_DETALHE!B3"]
+    if cid in PRELIMINARES:
+        esperado, regra = PRELIMINARES[cid]
+        assert (excel, r["py.situacao"]) == ("PRELIMINAR", "preliminar"), (cid, excel, r["py.situacao"])
+        assert status == esperado, (cid, status, regra)
+        assert r["py.motivo"], cid
+    elif _fechado(r):
+        assert CASOS[cid][3] in ("fechado", "oraculo_ou_fechado"), cid
+        assert excel != "OFICIAL" and r["py.situacao"] != "oficial", (cid, excel, r["py.situacao"])
+    else:
+        assert (excel, r["py.situacao"]) == ("OFICIAL", "oficial"), (cid, excel, status, r["py.motivo"])
+    assert r["RESULTADOS!B8"] == r["py.rotulo"], (cid, r["RESULTADOS!B8"], r["py.rotulo"])
+
+
+@pytest.mark.parametrize("cid", list(CASOS))
+def test_documentos_de_formalizacao_exigem_vta_oficial(resultados, cid):
+    """Termo de Apostila, minuta e extrato do DOU: a tela e o gerador recusam sem VTA oficial."""
+    r, _ = resultados[cid]
+    assert r["py.gerador_recusa"] is (not r["py.formaliza"]), cid
+    if r["py.situacao"] != "oficial":
+        assert r["py.formaliza"] is False and r["py.vta"] is None, cid
+        assert r["py.formalizacao_habilitada"] == [], (cid, r["py.formalizacao_habilitada"])
 
 
 @pytest.mark.parametrize("cid", [c for c, v in CASOS.items() if v[1] in (FIN, PC) and (v[3] != "fechado" or c.startswith("E1_"))])
@@ -484,7 +548,11 @@ def test_a3_fontes_validas_convergem_sem_bloqueio_a3n(resultados, cid):
     assert _igual(r["MEMORIA_RESULTADOS!D35"],esperado)
     assert _igual(r.get("py.saldo"),esperado)
     assert r.get("py.fonte_saldo") == ("consumo_declarado" if derivado else "posicao_medida")
-    assert _igual(r.get("py.composicao"),D(str(r.get("py.vta"))))
+    composicao = r.get("py.composicao")
+    if cid in PRELIMINARES:
+        assert composicao is None, (cid, composicao)
+        composicao = r.get("py.composicao_preliminar")
+    assert _igual(composicao,D(str(_vta_py(r, cid))))
 
 
 
@@ -532,7 +600,8 @@ def test_e3_posicao_e_abertura_convergem(resultados):
     a, _ = resultados["E3R_S3_pc_posicao"]
     b, _ = resultados["E3R_S3_pc_abertura"]
     assert a["MEMORIA_RESULTADOS!B26"] == b["MEMORIA_RESULTADOS!B26"]
-    assert a["py.vta"] == b["py.vta"]
+    # O valor é o mesmo; a prova não: sem posição no corte, a abertura só dá valor preliminar.
+    assert a["py.vta"] == _vta_py(b, "E3R_S3_pc_abertura")
 
 
 @pytest.mark.parametrize("cid", [c for c in CASOS if c.startswith("E3R_")])
@@ -544,7 +613,7 @@ def test_e3_saldo_documental_converge(resultados, cid):
     from oraculo import q2
     r, w = resultados[cid]
     assert _igual(r.get("py.saldo"), D(str(r["MEMORIA_RESULTADOS!D35"])))
-    assert _igual(D(str(r["py.vta"])) - D(str(r["py.saldo"])),
+    assert _igual(D(str(_vta_py(r, cid))) - D(str(r["py.saldo"])),
                   D(str(r["MEMORIA_RESULTADOS!B26"])) - D(str(r["MEMORIA_RESULTADOS!D35"])))
     if r["MEMORIA_RESULTADOS!T49"] == 1:
         return
