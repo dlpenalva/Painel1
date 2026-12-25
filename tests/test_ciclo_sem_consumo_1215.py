@@ -139,7 +139,16 @@ def test_lo_declarar_nao_equivale_a_digitar_a_referencia(tmp_path, nome, idx):
     a, b = ler(nao), ler(digitado)
     assert a == b
     assert a["MEMORIA_RESULTADOS!B26"] not in (None, "")
-    assert a["py.vta"] == pytest.approx(a["MEMORIA_RESULTADOS!B26"], abs=0.005)
+    # RP-13 (12.43): o valor continua exato, mas sem execução no C4 o retroativo do ciclo não
+    # tem base (H14 = REVISE, como na produção). "Não" só comprova zero na modalidade do último
+    # VTA formalizado; aqui o VTA é preliminar, em campo próprio, e não libera documentos.
+    assert a["py.vta_preliminar"] == pytest.approx(a["MEMORIA_RESULTADOS!B26"], abs=0.005)
+    assert a["py.vta"] is None and a["py.composicao"] is None
+    assert a["RESULTADOS_DETALHE!B3"] == "REVISE" and "REVISE" in a["py.motivo"]
+    assert (a["MEMORIA_RESULTADOS!CH5"], a["py.situacao"]) == ("PRELIMINAR", "preliminar")
+    assert a["RESULTADOS!B8"] == a["py.rotulo"]
+    assert a["py.gerador_recusa"] is True and a["py.formaliza"] is False
+    assert a["py.formalizacao_habilitada"] == []
 
 
 def test_sem_consumo_python_independente_de_status_xls():
