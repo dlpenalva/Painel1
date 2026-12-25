@@ -290,6 +290,13 @@ CENARIOS = {
     "c4_itens_supressao": (lambda: _itens(CONTROLE__G19=-1000.25), OFICIAL, 1093999.75, True, ""),
     "c4_pcs_historico_igual": (_pcs, OFICIAL, 1095000, True, ""),
     "c4_pcs_historico_diverge": (lambda: _pcs(c3=1592), PRELIMINAR, 1095000, False, "histórico completo"),
+    # PD-5: a base informada já contém o reajuste em apuração (R$ 15.000,00 seriam somados de novo).
+    "c4_dup_teto": (lambda: _c4_incremental(CONTROLE__G8=1115000), PRELIMINAR, 1130000, False, "duplicidade"),
+    "c4_dup_pcs_historico": (lambda: _pcs(CONTROLE__G8=1095000), PRELIMINAR, 1110000, False, "duplicidade"),
+    "c4_itens_dup_historico": (
+        lambda: _itens(historico=True, CONTROLE__G8=1095000), PRELIMINAR, 1110000, False, "duplicidade"),
+    "c4_dup_declarada": (
+        lambda: _pcs(historico=False, CONTROLE__G8=1095000, CONTROLE__G15="Não"), INDISPONIVEL, None, False, ""),
     "preco_ausente": (lambda: _sem_preco(None), INDISPONIVEL, None, False, "sem preço unitário"),
     "preco_em_texto": (lambda: _sem_preco("dez"), INDISPONIVEL, None, False, "sem preço unitário"),
     "preco_zero_digitado": (lambda: _sem_preco(0), PRELIMINAR, 1000, False, "diferença"),

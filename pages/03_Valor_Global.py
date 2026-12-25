@@ -5597,6 +5597,8 @@ def render_resultado_consolidado(resultado, diagnostico):
                     ),
                 )
 
+        for alerta in resultado.get("alertas_economicos") or []:
+            st.warning(alerta)
         _render_conferencia_economica(consolidado.get("conferencia_economica")
                                       or resultado.get("conferencia_economica"))
         st.markdown('<div class="resultado-divisor"></div>', unsafe_allow_html=True)

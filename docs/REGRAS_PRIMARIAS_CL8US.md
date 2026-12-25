@@ -58,6 +58,14 @@ elemento indispensável. Conferência auxiliar indisponível não bloqueia o que
 mecanismo admitido já provou, e não aparece como falha ao lado de uma aprovação.
 A mensagem diz o que ocorreu, onde, o que conferir e o que continua disponível.
 
+## PD-5 — Proibição de duplicidade econômica (decisão expressa, 25/12/2026)
+
+Nada pode ser contado duas vezes: reajuste, preço unitário, aditivo, retroativo, pagamento, execução
+ou saldo. Qualquer indício ou insegurança de duplicidade gera alerta explícito, com o valor quando ele
+é determinável. Risco relevante não esclarecido impede o VTA oficial e a formalização. A declaração
+do fiscal não supera evidência concreta. Quando os dados não permitem detectar uma duplicidade, o
+alerta diz isso: a ausência de indício não prova que ela não exista.
+
 # Parte B — Regras econômicas e de apuração
 
 ## RP-1 — Retroativo potencial dos Pedidos de Compra (12.36 / Coleta 12.17)
@@ -578,6 +586,10 @@ aparecem como `COMPARAÇÃO NÃO APLICÁVEL`, com o aviso de que foram conferido
 pagamento lançado no ciclo errado, entre os dois, não é percebido por essa prova. Em C1, a
 fotografia continua exigida.
 
+Sem a abertura, pagamento lançado no ciclo errado entre os dois não é detectável: o total não muda, mas
+o retroativo e o VTA podem mudar. A Coleta e a Web alertam e informam o efeito máximo: o maior total
+pago entre os dois ciclos × a maior diferença entre os fatores aplicáveis (`MEMORIA_RESULTADOS!CH21`).
+
 **PCs e posição física (decisão de 25/12/2026).** PC emitido não prova consumo nem pagamento. Com
 posição física informada, os PCs do ciclo vigente são comparados com o consumo físico do mesmo
 período (da fotografia de abertura até a data da posição), ao preço pago e com os aditivos do
@@ -589,6 +601,9 @@ R$ 0,01).
 | Período fecha | nada muda |
 | Período não fecha | `CONFERIR`: VTA preliminar e documentos bloqueados |
 | Sem a abertura do ciclo | `BASE INSUFICIENTE`; se o acumulado do contrato já diverge, `CONFERIR` |
+
+Sem a abertura, o valor preliminar é PCs até a data da posição + saldo físico, no Excel e na Web. Sem
+também a posição física, o VTA é indisponível: saldo ausente nunca vale zero.
 | Reajuste já concedido no meio do ciclo, sem preço único | não comparável; não impede, como na conferência de abertura |
 
 PC emitido depois da data da posição, ou antes da abertura e já consumido nela, pertence a outro
@@ -644,8 +659,19 @@ decidem separadamente e precisam coincidir. O resultado é preliminar quando:
   à posição física na data de corte, ou essa posição não foi informada (`MEMORIA_RESULTADOS!CL`);
   no Financeiro e nos PCs, não há valor registrado no ciclo até o corte e a posição física informada
   não é a própria quantidade elegível, mesmo com PCs de ciclos anteriores ou data de conferência;
+- `DUPLICIDADE` (PD-5): o último valor formalizado supera o contrato inteiro, com os acréscimos
+  registrados, ao maior preço anterior (folga de meio centavo por unidade, o arredondamento do preço);
+  ou o histórico completo é igual à própria base, isto é, o reajuste em apuração já está nela;
+- `ADITIVO` (PD-5): há valor em `CONTROLE!G19` e todos os aditivos registrados têm data igual ou
+  anterior à do último valor formalizado, que já deveria contê-los;
 - `HISTORICO`: o histórico está completo e chega a outro valor;
 - `REVISAR`: Excel e Python não concordam.
+
+A pergunta G15 exige que a base inclua os reajustes já formalizados e **não** inclua o que está em
+apuração; "Não" deixa o VTA indisponível. O teto é complementar: base abaixo dele não prova nada. Sem
+histórico, base repetida abaixo do teto é indistinguível de base correta; por isso a Coleta e a Web
+sempre mostram quanto seria contado duas vezes (`MEMORIA_RESULTADOS!CH22`). Aditivo registrado junto
+com valor em G19 sempre gera alerta, mesmo quando não impede.
 
 O histórico não é exigido. Só serve de conferência com o saldo do ciclo vigente demonstrado e, em
 todos os ciclos anteriores, cobertura financeira confirmada, Pedido de Compra ou consumo informado.

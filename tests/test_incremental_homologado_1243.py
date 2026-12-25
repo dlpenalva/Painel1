@@ -81,7 +81,7 @@ def test_coleta_anterior_sem_a_conferencia_continua_em_homologacao():
 def test_formula_cabe_no_excel_e_nao_exige_historico():
     f = formula_conferencia()
     assert len(f) < 8192 and f.isprintable() and f.count("(") == f.count(")")
-    assert f.endswith(')>0.005,"HISTORICO","OK"),"OK")))),"REVISAR")))')
+    assert f.endswith(')<=0.005,"DUPLICIDADE","HISTORICO"),"OK"),"OK")))))),"REVISAR")))')
 
 
 def test_termo_mostra_so_parcelas_que_somam_o_vta():

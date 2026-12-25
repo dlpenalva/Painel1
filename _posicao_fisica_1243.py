@@ -8,7 +8,7 @@ também impede, porque entraria no VTA duas vezes (pelo PC anterior e pelo consu
 Financeiro sem a abertura do ciclo vigente: a abertura só separa os dois últimos ciclos. Se os
 dois juntos fecham ao centavo até o corte, ela não é exigida. Nada é reconstruído.
 
-Nenhum valor do VTA muda. Excel (MEMORIA_RESULTADOS!CH14:CH20) e Python decidem separadamente.
+Nenhum valor do VTA muda. Excel (MEMORIA_RESULTADOS!CH14:CH22) e Python decidem separadamente.
 """
 from _mesma_base_1243 import MARCA, fator_concedido
 
@@ -18,6 +18,8 @@ MODO = "Último VTA formalizado"
 TITULO = "Conferência entre os Pedidos de Compra e a posição física"
 ORIENTACAO = ("Confira a posição física, os PCs não cadastrados ou duplicados e os PCs emitidos e ainda "
               "não executados na data da posição. A causa não é presumida.")
+SEM_DATA_EXECUCAO = ("A Coleta não registra a data de execução do PC, e PC não pago não comprova falta de execução: "
+                     "por isso o VTA continua preliminar.")
 FALTA = ("Sem a abertura do ciclo vigente, os PCs e a posição física não puderam ser conferidos na mesma "
          "base. Informe as quantidades da abertura em itens_Remanesc.")
 _COL_ABERTURA = {1: "E", 2: "G", 3: "I", 4: "K"}
@@ -41,6 +43,11 @@ def _formulas() -> dict:
                  f'-SUMPRODUCT({_POS},{_VU}),2)')
     fecha = lambda a, b: f'IF(AND(ISNUMBER({a}),ISNUMBER({b})),ABS(ROUND(N({a})-N({b}),2))<=$BQ$21,FALSE)'
     moeda = lambda x: f'"R$ "&TEXT({x},"#.##0,00")'
+    from _conferencia_incremental_1243 import formula_alerta_duplicidade
+    pago = lambda k: f'SUMIFS(financeiro!$C$2:$C$73,financeiro!$B$2:$B$73,"c"&({k}),financeiro!$A$2:$A$73,"<="&CONTROLE!$B$3)'
+    fator = lambda k: f"INDEX(parametros!$E$11:$E$15,{k})"
+    fatores = (f'{fator("$T$20")},{fator("$T$20+1")},IF(INDEX(parametros!$H$2:$H$6,$T$20)>'
+                         f'INDEX(parametros!$C$2:$C$6,$T$20),{fator("$T$20-1")},{fator("$T$20")})')
     par = lambda a, b: f'IF(ISNUMBER($CH$15),{a},{b})'
     return {
         # Financeiro sem a abertura do ciclo vigente (a de C1 segue a regra própria de C1).
@@ -60,9 +67,16 @@ def _formulas() -> dict:
                  f'IF(N($T$26)=0,"{SEM_BASE}",IF(AND(ISNUMBER($CH$17),NOT({fecha("$CH$18", "$CH$17")})),"{DIFERENCA}","{SEM_ABERTURA}"))))'),
         "CH20": (f'=IF($CH$19="{DIFERENCA}"," Pedidos de Compra até a data da posição: "&{moeda(par("$CH$16", "$CH$18"))}'
                  f'&"; consumo físico no mesmo período: "&{moeda(par("$CH$15", "$CH$17"))}&"; diferença: "'
-                 f'&{moeda("ABS(" + par("$CH$16-$CH$15", "$CH$18-$CH$17") + ")")}&". {ORIENTACAO}",'
+                 f'&{moeda("ABS(" + par("$CH$16-$CH$15", "$CH$18-$CH$17") + ")")}&". {ORIENTACAO}"&" {SEM_DATA_EXECUCAO}",'
                  f'IF($CH$19="{SEM_ABERTURA}"," {FALTA}",IF($CH$14="{OK}"," Sem a abertura de C"&$T$20&", C"&($T$20-1)&" e C"&$T$20&'
                  f'" foram conferidos em conjunto até a data de corte, ao centavo.","")))'),
+        # Efeito máximo de trocar pagamentos entre os dois ciclos: o maior total pago x a maior
+        # diferença entre fatores aplicáveis (o do ciclo anterior vale até o início do efeito).
+        "CH21": (f'=IF($CH$14<>"{OK}","",IFERROR(ROUND(MAX({pago("$T$20-1")},{pago("$T$20")})*'
+                 f'(MAX({fatores})-MIN({fatores})),2),""))'),
+        "CH22": (f'={formula_alerta_duplicidade()}&IF($CH$14="{OK}","ATENÇÃO AO CICLO DOS PAGAMENTOS: sem a abertura de C"&$T$20&'
+                 f'", não é possível confirmar se cada pagamento está em C"&($T$20-1)&" ou C"&$T$20&". Um lançamento no ciclo errado '
+                 f'não muda o total pago, "&"mas pode alterar o retroativo e o VTA"&IF(ISNUMBER($CH$21)," em até "&{moeda("$CH$21")},"")&". ","")'),
     }
 
 
@@ -70,7 +84,7 @@ def instalar(wb):
     m, d, rs = (wb[n] for n in ("MEMORIA_RESULTADOS", "RESULTADOS_DETALHE", "RESULTADOS"))
     formulas = _formulas()
     if any(m[c].value is not None for c in formulas):
-        raise ValueError("MEMORIA_RESULTADOS!CH14:CH20 ocupada.")
+        raise ValueError("MEMORIA_RESULTADOS!CH14:CH22 ocupada.")
     for celula, formula in formulas.items():
         m[celula] = formula
     # Os dois últimos ciclos não têm comparação isolada; o conjunto deles tem.
@@ -92,6 +106,13 @@ def instalar(wb):
     rs["D32"] = f'{rs["D32"].value}&{_M}$CH$20'
 
 
+def destacar_alertas(wb):
+    """Último passo da geração: os alertas da PD-5 e da RP-13 abrem RESULTADOS!C13 em qualquer situação."""
+    rs = wb["RESULTADOS"]
+    rs["C13"] = f'={_M}$CH$22&({rs["C13"].value[1:]})'
+    rs.row_dimensions[13].height = max(rs.row_dimensions[13].height or 0, 96)
+
+
 def _num(v):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
@@ -101,7 +122,7 @@ def _soma(valores) -> float:
 
 
 def conferir_posicao_fisica(wb) -> dict:
-    """Refaz a conferência com as entradas da Coleta; não lê CH14:CH20 para concluir."""
+    """Refaz a conferência com as entradas da Coleta; não lê CH14:CH22 para concluir."""
     from _conferencias_execucao import _data_celula as data, _moeda_br
     m, c, ce, p, ir = (wb[n] for n in ("MEMORIA_RESULTADOS", "CONTROLE", "CICLO_EM_EXECUCAO", "parametros", "itens_Remanesc"))
     metodo, ciclo = m["B4"].value, str(c["B2"].value or "")
@@ -204,6 +225,25 @@ def _saldo_pela_posicao(wb, leitura) -> dict | None:
             "valor_atualizado_vigente": round(atualizado, 2), "origem": "CICLO_EM_EXECUCAO"}
 
 
+def _alerta_do_ciclo_dos_pagamentos(wb) -> str:
+    """Sem a abertura, a troca de pagamentos entre os dois últimos ciclos não é detectável (RP-13)."""
+    from _conferencias_execucao import _data_celula as data, _moeda_br
+    p, f, corte = wb["parametros"], wb["financeiro"], data(wb["CONTROLE"]["B3"].value)
+    k = int(str(wb["CONTROLE"]["B2"].value)[1])
+    pagos = {k - 1: 0.0, k: 0.0}
+    for r in range(2, 74):
+        ciclo, quando, valor = str(f[f"B{r}"].value or "").lower(), data(f[f"A{r}"].value), _num(f[f"C{r}"].value)
+        if valor and quando and quando <= corte and ciclo in (f"c{k - 1}", f"c{k}"):
+            pagos[int(ciclo[1])] += valor
+    inicio, efeito = data(p.cell(k + 1, 3).value), data(p.cell(k + 1, 8).value)
+    ciclos = [k - 1, k] + ([k - 2] if inicio and efeito and efeito > inicio else [])
+    fatores = [_num(p.cell(11 + c, 5).value) for c in ciclos]
+    limite = ("" if None in fatores else
+              f" em até {_moeda_br(round(max(pagos.values()) * (max(fatores) - min(fatores)) + 1e-9, 2))}")
+    return (f"ATENÇÃO AO CICLO DOS PAGAMENTOS: sem a abertura de C{k}, não é possível confirmar se cada pagamento está em "
+            f"C{k - 1} ou C{k}. Um lançamento no ciclo errado não muda o total pago, mas pode alterar o retroativo e o VTA{limite}.")
+
+
 def situar_posicao_fisica(wb, leitura):
     """Leva a conclusão à conferência econômica, que já impede a formalização."""
     m = wb["MEMORIA_RESULTADOS"]
@@ -211,6 +251,11 @@ def situar_posicao_fisica(wb, leitura):
         return
     feita = conferir_posicao_fisica(wb)
     leitura["conferencia_posicao_fisica"] = feita
+    if feita["conjunto"] == OK:
+        leitura.setdefault("alertas_economicos", []).append(_alerta_do_ciclo_dos_pagamentos(wb))
+    if m["B4"].value == "PCs" and feita["pcs"] in (SEM_ABERTURA, DIFERENCA):
+        # Sem a abertura, o motor de PCs compõe com a posição física ou não compõe.
+        leitura["saldo_posicao_pc"] = _saldo_pela_posicao(wb, leitura)
     conf = leitura["conferencia_economica"]
     if conf.get("impede_formalizacao"):
         return
@@ -221,7 +266,7 @@ def situar_posicao_fisica(wb, leitura):
                     orientacao="Recalcule e salve a Coleta no Excel e reenvie o arquivo.")
     elif feita["pcs"] == DIFERENCA:
         conf.update(status="PENDENTE", rotulo="Pendente de confirmação", impede_formalizacao=True, titulo=TITULO,
-                    mensagem=feita["mensagem"], orientacao=ORIENTACAO, diferenca=feita["diferenca"],
+                    mensagem=feita["mensagem"], orientacao=f"{ORIENTACAO} {SEM_DATA_EXECUCAO}", diferenca=feita["diferenca"],
                     fisico=feita["consumo"], execucao=feita["execucao"])
     elif feita["conjunto"] == OK and not (leitura.get("auditoria_c4_referencia") or {}).get("bloqueado"):
         saldo = _saldo_pela_posicao(wb, leitura)

@@ -2339,6 +2339,8 @@ def obter_coleta_oficial_bytes() -> bytes:
     wb.calculation.forceFullCalc = True
 
     saida = BytesIO()
+    from _posicao_fisica_1243 import destacar_alertas
+    destacar_alertas(wb)
     wb.save(saida)
     return _preservar_extensoes_x14(
         TEMPLATE_COLETA_OFICIAL.read_bytes(), saida.getvalue()

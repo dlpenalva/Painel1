@@ -13,11 +13,16 @@ from decimal import Decimal, ROUND_HALF_UP
 MODO = "Último VTA formalizado"
 OK, INATIVO, INDISPONIVEL = "OK", "INATIVO", "INDISPONIVEL"
 BASE, EXECUCAO, SALDO, HISTORICO, REVISAR = "BASE", "EXECUCAO", "SALDO", "HISTORICO", "REVISAR"
+# PD-5: indício de reajuste ou aditivo contado duas vezes.
+DUPLICIDADE, ADITIVO = "DUPLICIDADE", "ADITIVO"
 MOTIVOS = {
     BASE: "O saldo elegível, aos preços anteriores, supera o último VTA formalizado. Confira a base e as quantidades.",
     EXECUCAO: "A execução informada no ciclo supera o valor elegível na data do efeito. Confira a execução e as quantidades.",
     SALDO: "Em algum item, a quantidade elegível menos o consumo do ciclo não coincide com a posição física na data de corte.",
     HISTORICO: "O histórico completo informado chega a um VTA diferente do calculado pelo último valor formalizado.",
+    DUPLICIDADE: "Há indício de duplicidade: o último VTA informado pode já conter o reajuste em apuração.",
+    ADITIVO: "Há suspeita de aditivo duplicado: todos os aditivos registrados são anteriores ao último VTA informado, "
+             "e ainda há valor em CONTROLE G19.",
     REVISAR: "As conferências do cálculo pelo último VTA formalizado não coincidem entre o Excel e o Cl8us.",
 }
 TOLERANCIA = Decimal("0.005")
@@ -85,6 +90,49 @@ def formula_consumo_zero() -> str:
             f'IF($B$4="PCs",{pcs},IF($B$4="Financeiro",{pago},FALSE)))),FALSE)')
 
 
+_IDS = "itens_Remanesc!$A$2:$A$200"
+_QTD = "itens_Remanesc!$B$2:$B$200"
+_G8, _G19 = "N(CONTROLE!$G$8)", "N(CONTROLE!$G$19)"
+
+
+def _teto() -> tuple[str, str]:
+    """(contrato inteiro ao maior preço anterior ao ciclo em apuração; folga do arredondamento).
+
+    A base formalizada não pode superar todas as quantidades, inclusive as acrescidas, ao
+    preço mais alto que já vigorou. Abaixo do teto nada fica provado: é só complementar.
+    A folga é o maior efeito do arredondamento do preço: meio centavo por unidade.
+    """
+    acrescimos = f'SUMIFS(aditivos!$N$2:$N$200,aditivos!$A$2:$A$200,{_IDS},aditivos!$N$2:$N$200,">0")'
+    ciclos = ",".join(
+        f'IF($T$20>{k},SUMPRODUCT({_QTD},historico_VU!${c}$2:${c}$200)'
+        f'+SUMPRODUCT(--({_IDS}<>""),{acrescimos},historico_VU!${c}$2:${c}$200),0)'
+        for k, c in enumerate("CDEF"))
+    return (f"MAX({ciclos})",
+            f'ROUND(0.005*(SUM({_QTD})+SUMPRODUCT(--({_IDS}<>""),{acrescimos})),2)')
+
+
+def _aditivo_ja_na_base() -> str:
+    """Valor em G19 embora todo aditivo registrado seja anterior ou da data da base."""
+    datas = "aditivos!$B$2:$B$200"
+    return (f'AND({_G19}<>0,COUNTA(aditivos!$A$2:$A$200)>0,'
+            f'COUNTIFS(aditivos!$A$2:$A$200,"<>",{datas},"<="&CONTROLE!$G$14)=COUNTA(aditivos!$A$2:$A$200))')
+
+
+def formula_alerta_duplicidade() -> str:
+    """MEMORIA_RESULTADOS!CH22: risco e valor que seria contado duas vezes (PD-5)."""
+    impacto = f"ABS(ROUND(N($AT$2)-{_G8}-{_G19},2))"
+    moeda = lambda x: f'"R$ "&TEXT({x},"#.##0,00")'
+    return (f'IF(CONTROLE!$G$17<>"{MODO}","",'
+            f'IF(OR($AT$4<>"OK",{impacto}=0),"",IF($CH$6="{DUPLICIDADE}",'
+            f'"ALERTA DE DUPLICIDADE: há indício de que o último VTA informado já contém o reajuste de C"&$T$20&'
+            f'". Valor que seria contado duas vezes: "&{moeda(impacto)}&". O VTA fica preliminar e a formalização, bloqueada. ",'
+            f'"ATENÇÃO À DUPLICIDADE: confirme no instrumento que o último VTA não contém o reajuste de C"&$T$20&'
+            f'". Se já contiver, "&{moeda(impacto)}&" seriam contados duas vezes. "))'
+            f'&IF(AND({_G19}<>0,COUNTA(aditivos!$A$2:$A$200)>0),'
+            f'"SUSPEITA DE ADITIVO DUPLICADO: há aditivo registrado na aba aditivos e também "&{moeda(_G19)}&'
+            f'" em CONTROLE G19. Confirme que esse valor ainda não está no último VTA. ",""))')
+
+
 def formula_conferencia() -> str:
     """MEMORIA_RESULTADOS!CH6: conclusão das conferências da modalidade."""
     precos = ",".join(f"historico_VU!${c}$2:${c}$200" for c in "CDEF")
@@ -111,11 +159,15 @@ def formula_conferencia() -> str:
     posicao, sem_pc, sem_valor = _partes_consumo_zero()
     diverge = (f'IF($B$4="Itens",$CH$7<>TRUE,IF($B$4="PCs",AND({sem_pc},NOT({posicao})),'
                f'IF($B$4="Financeiro",AND({sem_valor},NOT({posicao})),FALSE)))')
+    teto, folga = _teto()
+    acima = (f'IF(SUMPRODUCT(--({_IDS}<>""),1-ISNUMBER({_QTD}))=0,ROUND({_G8}-{teto}-{folga},2)>0,FALSE)')
     return (f'=IF(CONTROLE!$G$17<>"{MODO}","{INATIVO}",IF($AT$4<>"OK","{INDISPONIVEL}",IFERROR('
             f'IF(ROUND({elegivel}-N(CONTROLE!$G$8)-{acrescimo},2)>0,"{BASE}",'
+            f'IF({acima},"{DUPLICIDADE}",IF({_aditivo_ja_na_base()},"{ADITIVO}",'
             f'IF(AND($B$4<>"Itens",ROUND(IF($B$4="PCs",{pcs_ciclo},{pago})-{elegivel}-{acrescimo},2)>0),"{EXECUCAO}",'
             f'IF({diverge},"{SALDO}",'
-            f'IF({completo},IF(ABS({referencia}-$AT$2)>0.005,"{HISTORICO}","{OK}"),"{OK}")))),"{REVISAR}")))')
+            f'IF({completo},IF(ABS({referencia}-$AT$2)>0.005,'
+            f'IF(ABS({referencia}-{_G8}-{_G19})<=0.005,"{DUPLICIDADE}","{HISTORICO}"),"{OK}"),"{OK}")))))),"{REVISAR}")))')
 
 
 def _num(v) -> Decimal | None:
@@ -249,6 +301,51 @@ def _consumo_zero(wb, n, parcelas, corte, saldo) -> bool:
     return False
 
 
+def _acima_do_teto(wb, n, base) -> bool:
+    ir, h = wb["itens_Remanesc"], wb["historico_VU"]
+    quantidades = {}
+    for r in range(2, 201):
+        nome = ir.cell(r, 1).value
+        if nome not in (None, ""):
+            if _num(ir.cell(r, 2).value) is None:
+                return False
+            quantidades[r] = (nome, _num(ir.cell(r, 2).value))
+    acrescimos = {}
+    for linha in wb["aditivos"].iter_rows(min_row=2, max_row=200, max_col=14, values_only=True):
+        if (_num(linha[13]) or 0) > 0:
+            acrescimos[linha[0]] = acrescimos.get(linha[0], Decimal(0)) + _num(linha[13])
+    total = {r: q + acrescimos.get(nome, Decimal(0)) for r, (nome, q) in quantidades.items()}
+    teto = max(sum((q * (_num(h.cell(r, 3 + k).value) or Decimal(0)) for r, q in total.items()), Decimal(0))
+               for k in range(n))
+    folga = (sum(total.values(), Decimal(0)) * TOLERANCIA).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    return (Decimal(base) - teto - folga).quantize(Decimal("0.01"), ROUND_HALF_UP) > 0
+
+
+def _datas_dos_aditivos(wb) -> list:
+    return [_data(b) for a, b in wb["aditivos"].iter_rows(min_row=2, max_row=200, max_col=2, values_only=True)
+            if a not in (None, "")]
+
+
+def alertas_incremental(wb, previa) -> list[str]:
+    """Riscos de duplicidade a mostrar na Web; mesmo conteúdo de MEMORIA_RESULTADOS!CH22."""
+    from _conferencias_execucao import _moeda_br
+    if not (previa or {}).get("modo_integrado"):
+        return []
+    c, saida = wb["CONTROLE"], []
+    impacto = abs(round(float(previa.get("impacto") or 0), 2)) if previa.get("disponivel") else 0
+    if impacto and previa.get("divergencia") == MOTIVOS[DUPLICIDADE]:
+        saida.append(f"ALERTA DE DUPLICIDADE: há indício de que o último VTA informado já contém o reajuste de {c['B2'].value}. "
+                     f"Valor que seria contado duas vezes: {_moeda_br(impacto)}. O VTA fica preliminar e a formalização, bloqueada.")
+    elif impacto:
+        saida.append(f"ATENÇÃO À DUPLICIDADE: confirme no instrumento que o último VTA não contém o reajuste de {c['B2'].value}. "
+                     f"Se já contiver, {_moeda_br(impacto)} seriam contados duas vezes.")
+    g19 = _num(c["G19"].value) or 0
+    if g19 and _datas_dos_aditivos(wb):
+        saida.append(f"SUSPEITA DE ADITIVO DUPLICADO: há aditivo registrado na aba aditivos e também {_moeda_br(float(g19))} "
+                     "em CONTROLE G19. Confirme que esse valor ainda não está no último VTA.")
+    return saida
+
+
 def conferir_incremental(wb, *, n, valor, base, movimentos, parcelas, efeito, corte) -> dict:
     """Refaz as conferências com os dados lidos; só homologa se CH6 disser o mesmo.
 
@@ -266,6 +363,11 @@ def conferir_incremental(wb, *, n, valor, base, movimentos, parcelas, efeito, co
     saldo = _saldo_itens(wb, n, parcelas, corte) if m["B4"].value == "Itens" else None
     if (elegivel - Decimal(base) - limite).quantize(centavo, ROUND_HALF_UP) > 0:
         conclusao = BASE
+    elif _acima_do_teto(wb, n, base):
+        conclusao = DUPLICIDADE
+    elif (movimentos and (datas := _datas_dos_aditivos(wb))
+          and all(d and d <= _data(wb["CONTROLE"]["G14"].value) for d in datas)):
+        conclusao = ADITIVO
     else:
         metodo = m["B4"].value
         # (aba, coluna da data, coluna do valor, última linha)
@@ -286,7 +388,8 @@ def conferir_incremental(wb, *, n, valor, base, movimentos, parcelas, efeito, co
         else:
             historico = _historico(wb, n, movimentos)
             if historico is not None and abs(historico - Decimal(valor)) > TOLERANCIA:
-                conclusao = HISTORICO
+                ja_na_base = abs(historico - Decimal(base) - Decimal(movimentos)) <= TOLERANCIA
+                conclusao = DUPLICIDADE if ja_na_base else HISTORICO
     zero = _consumo_zero(wb, n, parcelas, corte, saldo)
     if gravado != conclusao or (m["CH8"].value is True) is not zero:
         conclusao = REVISAR

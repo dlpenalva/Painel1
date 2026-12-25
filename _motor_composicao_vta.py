@@ -505,7 +505,30 @@ def _composicao_vta_pc(
                 "motivo": "E3: a fonte do ciclo vigente diverge entre Excel e Python; VTA não emitido."}
     if e3_ok and not fisico_ok:
         rem = round(float(e3["abertura"]), 2)
-    if fisico_ok:
+    # Sem a abertura do ciclo vigente (T26 > 0), a parcela do ciclo não pode virar zero. Com a
+    # posição física, vale o ramo de T50 + T51: PCs do ciclo até a posição + saldo físico.
+    sem_abertura = prova.get("abertura_completa") is False and n_vig >= 1
+    posicao_pc = leitura.get("saldo_posicao_pc") or {}
+    ate_posicao = _data_iso(fisico.get("data_posicao")) if sem_abertura and posicao_pc else None
+    if sem_abertura and not ate_posicao:
+        return {"disponivel": False,
+                "motivo": (f"VTA indisponível: faltam a abertura de {vigente} e uma posição física válida no ciclo. "
+                           "O saldo ausente não é tratado como zero.")}
+    if sem_abertura:
+        no_ciclo = [(v, b) for d, v, b in vigentes_pc if _data_iso(d) and _data_iso(d) <= ate_posicao]
+        if no_ciclo:
+            presente = {
+                "descricao": f"{vigente} executado até a posição física (PC)",
+                "valor_base": round(sum(b for _v, b in no_ciclo), 2),
+                "fator_acumulado": _fator_do_ciclo(por_ciclo, vigente),
+                "valor_atualizado": round(sum(v for v, _b in no_ciclo), 2),
+                "ciclo": vigente, "fonte": "pc"}
+        saldo = {
+            "descricao": f"{vigente} quantitativo restante na posição física (por item)",
+            "valor_base": posicao_pc["saldo_remanescente_base"], "fator_acumulado": fator_vig,
+            "valor_atualizado": posicao_pc["valor_atualizado_vigente"],
+            "ciclo": vigente, "fonte": "posicao_fisica"}
+    elif fisico_ok:
         consumido = round(_tofl(fisico.get("total_valor_consumido")), 2)
         if e3_ok:
             consumido = round(float(e3["execucao"]), 2)
@@ -557,6 +580,8 @@ def _composicao_vta_pc(
     cobertura_xls = leitura.get("potencial_pc_cobertura_1236") or {}
     referencia = (leitura.get("referencia_abertura_pc") or {}).get("data")
     valorizado_pela_foto = (presente is not None or saldo is not None) and cobertura_xls.get("ramo_pcs") != 1
+    if sem_abertura:
+        valorizado_pela_foto = False  # os PCs do ciclo até a posição já compõem a execução
     antes_valor, antes_qtd = execucao_antes_referencia(
         [(d, v) for d, v, _b in vigentes_pc], vigente_valorizado=valorizado_pela_foto, referencia=referencia)
     if cobertura_xls.get("instalado"):
