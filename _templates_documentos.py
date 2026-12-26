@@ -226,6 +226,66 @@ def _texto_comparacao_valor_contratual(dados: dict, *, despacho: bool = False) -
     )
 
 
+_ORDINAIS = {"C1": "primeiro", "C2": "segundo", "C3": "terceiro", "C4": "quarto"}
+
+
+def _dados_continuidade(dados_op: dict) -> dict:
+    """Parcelas prontas da modalidade do último VTA formalizado; {} nas demais."""
+    previa = dados_op.get("previa_vta_formalizado") or {}
+    if not previa.get("modo_integrado") or not previa.get("ajuste_historico"):
+        return {}
+    pct = ((dados_op.get("parametros_v10") or {}).get("por_ciclo")) or {}
+    ciclos = [c for c in previa.get("ciclos_apurados") or []
+              if _num_ou_none((pct.get(c) or {}).get("percentual_reajuste")) != 0]
+    return {"ajuste": previa["ajuste_historico"], "base": previa.get("base"), "ciclos": ciclos,
+            "movimentos": previa.get("movimentos"), "valor": previa.get("valor")}
+
+
+def _texto_reajustes_dos_ciclos(ciclos: list[str]) -> str:
+    """'do reajuste referente ao terceiro ciclo contratual (C3)', no singular ou no plural."""
+    nomes = [f"{_ORDINAIS.get(c, c)} ciclo contratual ({c})" for c in ciclos]
+    if not nomes:
+        return "do reajuste em análise"
+    if len(nomes) == 1:
+        return f"do reajuste referente ao {nomes[0]}"
+    return "dos reajustes referentes ao " + ", ao ".join(nomes[:-1]) + f" e ao {nomes[-1]}"
+
+
+def _paragrafos_ajuste_termo(dados: dict) -> list[str]:
+    """Subitens 3.X do Termo: só com ajuste histórico validado e VTA oficial."""
+    cont = dados.get("continuidade_vta") or {}
+    ajuste = cont.get("ajuste") or {}
+    vta = _num_ou_none(dados.get("vta"))
+    if dados.get("_modo_branco") or not ajuste.get("autorizado") or vta is None:
+        return []
+    if ajuste.get("sobre_valor_integral"):
+        # C0 só é citado quando o primeiro reajuste recomposto é o do C1.
+        c0 = " (C0)" if (ajuste.get("ciclos") or [""])[0] == "C1" else ""
+        metodologia = (
+            "A metodologia anterior aplicou o reajuste sobre o valor integral do contrato, inclusive "
+            f"sobre as parcelas executadas antes do início dos efeitos financeiros dos reajustes{c0}. "
+            "A metodologia atual considera, em cada ciclo, apenas as parcelas executadas a partir da "
+            "respectiva data de efeito e os quantitativos remanescentes.")
+        origem = "Em decorrência dessa adequação metodológica"
+    else:
+        metodologia = (
+            "Os reajustes anteriormente formalizados foram recompostos considerando, em cada ciclo, apenas "
+            "as parcelas executadas a partir da respectiva data de efeito e os quantitativos remanescentes.")
+        origem = "Em decorrência dessa recomposição"
+    documento = " ".join(str(ajuste.get("documento") or "").split())
+    autorizacao = f" e autorização constante de {documento}" if documento else ""
+    outros = " e das alterações contratuais ainda não incorporadas" if round(cont.get("movimentos") or 0, 2) else ""
+    ligacao = ", " if outros else " e "
+    return [
+        metodologia,
+        f"{origem}, procede-se à redução de {formatar_moeda(ajuste['valor_deduzido'])} no valor global do "
+        f"contrato, conforme memória de cálculo{autorizacao}.",
+        f"Em razão do ajuste mencionado no item anterior{ligacao}{_texto_reajustes_dos_ciclos(cont['ciclos'])}"
+        f"{outros}, o valor total atualizado do contrato passa de {formatar_moeda(cont['base'])} "
+        f"para {formatar_moeda(vta)}.",
+    ]
+
+
 def _set_highlight(run, cor: str = "yellow") -> None:
     rPr = run._r.get_or_add_rPr()
     highlight = OxmlElement("w:highlight")
@@ -671,6 +731,7 @@ def _extrair_dados(leitura_ou_objeto: dict, identificacao: dict | None) -> dict:
            if dados.get("pagamento_pendente_documental") else {}),
         "id_apuracao": dados.get("id_apuracao"),
         "historico_valor_contratual": controle_operacional.get("historico_valor_contratual") or {},
+        "continuidade_vta": _dados_continuidade(dados_op),
         "ciclos": ciclos,
         "ciclos_reajuste": ciclos_reajuste,
         "ciclos_computados": ciclos_computados,
@@ -1179,8 +1240,8 @@ def _composicao_didatica_vta(dados: dict) -> list[tuple[str, float | None]]:
         return [(r["descricao"], r["valor"]) for r in comp_pendente["componentes"]]
     if dados.get("composicao_incremental"):
         # Movimento zero já está na base: a linha só aparece quando há valor.
-        return [(r["descricao"], r["valor"]) for i, r in enumerate(dados["composicao_incremental"])
-                if i < 2 or round(r["valor"], 2)]
+        return [(r["descricao"], r["valor"]) for r in dados["composicao_incremental"]
+                if not r["descricao"].startswith("Movimentos") or round(r["valor"], 2)]
     executado = _num_ou_none(dados.get("vta_execucao_atualizada"))
     saldo = _num_ou_none(dados.get("vta_saldo_remanescente_atualizado"))
     potencial = _num_ou_none(dados.get("vta_retroativo_potencial")) or 0.0
@@ -2538,7 +2599,9 @@ def _ta_secao3_composicao_vta(doc: Document, dados: dict) -> None:
             "O Valor Total Atualizado do Contrato parte do último valor total "
             "formalizado, que já contempla os reajustes anteriores, e acrescenta o "
             "impacto do reajuste sobre as quantidades elegíveis na data de início "
-            "dos efeitos e as alterações contratuais ainda não incorporadas, quando houver.")
+            "dos efeitos e as alterações contratuais ainda não incorporadas, quando houver."
+            + (" O ajuste decorrente da metodologia anterior é deduzido uma única vez."
+               if _paragrafos_ajuste_termo(dados) else ""))
     else:
         _adicionar_run(p,
             "O Valor Total Atualizado do Contrato considera a execução já "
@@ -2589,9 +2652,12 @@ def _ta_secao3_composicao_vta(doc: Document, dados: dict) -> None:
                       linhas_destaque=destaque_potencial,
                       destacar_placeholders=branco)
 
-    comparacao = _texto_comparacao_valor_contratual(dados)
+    ajuste_termo = _paragrafos_ajuste_termo(dados)
+    comparacao = "" if ajuste_termo else _texto_comparacao_valor_contratual(dados)
     if comparacao:
         _adicionar_run(par(), comparacao)
+    for texto in ajuste_termo:
+        _adicionar_run(par(), texto)
 
     if branco:
         p = par()
@@ -3490,8 +3556,60 @@ def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
         p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         _adicionar_run(p, TEXTO_FOTOGRAFIAS_DESPACHO)
+    _ds_ajuste_historico(doc, dados)
     doc.add_paragraph()
     _adicionar_box_retroativos(doc, dados, saneador=True)
+
+
+def _ds_ajuste_historico(doc: Document, dados: dict) -> None:
+    """Seção condicional do Saneador: ajuste decorrente da metodologia anterior.
+
+    Só existe no fluxo excepcional. A causa é descrita apenas quando declarada ou
+    comprovada pela conta; sem quantificação, a seção informa só a pendência.
+    """
+    cont = dados.get("continuidade_vta") or {}
+    ajuste = cont.get("ajuste") or {}
+    if dados.get("_modo_branco") or ajuste.get("estado") not in (
+            "PROPOSTO", "AUTORIZADO", "CONTRADICAO", "INSUFICIENTE", "INDICIO", "SINAL_OPOSTO"):
+        return
+
+    def paragrafo(texto, titulo=""):
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        if titulo:
+            _adicionar_run(p, titulo, negrito=True)
+        _adicionar_run(p, texto)
+
+    doc.add_paragraph()
+    _titulo_secao(doc, "AJUSTE DECORRENTE DA METODOLOGIA ANTERIOR")
+    if ajuste.get("quantificado"):
+        if ajuste.get("sobre_valor_integral"):
+            paragrafo("A metodologia anteriormente adotada aplicou o percentual acumulado de reajuste sobre o "
+                      "valor integral do contrato, alcançando inclusive parcelas executadas antes do início dos "
+                      "efeitos financeiros dos respectivos reajustes.")
+        else:
+            paragrafo("O último valor formalizado supera a recomposição dos reajustes anteriores. A causa da "
+                      "diferença não está comprovada nesta base e deve ser conferida nos instrumentos.")
+        paragrafo("A metodologia atual preserva os valores das parcelas executadas anteriormente a cada data de "
+                  "efeito e aplica o reajuste exclusivamente sobre a execução elegível e os quantitativos "
+                  "remanescentes de cada ciclo.")
+        paragrafo("A recomposição dos valores resultou na diferença demonstrada abaixo, conforme memória de cálculo.")
+        autorizado = bool(ajuste.get("autorizado"))
+        linhas = [["Último valor contratual formalizado", formatar_moeda(cont.get("base"))],
+                  ["Valor recomposto pela metodologia atual", formatar_moeda(ajuste.get("recomposto"))],
+                  ["Ajuste validado, deduzido uma única vez" if autorizado
+                   else "Ajuste histórico proposto, ainda não deduzido", formatar_moeda(ajuste.get("diferenca"))]]
+        _ds_titulo_quadro(doc, "Quadro 2-A - Recomposição do valor formalizado")
+        _adicionar_tabela(doc, ["Resultado", "Valor"], linhas, linhas_destaque={2})
+        paragrafo("A diferença identificada refere-se à composição do valor global do contrato e, por si só, não "
+                  "caracteriza pagamento indevido à contratada. Os valores retroativos são apurados sobre as "
+                  "parcelas efetivamente executadas e elegíveis, consideradas as diferenças entre os valores "
+                  "devidos e os pagos. A execução futura observará os preços unitários reajustados e os "
+                  "quantitativos efetivamente consumidos.", "EFEITOS FINANCEIROS DO AJUSTE — ")
+        if autorizado:
+            paragrafo(f"{ajuste.get('documento')}.", "Autorização do ajuste: ")
+    if not ajuste.get("autorizado"):
+        paragrafo(str(ajuste.get("motivo") or ""), "PENDÊNCIA TÉCNICA: ")
 
 
 def _ds_juntar_campos(*valores: tuple[Any, str]) -> str:

@@ -5148,6 +5148,8 @@ def _render_conferencias_candidata_1214(resultado):
             st.caption(("Base formalizada, impacto do reajuste e movimentos ainda não incorporados." if previa_vta.get("homologada") else previa_vta.get("divergencia") or "Cálculo ainda não conferido; documentos de formalização bloqueados.") if previa_vta.get("modo_integrado") else "Referência comparativa legada. Não substitui o VTA.")
             if previa_vta.get("disponivel"):
                 st.metric("Último VTA formalizado", moeda(previa_vta["base"]))
+                if previa_vta.get("ajuste"):
+                    st.metric("Ajuste decorrente da metodologia anterior (deduzido)", moeda(previa_vta["ajuste"]))
                 st.metric("Impacto econômico do ciclo", moeda(previa_vta["impacto"]))
                 st.metric("Novo VTA incremental" if previa_vta.get("modo_integrado") else "Novo VTA — prévia", moeda(previa_vta["valor"]))
                 st.metric("Movimentos líquidos não incorporados", moeda(previa_vta["movimentos"]))
@@ -5599,6 +5601,7 @@ def render_resultado_consolidado(resultado, diagnostico):
 
         for alerta in resultado.get("alertas_economicos") or []:
             st.warning(alerta)
+        _render_ajuste_historico(resultado)
         _render_conferencia_economica(consolidado.get("conferencia_economica")
                                       or resultado.get("conferencia_economica"))
         st.markdown('<div class="resultado-divisor"></div>', unsafe_allow_html=True)
@@ -5784,6 +5787,21 @@ def render_resultado_consolidado(resultado, diagnostico):
         st.caption("Há alteração contratual já refletida na posição e não somada novamente.")
 
     return consolidado
+
+
+def _render_ajuste_historico(resultado):
+    """Fluxo excepcional (12.44): só aparece quando a recomposição foi quantificada."""
+    ajuste = resultado.get("ajuste_historico") or {}
+    if not ajuste.get("quantificado"):
+        return
+    autorizado = ajuste.get("autorizado")
+    st.markdown("**Ajuste decorrente da metodologia anterior**" if autorizado else "**Ajuste histórico proposto**")
+    st.dataframe(pd.DataFrame([
+        {"Parcela": "Último valor contratual formalizado", "Valor": _moeda_resultado(resultado.get("valor_formalizado_anterior"))},
+        {"Parcela": "Valor recomposto pela metodologia atual", "Valor": _moeda_resultado(ajuste.get("recomposto"))},
+        {"Parcela": "Ajuste validado, deduzido uma única vez" if autorizado
+         else "Ajuste proposto, ainda não deduzido", "Valor": _moeda_resultado(ajuste.get("diferenca"))},
+    ]), hide_index=True, use_container_width=True)
 
 
 def _render_pendencia_documento(chave, documento):
