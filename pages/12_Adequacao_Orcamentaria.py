@@ -323,8 +323,6 @@ with tab_base:
                 linhas_base.append((label,moeda(classe_economica[k])))
     if ctx.get("retroativo_incompleto"):
         st.warning("Retroativo reconhecido não integralmente demonstrado. A adequação é parcial.")
-    if ctx.get("nota_precisao"):
-        st.info(ctx["nota_precisao"].replace("$", r"\$"))
     linhas_base.append(
         ("Percentual do reajuste", pct(ctx["variacao"]) if tem_apuracao else "Não localizado"))
     # Corte e vigencia sao conceitos distintos e aparecem lado a lado: o corte

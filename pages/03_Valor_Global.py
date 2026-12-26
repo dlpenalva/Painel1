@@ -5431,7 +5431,9 @@ def render_resultado_consolidado(resultado, diagnostico):
                     cols = st.columns(2)
                     for i, (rotulo, valor, potencial) in enumerate(campos):
                         with cols[i % 2]:
-                            _celula_resultado(rotulo, _moeda_resultado(valor), potencial=potencial,
+                            texto = ("Pendente de confirmação" if valor is None and rotulo == "Retroativo sobre valor pago"
+                                     else _moeda_resultado(valor))
+                            _celula_resultado(rotulo, texto, potencial=potencial,
                                               deducao=isinstance(valor, (int, float)) and valor < 0)
                     st.markdown('<div class="resultado-divisor"></div>', unsafe_allow_html=True)
                 if previa.get("potencial_negativo_pendente_decisao"):

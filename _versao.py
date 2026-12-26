@@ -245,7 +245,7 @@ COLETA_VERSOES_SEM_RESULTADOS_DETALHE = ("11.0", "11.1")
 COLETA_COMPATIBILIDADE_ANTERIORES = 2
 
 # Quando o Git esta disponivel, este valor nunca prevalece sobre o commit real.
-ATUALIZADO_EM_FALLBACK = "26/12/2026 17:06"
+ATUALIZADO_EM_FALLBACK = "26/12/2026 17:21"
 
 
 def _data_ultimo_commit() -> str | None:

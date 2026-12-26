@@ -241,7 +241,6 @@ def extrair_contexto_valores(res):
         "resultado": res,
         "valor_represado": valor_represado,
         "retroativo_incompleto":incompleto,
-        "nota_precisao": (res.get("retroativo_itens") or {}).get("nota_precisao") or "",
         "valor_retroativo_estimado_itens_estoque": parse_moeda_br(res.get("valor_retroativo_estimado_itens_estoque", 0)),
         "variacao": variacao,
         "indice": indice,

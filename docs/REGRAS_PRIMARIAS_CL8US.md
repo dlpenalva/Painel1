@@ -698,14 +698,15 @@ nunca diz que não há consumo quando há. `MEMORIA_RESULTADOS!D11:D14` da Colet
 não desconta o consumo anterior ao efeito e, em ciclos conjuntos, mede só o percentual do próprio ciclo.
 
 Precisão do preço unitário (decisão de 26/12/2026). O retroativo segue o preço unitário de faturamento,
-com as casas do contrato. São operações distintas: índice (duas casas oficiais), fator acumulado (sem
-arredondar), preço anterior, preço novo e total em reais (ao centavo). O valor pelo fator é comparado com
-o valor pelos preços de `historico_VU`. Se coincidem ao centavo, nada se pede. Se divergem, vale o preço
-**digitado** em `historico_VU` no ciclo em apuração e no último formalizado. A fórmula da aba arredonda
-sempre a duas casas e não prova a regra do contrato: sem preço digitado, o retroativo fica pendente, com
-os dois valores e a diferença. Exemplo: 1.000.000 × R$ 0,37 a 5% dá R$ 18.500,00 pelo fator e
-R$ 20.000,00 pelo preço de R$ 0,39. O VTA tem cálculo próprio; quando a precisão muda o retroativo, Termo,
-minuta e Web explicam o efeito. Anexo 1 e Sumário mostram o preço com as casas informadas.
+com a regra de casas do contrato. São operações distintas: índice (duas casas oficiais), fator acumulado
+(sem arredondar), preço anterior, preço novo e total em reais (ao centavo). O valor sem arredondar o preço
+é comparado, item a item, com o valor pelos preços a duas casas. Se coincidem, nada se pede. Se divergem, o
+retroativo fica pendente, com os dois valores e a diferença. Exemplo: 1.000.000 × R$ 0,37 a 5% dá
+R$ 18.500,00 sem arredondar e R$ 20.000,00 pelo preço de R$ 0,39. Arredondar (0,39) e cortar (0,38) são
+regras diferentes; nenhuma é presumida. Preço digitado em `historico_VU` é **informado**, não comprovado:
+aparece na mensagem e não resolve a divergência. A Coleta 12.24 não tem campo que ateste a regra
+(`CONTROLE!G8:G9` identificam o último VTA, não a precisão do preço); a solução fica para a Coleta 12.26.
+
 Testes: `tests/test_retroativo_itens_1244.py`.
 
 **Consumo zero no ciclo vigente (decisão de 24/12/2026).** Só nesta modalidade. Consumo

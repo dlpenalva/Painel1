@@ -929,8 +929,6 @@ def _processar_com_contexto(
     ) not in ("financeiro", "pc"):
         # O VTA continua exibido; a pendência do retroativo aparece separada dele.
         resultado["alertas_economicos"].append(resultado["retroativo_itens"]["mensagem"])
-    if (resultado["retroativo_itens"] or {}).get("nota_precisao"):
-        resultado["alertas_economicos"].append(resultado["retroativo_itens"]["nota_precisao"])
     diagnostico["reconciliacao_xls_python"] = reconciliacao
     diagnostico["auditoria_c4_referencia"] = leitura.get("auditoria_c4_referencia") or {}
     resultado["auditoria_c4_referencia"] = diagnostico["auditoria_c4_referencia"]
