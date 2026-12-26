@@ -49,10 +49,12 @@ def test_ramo_homologado_preservado_quando_sem_prova(gerada):
                               "IF($T$49=1,$T$51,ROUND(SUM($Y$2:$Y$201),2)))")
     assert det["B36"].value.startswith("=IF(AND(MEMORIA_RESULTADOS!$BI$2=TRUE,")
     # Valor homologado do ciclo continua sendo o ramo final (sem E4/E6).
-    assert it["L2"].value.endswith(',IF(OR(A2="",K2="",C2="",NOT(ISNUMBER($U$5))),"",ROUND(K2*C2*$U$5,2)))')
+    from tests._camada_1244 import sem_preco_comprovado  # 12.44: ramo do preço comprovado (BQ)
+    l2 = sem_preco_comprovado("L2", it["L2"].value)
+    assert l2.endswith(',IF(OR(A2="",K2="",C2="",NOT(ISNUMBER($U$5))),"",ROUND(K2*C2*$U$5,2)))')
     # Fechamento 12.36 (tamanho do XML recalculado): a condição OR(E4 do ciclo, E6) é
     # avaliada uma vez por ciclo em BI16+k; BI19 > 0 se e somente se OR($BI$8,$BI$4).
-    assert it["L2"].value.startswith("=IF(MEMORIA_RESULTADOS!$BI$19>0,")
+    assert l2.startswith("=IF(MEMORIA_RESULTADOS!$BI$19>0,")
     assert m["BI19"].value.startswith("=IF(OR($BI$8=TRUE,$BI$4=TRUE),") and m["BI19"].value.endswith(",0)")
 
 

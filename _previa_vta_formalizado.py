@@ -419,7 +419,7 @@ def ler_previa_base_formalizada(wb):
                 return indisponivel(f"Informe a quantidade remanescente de C{j} na data do efeito em itens_Remanesc: "
                                     "a posição de outro ciclo não a substitui.")
             anteriores+=do_ciclo
-        ajuste=ct.ajuste_historico(wb,n,corte)
+        ajuste=ct.ajuste_historico(wb,n,corte,ct._impacto(anteriores+parcelas)+ct._c(ct._num(movimentos)))
     base_declarada=continuidade and ct.ciclo_declarado(wb) is not None
     abrange=c["G15"].value=="Sim" or base_declarada
     resultado=apurar_vta_por_base_formalizada(

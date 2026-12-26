@@ -119,7 +119,9 @@ def test_f1_formulas_e_dropdown_na_coleta_gerada(coleta_branca, template):
         z, am, ag, aa = (f"${c}{linha}" for c in ("Z", "AM", "AG", "AA"))
         misto = f'OR({z}="Pago + outros + pendência",{z}="Pago + glosa + pendência")'
         novo = f'OR({z}="Pago + pendência",{misto})'
-        for col in ("Y", "AE", "AF"):
+        from tests._camada_1244 import sem_preco_comprovado  # 12.44: ramo do preço comprovado (BQ)
+        assert sem_preco_comprovado(f"Y{linha}", ws_g[f"Y{linha}"].value) == ws_t[f"Y{linha}"].value
+        for col in ("AE", "AF"):
             assert ws_g[f"{col}{linha}"].value == ws_t[f"{col}{linha}"].value
         # 12.44: AD parte do ultimo preco formalizado (fator de todos os ciclos em
         # apuracao), nos dois modos: retroativo = tudo o que e devido e nao foi pago.

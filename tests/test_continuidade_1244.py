@@ -20,7 +20,16 @@ from openpyxl import load_workbook
 nativo = pytest.mark.skipif(os.environ.get("RUN_EXCEL_INTEGRATION") != "1",
                             reason="defina RUN_EXCEL_INTEGRATION=1 para executar o Excel COM")
 
-from _continuidade_1244 import APLICAR, MANTER
+from _continuidade_1244 import APLICAR, MANTER, opcoes_da_escolha
+
+
+def opcao(metodologia, base, diferenca, vta_a):
+    """Texto da lista de CONTROLE B18 para estes valores, calculados à mão."""
+    return opcoes_da_escolha(base, diferenca, vta_a)[metodologia == APLICAR]
+
+
+# 13.860 - 13.476 = 384; Resultado A = 13.860 + 220 = 14.080 e Resultado B = 13.696.
+K_APLICAR, K_MANTER = (opcao(x, 13860, 384, 14080) for x in (APLICAR, MANTER))
 
 V="Último VTA formalizado"
 ITENS="Itens Consumidos"
@@ -28,7 +37,7 @@ def base(n,g8,g15=None):
     ab={1:(900,450),2:(600,300),3:(400,200),4:(200,100)}; pos={2:(450,220),3:(250,120),4:(150,60)}
     d={('CONTROLE','B1'):ITENS,('CONTROLE','B2'):f'C{n}',('CONTROLE','G7'):'Sim',('CONTROLE','G8'):g8,('CONTROLE','G9'):'Apostila sintética 1',
      ('CONTROLE','G11'):'Não',('CONTROLE','G14'):D(2022+n,6,1),('CONTROLE','G15'):g15 or f'C{n-1}',('CONTROLE','G16'):'Sim',('CONTROLE','G17'):V,
-     ('CONTROLE','G18'):None,('CONTROLE','G19'):None,('CONTROLE','B18'):None,('itens_Consumidos','E2'):None,('itens_Consumidos','E3'):None,
+     ('CONTROLE','G18'):None,('CONTROLE','G19'):None,('CONTROLE','B18'):None,('itens_Consumidos','E2'):None,('itens_Consumidos','E3'):None,('itens_Consumidos','Z5'):None,('itens_Consumidos','AA5'):None,
      ('CICLO_EM_EXECUCAO','D5'):D(2023+n,12,31),('CICLO_EM_EXECUCAO','D6'):None}
     for i,(item,q,vu) in enumerate((("I1",1000,10),("I2",500,4))):
         r=2+i
@@ -77,14 +86,20 @@ CEN={
  "I_preco_formalizado":(3,13470,{('itens_Remanesc','BQ2'):11.54},O,13690,"OK"),
  "J_consumo_zero":(3,13476,{('itens_Consumidos','K2'):0,('itens_Consumidos','K3'):0,('CICLO_EM_EXECUCAO','C13'):400,('CICLO_EM_EXECUCAO','C14'):200},O,13696,"OK"),
  "K_proposto":(3,13860,{**C(G11="Sim"),**ab(1,2)},PR,14080,"PROPOSTO"),
- "K_aplicado":(3,13860,{**C(G11="Sim",B18=APLICAR),**ab(1,2)},O,13696,"OK"),
- "K_mantido":(3,13860,{**C(G11="Sim",B18=MANTER),**ab(1,2)},O,14080,"OK"),
+ "K_aplicado":(3,13860,{**C(G11="Sim",B18=K_APLICAR),**ab(1,2)},O,13696,"OK"),
+ # Escolha feita para 384 não vale para outra diferença, nem o texto sem os valores.
+ "K_escolha_vencida":(3,13900,{**C(G11="Sim",B18=K_APLICAR),**ab(1,2)},PR,14120,"PROPOSTO"),
+ "K_escolha_vencida_quantidade":(3,13860,{**C(G11="Sim",B18=K_MANTER),**ab(1,2),('itens_Remanesc','G2'):590},PR,14080,"PROPOSTO"),
+ "K_escolha_sem_valores":(3,13860,{**C(G11="Sim",B18=APLICAR),**ab(1,2)},PR,14080,"PROPOSTO"),
+ # Consumo do ciclo e texto do instrumento não mudam o VTA nem a diferença: a escolha continua.
+ "K_escolha_preservada":(3,13860,{**C(G11="Sim",B18=K_APLICAR,G9="Apostila sintética 1-A"),**ab(1,2),('itens_Consumidos','K2'):140,('CICLO_EM_EXECUCAO','C13'):260},O,13696,"OK"),
+ "K_mantido":(3,13860,{**C(G11="Sim",B18=K_MANTER),**ab(1,2)},O,14080,"OK"),
  # Valor numérico das versões de trabalho anteriores não é escolha de metodologia.
  "K_escolha_invalida":(3,13860,{**C(G11="Sim",B18=384),**ab(1,2)},PR,14080,"PROPOSTO"),
  "K_nao_com_divergencia":(3,13860,{**C(G11="Não"),**ab(1,2)},PR,14080,"PROPOSTO"),
- "K_datas_nao_provadas":(3,13860,{**C(G11="Sim",B18=APLICAR),**ab(1,2),('parametros','I3'):D(2024,2,1)},PR,14080,"CONTRADICAO"),
+ "K_datas_nao_provadas":(3,13860,{**C(G11="Sim",B18=K_APLICAR),**ab(1,2),('parametros','I3'):D(2024,2,1)},PR,14080,"CONTRADICAO"),
  "L_c4_apos_ajuste":(4,13696,{**ab(1,2,3)},O,13783,"OK"),
- "L_c4_escolha_antiga_nao_repete":(4,13696,{**ab(1,2,3),**C(B18=APLICAR)},O,13783,"OK"),
+ "L_c4_escolha_antiga_nao_repete":(4,13696,{**ab(1,2,3),**C(B18=K_APLICAR)},O,13783,"OK"),
  # Nada executado antes dos efeitos: com as quantidades integrais, o reajuste integral é legítimo...
  "B_integral_comprovado":(3,13860,INTEIRO,O,14080,"OK"),
  # ...mas não com execução registrada em C0, nem (N_indicio) com as quantidades em branco.
@@ -110,7 +125,7 @@ RETRO={"A_c1_c2":100.10,"B_c1c2_c3":84.08,"K_aplicado":84.08,"K_mantido":84.08,"
 def pago(metodo, **por_ano):
     d = {('itens_Consumidos', f'{c}{r}'): None for c in "ABCGIKM" for r in (2, 3)}
     d.update({('financeiro', f'C{r}'): None for r in range(2, 74)})
-    d.update({('itens_PC', f'{c}{r}'): None for c in "ABDG" for r in (2, 3)})
+    d.update({('itens_PC', f'{c}{r}'): None for c in "ABDG" for r in range(2, 8)})
     d[('CONTROLE', 'B1')] = metodo
     for i, (ano, valor) in enumerate(por_ano.items()):
         ano = int(ano[1:])
@@ -125,7 +140,7 @@ def pago(metodo, **por_ano):
             d.update({('financeiro', f'G{r}'): 'Sim' if ano >= 2026 else 'Nao' for r in range(primeira, primeira + 12)})
     return d
 FIN, PCS = "Financeiro (Mensalidade)", "PC (Pedidos de Compra)"
-AUT = {**C(G11="Sim", B18=APLICAR), **ab(1, 2)}
+AUT = {**C(G11="Sim", B18=K_APLICAR), **ab(1, 2)}
 CONJ = {**P(A5="Sim"), **C(G15="C2"), **ab(3)}
 CEN_METODOS = {f"{sigla}_{nome}": (n, g8, {**alt, **pago(metodo, **anos)}, rot, vta, sit)
                for sigla, metodo in (("FIN", FIN), ("PC", PCS))
@@ -173,8 +188,8 @@ CEN_REGRA1 = {
     "R_c3_historico_completo": (*eq(3, 115150, (1, 2, 3)), O, 121200, "OK", "CONFERIDO", 1210),
     "R_c3_divergencia": (*eq(3, 115150, (1, 2, 3), {0: 200, 1: 140, 2: 150}), PR, 121200, "OK", "DIVERGÊNCIA IDENTIFICADA", 1210),
     # Contrato inteiro x 1,21 = 121.000: diferença de 5.850 sobre 115.150, comparada em bases equivalentes.
-    "R_c3_aplicado": (*eq(3, 121000, (1, 2, 3), G11="Sim", B18=APLICAR), O, 121200, "OK", "CONFERIDO", 1210),
-    "R_c3_mantido": (*eq(3, 121000, (1, 2, 3), G11="Sim", B18=MANTER), O, 127050, "OK", "CONFERIDO", 1210),
+    "R_c3_aplicado": (*eq(3, 121000, (1, 2, 3), G11="Sim", B18=opcao(APLICAR, 121000, 5850, 127050)), O, 121200, "OK", "CONFERIDO", 1210),
+    "R_c3_mantido": (*eq(3, 121000, (1, 2, 3), G11="Sim", B18=opcao(MANTER, 121000, 5850, 127050)), O, 127050, "OK", "CONFERIDO", 1210),
     "R_c4_apos_c3": (*eq(4, 121200, (4,), {}), O, 125193, "OK", "CONFERÊNCIA INDISPONÍVEL", 1331),
     "R_c3c4_conjunto": (*(lambda x: (x[0], x[1], {**x[2], **_CONJ}))(eq(4, 115150, (3, 4), {3: 200})),
                         O, 125193, "OK", "CONFERÊNCIA INDISPONÍVEL", 2 * 1210 + 2541),
@@ -189,6 +204,54 @@ CEN_REGRA1 = {
 CEN_REGRA1["R_fin_c3c4_historico_completo"] = (
     4, 13476, {**CONJ, **pago(FIN, a2023=1200, a2024=3960, a2025=2772, a2026=2772, a2027=762.30)},
     O, 13783, "OK", "CONFERIDO", 110.88 + 54.28)
+# A mesma execução registrada em PCs: mesma reconstrução e mesma conclusão. Só com os PCs dos ciclos em
+# apuração não há histórico independente, e a conferência não é apresentada como realizada.
+CEN_REGRA1["R_pc_c3c4_historico_completo"] = (
+    4, 13476, {**CONJ, **pago(PCS, a2023=1200, a2024=3960, a2025=2772, a2026=2772, a2027=762.30)},
+    O, 13783, "OK", "CONFERIDO", 110.88 + 54.28)
+CEN_REGRA1["R_pc_c3c4_sem_historico"] = (
+    4, 13476, {**CONJ, **pago(PCS, a2026=2772, a2027=762.30)}, O, 13783, "OK", "CONFERÊNCIA INDISPONÍVEL", 110.88 + 54.28)
+
+# Preclusões consecutivas: 100 / 105 (C1, 5%) / 105 / 105 (C2 e C3 preclusos) / 109,20 (C4, 4%).
+# VTA: 100.000 + 800 x 5 = 104.000 e, em C4, + 300 x 4,20 = 105.260. Reconstrução: 200 x 100
+# + (150 + 150 + 200) x 105 + 300 x 109,20 = 105.260. Retroativo de C4: 100 x 4,20 = 420.
+_PRECLUSOS = {("parametros", f"E{r}"): v for r, v in ((3, .05), (4, 0), (5, 0), (6, .04))}
+
+
+def preclusos(abertas, consumo=None, *, g15="C3", em_apuracao=False):
+    n, g8, d = eq(4, 104000, abertas, consumo, G15=g15)
+    return n, g8, {**d, **_PRECLUSOS, **(P(A4="Sim", A5="Sim") if em_apuracao else {})}
+
+
+CEN_REGRA1.update({
+    "P_c4_apos_preclusos": (*preclusos((4,), {}), O, 105260, "OK", "CONFERÊNCIA INDISPONÍVEL", 420),
+    "P_c4_apos_preclusos_g15_c1": (*preclusos((4,), {}, g15="C1"), O, 105260, "OK", "CONFERÊNCIA INDISPONÍVEL", 420),
+    "P_c2_a_c4_em_apuracao": (*preclusos((4,), {}, g15="C1", em_apuracao=True), O, 105260, "OK", "CONFERÊNCIA INDISPONÍVEL", 420),
+    "P_c4_historico_completo": (*preclusos((1, 2, 3, 4)), O, 105260, "OK", "CONFERIDO", 420),
+})
+# Aditivo de 50 un. em C2 (50 x 121 = 6.050), fora do último VTA e somado em G19: 115.150 + 550 x 12,10 + 6.050 =
+# 127.855. A reconstrução já o tem no contratado: não há conferência adicional, e o VTA continua sustentado.
+_ADT_C2 = {**adt("Não", D(2025, 9, 1)), ("itens_Remanesc", "I2"): 550, ("CICLO_EM_EXECUCAO", "C13"): 450}
+CEN_REGRA1["R_c3_aditivo_bases_nao_comparaveis"] = (
+    *(lambda x: (x[0], x[1], {**x[2], **_ADT_C2}))(eq(3, 115150, (1, 2, 3), G19=6050)),
+    O, 127855, "OK", "BASES NÃO COMPARÁVEIS", 1210)
+# Preço comprovado de C2 a 122,00 (e não 121,00): C3 = 134,20. VTA: 108.000 + 650 x 12 = 115.800 e, em C3,
+# + 500 x 12,20 = 121.900. Reconstrução: 200 x 100 + 150 x 110 + 150 x 122 + 500 x 134,20 = 121.900.
+_COM_BQ = {("itens_Remanesc", "BQ2"): 122}
+CEN_REGRA1["R_c3_preco_comprovado"] = (
+    *(lambda x: (x[0], x[1], {**x[2], **_COM_BQ}))(eq(3, 115800, (1, 2, 3))), O, 121900, "OK", "CONFERIDO", 1220)
+# Dedução de R$ 200,00 em C3: pago 12.200 - 200 = 12.000 e retroativo de 10% = 1.200.
+CEN_REGRA1["R_c3_preco_comprovado_com_deducao"] = (
+    *(lambda x: (x[0], x[1], {**x[2], **_COM_BQ, ("itens_Consumidos", "Z5"): "Dedução definitiva",
+                              ("itens_Consumidos", "AA5"): 200}))(eq(3, 115800, (1, 2, 3))),
+    O, 121900, "OK", "CONFERIDO", 1200)
+# Totais auxiliares: H, J, L (C1 a C3) e P (total); Y5 (base do valor pago em C3); D33 (saldo de 400 un.).
+AUXILIARES = {"R_c3_historico_completo": (16500, 18150, 13310, 67960, 12100, 53240),
+              "R_c3_preco_comprovado": (16500, 18300, 13420, 68220, 12200, 53680)}
+# Mesmo aditivo sem valor em G19: a dúvida é do cálculo principal, e o VTA não é oficial.
+CEN_REGRA1["R_c3_aditivo_pendente_no_calculo"] = (
+    *(lambda x: (x[0], x[1], {**x[2], **_ADT_C2}))(eq(3, 115150, (1, 2, 3), G19=0)),
+    PR, 121805, "ADITIVO_PENDENTE", None, 1210)
 RETRO.update({k: v[7] for k, v in CEN_REGRA1.items()})
 # Mesma apuração de F_c3c4_conjunto na reconstrução histórica: o retroativo é o mesmo (C4: 762,30 x 7,12%).
 HIST = (4, 13476, {**P(A5="Sim"), **C(G15="C2", G17="Reconstrução histórica"), **ab(3), **cons(3)})
@@ -223,7 +286,8 @@ def _calcular(app, origem, destino, casos):
         com_metodo(app, "Calculate")
         lidos[nome] = tuple(pasta.Worksheets(aba).Range(cel).Value2 for aba, cel in (
             ("RESULTADOS", "B8"), ("RESULTADOS", "B9"), ("MEMORIA_RESULTADOS", "CN26"), ("RESULTADOS_DETALHE", "D22"),
-            ("RESULTADOS", "G6"), ("MEMORIA_RESULTADOS", "CN51")))
+            ("RESULTADOS", "G6"), ("MEMORIA_RESULTADOS", "CN51"),
+            *(("itens_Consumidos", x) for x in ("H2", "J2", "L2", "P2", "Y5")), ("MEMORIA_RESULTADOS", "D33")))
         pasta.SaveCopyAs(str((destino / f"{nome}.xlsx").resolve()))
     com_metodo(pasta, "Close", False)
     return lidos
@@ -238,20 +302,22 @@ def test_excel_e_python_coincidem(tmp_path, n, parte):
     from tests._excel_com import excel_privado
 
     fonte = {"metodos": CEN_METODOS, "regra1": CEN_REGRA1}.get(parte, CEN)
-    do_ciclo = [k for k, v in fonte.items() if v[0] == n]
+    # Itens primeiro: os valores de financeiro e itens_PC só são limpos pelos cenários desses métodos.
+    do_ciclo = sorted((k for k, v in fonte.items() if v[0] == n), key=lambda k: ("CONTROLE", "B1") in fonte[k][2])
     casos = {k: fonte[k] for k in (do_ciclo[parte::3] if n == 3 and isinstance(parte, int) else do_ciclo)}
     origem, falhas = tmp_path / "base.xlsx", []
     origem.write_bytes(gerar_coleta_oficial_preenchida(_dados(n)))
     with excel_privado() as sessao:
         lidos = _calcular(sessao.app, origem, tmp_path, casos)
     for nome, (_, _, _, rotulo, valor, situacao, *conferencia) in casos.items():
-        b8, b9, cn26, retro, painel, cruzada = lidos[nome]
+        b8, b9, cn26, retro, painel, cruzada, *auxiliares = lidos[nome]
         r, _ = processar_coleta_oficial_runtime((tmp_path / f"{nome}.xlsx").read_bytes())
         py = vta_para_exibicao(r)
         ok = (b8 == rotulo == rotulo_situacao_vta(r) and cn26 == situacao
               and (b9 == "—" and py is None if valor is None else abs(b9 - valor) < .005 and abs(py - valor) < .005)
               and situacao_vta(r)["formaliza"] is (rotulo == O) and (painel == "VALIDADO") is (rotulo == O)
-              and (not conferencia or cruzada == conferencia[0] == r["previa_vta_formalizado"]["conferencia_cruzada"]["estado"])
+              and (not conferencia or conferencia[0] is None or cruzada == conferencia[0] == r["previa_vta_formalizado"]["conferencia_cruzada"]["estado"])
+              and (nome not in AUXILIARES or tuple(auxiliares) == AUXILIARES[nome])
               and (nome not in RETRO or abs(retro - RETRO[nome]) < .006))
         if not ok:
             falhas.append((nome, b8, b9, cn26, retro, painel, rotulo_situacao_vta(r), py))
@@ -428,6 +494,9 @@ def test_conferencia_cruzada_e_independente_e_nao_circular():
     from _conferencia_incremental_1243 import formula_conferencia
     f = cc.formulas_memoria()
     reconstrucao = f[46][1] + cc.formula_valor(2) + cc.formula_quantidade(2)
+    # itens_Consumidos!$AT é a coluna do consumo anterior ao efeito, não o VTA de MEMORIA_RESULTADOS!AT2.
+    assert "MEMORIA_RESULTADOS!" not in reconstrucao
+    reconstrucao = reconstrucao.replace("itens_Consumidos!$AT$2:$AT$200", "")
     assert not [x for x in ("$G$8", "$AT$2", "$B$26", "VTA_FINAL", "$CH$", "$CN$15", "$CN$48") if x in reconstrucao]
     assert not [i for i, (_, x) in f.items() if i != 45 and ("$CH$" in x or "VTA_FINAL" in x)]
     assert "$CN$46" in formula_conferencia() and "$AT$3-" not in formula_conferencia()
@@ -437,11 +506,34 @@ def test_conferencia_cruzada_e_independente_e_nao_circular():
 
 def test_painel_da_conferencia_e_escolha_da_metodologia(coleta):
     c, r = coleta["CONTROLE"], coleta["RESULTADOS"]
-    assert _dv(c, "B18").formula1 == f'"{MANTER},{APLICAR}"' and c["B19"].protection.locked
+    assert _dv(c, "B18").formula1 == "$A$19:$B$19" and c["A19"].protection.locked and c["B19"].protection.locked
     assert "Metodologia adotada para a proposta de formalização" in c["A18"].value and c["A18"].value.startswith("=IF(OR(")
     assert r["B13"].value == "=MEMORIA_RESULTADOS!$CN$62"
-    amarelas = [g for cf in r.conditional_formatting if str(cf.sqref) in ("B13", "C13:G13") for g in cf.rules]
-    assert len(amarelas) == 2 and all(g.dxf.fill.bgColor.rgb.endswith("FFF2CC") and not g.stopIfTrue for g in amarelas)
+    regras = [(str(cf.sqref), g) for cf in r.conditional_formatting if str(cf.sqref) in ("B13", "C13:G13") for g in cf.rules]
+    # Amarelo para a divergência; laranja, só em B13, para a diferença metodológica preservada.
+    assert sorted((a, g.dxf.fill.bgColor.rgb[-6:]) for a, g in regras) == [
+        ("B13", "FCE4D6"), ("B13", "FFF2CC"), ("C13:G13", "FFF2CC")]
+    assert not any(g.stopIfTrue for _, g in regras)
+
+
+def test_escolha_so_vale_para_os_valores_em_que_foi_feita():
+    from _continuidade_1244 import escolha_vigente as f
+    assert K_APLICAR == ("Aplicar a adequação metodológica. VTA de R$ 13.696,00 (último VTA de R$ 13.860,00; "
+                         "redução de R$ 384,00).")
+    assert f(K_APLICAR, 13860, 384, 14080) == "APLICADO" and f(K_MANTER, 13860, 384, 14080) == "MANTIDO"
+    # Separador decimal de outro idioma do Excel não muda a escolha; valor diferente, sim.
+    assert f(K_APLICAR.translate(str.maketrans(",.", ".,")), 13860, 384, 14080) == "APLICADO"
+    for base_, dif, vta in ((13900, 424, 14120), (13860, 384.01, 14080), (13860, 384, 14080.01), (13861, 384, 14081)):
+        assert f(K_APLICAR, base_, dif, vta) == f(K_MANTER, base_, dif, vta) == ""
+    assert f(APLICAR, 13860, 384, 14080) == f(None, 13860, 384, 14080) == f(384, 13860, 384, 14080) == ""
+
+
+def test_diferenca_preservada_nao_e_apresentada_como_equivalencia():
+    import _conferencia_cruzada_1244 as cc
+    f = cc.formulas_memoria()[62][1]
+    # O texto da diferença preservada vem antes da frase de equivalência.
+    assert 0 < f.index(cc.COM_DIFERENCA) < f.index(cc.TEXTOS[cc.CONFERIDO][:60])
+    assert '$CN$20="MANTIDO"' in f and '$CN$20="CONTRADICAO"' not in cc.formulas_memoria()[48][1]
 
 
 def test_retroativo_reune_reajustes_devidos_e_impacto_separa_os_ciclos():
@@ -453,3 +545,26 @@ def test_retroativo_reune_reajustes_devidos_e_impacto_separa_os_ciclos():
     leitura = {"parametros_v10": {"por_ciclo": pct}}
     assert f(leitura, {}, ciclos) == {"C4": 23.78}  # Coleta antiga: regra com que foi gerada
     assert f({**leitura, "continuidade_1244": {"primeiro_ciclo": 3}}, {}, ciclos) == {"C4": 54.28}
+    # Com dedução ou valor pago informado, vale o retroativo da memória: a base não é mais o consumo.
+    com_deducao = {"ajustes_execucao_resumo": {"ciclos_ajustados": ["C4"]}}
+    assert f({**leitura, "continuidade_1244": {"primeiro_ciclo": 3}}, com_deducao, ciclos) is None
+    assert f(leitura, com_deducao, ciclos) == {"C4": 23.78}  # Coleta antiga: regra preservada
+
+
+def test_ciclo_sem_reajuste_devido_so_zera_o_retroativo_no_metodo_itens(coleta):
+    """Em Financeiro e PCs, D11:D14 com zero criaria diferença entre métodos em MEMORIA_RESULTADOS!F16."""
+    for j in range(1, 5):
+        formula = coleta["MEMORIA_RESULTADOS"][f"D{10 + j}"].value
+        assert formula.startswith(f'=IF(AND(CONTROLE!$G$17="Último VTA formalizado",$B$4="Itens",parametros!$A${j + 2}="Sim",')
+        assert f'$B$4="Itens",N(itens_Consumidos!$AD${j + 2})=1' in coleta["RESULTADOS_DETALHE"]["H14"].value
+
+
+def test_totais_auxiliares_usam_o_preco_comprovado_so_a_partir_do_ultimo_formalizado():
+    from _continuidade_1244 import consumo_ao_vu_formalizado as consumo, saldo_ao_vu_vigente as saldo
+    itens = [dict(item="I1", consumos={"C1": dict(qtd=150), "C2": dict(qtd=150), "C3": dict(qtd=100)})]
+    leitura = {"itens_consumidos_v10": {"itens": itens}, "continuidade_1244": {
+        "primeiro_ciclo": 3, "vu_formalizado": {"I1": 122}, "vu_vigente": {"I1": 134.2}}}
+    assert consumo(leitura, "C1") is None  # o preço de C2 não alcança C1
+    assert float(consumo(leitura, "C2")) == 18300 and float(consumo(leitura, "C3")) == 12200
+    assert saldo(leitura, [("I1", 400.0)]) == 53680 and saldo(leitura, [("I2", 1.0)]) is None
+    assert consumo({}, "C3") is None and saldo({}, [("I1", 400.0)]) is None

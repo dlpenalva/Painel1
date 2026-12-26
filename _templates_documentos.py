@@ -3627,6 +3627,16 @@ def _ds_ajuste_historico(doc: Document, dados: dict) -> None:
             doc, titulos_da_demonstracao(ajuste),
             [[rotulo, *("Não deduzida" if v is None else formatar_moeda(v) for v in (a, b))]
              for rotulo, a, b, _ in linhas])
+        # Descrição mais larga e valores à direita, para comparar A e B de relance.
+        tabela.autofit = False
+        for linha in tabela.rows:
+            for coluna, largura in enumerate((Cm(6.6), Cm(4.7), Cm(4.7))):
+                linha.cells[coluna].width = largura
+                if coluna:
+                    linha.cells[coluna].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        for coluna, largura in zip(tabela.columns, (Cm(6.6), Cm(4.7), Cm(4.7))):
+            coluna.width = largura
+        depois_do_quadro = len(doc.paragraphs)
         adotada = 2 if aplicado else 1 if mantido else None
         for linha, (*_, papel) in zip(tabela.rows[1:], linhas):
             if papel == "oficial" and adotada:
@@ -3657,6 +3667,7 @@ def _ds_ajuste_historico(doc: Document, dados: dict) -> None:
         else:
             _ds_paragrafo(doc, "A diferença ainda não foi deduzida. O VTA projetado é preliminar e não permite "
                           "a formalização.")
+        doc.paragraphs[depois_do_quadro].paragraph_format.space_before = Pt(8)
         _ds_paragrafo(doc, "A diferença identificada refere-se à composição do valor global do contrato e, por si só, não "
                       "caracteriza pagamento indevido à contratada. Os valores retroativos são apurados sobre as "
                       "parcelas efetivamente executadas e elegíveis, consideradas as diferenças entre os valores "
@@ -3673,7 +3684,7 @@ def _ds_conferencia_cruzada(doc: Document, dados: dict) -> None:
         return
     if conferencia["estado"] != "DIVERGÊNCIA IDENTIFICADA":
         if conferencia.get("mensagem"):
-            _ds_paragrafo(doc, str(conferencia["mensagem"]))
+            _ds_paragrafo(doc, str(conferencia["mensagem"]), "CONFERÊNCIA DO VTA — ")
         return
     _titulo_secao(doc, "DIVERGÊNCIA NA CONFERÊNCIA DO VTA")
     # A frase final da Coleta é dita uma única vez, no fecho do parágrafo.

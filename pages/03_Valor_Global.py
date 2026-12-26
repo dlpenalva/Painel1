@@ -5826,7 +5826,8 @@ def _render_ajuste_historico(resultado):
         legenda = ("Metodologia adotada para a proposta: manter o valor anteriormente formalizado. A diferença foi "
                    "informada e não deduzida. A aprovação ocorre na tramitação do Termo de Apostila.")
     elif ajuste.get("estado") == "PROPOSTO":
-        legenda = ("Selecione em CONTROLE B18 a metodologia adotada para a proposta de formalização. Até a escolha, o "
+        legenda = (("A escolha anterior foi feita para outros valores e perdeu a validade. " if ajuste.get("escolha_vencida")
+                    else "") + "Selecione em CONTROLE B18 a metodologia adotada para a proposta de formalização. Até a escolha, o "
                    "VTA é preliminar e não libera documentos de formalização.")
     else:
         legenda = ajuste.get("motivo") or "O VTA projetado é preliminar e não libera documentos de formalização."
@@ -5837,7 +5838,11 @@ def _render_conferencia_cruzada(resultado):
     """Conferência do VTA pelos dois métodos (12.44): caixa amarela só na divergência."""
     conferencia = (resultado.get("previa_vta_formalizado") or {}).get("conferencia_cruzada") or {}
     if conferencia.get("estado") != "DIVERGÊNCIA IDENTIFICADA":
-        if conferencia.get("mensagem"):
+        if conferencia.get("mensagem") and conferencia.get("diferenca_metodologica"):
+            # Mesmo laranja do quadro A/B: conferido, mas os dois métodos não resultam no mesmo VTA.
+            st.markdown('<div style="background:#FCE4D6;border-radius:0.5rem;color:#5C4400;padding:0.6rem 1rem;'
+                        f'margin:0.5rem 0">{html.escape(conferencia["mensagem"])}</div>', unsafe_allow_html=True)
+        elif conferencia.get("mensagem"):
             st.caption(conferencia["mensagem"])
         return
     valores = "".join(

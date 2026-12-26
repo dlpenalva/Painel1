@@ -734,6 +734,11 @@ houver insuficiência, risco de duplicidade ou falta da escolha, o resultado é 
   despacho nem documento. Com diferença demonstrada, o analista escolhe em `CONTROLE!B18` a "Metodologia
   adotada para a proposta de formalização": `Manter o valor anteriormente formalizado.` (Resultado A, sem
   dedução) ou `Aplicar a adequação metodológica.` (Resultado B). Sem diferença, a pergunta não aparece.
+- **Validade da escolha (decisão de 26/12/2026).** Cada opção de `B18` traz os valores do cálculo atual: VTA
+  resultante, último VTA e diferença (`A19:B19`, que são a própria lista). A seleção guarda esse texto. Se um
+  dos valores mudar, por ciclo, percentual, quantidade, preço, data ou aditivo, o texto deixa de coincidir, a
+  escolha perde a validade e o VTA volta a ser preliminar até nova seleção. Mudança que não altera nenhum deles
+  não exige nova escolha. Não há macro nem memória oculta; o Python refaz a comparação.
 - O VTA fica preliminar até a escolha. Depois dela, é oficial o resultado da metodologia adotada, desde que
   as demais conferências estejam validadas. A escolha não afasta inconsistência, duplicidade ou falta de base.
 - RESULTADOS, Web e Saneador mostram os dois resultados com as mesmas parcelas; o Saneador registra a opção
@@ -790,7 +795,18 @@ comuns aos dois métodos: erro nesses dados não é revelado por ela.
 | BASES NÃO COMPARÁVEIS | aditivo considerado em datas diferentes nos dois métodos | não impede; a diferença não é tratada como erro |
 
 São situações da conferência, não classificações do VTA. Diferença metodológica já demonstrada é histórica e
-sai da comparação, com ou sem a adequação. Coincidência de valor é indício, não confirmação da causa. O quadro
+sai da comparação. Quando ela é mantida, os dois métodos não resultam no mesmo VTA: a mensagem é "Conferência
+concluída com diferença metodológica identificada de R$ X", com o VTA adotado e o da reconstrução. Diferença
+com datas ou pagamentos contraditórios não está demonstrada e aparece como divergência.
+
+Totais auxiliares: com preço anterior comprovado em `itens_Remanesc!BQ`, o valor consumido
+(`itens_Consumidos!H, J, L, N`), a base do valor pago (`Y`) e o saldo atualizado (`MEMORIA_RESULTADOS!D33`) usam
+esse preço a partir do último ciclo formalizado. Ciclos anteriores a ele não mudam.
+
+Ciclo em apuração sem reajuste devido (fator 1, como o precluso) tem retroativo zero e não exige consumo.
+
+BASES NÃO COMPARÁVEIS trata só da conferência adicional. Dúvida sobre o aditivo no próprio cálculo principal
+(`MEMORIA_RESULTADOS!CN24`) é verificada à parte e impede o VTA oficial, qualquer que seja essa situação. Coincidência de valor é indício, não confirmação da causa. O quadro
 fica em `RESULTADOS!B13:G13`; a Web e o Saneador trazem a explicação e o Termo não a recebe.
 
 Memória: `MEMORIA_RESULTADOS!CM:CS`. O Python refaz a conta em `_continuidade_1244.py` e

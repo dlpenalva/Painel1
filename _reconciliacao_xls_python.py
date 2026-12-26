@@ -77,7 +77,10 @@ def campos_nao_confiaveis_para_documentos(reconciliacao: dict[str, Any] | None) 
 
 def _retro_itens_homologado(leitura, memoria, ciclos) -> dict[str, float] | None:
     """Retroativo por itens, ciclo a ciclo, pela regra homologada do XLS."""
-    if (memoria.get("ajustes_execucao_resumo") or {}).get("aplicados"):
+    # 12.25: com dedução ou valor pago ("ciclos_ajustados"), vale o retroativo da memória, que já normaliza
+    # os demais ciclos. Coletas anteriores mantêm a regra com que foram geradas.
+    resumo = memoria.get("ajustes_execucao_resumo") or {}
+    if (leitura.get("continuidade_1244") and resumo.get("ciclos_ajustados")) or resumo.get("aplicados"):
         return None
     try:
         from _objeto_processo_reajuste import _fator_da_apuracao, _fator_novo_do_ciclo

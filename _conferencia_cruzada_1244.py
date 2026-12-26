@@ -18,6 +18,7 @@ from _continuidade_1244 import _C, _IDS, _IR, _N, _P, _faixa, _moeda, _t
 CONFERIDO, DIVERGENCIA = "CONFERIDO", "DIVERGÊNCIA IDENTIFICADA"
 INDISPONIVEL, NAO_COMPARAVEL = "CONFERÊNCIA INDISPONÍVEL", "BASES NÃO COMPARÁVEIS"
 TITULO = "DIVERGÊNCIA NA CONFERÊNCIA DO VTA"
+COM_DIFERENCA = "Conferência concluída com diferença metodológica identificada"
 TEXTOS = {
     CONFERIDO: "Conferência econômica concluída. Os dois métodos apresentaram resultados equivalentes.",
     INDISPONIVEL: "O VTA foi apurado pelo último valor formalizado. A conferência pela reconstrução histórica não "
@@ -181,10 +182,15 @@ def _arredondamento_dos_pagos():
 def formulas_memoria() -> dict[int, tuple[str, str]]:
     corte_ef = f"({_faixa('aditivos', 'B')}>{_EFEITO})"
     antes_ef = f"({_faixa('aditivos', 'B')}<={_EFEITO})"
-    quantificados = ",".join(f'$CN$20="{e}"' for e in (*ct.QUANTIFICADOS, "ARREDONDAMENTO"))
-    metodologia = ",".join(f'$CN$20="{e}"' for e in ("INSUFICIENTE", "INDICIO", "NAO_SEI", "SEM_RESPOSTA", "SINAL_OPOSTO"))
+    quantificados = ",".join(f'$CN$20="{e}"' for e in ct.DEMONSTRADOS)
+    metodologia = ",".join(f'$CN$20="{e}"' for e in ("INSUFICIENTE", "INDICIO", "NAO_SEI", "SEM_RESPOSTA", "SINAL_OPOSTO", "CONTRADICAO"))
     fora_itens = 'IF($B$4="Financeiro","financeiro, colunas C e M","itens_PC, coluna D")'
     causas = "&".join(f"$CN${i}" for i in range(52, 61))
+    # Diferença preservada: os dois métodos NÃO resultam no mesmo VTA, e a mensagem diz isso.
+    preservada = f'AND($CN$51="{CONFERIDO}",OR($CN$20="MANTIDO",$CN$20="PROPOSTO"))'
+    com_diferenca = (f'"{COM_DIFERENCA} de "&{_moeda("$CN$16")}&IF($CN$20="MANTIDO",", mantida por escolha do analista. '
+                     f'VTA adotado: ",", ainda sem escolha da metodologia. VTA projetado: ")&{_moeda("$AT$2")}&'
+                     f'". Pela reconstrução: "&{_moeda("$CN$46")}&". Fora essa diferença, não há divergência entre os métodos."')
     f = {
         45: ("Resultado A: VTA sem a adequação metodológica",
              '=IF(AND($CN$27=TRUE,ISNUMBER(VTA_FINAL)),ROUND(VTA_FINAL+$CN$21,2),"")'),
@@ -241,13 +247,16 @@ def formulas_memoria() -> dict[int, tuple[str, str]]:
              f'=IF($CN$51="{DIVERGENCIA}","{TITULO}"&CHAR(10)&CHAR(10)&"Pelo último VTA: "&{_moeda("$CN$48")}&CHAR(10)'
              f'&"Pela reconstrução: "&{_moeda("$CN$46")}&CHAR(10)&"Diferença: "&IF($CN$49<0,"-","")&{_moeda("ABS($CN$49)")}'
              f'&CHAR(10)&CHAR(10)&"Situação: impede o VTA oficial"'
+             + f',IF({preservada},{com_diferenca}'
              + "".join(f',IF($CN$51="{e}",{_t(t)}' for e, t in TEXTOS.items())
-             + ',""' + ")" * (len(TEXTOS) + 1) + "&$CN$63"),
+             + ',""' + ")" * (len(TEXTOS) + 2) + "&$CN$63"),
         63: ("Ressalvas da conferência concluída",
              f'=IF(AND($CN$51="{CONFERIDO}",ABS(N($CN$49))>0.005)," Diferença de "&{_moeda("ABS($CN$49)")}'
              '&" só do arredondamento das parcelas a centavos.","")'
-             f'&IF(AND($CN$51="{CONFERIDO}",ABS(N($AT$2)-N($CN$48))>0.005)," A comparação exclui a diferença metodológica '
-             f'de "&{_moeda("$CN$16")}&", já demonstrada e não deduzida.","")'),
+             f'&IF(AND($CN$51="{CONFERIDO}",N($CN$21)<>0)," O VTA já considera a redução metodológica de "&'
+             f'{_moeda("$CN$16")}&".","")'
+             f'&IF(AND($CN$51="{CONFERIDO}",$CN$20="ARREDONDAMENTO")," O último VTA contém "&{_moeda("ABS($CN$16)")}&'
+             '" de diferença de precisão dos preços anteriores, já demonstrada e excluída desta comparação.","")'),
         **{63 + j: (f"Itens com remanescente de C{j} diferente do consumo registrado", _itens_incoerentes(j)) for j in (1, 2, 3)},
     }
     return f
@@ -267,14 +276,17 @@ def _aplicar_no_painel(wb) -> None:
     lado, diverge = Side(style="thin", color="C9971C"), f'LEFT($B$13,11)="{TITULO[:11]}"'
     for cf in s.conditional_formatting:
         for regra in cf.rules:
-            regra.priority = (regra.priority or 0) + 3
+            regra.priority = (regra.priority or 0) + 4
     for i, (faixa, regra) in enumerate((
             ("B13", FormulaRule(formula=[diverge], fill=fundo("FFF2CC"), font=Font(bold=True, color="5C4400"),
                                 border=Border(top=lado, bottom=lado, left=lado, right=lado))),
             ("C13:G13", FormulaRule(formula=[diverge], fill=fundo("FFF2CC"), font=Font(color="5C4400"),
                                     border=Border(top=lado, bottom=lado))),
             ("B12:G12", FormulaRule(formula=[diverge], fill=fundo("FCE8E6"),
-                                    font=Font(bold=True, color="7A1F1F")))), 1):
+                                    font=Font(bold=True, color="7A1F1F"))),
+            # Laranja da diferença metodológica: conferida, mas não deduzida do VTA adotado.
+            ("B13", FormulaRule(formula=[f'LEFT($B$13,{len(COM_DIFERENCA)})="{COM_DIFERENCA}"'],
+                                fill=fundo(ct.CORES["diferenca"]), font=Font(color="5C4400")))), 1):
         regra.priority = i
         s.conditional_formatting.add(faixa, regra)
 
@@ -386,8 +398,10 @@ def conferir(wb, *, n, corte, valor, movimentos, parcelas, ajuste) -> dict:
     """Conferência refeita em Python. ``coincide`` exige a mesma conclusão gravada pelo Excel."""
     from _conferencia_incremental_1243 import _historico, _num
     m, valor = wb["MEMORIA_RESULTADOS"], Decimal(valor)
-    if ajuste["estado"] in (*ct.QUANTIFICADOS, "ARREDONDAMENTO"):
-        valor -= ajuste["diferenca"] - ajuste["deduzido"]
+    adotado, preservada = valor, Decimal(0)
+    if ajuste["estado"] in ct.DEMONSTRADOS:
+        preservada = ajuste["diferenca"] - ajuste["deduzido"]
+        valor -= preservada
     reconstruido, falta = None, {}
     if m["B4"].value == "Itens":
         if m["T26"].value == 0 and _num(m["AT3"].value) is not None and (achado := _itens(wb, n, parcelas, corte)):
@@ -403,7 +417,7 @@ def conferir(wb, *, n, corte, valor, movimentos, parcelas, ajuste) -> dict:
         estado = NAO_COMPARAVEL
     else:
         demonstrado = (m["B4"].value == "Itens" and not any(falta.values()) and ajuste["recomposto"] is not None
-                       and (abs(ajuste["diferenca"]) <= ct.MEIO or ajuste["estado"] in (*ct.QUANTIFICADOS, "ARREDONDAMENTO"))
+                       and (abs(ajuste["diferenca"]) <= ct.MEIO or ajuste["estado"] in ct.DEMONSTRADOS)
                        and abs(diferenca) <= ct.CENTAVO * (n + 1) * len(falta) and _aberturas_coerentes(wb, n)
                        ) or (m["B4"].value != "Itens" and _pagos_demonstrados(wb, n, parcelas, diferenca))
         estado = CONFERIDO if abs(diferenca) <= ct.MEIO or demonstrado else DIVERGENCIA
@@ -412,6 +426,8 @@ def conferir(wb, *, n, corte, valor, movimentos, parcelas, ajuste) -> dict:
         gravado is None if reconstruido is None else gravado is not None and abs(gravado - reconstruido) <= ct.MEIO)
     f = lambda v: None if v is None else float(v)
     return dict(estado=estado, coincide=coincide, ultimo_vta=f(valor), reconstrucao=f(reconstruido), diferenca=f(diferenca),
-                mensagem=TEXTOS.get(estado, TITULO) + (str(m["CN63"].value or "") if estado == CONFERIDO else ""),
+                mensagem=str(m["CN62"].value or "") if estado == CONFERIDO else TEXTOS.get(estado, TITULO),
+                vta_adotado=f(adotado), diferenca_metodologica=f(
+                    preservada if estado == CONFERIDO and ajuste["estado"] in ("MANTIDO", "PROPOSTO") else Decimal(0)),
                 explicacao=[x.strip() for x in str(m["CN61"].value or "").split("\n") if x.strip()]
                 if estado == DIVERGENCIA else [])

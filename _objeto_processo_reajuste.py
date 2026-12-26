@@ -1081,6 +1081,7 @@ def _montar_memoria_por_ciclo(
         original_consumidos = 0.0
         quantidade_consumidos = 0.0
         itens_saldo_consumidos = 0
+        saldos_consumidos = []
         tem_item_real = False
         falha_remanescente = False
         for item in (leitura.get("itens_consumidos_v10") or {}).get("itens") or []:
@@ -1100,14 +1101,18 @@ def _montar_memoria_por_ciclo(
             diferenca = qtd_contratada - qtd_total
             original_consumidos += max(diferenca, 0.0) * vu_original
             quantidade_consumidos += max(diferenca, 0.0)
+            saldos_consumidos.append((item["item"], max(diferenca, 0.0)))
             itens_saldo_consumidos += 1
         if falha_remanescente:
             remanescente_consumidos = "FALHA"
         elif tem_item_real:
             original_consumidos = round(original_consumidos, 2)
+            # 12.44: com preço comprovado (BQ), o saldo usa o preço vigente que parte dele.
+            from _continuidade_1244 import saldo_ao_vu_vigente
+            comprovado = saldo_ao_vu_vigente(leitura, saldos_consumidos)
             remanescente_consumidos = (
                 original_consumidos,
-                round(original_consumidos * fator_vigente_consumidos, 2),
+                round(original_consumidos * fator_vigente_consumidos, 2) if comprovado is None else comprovado,
             )
     # 12.14: posição de CICLO_EM_EXECUCAO comprovada e coincidente item a item
     # com o consumo declarado passa a ser o saldo oficial do método (espelho de
@@ -1532,6 +1537,11 @@ def _aplicar_ajustes_execucao_consumidos(
             valor_calculado = round(
                 bloco["base_original"] * fator_acumulado / fator_novo, 2
             )
+            # 12.44: preço comprovado do instrumento (BQ) prevalece, como em itens_Consumidos!Y.
+            from _continuidade_1244 import consumo_ao_vu_formalizado
+            comprovado = consumo_ao_vu_formalizado(leitura, nome)
+            if comprovado is not None:
+                valor_calculado = round(float(comprovado), 2)
         # O "fator" publicado e o do reajuste NOVO do ciclo: e ele, e nao o
         # acumulado, que incide sobre o valor pago.
         fator = fator_novo
