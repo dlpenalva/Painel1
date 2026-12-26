@@ -42,9 +42,14 @@ def formula_saldo_item(r) -> str:
     consumo = f"({soma('GIKM')}-{soma(_COL_ANTES_DO_EFEITO.values())})"
     nome, qtd = f"CICLO_EM_EXECUCAO!$A{r + 11}", f"CICLO_EM_EXECUCAO!$C{r + 11}"
     posicao = f'IF({nome}="",0,{qtd})'
+    bk = f"itens_Remanesc!$BK{r}"
+    # 12.44: aditivo entre o efeito e o corte já está na posição física. BJ digitada pode já incluí-lo.
+    aditivos = (f'SUMIFS(aditivos!$N$2:$N$200,aditivos!$A$2:$A$200,{item},aditivos!$B$2:$B$200,'
+                '">"&INDEX(parametros!$H$2:$H$6,$T$20+1),aditivos!$B$2:$B$200,"<="&CONTROLE!$B$3)')
+    direto = f"ROUND({bk}-{consumo}-{posicao},10)"
     return (f'=IF(OR($B$4<>"Itens",{item}=""),"",IFERROR(IF(AND(ISNUMBER(itens_Remanesc!$BK{r}),'
             f'COUNTIF({ids},{item})=1,OR({nome}="",AND({nome}={item},ISNUMBER({qtd})))),'
-            f'ROUND(itens_Remanesc!$BK{r}-{consumo}-{posicao},10),"REVISAR"),"REVISAR"))')
+            f'IF(AND(itens_Remanesc!$BJ{r}<>"",{direto}=0),0,ROUND({direto}+{aditivos},10)),"REVISAR"),"REVISAR"))')
 
 
 def formula_saldo_itens() -> str:
@@ -101,13 +106,18 @@ def _teto() -> tuple[str, str]:
     A base formalizada não pode superar todas as quantidades, inclusive as acrescidas, ao
     preço mais alto que já vigorou. Abaixo do teto nada fica provado: é só complementar.
     A folga é o maior efeito do arredondamento do preço: meio centavo por unidade.
+    12.44: só contam ciclos anteriores ao primeiro em apuração. Reajuste formalizado pelo
+    percentual acumulado oficial (duas casas) sobre o contrato inteiro também é preço anterior.
     """
     acrescimos = f'SUMIFS(aditivos!$N$2:$N$200,aditivos!$A$2:$A$200,{_IDS},aditivos!$N$2:$N$200,">0")'
     ciclos = ",".join(
-        f'IF($T$20>{k},SUMPRODUCT({_QTD},historico_VU!${c}$2:${c}$200)'
+        f'IF($CN$2>{k},SUMPRODUCT({_QTD},historico_VU!${c}$2:${c}$200)'
         f'+SUMPRODUCT(--({_IDS}<>""),{acrescimos},historico_VU!${c}$2:${c}$200),0)'
         for k, c in enumerate("CDEF"))
-    return (f"MAX({ciclos})",
+    vu = "itens_Remanesc!$C$2:$C$200"
+    oficial = (f'ROUND((SUMPRODUCT({_QTD},{vu})+SUMPRODUCT(--({_IDS}<>""),{acrescimos},{vu}))'
+               '*ROUND(N(INDEX(parametros!$F$2:$F$6,$CN$2)),4),2)')
+    return (f"MAX({ciclos},{oficial})",
             f'ROUND(0.005*(SUM({_QTD})+SUMPRODUCT(--({_IDS}<>""),{acrescimos})),2)')
 
 
@@ -115,12 +125,15 @@ def _aditivo_ja_na_base() -> str:
     """Valor em G19 embora todo aditivo registrado seja anterior ou da data da base."""
     datas = "aditivos!$B$2:$B$200"
     return (f'AND({_G19}<>0,COUNTA(aditivos!$A$2:$A$200)>0,'
-            f'COUNTIFS(aditivos!$A$2:$A$200,"<>",{datas},"<="&CONTROLE!$G$14)=COUNTA(aditivos!$A$2:$A$200))')
+            f'COUNTIFS(aditivos!$A$2:$A$200,"<>",{datas},"<="&CONTROLE!$G$14)=COUNTA(aditivos!$A$2:$A$200),'
+            # 12.44: declarado fora da base (coluna Q) ou diferença de preço demonstrada não é repetição.
+            f'COUNTIF(aditivos!$Q$2:$Q$200,"Não")=0,ABS({_G19}-N($CN$22)-N($CN$23))>0.005)')
 
 
 def formula_alerta_duplicidade() -> str:
     """MEMORIA_RESULTADOS!CH22: risco e valor que seria contado duas vezes (PD-5)."""
-    impacto = f"ABS(ROUND(N($AT$2)-{_G8}-{_G19},2))"
+    # 12.44: o ajuste autorizado sai da base; o risco é o impacto do reajuste, não a variação líquida.
+    impacto = f"ABS(ROUND(N($AT$2)-{_G8}+N($CN$21)-{_G19},2))"
     moeda = lambda x: f'"R$ "&TEXT({x},"#.##0,00")'
     return (f'IF(CONTROLE!$G$17<>"{MODO}","",'
             f'IF(OR($AT$4<>"OK",{impacto}=0),"",IF($CH$6="{DUPLICIDADE}",'
@@ -137,6 +150,8 @@ def formula_conferencia() -> str:
     """MEMORIA_RESULTADOS!CH6: conclusão das conferências da modalidade."""
     precos = ",".join(f"historico_VU!${c}$2:${c}$200" for c in "CDEF")
     elegivel = f"SUMPRODUCT(itens_Remanesc!$BK$2:$BK$200,CHOOSE($T$20,{precos}))"
+    # A base formalizada está nos preços anteriores ao primeiro ciclo em apuração.
+    na_base = f"SUMPRODUCT(itens_Remanesc!$BK$2:$BK$200,CHOOSE($CN$2,{precos}))"
     acrescimo = "MAX(0,N(CONTROLE!$G$19))"
     pcs_ciclo = ('SUMIFS(itens_PC!$D$2:$D$5001,itens_PC!$B$2:$B$5001,">="&INDEX(parametros!$H$2:$H$6,$T$20+1),'
                  'itens_PC!$B$2:$B$5001,"<="&CONTROLE!$B$3)')
@@ -162,11 +177,11 @@ def formula_conferencia() -> str:
     teto, folga = _teto()
     acima = (f'IF(SUMPRODUCT(--({_IDS}<>""),1-ISNUMBER({_QTD}))=0,ROUND({_G8}-{teto}-{folga},2)>0,FALSE)')
     return (f'=IF(CONTROLE!$G$17<>"{MODO}","{INATIVO}",IF($AT$4<>"OK","{INDISPONIVEL}",IFERROR('
-            f'IF(ROUND({elegivel}-N(CONTROLE!$G$8)-{acrescimo},2)>0,"{BASE}",'
+            f'IF(ROUND({na_base}-N(CONTROLE!$G$8)-{acrescimo},2)>0,"{BASE}",'
             f'IF({acima},"{DUPLICIDADE}",IF({_aditivo_ja_na_base()},"{ADITIVO}",'
             f'IF(AND($B$4<>"Itens",ROUND(IF($B$4="PCs",{pcs_ciclo},{pago})-{elegivel}-{acrescimo},2)>0),"{EXECUCAO}",'
             f'IF({diverge},"{SALDO}",'
-            f'IF({completo},IF(ABS({referencia}-$AT$2)>0.005,'
+            f'IF({completo},IF(ABS({referencia}-$AT$2)>0.005+N($CN$33),'
             f'IF(ABS({referencia}-{_G8}-{_G19})<=0.005,"{DUPLICIDADE}","{HISTORICO}"),"{OK}"),"{OK}")))))),"{REVISAR}")))')
 
 
@@ -210,6 +225,17 @@ def _historico(wb, n, movimentos) -> Decimal | None:
     return na_abertura + Decimal(movimentos) if completo else None
 
 
+def _aditivos_apos_efeito(wb, n, corte) -> dict:
+    """Quantidades de aditivos entre o efeito e o corte, por item (Coleta 12.25 em diante)."""
+    from _continuidade_1244 import tem_continuidade
+    efeito, saida = _data(wb["parametros"].cell(n + 2, 8).value), {}
+    if tem_continuidade(wb) and efeito:
+        for linha in wb["aditivos"].iter_rows(min_row=2, max_row=200, max_col=14, values_only=True):
+            if _data(linha[1]) and efeito < _data(linha[1]) <= corte:
+                saida[linha[0]] = saida.get(linha[0], Decimal(0)) + (_num(linha[13]) or Decimal(0))
+    return saida
+
+
 def _saldo_itens(wb, n, parcelas, corte) -> dict | None:
     """Saldo no corte, se em cada item elegível - consumo do ciclo desde o efeito = posição."""
     ce, ic, ir = wb["CICLO_EM_EXECUCAO"], wb["itens_Consumidos"], wb["itens_Remanesc"]
@@ -232,11 +258,15 @@ def _saldo_itens(wb, n, parcelas, corte) -> dict | None:
                 return None
             original[nome] = _num(ir.cell(r, 3).value)
             posicao[nome] = _num(ce.cell(r + 11, 3).value) if na_posicao else Decimal(0)
+    aditivos = _aditivos_apos_efeito(wb, n, corte)
+    informada = {ir.cell(r, 1).value for r in range(2, 201) if ir[f"BJ{r}"].value not in (None, "")}
     centavo, saldo = Decimal("0.01"), dict(quantidade=Decimal(0), base=Decimal(0), atualizado=Decimal(0))
     for p in parcelas:
         qtd, vu = posicao.get(p["item"]), original.get(p["item"])
-        if (p["item"] not in consumo or None in (qtd, vu)
-                or round(_num(p["quantidade"]) - consumo[p["item"]] - qtd, 10) != 0):
+        if p["item"] not in consumo or None in (qtd, vu):
+            return None
+        dif = round(_num(p["quantidade"]) - consumo[p["item"]] - qtd, 10)
+        if not (dif == 0 and p["item"] in informada) and round(dif + aditivos.get(p["item"], Decimal(0)), 10) != 0:
             return None
         saldo["quantidade"] += qtd
         saldo["base"] += (qtd * vu).quantize(centavo, ROUND_HALF_UP)
@@ -301,7 +331,8 @@ def _consumo_zero(wb, n, parcelas, corte, saldo) -> bool:
     return False
 
 
-def _acima_do_teto(wb, n, base) -> bool:
+def _acima_do_teto(wb, n, base, *, oficial=False) -> bool:
+    """``n``: primeiro ciclo em apuração. ``oficial``: aceita o acumulado de duas casas (12.44)."""
     ir, h = wb["itens_Remanesc"], wb["historico_VU"]
     quantidades = {}
     for r in range(2, 201):
@@ -317,8 +348,23 @@ def _acima_do_teto(wb, n, base) -> bool:
     total = {r: q + acrescimos.get(nome, Decimal(0)) for r, (nome, q) in quantidades.items()}
     teto = max(sum((q * (_num(h.cell(r, 3 + k).value) or Decimal(0)) for r, q in total.items()), Decimal(0))
                for k in range(n))
+    fator = _num(wb["parametros"].cell(n + 1, 6).value) if oficial else None
+    if fator is not None:
+        original = sum((q * (_num(ir.cell(r, 3).value) or Decimal(0)) for r, q in total.items()), Decimal(0))
+        teto = max(teto, (original * fator.quantize(Decimal("0.0001"), ROUND_HALF_UP)
+                          ).quantize(Decimal("0.01"), ROUND_HALF_UP))
     folga = (sum(total.values(), Decimal(0)) * TOLERANCIA).quantize(Decimal("0.01"), ROUND_HALF_UP)
     return (Decimal(base) - teto - folga).quantize(Decimal("0.01"), ROUND_HALF_UP) > 0
+
+
+def _aditivo_demonstrado(wb, continuidade, movimentos) -> bool:
+    """G19 explicado: aditivo declarado fora da base ou só a diferença de preço apurada (12.44)."""
+    if not continuidade:
+        return False
+    if any(wb["aditivos"][f"Q{r}"].value == "Não" for r in range(2, 201)):
+        return True
+    explicado = _num(continuidade["aditivos_pendentes"]) + _num(continuidade["reajuste_sobre_aditivos"])
+    return abs(Decimal(movimentos) - explicado) <= TOLERANCIA
 
 
 def _datas_dos_aditivos(wb) -> list:
@@ -343,10 +389,11 @@ def alertas_incremental(wb, previa) -> list[str]:
     if g19 and _datas_dos_aditivos(wb):
         saida.append(f"SUSPEITA DE ADITIVO DUPLICADO: há aditivo registrado na aba aditivos e também {_moeda_br(float(g19))} "
                      "em CONTROLE G19. Confirme que esse valor ainda não está no último VTA.")
-    return saida
+    from _continuidade_1244 import alertas
+    return saida + alertas(wb)
 
 
-def conferir_incremental(wb, *, n, valor, base, movimentos, parcelas, efeito, corte) -> dict:
+def conferir_incremental(wb, *, n, valor, base, movimentos, parcelas, efeito, corte, ajuste=None) -> dict:
     """Refaz as conferências com os dados lidos; só homologa se CH6 disser o mesmo.
 
     Coleta gerada antes desta conferência não tem CH6: permanece como estava,
@@ -359,13 +406,23 @@ def conferir_incremental(wb, *, n, valor, base, movimentos, parcelas, efeito, co
     centavo = Decimal("0.01")
     elegivel = sum((_num(p["quantidade"]) * _num(p["vu_anterior"]) for p in parcelas), Decimal(0))
     limite = max(Decimal(0), Decimal(movimentos))
+    # 12.44: ``ajuste`` só existe em Coletas com as conferências de continuidade.
+    continuidade, primeiro, na_base = None, n, elegivel
+    if ajuste is not None:
+        import _continuidade_1244 as ct
+        primeiro = ct.primeiro_ciclo(wb, n)
+        continuidade = ct.avaliar(wb, n=n, corte=corte, ajuste=ajuste,
+                                  quantidades_n={p["item"]: p["quantidade"] for p in parcelas})
+        h = wb["historico_VU"]
+        precos = {h.cell(r, 1).value: _num(h.cell(r, primeiro + 2).value) or Decimal(0) for r in range(2, 201)}
+        na_base = sum((_num(p["quantidade"]) * precos.get(p["item"], Decimal(0)) for p in parcelas), Decimal(0))
     conclusao = OK
     saldo = _saldo_itens(wb, n, parcelas, corte) if m["B4"].value == "Itens" else None
-    if (elegivel - Decimal(base) - limite).quantize(centavo, ROUND_HALF_UP) > 0:
+    if (na_base - Decimal(base) - limite).quantize(centavo, ROUND_HALF_UP) > 0:
         conclusao = BASE
-    elif _acima_do_teto(wb, n, base):
+    elif _acima_do_teto(wb, primeiro, base, oficial=continuidade is not None):
         conclusao = DUPLICIDADE
-    elif (movimentos and (datas := _datas_dos_aditivos(wb))
+    elif (movimentos and (datas := _datas_dos_aditivos(wb)) and not _aditivo_demonstrado(wb, continuidade, movimentos)
           and all(d and d <= _data(wb["CONTROLE"]["G14"].value) for d in datas)):
         conclusao = ADITIVO
     else:
@@ -387,13 +444,19 @@ def conferir_incremental(wb, *, n, valor, base, movimentos, parcelas, efeito, co
             conclusao = SALDO
         else:
             historico = _historico(wb, n, movimentos)
-            if historico is not None and abs(historico - Decimal(valor)) > TOLERANCIA:
+            # Preço formalizado diferente do calculado explica, no máximo, CN33.
+            preco = (_num(m["CN33"].value) or Decimal(0)) if continuidade else Decimal(0)
+            if historico is not None and abs(historico - Decimal(valor)) > TOLERANCIA + preco:
                 ja_na_base = abs(historico - Decimal(base) - Decimal(movimentos)) <= TOLERANCIA
                 conclusao = DUPLICIDADE if ja_na_base else HISTORICO
     zero = _consumo_zero(wb, n, parcelas, corte, saldo)
     if gravado != conclusao or (m["CH8"].value is True) is not zero:
         conclusao = REVISAR
-    return {"homologada": conclusao == OK, "divergencia": MOTIVOS.get(conclusao),
+    divergencia = MOTIVOS.get(conclusao)
+    if continuidade and conclusao == OK and continuidade["situacao"] != OK:
+        conclusao, divergencia = continuidade["situacao"], continuidade["motivo"]
+    return {"homologada": conclusao == OK, "divergencia": divergencia,
+            **({"continuidade": continuidade} if continuidade else {}),
             **({"saldo_itens": saldo} if saldo else {}),
             **({"ciclo_consumo_zero": f"C{n}"} if zero else {})}
 

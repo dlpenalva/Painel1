@@ -858,6 +858,18 @@ def _montar_memoria_por_ciclo(
     consumidos_falha_completude = (
         consumidos_falha_completude or ajustes_invalidos
     )
+    # 12.44: o consumo já está ao último preço formalizado; o retroativo é só dos
+    # ciclos em apuração. Sem reajuste anterior formalizado, nada muda.
+    for nome in _CICLOS_AJUSTE:
+        bloco, fator = ciclos[nome]["retroativo"]["consumidos"], ciclos[nome]["fator_acumulado"]
+        novo = _fator_da_apuracao(nome, por_ciclo)
+        if (not bloco["evidencias"] or not fator or not novo or abs(fator / novo - 1) < 1e-9
+                or (ajustes_execucao.get(nome) or {}).get("status") == "AJUSTE APLICADO"):
+            continue
+        base, atualizado = bloco["base_original"], bloco["valor_atualizado"]
+        bloco["retroativo"] = (round(base * (fator - fator / novo), 2)
+                               if abs(atualizado - base * fator) <= .01 * bloco["evidencias"]
+                               else round(atualizado - atualizado / novo, 2))
 
     fotos_escolhidas: dict[tuple[str, str], dict[str, Any]] = {}
     for foto in (leitura.get("execucao_saldo") or {}).get("fotografias_ciclo") or []:
@@ -1422,6 +1434,22 @@ def _fator_novo_do_ciclo(
     return fator if fator else None
 
 
+def _fator_da_apuracao(nome: str, por_ciclo: dict[str, Any]) -> float | None:
+    """Produto dos reajustes marcados para apuração até o ciclo (parametros!E11:E15).
+
+    None quando a Coleta não diz quais ciclos estão em apuração.
+    """
+    fator, marcado = 1.0, False
+    for numero in range(1, 5):
+        reg = por_ciclo.get(f"C{numero}") or {}
+        sim = str(reg.get("computar_nesta_apuracao") or "").strip().lower() in {"sim", "s", "true", "1", "yes"}
+        marcado = marcado or sim
+        percentual = _f_none(reg.get("percentual_reajuste"))
+        if sim and numero <= int(nome[1]) and percentual is not None:
+            fator *= 1.0 + percentual
+    return round(fator, 12) if marcado else None
+
+
 def _aplicar_ajustes_execucao_consumidos(
     leitura: dict[str, Any],
     ciclos: dict[str, dict[str, Any]],
@@ -1484,6 +1512,9 @@ def _aplicar_ajustes_execucao_consumidos(
     for nome in _CICLOS_AJUSTE:
         bloco = ciclos[nome]["retroativo"]["consumidos"]
         fator_novo = _fator_novo_do_ciclo(nome, por_ciclo_param)
+        if fator_novo and (leitura.get("previa_vta_formalizado") or {}).get("modo_integrado"):
+            # Vários ciclos em apuração sobre o último preço formalizado (itens_Consumidos!AD).
+            fator_novo = _fator_da_apuracao(nome, por_ciclo_param) or fator_novo
         fator_acumulado = ciclos[nome].get("fator_acumulado")
         # Zero apurado COM evidencia e um valor calculado legitimo; ausencia
         # de evidencia e ausencia de base, nao zero.

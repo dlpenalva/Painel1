@@ -47,6 +47,8 @@ def aplicar_incremental_ao_vta(historico,previa,metodo,*,pendente=False):
     if pendente and not igual:
         return None
     base=dict(historico) if igual else {"executado_atualizado":None,"potencial_restante_atualizado":None}
+    ajuste={"ajuste_historico":previa["ajuste_historico"]} if previa.get("ajuste_historico") else {}
+    base.update(ajuste)
     base.update(metodo=metodo,disponivel=True,valor_total_atualizado=previa["valor"],
                 fonte_vta="ultimo_formalizado",decomposicao_historica_comprovada=igual,
                 base_formalizada=previa["base"],impacto_reajuste=previa["impacto"],
@@ -61,8 +63,13 @@ def montar_composicao_incremental(historica,previa,vta):
                 "motivo":previa.get("motivo") or "Composição incremental ou parcelas pendentes não comprovadas.",
                 "vta_composicao":None}
     base=dict(historica) if vta.get("decomposicao_historica_comprovada") else {}
-    linhas=[{"ref":chr(65+i),"descricao":label,"valor_atualizado":previa[k],"tipo":"incremental"}
-            for i,(label,k) in enumerate((("Último valor formalizado","base"),("Impacto elegível do reajuste","impacto"),("Movimentos líquidos não incorporados","movimentos")))]
+    parcelas=[("Último valor formalizado",previa["base"])]
+    if previa.get("ajuste"):
+        # 12.44: só o ajuste autorizado integra a composição, uma única vez.
+        parcelas.append(("Ajuste decorrente da metodologia anterior",-previa["ajuste"]))
+    parcelas+=[("Impacto elegível do reajuste",previa["impacto"]),("Movimentos líquidos não incorporados",previa["movimentos"])]
+    linhas=[{"ref":chr(65+i),"descricao":label,"valor_atualizado":valor,"tipo":"incremental"}
+            for i,(label,valor) in enumerate(parcelas)]
     return {**base,"metodo":vta["metodo"],"disponivel":True,"vta_composicao":previa["valor"],
             "linhas":linhas,"fonte_vta":"ultimo_formalizado","decomposicao_historica_comprovada":vta["decomposicao_historica_comprovada"],
             "bloqueia_formalizacao":previa.get("homologada") is not True,

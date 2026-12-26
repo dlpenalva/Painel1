@@ -2329,6 +2329,9 @@ def obter_coleta_oficial_bytes() -> bytes:
     instalar_conferencia_fiscal(wb)
     from _quadros_execucao_vta import instalar as instalar_comparativo
     instalar_comparativo(wb)
+    # 12.44 / Coleta 12.25: continuidade dos reajustes já formalizados.
+    from _continuidade_1244 import instalar as instalar_continuidade
+    instalar_continuidade(wb)
     from _layout_controle_1243 import separar_orientador
     separar_orientador(wb)
     if wb.sheetnames != ABAS_COLETA_GERADA:

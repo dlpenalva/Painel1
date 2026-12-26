@@ -80,10 +80,11 @@ def _retro_itens_homologado(leitura, memoria, ciclos) -> dict[str, float] | None
     if (memoria.get("ajustes_execucao_resumo") or {}).get("aplicados"):
         return None
     try:
-        from _objeto_processo_reajuste import _fator_novo_do_ciclo
+        from _objeto_processo_reajuste import _fator_da_apuracao, _fator_novo_do_ciclo
     except ImportError:
         return None
     por_ciclo = (leitura.get("parametros_v10") or {}).get("por_ciclo") or {}
+    integrado = (leitura.get("previa_vta_formalizado") or {}).get("modo_integrado")
     saida: dict[str, float] = {}
     for c in ciclos:
         bloco = (c.get("retroativo") or {}).get("consumidos") or {}
@@ -92,6 +93,9 @@ def _retro_itens_homologado(leitura, memoria, ciclos) -> dict[str, float] | None
         nome = c.get("ciclo")
         fator = _num(c.get("fator_acumulado"))
         novo = _fator_novo_do_ciclo(nome, por_ciclo) if nome else None
+        if novo and integrado:
+            # 12.44: base no último preço formalizado, como itens_Consumidos!AD.
+            novo = _fator_da_apuracao(nome, por_ciclo) or novo
         base = _num(bloco.get("base_original"))
         if base is None or fator is None:
             return None

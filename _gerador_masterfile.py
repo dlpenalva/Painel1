@@ -790,6 +790,17 @@ def _preencher_memoria_fator(ws_par, ciclos: dict) -> None:
     ws_par.cell(r_sum, 6).number_format = "0.00%"
 
 
+def _orientar_ultimo_ciclo(controle, dados) -> None:
+    contexto = dados.get("contexto_contratual_anterior") or {}
+    ciclo = str(contexto.get("ultimo_ciclo_concedido") or "").strip().upper()
+    if ciclo not in ("C1", "C2", "C3", "C4"):
+        return
+    for dv in controle.data_validations.dataValidation:
+        if str(dv.sqref) == "G15" and dv.prompt:
+            dv.prompt = (f"Na Calculadora foi informado {ciclo}. Confirme no instrumento qual é o último ciclo já "
+                         "somado ao valor informado. Ciclo precluso não muda a resposta. Não informe o ciclo em apuração.")
+
+
 def gerar_masterfile_preenchido(
     dados_calculadora: dict[str, Any],
     template_path: str | Path | bytes,
@@ -854,6 +865,10 @@ def gerar_masterfile_preenchido(
         _escrever_entrada(controle, "B2", dados_calculadora.get("ciclo_vigente") or "C0")
     _escrever_entrada(controle, "B3", dados_calculadora.get("data_corte"))
     ciclos = {str(c.get("ciclo", "")).upper(): c for c in dados_calculadora.get("ciclos", [])}
+
+    # 12.44: o ciclo informado na Calculadora orienta a resposta de G15, sem preenchê-la.
+    if _vnova:
+        _orientar_ultimo_ciclo(controle, dados_calculadora)
 
     # v10.5.2: pos-calculadora, preencher B7 (Indice utilizado) e B8 (Data-base
     # original) do quadro RESUMO DO REAJUSTE — antes ficavam sempre vazios.

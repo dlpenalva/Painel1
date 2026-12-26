@@ -705,6 +705,47 @@ No Termo e no Saneador, a composição desta modalidade é base, impacto e movim
 
 Testes: `tests/test_incremental_homologado_1243.py` e `tests/test_integracao_vta_1243.py`.
 
+### Continuidade dos reajustes já formalizados (12.44 / Coleta 12.25)
+
+Autorização expressa de 25/12/2026. A fórmula continua única:
+
+`Novo VTA = último VTA formalizado − ajuste histórico autorizado + impacto dos ciclos em apuração + movimentos não incorporados`
+
+| Entrada | Regra |
+|---|---|
+| `CONTROLE!G15` | último ciclo já somado ao valor informado (`Nenhum`, `C1` a `C4`). Tem de alcançar todo reajuste anterior e nenhum em apuração. Ciclo precluso (0%) não muda a resposta. `Sim`/`Não` das Coletas antigas continuam aceitos |
+| `CONTROLE!G14` | instrumento posterior ao início do efeito só é aceito com o ciclo declarado em G15 |
+| `parametros!A` | mais de um ciclo em apuração exige a abertura comprovada de cada um; o impacto é somado por ciclo, sobre a quantidade daquele ciclo |
+| `itens_Remanesc!BQ` | preço anterior do instrumento, opcional. Quando informado, é a base do novo reajuste; a diferença para o preço calculado é mostrada, não tolerada em silêncio |
+| `aditivos!Q` | `Sim` quando o aditivo já está no último VTA. Aditivo pendente com G19 zerado, ou aditivo incluído com diferença de preço não informada, deixa o VTA preliminar |
+
+**Ajuste decorrente da metodologia anterior (fluxo excepcional).** Quando identificada divergência
+decorrente da metodologia utilizada em reajustes anteriormente formalizados, o sistema deverá preservar
+o registro do valor contratual anterior, demonstrar a recomposição econômica e identificar separadamente
+o ajuste necessário à apuração do novo VTA. O ajuste deverá integrar a composição do novo valor
+contratual uma única vez, após validação da sua origem, quantificação e autorização, sem incidência de
+novo reajuste sobre o excesso identificado. Enquanto houver insuficiência de informações, risco de
+duplicidade ou ausência de validação do ajuste, o resultado permanecerá preliminar ou indisponível,
+conforme o caso.
+
+- A resposta em `CONTROLE!G11` é declaração auxiliar: `Sim` não autoriza redução e `Não` não afasta
+  diferença demonstrada pela conta. Base igual ao contrato inteiro reajustado é indício, não prova.
+- O ajuste só é deduzido quando `CONTROLE!B18` repete ao centavo a diferença calculada e
+  `CONTROLE!B19` identifica o documento que autoriza. Um valor antigo não se aplica à apuração seguinte.
+- Recomposição acima do valor formalizado (sinal oposto) não é aumento autorizado.
+- Datas de saldo não comprovadas ou pagamentos incompatíveis com a execução impedem a dedução.
+
+**Retroativo por itens.** Com o último VTA formalizado, o consumo já está ao último preço formalizado:
+o retroativo mede só os ciclos em apuração (`base × (F − F/E)`, E = acumulado da apuração). Vale igual
+no Excel (`itens_Consumidos!AD`), no Python, na conferência XLS × Python e nos documentos.
+
+**Arredondamento de preços.** Pagar o percentual sobre o total e reajustar cada preço a duas casas difere
+em até R$ 0,005 por unidade consumida no ciclo. Nesse limite, e só com o último VTA formalizado, a
+diferença entre as posições fica demonstrada em RESULTADOS sem impedir a validação; acima dele, impede.
+
+Memória: `MEMORIA_RESULTADOS!CM:CP`. O Python refaz a conta em `_continuidade_1244.py` e precisa
+coincidir com o Excel. Testes: `tests/test_continuidade_1244.py`.
+
 **Cobertura do gate LibreOffice (12.43): 516 → 674 casos.** A RP-13 acrescentou dois testes em cada
 um dos 79 cenários: classificação do VTA e exigência de VTA oficial nos documentos (2 × 79 = 158).
 Nenhum caso anterior foi removido. A guarda exige exatamente 674 casos, sem falhas nem erros, e só
