@@ -234,13 +234,20 @@ def test_coleta_area_bp_t39_t47(coletas):
 
 
 def test_coleta_apresentacao_so_envolve_a_formula_homologada(coletas):
+    from tests._camada_1244 import com_continuidade, sem_continuidade
     com, sem = coletas
+
+    def sob_1244(aba, addr, envolver):
+        """A 12.44 envolve por fora, nas duas Coletas: retira, aplica a camada testada e repõe."""
+        if aba != "RESULTADOS":
+            return envolver(sem[aba][addr].value)
+        return com_continuidade(addr, envolver(sem_continuidade(addr, sem[aba][addr].value)))
     for (aba, addr) in rp1.ENVOLTORIOS:
-        assert com[aba][addr].value == rp1.envolver(aba, addr, sem[aba][addr].value), (aba, addr)
+        assert com[aba][addr].value == sob_1244(aba, addr, lambda f: rp1.envolver(aba, addr, f)), (aba, addr)
     for aba, addr, antigo, novo in rp1._TROCAS:
         assert novo in com[aba][addr].value and antigo not in com[aba][addr].value, (aba, addr)
     for (aba, addr) in ab.CELULAS_DECLARADAS:
-        assert com[aba][addr].value == ab.envolver(sem[aba][addr].value), (aba, addr)
+        assert com[aba][addr].value == sob_1244(aba, addr, ab.envolver), (aba, addr)
 
 
 def test_todo_consumidor_de_t39_e_conhecido(coletas):
