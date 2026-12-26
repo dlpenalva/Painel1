@@ -6131,7 +6131,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 326,
+   "linha": 337,
    "teste": "_calcular",
    "referencia": "(\"RESULTADOS\", \"B8\"), (\"RESULTADOS\", \"B9\"), (\"MEMORIA_RESULTADOS\", \"CN26\"), (\"RESULTADOS_DETALHE\", \"D22\"),",
    "coordenadas": [
@@ -6156,7 +6156,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 327,
+   "linha": 338,
    "teste": "_calcular",
    "referencia": "(\"RESULTADOS\", \"G6\"), (\"MEMORIA_RESULTADOS\", \"CN51\"),",
    "coordenadas": [
@@ -6187,7 +6187,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 328,
+   "linha": 339,
    "teste": "_calcular",
    "referencia": "*((\"itens_Consumidos\", x) for x in (\"H2\", \"J2\", \"L2\", \"P2\", \"Y5\")), (\"MEMORIA_RESULTADOS\", \"D33\"),",
    "coordenadas": [
@@ -6214,7 +6214,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 395,
+   "linha": 406,
    "teste": "test_retroativo_de_itens_parte_do_ultimo_preco_formalizado",
    "referencia": "assert \"parametros!$D15\" not in coleta[\"MEMORIA_RESULTADOS\"][\"D14\"].value",
    "coordenadas": [
@@ -6230,7 +6230,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 401,
+   "linha": 412,
    "teste": "test_painel_nao_diz_validado_com_ressalva_e_alerta_mede_o_impacto",
    "referencia": "assert \"+N($CN$21)-\" in coleta[\"MEMORIA_RESULTADOS\"][\"CH22\"].value",
    "coordenadas": [
@@ -6244,7 +6244,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 501,
+   "linha": 512,
    "teste": "test_retroativo_e_consumo_atualizado_respeitam_o_inicio_do_efeito",
    "referencia": "m, d = coleta[\"MEMORIA_RESULTADOS\"], coleta[\"RESULTADOS_DETALHE\"]",
    "coordenadas": [],
@@ -6256,7 +6256,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 514,
+   "linha": 525,
    "teste": "test_leitura_do_consumo_anterior_ao_efeito_soma_item_repetido",
    "referencia": "ic, m = wb.create_sheet(\"itens_Consumidos\"), wb.create_sheet(\"MEMORIA_RESULTADOS\")",
    "coordenadas": [
@@ -6270,7 +6270,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 600,
+   "linha": 611,
    "teste": "test_instrumento_quebra_e_painel_na_coleta",
    "referencia": "c, r = coleta[\"CONTROLE\"], coleta[\"RESULTADOS\"]",
    "coordenadas": [
@@ -6286,7 +6286,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 601,
+   "linha": 612,
    "teste": "test_instrumento_quebra_e_painel_na_coleta",
    "referencia": "assert \"obrigatório ao usar o último VTA\" in c[\"D9\"].value and 'CONTROLE!$G$9<>\"\"' in coleta[\"MEMORIA_RESULTADOS\"][\"AT2\"].value",
    "coordenadas": [
@@ -6303,7 +6303,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 613,
+   "linha": 624,
    "teste": "test_conferencia_cruzada_e_independente_e_nao_circular",
    "referencia": "# itens_Consumidos!$AT é a coluna do consumo anterior ao efeito, não o VTA de MEMORIA_RESULTADOS!AT2.",
    "coordenadas": [
@@ -6317,7 +6317,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 614,
+   "linha": 625,
    "teste": "test_conferencia_cruzada_e_independente_e_nao_circular",
    "referencia": "assert \"MEMORIA_RESULTADOS!\" not in reconstrucao",
    "coordenadas": [
@@ -6331,7 +6331,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 624,
+   "linha": 635,
    "teste": "test_painel_da_conferencia_e_escolha_da_metodologia",
    "referencia": "c, r = coleta[\"CONTROLE\"], coleta[\"RESULTADOS\"]",
    "coordenadas": [
@@ -6348,7 +6348,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 627,
+   "linha": 638,
    "teste": "test_painel_da_conferencia_e_escolha_da_metodologia",
    "referencia": "assert r[\"B13\"].value == \"=MEMORIA_RESULTADOS!$CN$62\"",
    "coordenadas": [
@@ -6365,7 +6365,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 671,
+   "linha": 682,
    "teste": "test_ciclo_sem_reajuste_devido_so_zera_o_retroativo_no_metodo_itens",
    "referencia": "\"\"\"Em Financeiro e PCs, D11:D14 com zero criaria diferença entre métodos em MEMORIA_RESULTADOS!F16.\"\"\"",
    "coordenadas": [
@@ -6381,7 +6381,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 673,
+   "linha": 684,
    "teste": "test_ciclo_sem_reajuste_devido_so_zera_o_retroativo_no_metodo_itens",
    "referencia": "formula = coleta[\"MEMORIA_RESULTADOS\"][f\"D{10 + j}\"].value",
    "coordenadas": [

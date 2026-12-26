@@ -727,6 +727,9 @@ houver insuficiência, risco de duplicidade ou falta da escolha, o resultado é 
 
 - A resposta em `CONTROLE!G11` é declaração auxiliar: `Sim` não deduz nada e `Não` não afasta
   diferença demonstrada pela conta.
+- **Duplicidade não é diferença metodológica (PD-5).** Diferença igual ao impacto dos ciclos em apuração, ou
+  dos primeiros deles, indica que o último VTA já contém o reajuste. O VTA fica preliminar e `B18` não é
+  oferecida, com ou sem histórico de consumo: mantê-la somaria o reajuste duas vezes.
 - **Contrato inteiro reajustado (decisão de 26/12/2026).** Base igual ao contrato inteiro × fator é indício e
   deixa o VTA preliminar. O indício só cai com prova: quantidades na data de cada efeito que reproduzam a
   base, datas comprovadas e nenhuma execução registrada antes do último reajuste. Vazio não vale zero.

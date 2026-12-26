@@ -3643,7 +3643,7 @@ def _ds_ajuste_historico(doc: Document, dados: dict) -> None:
     cont = dados.get("continuidade_vta") or {}
     ajuste = cont.get("ajuste") or {}
     if dados.get("_modo_branco") or ajuste.get("estado") not in (
-            "PROPOSTO", "APLICADO", "MANTIDO", "CONTRADICAO", "INSUFICIENTE", "INDICIO", "SINAL_OPOSTO"):
+            "PROPOSTO", "APLICADO", "MANTIDO", "CONTRADICAO", "INSUFICIENTE", "INDICIO", "SINAL_OPOSTO", "DUPLICIDADE"):
         return
     aplicado, mantido = bool(ajuste.get("aplicado")), bool(ajuste.get("mantido"))
 

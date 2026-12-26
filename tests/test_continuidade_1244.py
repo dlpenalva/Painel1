@@ -275,6 +275,17 @@ CEN_REGRA1["R_c3_efeito_parcial"] = (
     *(lambda x: (x[0], x[1], {**x[2], **_EFEITO_PARCIAL}))(eq(3, 115150, (3,), {})),
     O, 120716, "OK", "CONFERÊNCIA INDISPONÍVEL", 726)
 # Efeito depois do corte: VTA indisponível, sem retroativo, e consumo ao preço de C2 (100 x 121).
+CEN_REGRA1.update({
+    # PD-5: 121.200 já contém o impacto de C3 (6.050). A escolha em B18 não o torna oficial em dobro.
+    "R_c3_vta_ja_contem_c3": (*eq(3, 121200, (1, 2, 3), G11="Não", B18=opcao(MANTER, 121200, 6050, 127250)),
+                              PR, 127250, "DUPLICIDADE", None, 1210),
+    "R_c3_vta_ja_contem_c3_sem_historico": (*eq(3, 121200, (1, 2, 3), {}, G11="Não"),
+                                            PR, 127250, "DUPLICIDADE", "CONFERÊNCIA INDISPONÍVEL", 1210),
+    # C3 e C4 em apuração e só C3 já incluído: 121.200 + 10.043.
+    "R_c3c4_vta_ja_contem_c3": (*(lambda x: (x[0], x[1], {**x[2], **_CONJ, ("CONTROLE", "G11"): "Sim",
+        ("CONTROLE", "B18"): opcao(MANTER, 121200, 6050, 131243)}))(eq(4, 121200, (1, 2, 3, 4))),
+        PR, 131243, "DUPLICIDADE", None, 2 * 1210 + 2541),
+})
 CEN_REGRA1["R_c3_efeito_apos_o_corte"] = (
     *(lambda x: (x[0], x[1], {**x[2], ("parametros", "H5"): D(2027, 2, 1)}))(eq(3, 115150, (3,), {})),
     IN, None, "INDISPONIVEL", None, 0)

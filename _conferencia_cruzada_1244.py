@@ -183,7 +183,8 @@ def formulas_memoria() -> dict[int, tuple[str, str]]:
     corte_ef = f"({_faixa('aditivos', 'B')}>{_EFEITO})"
     antes_ef = f"({_faixa('aditivos', 'B')}<={_EFEITO})"
     quantificados = ",".join(f'$CN$20="{e}"' for e in ct.DEMONSTRADOS)
-    metodologia = ",".join(f'$CN$20="{e}"' for e in ("INSUFICIENTE", "INDICIO", "NAO_SEI", "SEM_RESPOSTA", "SINAL_OPOSTO", "CONTRADICAO"))
+    metodologia = ",".join(f'$CN$20="{e}"' for e in ("INSUFICIENTE", "INDICIO", "NAO_SEI", "SEM_RESPOSTA", "SINAL_OPOSTO", "CONTRADICAO",
+                                                     "DUPLICIDADE"))
     fora_itens = 'IF($B$4="Financeiro","financeiro, colunas C e M","itens_PC, coluna D")'
     causas = "&".join(f"$CN${i}" for i in range(52, 61))
     # Diferença preservada: os dois métodos NÃO resultam no mesmo VTA, e a mensagem diz isso.

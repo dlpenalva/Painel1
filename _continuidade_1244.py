@@ -72,6 +72,9 @@ MOTIVOS = {
                 "metodologia adotada para a proposta de formalização. Até a escolha, o VTA é preliminar.",
     "CONTRADICAO": "A diferença metodológica foi calculada, mas as datas dos remanescentes ou os pagamentos dos ciclos "
                    "anteriores não confirmam as quantidades. Resolva a diferença: a escolha da metodologia não a afasta.",
+    "DUPLICIDADE": "Há indício de duplicidade: a diferença entre o último VTA informado e a recomposição dos ciclos "
+                   "anteriores é igual ao impacto do reajuste em apuração, que pode já estar nele. Confira no "
+                   "instrumento o valor (CONTROLE G8) e o último ciclo incorporado (G15). Não é diferença metodológica.",
     "SINAL_OPOSTO": "A recomposição dos ciclos anteriores supera o último VTA formalizado. A diferença não é "
                     "aumento do contrato. Confira remanescentes, preços e aditivos.",
     "ADITIVO_PENDENTE": "Há aditivo ainda não incluído no último VTA formalizado e CONTROLE G19 está zerado. Informe "
@@ -270,14 +273,19 @@ def formulas_memoria() -> dict[int, tuple[str, str]]:
     for linha, rotulo, texto in ((67, "Opção atual: manter", textos[0]), (68, "Opção atual: aplicar", textos[1])):
         f[linha] = (rotulo, f'=IF(AND($CN$13=TRUE,N($CN$16)>0.005),{texto},"")')
     f[69] = ("Escolha feita para outros valores", f'=AND(TRIM({_C}$B$18)<>"",$CN$20="PROPOSTO")')
+    # Diferença igual ao impacto em apuração (de todos os ciclos ou dos primeiros deles): o último VTA pode
+    # já conter o reajuste. Oferecer a escolha em B18 permitiria somá-lo duas vezes (PD-5).
+    acumulados = [f"N($CN$5)+SUM(itens_Remanesc!$BL$2:$BL$200)"] + [
+        "+".join(f"IF(AND({n}>{i},{_apurado(i)}),N($CN${6 + i}),0)" for i in range(1, j + 1)) for j in (1, 2, 3)]
+    ja_incluido = "OR(" + ",".join(f"ABS(ROUND($CN$16-({x}),2))<=0.005" for x in acumulados) + ")"
     # Contrato inteiro elegível é legítimo, desde que datas e execução registrada confirmem.
     sem_prova = 'AND($CN$18=TRUE,OR($CN$19<>FALSE,$CN$41<>FALSE))'
     f[20] = ("Condição da adequação metodológica",
              '=IFERROR(IF($CN$13<>TRUE,"NAO_APLICAVEL",IF($CN$14="","SEM_RESPOSTA",IF(ISNUMBER($CN$16),'
              f'IF(ABS($CN$16)<=0.005,IF({sem_prova},"INDICIO","CONFERIDO"),'
              f'IF(ABS(ROUND({_C}$G$8-$CN$39,2))<=0.005,IF({sem_prova},"INDICIO","ARREDONDAMENTO"),'
-             'IF($CN$16<0,"SINAL_OPOSTO",IF($CN$19<>FALSE,"CONTRADICAO",'
-             f'{escolha})))),'
+             f'IF($CN$16<0,"SINAL_OPOSTO",IF({ja_incluido},"DUPLICIDADE",IF($CN$19<>FALSE,"CONTRADICAO",'
+             f'{escolha}))))),'
              'IF($CN$14="SIM","INSUFICIENTE",IF($CN$18=TRUE,"INDICIO",'
              'IF($CN$14="NAO","SEM_INDICIO","NAO_SEI")))))),"REVISAR")')
     f[21] = ("Redução metodológica deduzida", '=IF($CN$20="APLICADO",$CN$16,0)')
@@ -328,7 +336,7 @@ def formulas_memoria() -> dict[int, tuple[str, str]]:
     f[29] = ("Orientação em CONTROLE",
              f'=IF({_C}$G$17<>"{MODO}","{FORA_DO_MODO}",IF(TRIM({_C}$G$9)="","{SEM_INSTRUMENTO}",'
              f'IF($CN$13<>TRUE,"{DISPENSADA}",'
-             f'IF($CN$14="",{_t(BOX[""])},'
+             f'IF($CN$14="",{_t(BOX[""])},IF($CN$20="DUPLICIDADE",{_t(MOTIVOS["DUPLICIDADE"])},'
              f'IF(OR($CN$20="PROPOSTO",$CN$20="CONTRADICAO"),"{APURADA}: "&{_moeda("$CN$16")}&". {_RECOMPOSTO}: "&'
              f'{_moeda("$CN$15")}&". "&'
              'IF($CN$69=TRUE,"Os valores mudaram e a escolha em B18 perdeu a validade: selecione novamente.",'
@@ -340,7 +348,7 @@ def formulas_memoria() -> dict[int, tuple[str, str]]:
              f'&{_moeda("$CN$16")}&".",IF($CN$20="CONFERIDO","{CONFIRMADO}",'
              f'IF($CN$14="SIM",{_t(BOX["SIM"])},IF($CN$14="NAO",{_t(BOX["NAO"])},{_t(BOX["NAO_SEI"])}))'
              '&IF(OR($CN$20="INSUFICIENTE",$CN$20="INDICIO",$CN$20="NAO_SEI"),'
-             f'" Em itens_Remanesc:"&{colunas}&".","")))))))))')
+             f'" Em itens_Remanesc:"&{colunas}&".",""))))))))))')
     dif = _faixa("itens_Remanesc", COL_DIF)
     f[30] = ("Itens com VU formalizado diferente do calculado", f"=SUMPRODUCT(ISNUMBER({dif})*({dif}<>0))")
     f[31] = ("Maior diferença unitária", f"=MAX(0,MAX({dif}),-MIN({dif}))")
@@ -948,10 +956,11 @@ def _impacto(parcelas):
                  for p in parcelas)
 
 
-def ajuste_historico(wb, n, corte, acrescimo) -> dict:
+def ajuste_historico(wb, n, corte, acrescimo, em_apuracao=()) -> dict:
     """Condição da adequação metodológica, refeita das entradas (sem ler MEMORIA_RESULTADOS!CN).
 
     ``acrescimo``: impacto dos ciclos em apuração + movimentos, que completam o VTA das opções.
+    ``em_apuracao``: parcelas desses ciclos; diferença igual ao impacto delas é indício de duplicidade.
     """
     c, p, ir, m = (wb[x] for x in ("CONTROLE", "parametros", "itens_Remanesc", "MEMORIA_RESULTADOS"))
     k0 = primeiro_ciclo(wb, n)
@@ -991,6 +1000,9 @@ def ajuste_historico(wb, n, corte, acrescimo) -> dict:
             estado = "INDICIO" if sem_prova else "ARREDONDAMENTO"
         elif dif < 0:
             estado = "SINAL_OPOSTO"
+        elif any(abs(dif - _c(_impacto(x for x in em_apuracao if x["ciclo"] <= ate))) <= MEIO
+                 for ate in {x["ciclo"] for x in em_apuracao}):
+            estado = "DUPLICIDADE"
         elif _contradicao(wb, k0, afetados, corte):
             estado = "CONTRADICAO"
         else:
