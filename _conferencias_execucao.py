@@ -38,6 +38,40 @@ FORMULAS_MENSAGENS_RESULTADOS = {
         'MEMORIA_RESULTADOS!$T$67)'),
 }
 
+# 12.43 (RP-13): textos da Coleta gerada. O modelo-base mantém os anteriores (acima).
+FORMULAS_MENSAGENS_1243 = {
+    **FORMULAS_MENSAGENS_RESULTADOS,
+    'D32': (
+        '=MEMORIA_RESULTADOS!W52&"; C0: "&RESULTADOS_DETALHE!E73&'
+        '"; C1: "&RESULTADOS_DETALHE!E74&"; C2: "&RESULTADOS_DETALHE!E75&'
+        '"; C3: "&RESULTADOS_DETALHE!E76&"; C4: "&RESULTADOS_DETALHE!E77&'
+        '". Não altera o valor do VTA; divergência impede a validação."'),
+    'C13': (
+        '=IF(AND(LEFT(RESULTADOS_DETALHE!$A$7,4)="APUR",'
+        'OR(STATUS_RESULTADOS="CONFERIR",STATUS_RESULTADOS="BASE INSUFICIENTE")),'
+        'IF(STATUS_RESULTADOS="CONFERIR",'
+        '"Nenhuma pendência de preenchimento. Status CONFERIR: há diferença a '
+        'esclarecer em VERIFICAÇÕES. O VTA fica preliminar, não validado, e a '
+        'formalização permanece bloqueada.",'
+        '"Nenhuma pendência de preenchimento. Status BASE INSUFICIENTE: "&'
+        # A fonte incremental não exige reconstruir os ciclos já consolidados.
+        'IF(MEMORIA_RESULTADOS!$AT$4="OK","o VTA parte do último VTA formalizado, '
+        'sem reconstruir os ciclos anteriores. "&IF(MEMORIA_RESULTADOS!$CH$5="OFICIAL",'
+        '"O cálculo foi conferido.",IF(MEMORIA_RESULTADOS!$CH$6="BASE",'
+        '"O saldo elegível, aos preços anteriores, supera o último VTA formalizado. Confira a base e as quantidades.",IF(MEMORIA_RESULTADOS!$CH$6="EXECUCAO",'
+        '"A execução informada no ciclo supera o valor elegível na data do efeito. Confira a execução e as quantidades.",IF(MEMORIA_RESULTADOS!$CH$6="SALDO",'
+        '"Em algum item, a quantidade elegível menos o consumo do ciclo não coincide com a posição física na data de corte.",IF(MEMORIA_RESULTADOS!$CH$6="HISTORICO",'
+        '"O histórico completo informado chega a um VTA diferente do calculado pelo último valor formalizado.",""))))&'
+        '" O valor é preliminar, não validado, e a formalização permanece bloqueada."),'
+        'IF(MEMORIA_RESULTADOS!$CH$5="OFICIAL","falta base apenas para uma '
+        'conferência complementar. A conferência integral até o corte sustenta o VTA.",'
+        '"parte das conferências não teve base comparável (ver VERIFICAÇÕES). O VTA '
+        'fica preliminar, não validado, e a formalização permanece bloqueada.")))'
+        '&IF(MEMORIA_RESULTADOS!$T$67=RESULTADOS_DETALHE!$B$7,"",'
+        '" "&MEMORIA_RESULTADOS!$T$67),'
+        'MEMORIA_RESULTADOS!$T$67)'),
+}
+
 # Coleta 12.8: legenda do card RETROATIVO RECONHECIDO (RESULTADOS!C10 =
 # MEMORIA_RESULTADOS!$AG$9). Antes: "Diferença reconhecida a pagar à
 # contratada." — sugeria aprovacao administrativa; o valor e o reconhecido NO
@@ -75,6 +109,8 @@ def aplicar_conferencias(wb):
     """
     det = wb['RESULTADOS_DETALHE']
     mem = wb['MEMORIA_RESULTADOS']
+    if mem["BQ27"].value == "CONFERENCIA_FISCAL_C1":
+        return  # A Coleta final já contém as conferências e seus vínculos de apresentação.
     for n, col in enumerate(('AC', 'N', 'P', 'R', 'T')):
         r, p, h = 73 + n, 2 + n, 280 + n
         ids = 'itens_Remanesc!$A$2:$A$201'
@@ -130,13 +166,14 @@ def aplicar_conferencias(wb):
     c13_mensal = wb["RESULTADOS"]["C13"].value if mem["BT1"].value == "POSICAO_CORTE_MENSAL" else None
     c13_1238 = str(wb['RESULTADOS']['C13'].value or '').startswith(PREFIXO_ALERTA_C13)
     d20_1238 = 'RIGHT("0"&DAY(' in str(wb['RESULTADOS']['D20'].value or '')
-    for endereco, formula in FORMULAS_MENSAGENS_RESULTADOS.items():
+    mensagens = FORMULAS_MENSAGENS_1243 if mem["CH5"].value else FORMULAS_MENSAGENS_RESULTADOS
+    for endereco, formula in mensagens.items():
         wb['RESULTADOS'][endereco] = formula
     # A apresentação da 12.14 é uma extensão explícita e idempotente.
     # Não aplicar a mudança ao template nem aos arquivos anteriores sem guia.
     if ("GRAFICOS" in wb.sheetnames) != ("GUIA_VISUAL" in wb.sheetnames):
         from _guia_visual_vta import formula_alerta_vta, formula_observacao_vta
-        wb["RESULTADOS"]["C13"] = formula_alerta_vta(FORMULAS_MENSAGENS_RESULTADOS["C13"])
+        wb["RESULTADOS"]["C13"] = formula_alerta_vta(FORMULAS_MENSAGENS_1243["C13"])
         from _travas_economicas_1233 import preservar_trava_d20
         wb["RESULTADOS"]["D20"] = preservar_trava_d20(wb["RESULTADOS"]["D20"].value, formula_observacao_vta())
     if c13_1238:
@@ -185,11 +222,24 @@ def conferir_workbook(wb, justificativas=None):
         fisicos = [wb['itens_Remanesc'][f'{col}{r}'].value for r in itens]
         financeiro = round(sum(pagos),2) if pagos else None
         fisico = round(sum(fisicos),2) if n < 4 and fisicos and all(number(v) for v in fisicos) else None
+        if n < 4 and wb['MEMORIA_RESULTADOS']['CH13'].value == 'MESMA_BASE_DE_PRECO':
+            from _mesma_base_1243 import execucao_ao_preco_pago, execucao_c0
+            fisico = execucao_ao_preco_pago(wb, n) if n else execucao_c0(wb)
         metodo = wb['MEMORIA_RESULTADOS']['B4'].value
         vigente = str(wb['CONTROLE']['B2'].value or '').upper()
         aplicavel = metodo=='Financeiro' and ciclo<=vigente
         status = classificar_conferencia(financeiro,fisico,pf,pp,completo,aplicavel,
                                          justificativas.get(ciclo))
+        m = wb["MEMORIA_RESULTADOS"]
+        if (m["BQ27"].value == "CONFERENCIA_FISCAL_C1" and n in (0,1)
+                and (m["BQ28"].value is True or m["BQ24"].value is True) and (not b or pp != pf)):
+            status = "COMPARAÇÃO NÃO APLICÁVEL"
+        if (m["CH13"].value == "MESMA_BASE_DE_PRECO" and n and m["T20"].value == n
+                and m["BD2"].value == "ATUAL" and m["BD8"].value is True
+                and m["BT2"].value is not True and m["CG2"].value is not True):
+            # Ciclo vigente: a posição física no corte encerra o período (RESULTADOS_DETALHE!E77).
+            fisico = round(sum(v for (v,) in m["BE2:BE200"] for v in (v.value,) if number(v)), 2)
+            status = "VALIDADO" if financeiro is not None and round(fisico-financeiro,2)==0 else "CONFERIR"
         registros.append(dict(ciclo=ciclo,financeiro=financeiro,fisico=fisico,
             diferenca=round(fisico-financeiro,2) if fisico is not None and financeiro is not None else None,
             periodo_financeiro=pf,periodo_fisico=pp,completo=completo,
@@ -446,7 +496,8 @@ def conferir_consumo_execucao(wb):
                 out["titulo"] = "ATENÇÃO! Conferência econômica divergente entre Excel e Python."
                 out["orientacao"] = "Recalcule e salve a Coleta no Excel e reenvie o arquivo."
         out["rotulo"] = ROTULOS_CONFERENCIA_ECONOMICA[out["status"]]
-        out["impede_formalizacao"] = out["status"] in CE_IMPEDE_FORMALIZACAO
+        out["impede_formalizacao"] = (out["status"] in CE_IMPEDE_FORMALIZACAO
+                                     or (out.get("quadro_fiscal") and status == CE_NAO_CONFERIVEL)) or False
         return out
 
     if metodo not in ("PCs", "Financeiro") or k is None or k < 1:
@@ -469,7 +520,12 @@ def conferir_consumo_execucao(wb):
         a, e = par[f"A{j + 2}"].value, par[f"E{j + 2}"].value
         if str(a or "").strip() != "Sim" and num(e) and e != 0:
             return fechar(CE_NAO_CONFERIVEL, "BASES")
-    if metodo == "Financeiro" and foto.day != 1:
+    from _conferencia_fiscal_1243 import escopo_abertura
+    acumulada = (metodo == "Financeiro" and "aditivos" in wb.sheetnames and "financeiro" in wb.sheetnames
+                 and escopo_abertura(wb, foto, corte))
+    if acumulada:
+        out.update(quadro_fiscal=True, corte=corte.isoformat())
+    if metodo == "Financeiro" and foto.day != 1 and not acumulada:
         return fechar(CE_NAO_CONFERIVEL, "COMPETENCIA")
     rem = wb["itens_Remanesc"]
     col = COL_FOTO_VIGENTE[k]
@@ -489,7 +545,12 @@ def conferir_consumo_execucao(wb):
         itens.append((str(item), r, vu, b - q, q))
         if q > b:
             negativo = True
-        fisico += _round2((b - q) * vu)
+        if acumulada:
+            from decimal import Decimal, ROUND_HALF_UP
+            consumo = (Decimal(str(b)) - Decimal(str(q))) * Decimal(str(vu))
+            fisico += float(consumo.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        else:
+            fisico += _round2((b - q) * vu)
     n_itens = len(itens)
     if not n_itens:
         return fechar(CE_NAO_CONFERIVEL, "ITENS")
@@ -535,10 +596,10 @@ def conferir_consumo_execucao(wb):
                     deducao += v
         pago, pendente, deducao = round(pago, 2), round(pendente, 2), round(deducao, 2)
         execucao = round(pago + pendente + deducao, 2)
-    if registros == 0:
+    if registros == 0 and not acumulada:
         return fechar(CE_NAO_CONFERIVEL, "SEM_REGISTROS")
     dif = round(execucao - fisico, 2)
-    tol = max(0.01, _round2(n_itens / 200))
+    tol = 0 if acumulada else max(0.01, _round2(n_itens / 200))
     pct = round(dif / fisico, 6) if fisico else None
     out.update(fisico=fisico, execucao=execucao, pago=pago, pendente=pendente,
                deducao=deducao, diferenca=dif, percentual=pct, tolerancia=tol,
@@ -548,6 +609,27 @@ def conferir_consumo_execucao(wb):
                    mensagem=f"Na fotografia de {_data_br(foto)}, há item com quantidade remanescente maior que a contratada.",
                    orientacao="Corrija as quantidades da fotografia física antes de qualquer conferência.")
         return fechar(CE_BLOQUEADO, "quantidade remanescente superior à contratada")
+    if acumulada:
+        from _conferencia_fiscal_1243 import (cobertura_abertura, descrever_diferenca, COBERTURA, DATAS, FINANCEIRO,
+                                              FISICO, ANALISE)
+        da_foto, do_corte = cobertura_abertura(wb, foto, corte)
+        from decimal import Decimal, ROUND_HALF_UP
+        moeda = lambda x: x.quantize(Decimal(".01"), rounding=ROUND_HALF_UP)
+        base = sum(moeda(Decimal(str(rem.cell(r, 2).value or 0)) * Decimal(str(vu))) for _, r, vu, _, _ in itens)
+        out.update(quadro_fiscal=True, corte=corte.isoformat(), saldo_original=round(float(base) - fisico, 2), base_original=float(base),
+                   cobertura=corte.isoformat() if do_corte is not None else None, pendente=None, deducao=None,
+                   comprometido=None, titulo="Conferência entre o consumo dos itens e o financeiro")
+        if do_corte is None:
+            out.update(mensagem=(descrever_diferenca(fisico, execucao) if registros else "") + COBERTURA, orientacao="Confira a cobertura antes de formalizar o VTA.")
+            if not registros:
+                out.update(execucao=None, pago=None, diferenca=None)
+            return fechar(CE_NAO_CONFERIVEL, COBERTURA)
+        if dif or da_foto is None:
+            out.update(mensagem=((descrever_diferenca(fisico, execucao) + (FISICO if dif < 0 else FINANCEIRO))
+                                 if dif else "Os totais coincidem."),
+                       orientacao=" ".join(([DATAS] if da_foto is None else []) + ([ANALISE] if dif else [])),
+                       sentido="superior" if dif > 0 else "inferior" if dif < 0 else None)
+            return fechar(CE_PENDENTE)
     if abs(dif) <= tol:
         status = CE_RESSALVA if metodo == "Financeiro" and round(pendente + deducao, 2) > tol else CE_VALIDADO
         out["arredondamento"] = dif != 0 and status == CE_VALIDADO
@@ -736,7 +818,7 @@ def instalar_conferencia_economica(wb):
 def mensagem_bloqueio_conferencia(conferencia):
     """Texto do bloqueio documental (R11, escopo VTA) ou "" se não houver."""
     c = conferencia or {}
-    if c.get("status") not in CE_IMPEDE_FORMALIZACAO:
+    if c.get("status") not in CE_IMPEDE_FORMALIZACAO and not c.get("impede_formalizacao"):
         return ""
     partes = [c.get("titulo") or "ATENÇÃO! Conferência econômica pendente.",
               c.get("mensagem") or "", c.get("orientacao") or ""]

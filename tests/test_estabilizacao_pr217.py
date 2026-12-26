@@ -10,6 +10,7 @@
 """
 from __future__ import annotations
 
+from _camada_1243 import controle_1242
 import io
 from pathlib import Path
 
@@ -55,6 +56,10 @@ def test_resultados_fora_do_lugar_continua_avisado(coleta_bytes):
 def test_gate_canonico_atravessa_somente_os_ramos_exatos_da_1214(coleta_bytes):
     wb = load_workbook(io.BytesIO(coleta_bytes))
     mem = wb["MEMORIA_RESULTADOS"]
+    for linha in mem.iter_rows():  # 12.43: só o endereço da confirmação mudou
+        for c in linha:
+            if controle_1242(c.value) != c.value:
+                c.value = controle_1242(c.value)
     assert _gate_vta_canonico(mem)
     original = mem["B26"].value
     # Núcleo sem o gate de aditivos: não canônico.
@@ -84,7 +89,8 @@ def test_aba_executiva_gerada_nao_tem_motor_de_calculo(coleta_bytes):
                     assert funcao + "(" not in corpo, f"RESULTADOS!{c.coordinate} usa {funcao}"
     mem = wb["MEMORIA_RESULTADOS"]
     assert mem.column_dimensions["AL"].hidden
-    assert mem["AL20"].value == '=IF($AL$9="OK",ROUND($AL$3-$AL$10,2),"")'
+    # 12.43: na divergência do bloco M:R o retroativo (só pagamentos) permanece visível.
+    assert mem["AL20"].value == '=IF(OR($AL$9="OK",$CF$8="DIVERGENTE",$CF$9<>""),ROUND($AL$3-$AL$10,2),"")'
     assert mem["AL21"].value == '=IF(ISNUMBER(VTA_FINAL),SUM(itens_Consumidos!$AO$2:$AO$6),"")'
     assert mem["AL22"].value == (
         '=IF(AND(ISNUMBER(RESULTADOS!B9),ISNUMBER(RESULTADOS!D9)),'
@@ -112,15 +118,30 @@ def test_celulas_executivas_alteradas_tem_forma_exata(coleta_bytes):
         if isinstance(c.value, str) and c.value.startswith("=")
     }
     ft, fg = formulas(template), formulas(gerada)
+    # 12.43: os quadros comparativos só espelham a memória, na mesma linha.
+    from tests._extensoes_coleta_1214 import COMPARATIVO_1243
+    memoria = {"C": "CI", "D": "CJ", "E": "CK"}
+    for celula in COMPARATIVO_1243 & set(fg):
+        formula = fg.pop(celula)
+        if celula[0] in memoria:
+            assert formula == f"=MEMORIA_RESULTADOS!{memoria[celula[0]]}{celula[1:]}", celula
     # F8 e os quatro títulos de fotografia passaram de rótulos fixos a fórmulas.
     from tests._extensoes_coleta_1214 import _referencia_1237
     assert template["F8"].value == "SALDO REMANESCENTE"
     novos = {"F8": _referencia_1237("F8", template["F8"].value)}
     novos.update({f"B{67 + k}": formula_rotulo_referencia(k) for k in range(1, 5)})
-    assert set(ft) | set(novos) == set(fg)
+    # 12.43 / RP-13: B8 diz a situação do VTA e B85:G92 é o quadro da conferência, só espelho.
+    from tests._extensoes_coleta_1214 import B8_1243, C14_1243, QUADRO_1243 as quadro, situacao_1243
+    assert all("MEMORIA_RESULTADOS!BQ29" in fg[c] for c in quadro)
+    assert template["B8"].value == "VTA OFICIAL" and fg["B8"] == B8_1243 and fg["C14"] == C14_1243
+    assert set(ft) | set(novos) | quadro | {"B8", "C14"} == set(fg)
     for celula, esperado in novos.items():
         assert fg[celula] == esperado, celula
     situacoes = {f"E{67 + k}": formula_situacao_referencia(k) for k in range(1, 5)}
+    from _conferencias_execucao import FORMULAS_MENSAGENS_1243, FORMULAS_MENSAGENS_RESULTADOS
+    for celula in ("C13", "D32"):  # 12.43 (RP-13): só a Coleta gerada troca estes dois textos
+        assert ft[celula] == FORMULAS_MENSAGENS_RESULTADOS[celula]
+        ft[celula] = FORMULAS_MENSAGENS_1243[celula]
     for celula, formula in ft.items():
         esperado = (
             formula_esperada_1233("RESULTADOS", celula, formula)
@@ -135,7 +156,10 @@ def test_celulas_executivas_alteradas_tem_forma_exata(coleta_bytes):
             esperado = formula_data_neutra(esperado)
         elif celula == "C13":
             esperado = c13_corte_mensal(PREFIXO_ALERTA_C13 + esperado[1:])
-        assert fg[celula] == esperado, celula
+        elif celula == "F10":  # 12.43: motivo do saldo indisponível; texto base intacto
+            esperado = ('=IF(AND(MEMORIA_RESULTADOS!$CB$6<>"",NOT(ISNUMBER(F9))),'
+                        'MEMORIA_RESULTADOS!$CB$6,' + esperado[1:] + ')')
+        assert fg[celula] == situacao_1243(celula, esperado), celula
         assert fg[celula].count("(") == fg[celula].count(")"), celula
 
 
@@ -246,6 +270,6 @@ def test_ramos_novos_sem_prova_devolvem_vazio_no_xls(coleta_bytes):
         'IF(CONTROLE!$G$17="Último VTA formalizado",IF(AT4="OK",AT2,""),'
         'IF($AL$2>0,IF($AL$9="OK",$AL$8,""),')
     assert mem["T25"].value.startswith(
-        '=IF(AND(AND($B$4="PCs",CONTROLE!$G$29="Sim"),$AY$202<>"OK"),"CALCULO MANUAL REQUERIDO",')
+        '=IF(AND(AND($B$4="PCs",CONTROLE!$G$30="Sim"),$AY$202<>"OK"),"CALCULO MANUAL REQUERIDO",')
     assert mem["T40"].value.startswith(
-        '=IF(AND(AND($B$4="PCs",CONTROLE!$G$29="Sim"),$AY$202<>"OK"),"",')
+        '=IF(AND(AND($B$4="PCs",CONTROLE!$G$30="Sim"),$AY$202<>"OK"),"",')

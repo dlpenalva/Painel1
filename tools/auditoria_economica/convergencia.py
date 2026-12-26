@@ -8,6 +8,9 @@ Os arquivos precisam estar recalculados (LibreOffice/Excel). Para cada um:
   - Documentos: Termo, Despacho e Sumário gerados como a página gera.
 Regra: VTA emitido só quando Excel e Python coincidem; bloqueado => nenhum
 documento formalizador habilitado e nenhum valor de VTA nos documentos.
+RP-13 (12.43): cada cenário tem uma única situação esperada (oficial, preliminar ou
+indisponível), declarada em classificacao_esperada.py. Fora do oficial, o Termo tem de
+ser recusado por VtaNaoOficialError; qualquer outro erro de documento é achado.
 """
 from __future__ import annotations
 
@@ -40,18 +43,26 @@ def _texto_docx(conteudo: bytes) -> str:
     return "\n".join(partes)
 
 
-def avaliar(caminho: Path) -> dict:
+def avaliar(caminho: Path, esperada: tuple[str, str | None] | None = None) -> dict:
+    from classificacao_esperada import (
+        INDISPONIVEL, OFICIAL, PRELIMINAR, classificacao_esperada, conferir_situacao, ler_situacao)
+    from _seguranca_documental import VtaNaoOficialError, situacao_vta
     from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
     from _templates_documentos import gerar_despacho_saneador, gerar_termo_apostila
     from _sumario_executivo import montar_dados_sumario_executivo
 
+    esperada = esperada or classificacao_esperada(caminho.name)
+    situacao = esperada[0]
     wb = load_workbook(caminho, data_only=True)
     m, r = wb["MEMORIA_RESULTADOS"], wb["RESULTADOS"]
     xl = {"B26": m["B26"].value, "D35": m["D35"].value, "BF5": m["BF5"].value,
           "BF6": m["BF6"].value, "BF11": m["BF11"].value, "C9": r["C9"].value, "F9": r["F9"].value,
-          "E26": m["E26"].value}
+          "E26": m["E26"].value, **ler_situacao(wb)}
     resultado, _ = processar_coleta_oficial_runtime(caminho.read_bytes())
+    decisao = situacao_vta(resultado)
     py = {"vta": resultado.get("valor_atualizado_contrato"),
+          "vta_preliminar": resultado.get("vta_preliminar"),
+          "situacao": decisao["situacao"], "formaliza": decisao["formaliza"], "motivo": decisao["motivo"],
           "saldo": resultado.get("remanescente_reajustado"),
           "bloqueios": len(resultado.get("bloqueios_formalizacao") or []),
           "formal_bloqueada": bool(resultado.get("formalizacao_bloqueada")),
@@ -60,10 +71,13 @@ def avaliar(caminho: Path) -> dict:
     py["a3n"] = bool(mem.get("a3n_bloqueado"))
     docs = (resultado.get("capacidades") or {}).get("documentos") or {}
     habil = {d: bool((docs.get(d) or {}).get("habilitado")) for d in DOCS}
-    textos = {}
+    textos, recusados = {}, []
     for nome, f in (("termo", gerar_termo_apostila), ("despacho", gerar_despacho_saneador)):
         try:
             textos[nome] = _texto_docx(f(resultado))
+        except VtaNaoOficialError as e:
+            recusados.append(nome)
+            textos[nome] = f"RECUSADO: {e}"
         except Exception as e:  # registrado, nunca engolido
             textos[nome] = f"ERRO {type(e).__name__}: {e}"
     sumario = {}
@@ -72,19 +86,35 @@ def avaliar(caminho: Path) -> dict:
         textos["sumario"] = json.dumps(sumario, default=str, ensure_ascii=False)
     except Exception as e:
         textos["sumario"] = f"ERRO {type(e).__name__}: {e}"
-    achados = []
+    achados = conferir_situacao(xl, resultado, esperada)
     b26 = xl["B26"]
+    # O Saneador é documento de análise e nunca é recusado; o Termo, só sem autorização.
+    if recusados != ([] if decisao["formaliza"] else ["termo"]):
+        achados.append(f"recusas de documento {recusados} com formaliza={decisao['formaliza']}")
+    sintese_vta = sumario.get("sintese") or {}
+    if situacao != OFICIAL and sintese_vta.get("vta") is not None:
+        achados.append(f"Sumário publica VTA {situacao} como oficial: {sintese_vta['vta']}")
+    if situacao == INDISPONIVEL and sintese_vta.get("vta_previa") is not None:
+        achados.append(f"Sumário publica prévia de VTA indisponível: {sintese_vta['vta_previa']}")
+    if situacao == PRELIMINAR:
+        previa = sintese_vta.get("vta_previa")
+        if previa is None or abs(float(previa) - float(b26)) > 0.005:
+            achados.append(f"prévia do Sumário {previa} != Excel {b26}")
+        if "preliminar, não validado" not in textos["despacho"]:
+            achados.append("Despacho sem identificar o VTA como preliminar, não validado")
     if b26 in (None, ""):
         if py["vta"] is not None:
             achados.append(f"Excel fechado mas Python emite VTA {py['vta']}")
         if habil.get("minuta_apostilamento") or not py["formal_bloqueada"]:
             achados.append(f"formalização liberada com VTA fechado: {habil}")
     else:
-        if py["vta"] is None or abs(float(py["vta"]) - float(b26)) > 0.005:
-            achados.append(f"VTA Excel {b26} != Python {py['vta']}")
+        # O campo lido é o da situação ESPERADA: preliminar nunca vale como oficial, nem o inverso.
+        vta_py = py["vta_preliminar"] if situacao == PRELIMINAR else py["vta"]
+        if vta_py is None or abs(float(vta_py) - float(b26)) > 0.005:
+            achados.append(f"VTA {situacao} Excel {b26} != Python {vta_py}")
         else:
             alvo = _moeda(float(b26))
-            for nome in ("termo", "despacho"):
+            for nome in ("despacho",) if "termo" in recusados else ("termo", "despacho"):
                 if alvo not in textos[nome]:
                     achados.append(f"{nome}: VTA {alvo} ausente do texto")
         if isinstance(xl["D35"], (int, float)) and py["saldo"] is not None \
@@ -127,7 +157,7 @@ def avaliar(caminho: Path) -> dict:
         if not sumario.get("disponivel") or any(sintese.get(k) is not None for k in
                 ("vta","vta_previa","vta_saldo_remanescente_atualizado")):
             achados.append("A3N: Sumário não suprime VTA/saldo e prévia")
-    return {"arquivo": caminho.name, "excel": xl, "python": py, "habilitados": habil,
+    return {"arquivo": caminho.name, "esperada": situacao, "recusados": recusados, "excel": xl, "python": py, "habilitados": habil,
             "erros_docs": [k for k, v in textos.items() if v.startswith("ERRO")],
             "achados": achados}
 

@@ -179,7 +179,7 @@ def _vta_oficial_demonstrado():
 
 def _texto_convergencia():
     j = _vta_oficial_demonstrado()
-    return (f'&IFERROR(" VTA oficial (B26): "&IF(ISNUMBER({M}$B$26),"R$ "&TEXT({M}$B$26,"#,##0.00")'
+    return (f'&IFERROR(IF({M}$CH$5="OFICIAL"," VTA oficial"," VTA não validado")&" (B26): "&IF(ISNUMBER({M}$B$26),"R$ "&TEXT({M}$B$26,"#,##0.00")'
             f'&IF(ISNUMBER({j}),IF(ABS({j}-{M}$B$26)<=0.005,'
             f'" — a fotografia da referência oficial converge ao centavo.",'
             f'" — DIVERGÊNCIA: a fotografia da referência oficial não reproduz o VTA; fotografias apenas informativas."),'

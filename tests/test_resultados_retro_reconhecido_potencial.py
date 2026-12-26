@@ -83,12 +83,12 @@ def _gerado():
 # ESTRUTURA
 # =========================================================================== #
 def test_cards_na_ordem_pedida():
-    from tests._extensoes_coleta_1214 import _referencia_1237
+    from tests._extensoes_coleta_1214 import B8_1243, _referencia_1237
     saldo = "SALDO REMANESCENTE"
     for wb in (_template(), _gerado()):
         ws = wb[ABA_RESULTADOS]
         assert [ws[f"{c}8"].value for c in "BCDEFG"] == [
-            "VTA OFICIAL",
+            B8_1243 if "GRAFICOS" in wb.sheetnames else "VTA OFICIAL",
             "RETROATIVO RECONHECIDO",
             "RETROATIVO POTENCIAL",
             "RETRO. RECONHECIDO + POTENCIAL",
@@ -201,6 +201,7 @@ def test_faixa_da_situacao_tem_tres_estados():
 
 
 def test_cores_da_situacao_so_leem_a_propria_aba():
+    from tests._extensoes_coleta_1214 import AMBAR_1243
     for wb in (_template(), _gerado()):
         ws = wb[ABA_RESULTADOS]
         regras = {
@@ -211,8 +212,10 @@ def test_cores_da_situacao_so_leem_a_propria_aba():
         assert regras == {
             'LEFT($C$12,4)="REVI"': "FFFFC7CE",
             # Coleta 12.8: CONFERIR/BASE INSUFICIENTE em ambar, nao no verde.
-            'AND(LEFT($C$12,4)="APUR",OR(STATUS_RESULTADOS="CONFERIR",'
-            'STATUS_RESULTADOS="BASE INSUFICIENTE"))': "FFFFEB9C",
+            # 12.43: na Coleta gerada C12 mostra o próprio status.
+            (AMBAR_1243 if "GRAFICOS" in wb.sheetnames else
+             'AND(LEFT($C$12,4)="APUR",OR(STATUS_RESULTADOS="CONFERIR",'
+             'STATUS_RESULTADOS="BASE INSUFICIENTE"))'): "FFFFEB9C",
             'AND(LEFT($C$12,4)="APUR",N($D$9)>0)': "FFEEF3CF",
             'AND(LEFT($C$12,4)="APUR",N($D$9)<=0)': "FFC6EFCE",
         }
@@ -235,7 +238,9 @@ def test_descritor_bate_com_template_e_coleta_gerada():
         }
         if "GRAFICOS" in wb.sheetnames:
             from _guia_visual_vta import formula_alerta_vta, formula_observacao_vta
-            esperado_gerado = dict(esperado, C13=formula_alerta_vta(esperado["C13"]),
+            from _conferencias_execucao import FORMULAS_MENSAGENS_1243
+            esperado_gerado = dict(esperado, C13=formula_alerta_vta(FORMULAS_MENSAGENS_1243["C13"]),
+                                   D32=FORMULAS_MENSAGENS_1243["D32"],
                                    D20=formula_observacao_vta())
         else:
             esperado_gerado = esperado
@@ -260,7 +265,7 @@ def test_descritor_bate_com_template_e_coleta_gerada():
             # 12.37 identifica a referência do saldo apenas na Coleta gerada.
             from tests._extensoes_coleta_1214 import _referencia_1237, formula_esperada_1233
             esperado_gerado["F8"] = _referencia_1237("F8", "SALDO REMANESCENTE")
-            for k in ("F9", "B19", "D19"):
+            for k in ("F9", "F10", "B19", "D19"):
                 esperado_gerado[k] = formula_esperada_1233(ABA_RESULTADOS, k, esperado[k])
             # 12.38: fotografia física x abertura (B68:B71, E68:E71), alerta da
             # conferência econômica (C13) e datas independentes do idioma (D20).
@@ -272,6 +277,10 @@ def test_descritor_bate_com_template_e_coleta_gerada():
                 esperado_gerado[f"E{67 + ciclo}"] = a1238.formula_situacao_referencia(ciclo)
             esperado_gerado["C13"] = c13_corte_mensal(PREFIXO_ALERTA_C13 + esperado_gerado["C13"][1:])
             esperado_gerado["D20"] = a1238.formula_data_neutra(esperado_gerado["D20"])
+            from tests._extensoes_coleta_1214 import B8_1243, C14_1243, COMPARATIVO_1243, QUADRO_1243, situacao_1243
+            esperado_gerado = {k: situacao_1243(k, v) for k, v in esperado_gerado.items()}
+            esperado_gerado["B8"], esperado_gerado["C14"] = B8_1243, C14_1243
+            formulas = {k: v for k, v in formulas.items() if k not in QUADRO_1243 | COMPARATIVO_1243}
             assert set(formulas)==set(esperado_gerado)
             for k in alteradas:
                 assert esperado_gerado[k][1:] in formulas[k], k

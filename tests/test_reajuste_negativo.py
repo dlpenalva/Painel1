@@ -27,7 +27,7 @@ from _sumario_executivo import (
     montar_dados_sumario_executivo,
 )
 from _templates_documentos import _extrair_dados
-from _templates_documentos import gerar_despacho_saneador, gerar_termo_apostila
+from _templates_documentos import gerar_despacho_saneador, _renderizar_termo_apostila as gerar_termo_apostila
 from test_sumario_executivo import leitura_simples_financeiro
 
 

@@ -20,6 +20,8 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+
+from _seguranca_documental import VtaNaoOficialError
 from openpyxl import load_workbook
 
 from _coleta_oficial import gerar_coleta_oficial_preenchida
@@ -30,7 +32,7 @@ from _coleta_reajuste_documentos import (
 from _templates_documentos import (
     ROTULO_PREVIA,
     gerar_despacho_saneador,
-    gerar_termo_apostila,
+    _renderizar_termo_apostila as gerar_termo_apostila,  # redação com dados de exemplo, sem apuração; a trava (RP-13) tem testes próprios
 )
 from test_26h_novos_itens import _leitura_sintetica_26h
 from test_sumario_executivo import leitura_ausencias
@@ -106,7 +108,13 @@ def _xml_docx(conteudo: bytes) -> str:
 
 def _texto_dou(resultado: dict) -> str:
     from streamlit.testing.v1 import AppTest
+    from test_seguranca_documental_1243 import _apuracao
 
+    # O adaptador isolado não conclui a apuração. O extrato exige VTA oficial
+    # (RP-13), então a conclusão validada é acrescentada para conferir o texto.
+    validada = _apuracao()
+    resultado = {**resultado, **{c: validada[c] for c in (
+        "resultado_consolidado", "suficiencia_resultados", "status_resultados")}}
     at = AppTest.from_file(str(ROOT / "pages" / "13_DOU.py"), default_timeout=90)
     at.session_state["resultado_valor_global"] = resultado
     at.run()
@@ -472,6 +480,12 @@ def test_revisao_nao_bloqueia_apostila_nem_saneador() -> None:
     [gerar_despacho_saneador, gerar_termo_apostila],
 )
 def test_documento_em_revisao_mantem_selo_previa_verde(gerador) -> None:
+    if gerador is gerar_termo_apostila:
+        # RP-13: a PRÉVIA segue nos documentos de análise; o Termo formaliza e
+        # por isso recusa valor não validado.
+        with pytest.raises(VtaNaoOficialError):
+            gerador(_leitura_sintetica_26h())
+        return
     conteudo = gerador(_leitura_sintetica_26h())
     xml = _xml_docx(conteudo)
 

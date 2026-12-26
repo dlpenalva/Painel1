@@ -15,7 +15,7 @@ Coleta gerada pela produção (bf9e637) e pela candidata.
 from __future__ import annotations
 
 MODO_ULTIMO_VTA = "Último VTA formalizado"
-PC_TEMPORAL_ATIVO = 'AND($B$4="PCs",CONTROLE!$G$29="Sim")'
+PC_TEMPORAL_ATIVO = 'AND($B$4="PCs",CONTROLE!$G$30="Sim")'
 PC_TEMPORAL_INVALIDO = f'AND({PC_TEMPORAL_ATIVO},$AY$202<>"OK")'
 PC_TEMPORAL_SELECIONADO = f'AND({PC_TEMPORAL_ATIVO},$T$49=1)'
 PC_ABERTURA_COMPLETA = 'AND($B$4="PCs",ISNUMBER($T$26),$T$26=0)'
@@ -134,7 +134,7 @@ def formula_esperada(aba: str, celula: str, legado: str) -> str:
             f"{_corpo(legado)})"
         )
         pc = (
-            '=IF(AND(MEMORIA_RESULTADOS!$B$4="PCs",CONTROLE!$G$29="Sim",'
+            '=IF(AND(MEMORIA_RESULTADOS!$B$4="PCs",CONTROLE!$G$30="Sim",'
             'MEMORIA_RESULTADOS!$AY$202="OK"),"Posição física reconstruída no corte; '
             'execução anterior por PC e potencial separados.",'
             f"{_corpo(posicao)})"
@@ -327,6 +327,26 @@ def formula_esperada_1233(aba: str, celula: str, legado: str) -> str:
     + RP-1 e apresentação de bloqueados (12.36) + terminologia da dedução (R7, 12.37)."""
     from _terminologia_deducao import reescrever_formula
 
+    if (aba, celula) == ("MEMORIA_RESULTADOS", "W50"):
+        base = _formula_esperada_1242(aba, celula, legado)
+        assert base.endswith(",2))")
+        return base[:-4] + '+IF(AND($B$4="Financeiro",$AL$9="OK",CICLO_EM_EXECUCAO!$D$5=CONTROLE!$B$3),$AL$4+$AL$5,0),2))'
+    if (aba, celula) in ENVOLTORIOS_1243:
+        cond, novo = ENVOLTORIOS_1243[(aba, celula)]
+        return f"=IF({cond},{novo},{_corpo(_formula_esperada_1242(aba, celula, legado))})"
+    return _formula_esperada_1242(aba, celula, legado)
+
+
+# 12.43 / Coleta 12.24: saldo indisponível com motivo, em volta da forma 12.42.
+ENVOLTORIOS_1243 = {
+    ("RESULTADOS_DETALHE", "B38"): ('MEMORIA_RESULTADOS!$CB$5<>""', '""'),
+    ("RESULTADOS", "F10"): ('AND(MEMORIA_RESULTADOS!$CB$6<>"",NOT(ISNUMBER(F9)))', "MEMORIA_RESULTADOS!$CB$6"),
+}
+
+
+def _formula_esperada_1242(aba: str, celula: str, legado: str) -> str:
+    from _terminologia_deducao import reescrever_formula
+
     base = envolver_1236(aba, celula, envolver_1233(aba, celula, formula_esperada(aba, celula, legado)))
     if (aba, celula) in SUBSTITUICOES_1236:
         antigo, novo = SUBSTITUICOES_1236[(aba, celula)]
@@ -403,7 +423,47 @@ def _referencia_1237(celula, anterior):
 
 
 def c13_corte_mensal(formula):
-    """Envelope exato da 12.42, preservando a mensagem anterior inteira."""
+    """Envelope exato da 12.42 (+ possível inversão fora do Financeiro, 12.43)."""
     m = "MEMORIA_RESULTADOS!"
     prefixo = "".join(f'IF({m}$BT${i}<>"",{m}$BT${i},' for i in (8, 14, 6, 11, 12))
-    return "=" + prefixo + formula[1:] + f')))))&IF({m}$BT$10<>"",CHAR(10)&{m}$BT$10,"")'
+    # 12.43 (RP-11): a pendência do bloco M:R, quando houver, substitui a mensagem.
+    # RP-12: em seguida, a pendência da abertura no meio do mês.
+    return (f'=IF({m}$CF$9<>"",{m}$CF$9,IF({m}$CG$9<>"",{m}$CG$9,' + prefixo + formula[1:]
+            + f')))))&IF({m}$BT$10<>"",CHAR(10)&{m}$BT$10,"")'
+            f'&IF(AND({m}$B$4<>"Financeiro",{m}$CB$7<>""),CHAR(10)&{m}$CB$7,"")))')
+
+
+# 12.43 (RP-13): situação do VTA e quadro da conferência. Prefixos externos exatos;
+# a fórmula homologada segue intacta por dentro.
+_CH5 = "MEMORIA_RESULTADOS!$CH$5"
+B8_1243 = (f'=IF({_CH5}="OFICIAL","VTA OFICIAL VALIDADO",IF({_CH5}="PRELIMINAR",'
+           '"VTA PRELIMINAR — NÃO VALIDADO","VTA INDISPONÍVEL — BASE INSUFICIENTE"))')
+_PRECO = '=IF(MEMORIA_RESULTADOS!$CH$4=TRUE,"{}",'
+# Prefixo e sufixo exatos em torno da fórmula homologada.
+ENVELOPES_1243 = {
+    "B9": ('=IF(AND(NOT(ISNUMBER(VTA_FINAL)),ISNUMBER(MEMORIA_RESULTADOS!CH3)),MEMORIA_RESULTADOS!CH3,', ")"),
+    "B20": (f'=IF({_CH5}="OFICIAL",', f',IF({_CH5}="PRELIMINAR","(=) VTA preliminar, não validado","(=) VTA indisponível"))'),
+    "C12": ('=IF(OR(G6="BASE INSUFICIENTE",G6="CONFERIR",G6="PENDENTE DE CONFIRMAÇÃO"),G6,', ")"),
+    # PD-5: os alertas de MEMORIA_RESULTADOS!CH22 abrem C13 em qualquer situação.
+    "C13": ("=MEMORIA_RESULTADOS!$CH$22&(" + _PRECO[1:] + 'IF(AND(AND(MEMORIA_RESULTADOS!$BQ$24,MEMORIA_RESULTADOS!$BQ$29="BQ"),G6<>"REVISE"),'
+            'MEMORIA_RESULTADOS!$BQ$33&" Veja as parcelas no quadro de conferência (linha 85).",', ")))"),
+    # RP-13: a nota de D32 termina com o aviso da posição física (CH20).
+    "D32": ("=", "&MEMORIA_RESULTADOS!$CH$20"),
+    "D27": (f'=IF({_CH5}="OFICIAL",', f',IF({_CH5}="PRELIMINAR","Valor preliminar, não validado. Confira a situação '
+            'da apuração.","VTA indisponível. Faltam informações para o cálculo."))'),
+}
+QUADRO_1243 = {f"{col}{r}" for r in range(86, 92) for col in "DG"} | {"B92"}
+# Quadros 1 e 2: valores só espelhados de MEMORIA_RESULTADOS!CI:CK, mais a nota em G.
+COMPARATIVO_1243 = {f"{col}{r}" for r in range(96, 114) for col in "CDEG"}
+C14_1243 = (f'=IF({_CH5}="OFICIAL","VTA validado. A formalização ainda depende das verificações documentais do '
+            f'Cl8us.",IF({_CH5}="PRELIMINAR","Valor para análise. Não use em Termo de Apostila, minuta ou DOU.",'
+            '"Sem VTA nesta apuração. Complete as informações indicadas acima."))')
+AMBAR_1243 = 'OR($C$12="CONFERIR",$C$12="PENDENTE DE CONFIRMAÇÃO",$C$12="BASE INSUFICIENTE")'
+
+
+def situacao_1243(celula, esperado):
+    from _travas_economicas_1233 import MOTIVO_PRECO
+    if celula not in ENVELOPES_1243:
+        return esperado
+    prefixo, sufixo = ENVELOPES_1243[celula]
+    return prefixo.replace("{}", MOTIVO_PRECO) + esperado[1:] + sufixo

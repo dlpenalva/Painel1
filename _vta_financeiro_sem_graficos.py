@@ -62,7 +62,7 @@ def _formulas_espelho() -> dict[str, str]:
         fonte = 72 if atual else 67 + k
         f[f"BV{linha}"] = "ATUAL" if atual else f"C{k}"
         f[f"BW{linha}"] = f'=IF(ISNUMBER(RESULTADOS!C{fonte}),RESULTADOS!C{fonte},"")'
-        f[f"BX{linha}"] = _formula_execucao(60 + k, not atual, "E", data=f"$BW{linha}")
+        f[f"BX{linha}"] = _formula_execucao(60 + k, not atual, "E", data=f"$BW{linha}", corte_mensal=atual)
         saldo = f'IF(ISNUMBER(RESULTADOS!D{fonte}),RESULTADOS!D{fonte},"")'
         if not atual:
             # Sem movimento posterior à abertura, saldo da RESULTADOS; com movimento,

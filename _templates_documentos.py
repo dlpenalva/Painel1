@@ -664,6 +664,7 @@ def _extrair_dados(leitura_ou_objeto: dict, identificacao: dict | None) -> dict:
     return {
         "disponivel": True,
         **({"parcelas_candidatas":dados["parcelas_candidatas"]} if dados.get("parcelas_candidatas") else {}),
+        **({"composicao_incremental": dados["composicao_incremental"]} if dados.get("composicao_incremental") else {}),
         **({"pagamento_pendente_experimental": True}
            if dados.get("pagamento_pendente_experimental") else {}),
         **({"pagamento_pendente_documental": dados["pagamento_pendente_documental"]}
@@ -1176,6 +1177,10 @@ def _composicao_didatica_vta(dados: dict) -> list[tuple[str, float | None]]:
     comp_pendente = dados.get("pagamento_pendente_documental")
     if comp_pendente:
         return [(r["descricao"], r["valor"]) for r in comp_pendente["componentes"]]
+    if dados.get("composicao_incremental"):
+        # Movimento zero já está na base: a linha só aparece quando há valor.
+        return [(r["descricao"], r["valor"]) for i, r in enumerate(dados["composicao_incremental"])
+                if i < 2 or round(r["valor"], 2)]
     executado = _num_ou_none(dados.get("vta_execucao_atualizada"))
     saldo = _num_ou_none(dados.get("vta_saldo_remanescente_atualizado"))
     potencial = _num_ou_none(dados.get("vta_retroativo_potencial")) or 0.0
@@ -1283,13 +1288,28 @@ def _secao_valores_unitarios_por_ciclo(
 # ---------------------------------------------------------------------------
 
 def gerar_termo_apostila(
+    resultado: dict,
+    identificacao: dict | None = None,
+    campos_manuais: dict | None = None,
+) -> bytes:
+    """Gera o Termo de Apostila de uma apuração com VTA oficial.
+
+    RP-13: a autorização é exigida no próprio gerador, não só no botão da página.
+    Use sempre esta função para emitir o documento.
+    """
+    from _seguranca_documental import exigir_vta_oficial
+    exigir_vta_oficial(resultado)
+    return _renderizar_termo_apostila(resultado, identificacao, campos_manuais)
+
+
+def _renderizar_termo_apostila(
     leitura_ou_objeto: dict,
     identificacao: dict | None = None,
     campos_manuais: dict | None = None,
     *,
     modo_modelo_em_branco: bool = False,
 ) -> bytes:
-    """Gera o Termo de Apostila em DOCX e retorna os bytes.
+    """Monta o DOCX do Termo, sem decidir autorização (uso interno e testes de redação).
 
     Estrutura do modelo aprovado em 09/09/2026: qualificacao, CONSIDERANDO,
     secoes 1 a 8, assinaturas e ANEXO 1 (historico dos valores unitarios) ao
@@ -1308,6 +1328,10 @@ def gerar_termo_apostila(
         raise ValueError(
             "Emissão bloqueada: pagamento pendente experimental aguarda homologação documental."
         )
+    if not modo_modelo_em_branco and dados.get("vta") is None and dados.get("vta_previa") is not None:
+        # Nem a montagem aceita um valor em PRÉVIA no lugar do VTA oficial.
+        from _seguranca_documental import MENSAGEM_VTA_PRELIMINAR, VtaNaoOficialError
+        raise VtaNaoOficialError("Emissão bloqueada: " + MENSAGEM_VTA_PRELIMINAR)
     dados["_modo_branco"] = bool(modo_modelo_em_branco)
     doc = _configurar_documento()
 
@@ -1342,7 +1366,7 @@ def gerar_modelo_branco_despacho() -> bytes:
 
 def gerar_modelo_branco_termo() -> bytes:
     """Modelo em branco do Termo de Apostila (sem dados de Coleta/sessao)."""
-    return gerar_termo_apostila({}, {}, {}, modo_modelo_em_branco=True)
+    return _renderizar_termo_apostila({}, {}, {}, modo_modelo_em_branco=True)
 
 
 # Modelo aprovado em 09/09/2026. A parcela potencial e SEMPRE nomeada em caixa
@@ -2509,6 +2533,12 @@ def _ta_secao3_composicao_vta(doc: Document, dados: dict) -> None:
             "ajustes contratuais aplicáveis, quando houver. O Quadro 3 deverá "
             "ter uma linha para cada parcela da composição, acrescentando-se "
             "outras além de A, B e C quando necessário.")
+    elif dados.get("composicao_incremental"):
+        _adicionar_run(p,
+            "O Valor Total Atualizado do Contrato parte do último valor total "
+            "formalizado, que já contempla os reajustes anteriores, e acrescenta o "
+            "impacto do reajuste sobre as quantidades elegíveis na data de início "
+            "dos efeitos e as alterações contratuais ainda não incorporadas, quando houver.")
     else:
         _adicionar_run(p,
             "O Valor Total Atualizado do Contrato considera a execução já "
@@ -2573,6 +2603,13 @@ def _ta_secao3_composicao_vta(doc: Document, dados: dict) -> None:
     elif dados.get("pagamento_pendente_documental"):
         from _sumario_executivo import TEXTO_NATUREZA_PAGAMENTO_PENDENTE
         _adicionar_run(par(), TEXTO_NATUREZA_PAGAMENTO_PENDENTE)
+    elif dados.get("composicao_incremental"):
+        retro = _ta_retroativo_do_metodo(dados)
+        if retro is not None and round(retro, 2):
+            _adicionar_run(par(),
+                f"O retroativo de {formatar_moeda(retro)} já está contido no impacto "
+                "elegível do reajuste indicado no Quadro 3 e não é somado novamente, "
+                "vedada a dupla contagem do mesmo valor.")
     else:
         incorporado, _apurado, _dif = _ta_potenciais(dados)
         vta_txt = _vta_texto_doc(dados)
@@ -3366,6 +3403,10 @@ def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
         rotulo_pago = "Valor pago no período analisado"
         rotulo_retro = "Retroativo a pagar"
     vta = _vta_texto_doc(dados)
+    rotulo_vta_doc = "Valor Total Atualizado do Contrato"
+    if dados.get("vta") is None and dados.get("vta_previa") is not None:
+        from _seguranca_documental import ROTULO_NAO_VALIDADO
+        rotulo_vta_doc += f" ({ROTULO_NAO_VALIDADO})"
     linhas = [
         [
             rotulo_pago,
@@ -3393,7 +3434,7 @@ def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
             ROTULO_PARCELA_POTENCIAL, formatar_moeda(potencial_vta),
         ])
     linhas.append([
-        "Valor Total Atualizado do Contrato",
+        rotulo_vta_doc,
         vta or PREENCHER_TAG.format("Valor Total Atualizado do Contrato"),
     ])
     _ds_titulo_quadro(doc, "Quadro 2 - Síntese financeira")
@@ -3421,7 +3462,7 @@ def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
                 ROTULO_PARCELA_POTENCIAL, formatar_moeda(potencial_vta),
             ])
         linhas_resultado.append([
-            "Valor Total Atualizado do Contrato",
+            rotulo_vta_doc,
             vta or PREENCHER_TAG.format("Valor Total Atualizado do Contrato"),
         ])
         _adicionar_tabela(
@@ -3620,7 +3661,9 @@ def _ds_secao6_pendencias(doc: Document, dados: dict, cm: dict) -> None:
     # A frase padrao AFIRMA ausencia de pendencias: no documento processado
     # ela nao pode conviver com uma providencia real da area gestora.
     vta_pendente = _ds_vta_pendente(dados)
-    omitir_frase_padrao = ha_providencia or vta_pendente or bool(dados.get("pagamento_pendente_documental"))
+    nao_emitidos = _ds_resultados_nao_emitidos(dados)
+    omitir_frase_padrao = (ha_providencia or vta_pendente or bool(nao_emitidos)
+                           or bool(dados.get("pagamento_pendente_documental")))
     if dados.get("pagamento_pendente_documental"):
         _adicionar_run(doc.add_paragraph(), "PROVIDÊNCIA DA ÁREA GESTORA: confirmar as parcelas declaradas e sua exigibilidade. O retroativo potencial não constitui reconhecimento de obrigação a pagar.")
 
@@ -3657,7 +3700,7 @@ def _ds_secao6_pendencias(doc: Document, dados: dict, cm: dict) -> None:
         _adicionar_run(p, "O Valor Total Atualizado do Contrato ainda precisa ser apurado e validado.")
 
     # R11 (12.37): cada resultado nao emitido, com o motivo especifico.
-    for rotulo, estado, motivo in _ds_resultados_nao_emitidos(dados):
+    for rotulo, estado, motivo in nao_emitidos:
         p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         _adicionar_run(p, "RESULTADO NÃO EMITIDO: ", negrito=True)

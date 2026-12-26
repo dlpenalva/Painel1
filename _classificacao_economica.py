@@ -183,7 +183,8 @@ def ler_comprometido_comum(wb):
     if "CONTROLE" not in wb.sheetnames or "MEMORIA_RESULTADOS" not in wb.sheetnames:
         return {}
     c=wb["CONTROLE"]; m=wb["MEMORIA_RESULTADOS"]
-    if m["AN1"].value!="SALDO_COMPROMETIDO_PC_ITENS" or c["G28"].value in (None,""):
+    from _layout_controle_1243 import coordenada_controle
+    if m["AN1"].value!="SALDO_COMPROMETIDO_PC_ITENS" or c[coordenada_controle(c,"G28")].value in (None,""):
         return {}
-    return dict(ativo=True,valor=c["G28"].value,status=m["AN2"].value,
+    return dict(ativo=True,valor=c[coordenada_controle(c,"G28")].value,status=m["AN2"].value,
                 cache_comprometido=m["AN3"].value,cache_disponivel=m["AN4"].value)

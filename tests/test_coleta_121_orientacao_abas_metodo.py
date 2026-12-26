@@ -68,7 +68,11 @@ def test_posicoes_no_topo_de_cada_aba():
         for aba, (*_r, faixa, estado) in orient.ABAS.items():
             ws = wb[aba]
             assert faixa in {str(m) for m in ws.merged_cells.ranges}, aba
-            assert ws[estado].number_format == ";;;", aba
+            # 12.24: na Coleta gerada, L1 do financeiro é o título da coluna de avisos; o número do estado
+            # continua sem aparecer (o formato é só texto literal).
+            literal = wb is _gerado() and aba == "financeiro"
+            assert ws[estado].number_format == (
+                '"O que conferir nesta linha (automático)"' if literal else ";;;"), aba
             assert ws[faixa.split(":")[0]].alignment.wrap_text, aba
 
 
@@ -170,9 +174,9 @@ def test_cabecalhos_e_grade_preservados():
         assert pc.auto_filter.ref == "A1:L5001"
         esperadas={"G2:G73"}
         if "GRAFICOS" in wb.sheetnames:
-            esperadas |= {"M2:M73 O2:O73 P2:P73","N2:N73 R76","R77","R78"}
+            esperadas |= {"M2:M73","O2:O73","P2:P73","N2:N73","C2:C73","R76","R77","R78","J3","K11"}
             from _financeiro_pendente_1214 import HEADERS
-            assert tuple(fin.cell(1,k).value for k in range(13,19))==HEADERS
+            assert tuple(fin.cell(1,k).value.splitlines()[-1] for k in range(13,19))==HEADERS
             assert all(not fin[f"{c}2"].protection.locked for c in "MNOP")
             assert all(fin[f"{c}2"].protection.locked for c in "QR")
         assert {str(d.sqref) for d in fin.data_validations.dataValidation} == esperadas
@@ -203,7 +207,10 @@ def test_regras_condicionais_existentes_preservadas():
         assert ("A2:L5001", '$L2="Nao"') in regras["itens_PC"]
         assert ("S3:S9", "N($S3)<>0") in regras["itens_PC"]
         assert ("S12:S18", "N($S12)<>0") in regras["itens_PC"]
-        assert len(regras["financeiro"]) == 2 + 4
+        # 12.43: na gerada, quatro realces de uso (M:P, N, avisos em L e a diferença em H17).
+        assert {("M2:P73", 'M2<>""'), ("N2:N73", 'N($M2)>0'), ("L2:L73", '$L2<>""'),
+                ("H17", 'AND($H$17<>"",RIGHT($H$17,13)<>"correspondem.")')} <= set(regras["financeiro"]) or not gerado
+        assert len(regras["financeiro"]) == 2 + 4 + 4 * gerado
         # Coleta 12.19: na Coleta gerada, o valor atualizado (F) de PC sem
         # efeito financeiro fica esmaecido (cálculo auxiliar, não considerado).
         assert (("F2:F5001", '$L2="Nao"') in regras["itens_PC"]) is gerado
@@ -379,7 +386,9 @@ def _confere(leitura: dict, esperado: dict[str, int], metodo: str) -> None:
     for aba, estado in esperado.items():
         a = leitura["abas"][aba]
         assert a["estado"] == estado, (aba, a)
-        assert a["visivel"] == "", aba                      # celula de estado invisivel
+        # O número de estado nunca aparece; na 12.43 L1 de financeiro mostra o título da coluna.
+        titulo = "O que conferir nesta linha (automático)" if aba == "financeiro" else ""
+        assert a["visivel"] == titulo, aba
         assert a["texto"].startswith(TITULOS[estado]), (aba, a["texto"])
         if estado in (1, 2, 3):
             assert metodo in a["texto"], (aba, a["texto"])   # nome real de CONTROLE!B1

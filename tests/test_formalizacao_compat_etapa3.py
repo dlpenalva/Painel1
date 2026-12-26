@@ -36,6 +36,7 @@ from _politica_entrega_segura import (
     avaliar_entrega_segura,
     mensagens_bloqueio_documental_duro,
 )
+from _seguranca_documental import VtaNaoOficialError, situacao_vta
 from _versao import CL8US_VERSION, COLETA_VERSION
 
 warnings.filterwarnings("ignore")
@@ -65,6 +66,23 @@ def _runtime(nome: str, conteudo: bytes | None = None):
 def _documentos_habilitados(resultado) -> dict[str, bool]:
     documentos = resultado["capacidades"]["documentos"]
     return {chave: bool(documentos[chave]["habilitado"]) for chave in TRES_DOCUMENTOS}
+
+
+# RP-13: compatibilidade comprovada não valida o VTA. Sumário e Saneador seguem
+# disponíveis; o Termo exige também VTA oficial. Estes casos sintéticos concluem
+# REVISE na aba RESULTADOS (ou divergem do XLS) e por isso não formalizam.
+VTA_OFICIAL = {
+    "coleta_11_consumidos_item_unico": True, "pre11_l1_consumidos_item_unico": True,
+    "coleta_11_financeiro": False, "pre11_l1_financeiro": False,
+    "coleta_11_pc": False, "pre11_l1_pc": False, "pre11_l2_consumidos": False,
+}
+
+
+def _assert_documentos_conforme_vta(nome, resultado) -> None:
+    oficial = VTA_OFICIAL[nome]
+    assert situacao_vta(resultado)["oficial"] is oficial
+    assert _documentos_habilitados(resultado) == {
+        "sumario_executivo": True, "despacho_saneador": True, "termo_apostila": oficial}
 
 
 # --------------------------------------------------------------------------- #
@@ -127,7 +145,7 @@ def test_a_coleta_11_continua_normal_sem_decisao_de_compatibilidade(nome):
     assert resultado["bloqueios_formalizacao"] == []
     assert resultado["bloqueios_documentais_duros"] == []
     assert resultado["formalizacao_bloqueada"] is False
-    assert all(_documentos_habilitados(resultado).values())
+    _assert_documentos_conforme_vta(nome, resultado)
     assert resultado["reconciliacao_xls_python"]["status_geral"] == "CONCILIADO"
 
 
@@ -185,36 +203,75 @@ def test_cenarios_compativeis_habilitam_os_tres_documentos_e_geram_os_arquivos(
     from _templates_documentos import gerar_despacho_saneador, gerar_termo_apostila
 
     resultado, _ = _runtime(nome)
-    assert all(_documentos_habilitados(resultado).values())
+    _assert_documentos_conforme_vta(nome, resultado)
     pdf = gerar_sumario_executivo(resultado)
     saneador = gerar_despacho_saneador(resultado)
-    termo = gerar_termo_apostila(resultado)          # => termo_disponivel
     assert pdf[:5] == b"%PDF-" and len(pdf) > 2000
-    assert saneador[:2] == b"PK" and termo[:2] == b"PK"      # DOCX (zip) validos
-    for arquivo in (saneador, termo):
+    arquivos = [saneador]
+    if VTA_OFICIAL[nome]:
+        arquivos.append(gerar_termo_apostila(resultado))     # => termo_disponivel
+    else:
+        with pytest.raises(VtaNaoOficialError):
+            gerar_termo_apostila(resultado)
+    for arquivo in arquivos:
+        assert arquivo[:2] == b"PK"                            # DOCX (zip) valido
         assert Document(io.BytesIO(arquivo)).paragraphs        # abre e tem conteudo
 
 
+# Caso real (golden externo; pulado quando ausente) e formalizacao bem-sucedida.
+#
+# A Coleta real de ICTI (26/08) deixou de ser o exemplo de sucesso: o VTA de
+# 8.713.821,69 contava duas vezes 0,58 parcela (pagamento de 09/2026, posterior ao
+# corte, somado ao saldo da abertura) e superava o teto do contrato, 8.300.181,57.
+# A justificativa completa esta em test_fail_closed_vta_retroativo_ausente.py. O
+# sucesso passa a ser provado por uma Coleta antiga economicamente consistente. Os
+# identificadores foram mantidos: o gate diferencial trata id ausente como removido.
 # --------------------------------------------------------------------------- #
-# Caso real obrigatorio (golden externo; pulado quando ausente).
-# --------------------------------------------------------------------------- #
+CONSISTENTE = "pre11_l1_consumidos_item_unico"
+
+
+def test_coleta_antiga_consistente_formaliza_com_o_valor_canonico():
+    from _baseline_fotografia import _texto_docx
+    from _sumario_executivo import montar_dados_sumario_executivo
+    from _templates_documentos import gerar_despacho_saneador, gerar_termo_apostila
+
+    # Conta independente, das entradas: 10 unidades a R$ 250,00 = 2 (C0) + 4 (C1) + 4 (saldo).
+    aba = load_workbook(io.BytesIO(_bytes(CONSISTENTE)), data_only=True)["itens_Consumidos"]
+    qtd, vu, c0, c1 = (aba[c].value for c in ("B2", "C2", "E2", "G2"))
+    vu_c1 = round(vu * 1.0512, 2)
+    vta = round(c0 * vu + c1 * vu_c1 + (qtd - c0 - c1) * vu_c1, 2)
+    assert (qtd, c0, c1, vu_c1, vta) == (10, 2, 4, 262.80, 2_602.40)
+
+    resultado, _ = _runtime(CONSISTENTE)
+    decisao = resultado["compatibilidade_formalizacao"]
+    assert decisao["status"] == fc.STATUS_FORMALIZAVEL and decisao["formalizacao_liberada"]
+    esperada = {d["campo"]: d for d in decisao["divergencias_esperadas"]}["VTA_FINAL"]
+    assert (esperada["xls"], esperada["python_vigente"]) == (2_602.48, 2_602.40)
+    assert esperada["causa"] == fc.CAUSA_PRECISAO
+    assert resultado["valor_atualizado_contrato"] == vta
+    _assert_documentos_conforme_vta(CONSISTENTE, resultado)
+    for gerador in (gerar_termo_apostila, gerar_despacho_saneador):
+        texto = " ".join(_texto_docx(gerador(resultado)))
+        assert "2.602,40" in texto and "2.602,48" not in texto
+    assert montar_dados_sumario_executivo(resultado)["sintese"]["vta"] == vta
+
+
 @pytest.mark.skipif(not GOLDEN_26.exists(), reason="golden externo ausente")
 def test_caso_real_obrigatorio_formaliza_com_o_valor_canonico_atual():
+    """Coleta real de ICTI: reconhecida e adaptada, mas NÃO formaliza."""
     resultado, _ = _runtime("golden_26", GOLDEN_26.read_bytes())
     decisao = resultado["compatibilidade_formalizacao"]
     assert decisao["linhagem"] == cc.LINHAGEM_PRE_11_L1
-    assert decisao["status"] == fc.STATUS_FORMALIZAVEL and decisao["formalizacao_liberada"]
     assert decisao["ciclos_precisao_bruta"] == ["C3"]
+    assert decisao["formalizacao_liberada"] is False
+    # As parcelas demonstradas seguem explicadas pela precisao anterior de C3.
     esperadas = {d["campo"]: d for d in decisao["divergencias_esperadas"]}
-    assert set(esperadas) == {"RETRO_FIN", "RETRO_OFICIAL", "REM_ATUALIZADO_OFICIAL", "VTA_FINAL"}
-    vta = esperadas["VTA_FINAL"]
-    # XLS legado x valor canonico atual: R$ 1,43, so por causa da precisao de C3.
-    assert vta["xls"] == 8_713_820.26 and vta["python_vigente"] == 8_713_821.69
-    assert vta["python_legado_reproduzido"] == 8_713_820.26 and vta["diferenca"] == 1.43
-    assert vta["causa"] == fc.CAUSA_PRECISAO
-    assert resultado["valor_atualizado_contrato"] == 8_713_821.69
-    assert resultado["bloqueios_formalizacao"] == [] and not resultado["formalizacao_bloqueada"]
-    assert all(_documentos_habilitados(resultado).values())
+    assert {"RETRO_FIN", "RETRO_OFICIAL", "REM_ATUALIZADO_OFICIAL"} <= set(esperadas)
+    assert all(d["causa"] == fc.CAUSA_PRECISAO for d in esperadas.values())
+    assert decisao["divergencias_nao_explicadas"] == []
+    assert resultado["formalizacao_bloqueada"] is True
+    assert situacao_vta(resultado)["oficial"] is False
+    assert _documentos_habilitados(resultado)["termo_apostila"] is False
     # C3 = 2,89% (nao 2,8899...%) no resultado canonico; o bruto fica no historico.
     c3 = resultado["objeto_processo"]["dados_operacionais"]["parametros_v10"]["por_ciclo"]["C3"]
     assert c3["percentual_reajuste"] == 0.0289 and c3["percentual_reajuste_bruto"] != 0.0289
@@ -227,17 +284,17 @@ def test_caso_real_documentos_nao_vazam_o_valor_legado():
     from _templates_documentos import gerar_despacho_saneador, gerar_termo_apostila
 
     resultado, _ = _runtime("golden_26", GOLDEN_26.read_bytes())
-    termo = " ".join(_texto_docx(gerar_termo_apostila(resultado)))
+    with pytest.raises(VtaNaoOficialError):
+        gerar_termo_apostila(resultado)
     saneador = " ".join(_texto_docx(gerar_despacho_saneador(resultado)))
     sintese = montar_dados_sumario_executivo(resultado)["sintese"]
-    legados = ("8.713.820,26", "24.678,92", "1.388.251,07")
-    for texto in (termo, saneador, json.dumps(sintese, ensure_ascii=False, default=str)):
-        assert not [v for v in legados if v in texto], "valor legado vazou"
-    for texto in (termo, saneador):
-        assert "8.713.821,69" in texto and "24.679,47" in texto
-    # Sumario, Saneador, Termo e painel convergem no mesmo VTA canonico.
-    assert sintese["vta"] == resultado["valor_atualizado_contrato"] == 8_713_821.69
-    assert sintese["retroativo_total"] == 24_679.47
+    # Nem o valor do XLS antigo nem o VTA com dupla contagem aparecem.
+    for texto in (saneador, json.dumps(sintese, ensure_ascii=False, default=str)):
+        for valor in ("8.713.820,26", "8713820.26", "8.713.821,69", "8713821.69",
+                      "24.678,92", "1.388.251,07"):
+            assert valor not in texto, "valor indevido publicado"
+    assert "Não existem pendências" not in saneador
+    assert sintese["vta"] is None      # nenhum VTA oficial; prévia é campo próprio
 
 
 # --------------------------------------------------------------------------- #
@@ -251,20 +308,21 @@ def test_documentos_usam_somente_valores_canonicos_e_o_painel_converge():
     resultado, _ = _runtime("pre11_l1_financeiro")
     xls = {c["campo"]: c["xls"] for c in resultado["reconciliacao_xls_python"]["campos"]}
     assert xls["VTA_FINAL"] == 1_341_003.94           # o XLS legado diz isto...
-    assert resultado["valor_atualizado_contrato"] == 1_340_973.60   # ...o canonico e isto
-    termo = " ".join(_texto_docx(gerar_termo_apostila(resultado)))
+    # ...o canonico e isto, preliminar enquanto a Coleta conclui REVISE (RP-13).
+    assert resultado["vta_preliminar"] == 1_340_973.60
+    assert resultado["valor_atualizado_contrato"] is None
+    with pytest.raises(VtaNaoOficialError):          # REVISE: o Termo nao formaliza (RP-13)
+        gerar_termo_apostila(resultado)
     saneador = " ".join(_texto_docx(gerar_despacho_saneador(resultado)))
     sintese = montar_dados_sumario_executivo(resultado)["sintese"]
-    for texto in (termo, saneador, json.dumps(sintese, ensure_ascii=False, default=str)):
+    for texto in (saneador, json.dumps(sintese, ensure_ascii=False, default=str)):
         assert "1.341.003,94" not in texto and "1341003.94" not in texto
         assert "26.131,44" not in texto and "294.872,5" not in texto
-    for texto in (termo, saneador):
-        assert "1.340.973,60" in texto and "26.112,00" in texto
+    assert "1.340.973,60" in saneador and "26.112,00" in saneador
     # Status do XLS = REVISE neste cenario sintetico: o Sumario publica a PREVIA.
     assert (sintese["vta"] or sintese["vta_previa"]) == 1_340_973.60
     assert sintese["retroativo_total"] == 26_112.00
-    # Fonte canonica unica: o painel (consolidado) publica o mesmo VTA.
-    assert resultado["resultado_consolidado"]["vta"] == 1_340_973.60
+    assert resultado["resultado_consolidado"]["vta"] is None
 
 
 def test_auditoria_do_xls_legado_permanece_disponivel():

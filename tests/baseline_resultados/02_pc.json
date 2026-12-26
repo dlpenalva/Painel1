@@ -639,27 +639,7 @@
    "status_vta": null
   },
   "termo_apostila": {
-   "linhas_negociais": [
-    "4. As informações encaminhadas pela área gestora do contrato quanto à execução, ao saldo remanescente, aos itens contratuais, aos aditivos/supressões e aos documentos de suporte da apuração;",
-    "5. A memória de cálculo constante em [PREENCHER: Referencia da memoria de calculo], que apurou os ciclos de reajuste, os percentuais aplicáveis, os efeitos financeiros, o retroativo reconhecido, o retroativo potencial e a composição do Valor Total Atualizado do Contrato;",
-    "2. Da apuração financeira dos valores retroativos",
-    "2.2. No ciclo inicial (C0), por se tratar do período anterior ao primeiro reajuste, os valores dos Pedidos de Compra são considerados pelos seus valores originais, sem geração de retroativo. A partir de C1, quando o Pedido de Compra estiver alcançado pelos efeitos financeiros do reajuste, a diferença entre o valor originalmente considerado e o valor reajustado corresponde ao retroativo reconhecido.",
-    "2.3. Com esses critérios, a execução reconhecida até a data de corte corresponde a R$ 276.500,00 em valores originais e a R$ 290.656,80 após a aplicação dos reajustes cabíveis, resultando em retroativo reconhecido de R$ 14.156,80, conforme Quadro 2.",
-    "Quadro 2 — Execução reconhecida e retroativo por ciclo",
-    "2.4. Além do retroativo reconhecido, foram identificados Pedidos de Compra ainda sujeitos à validação pela área gestora. O retroativo potencial apurado de R$ 7.436,80 decorre dos Pedidos de Compra do ciclo C1. Esses eventos correspondem a R$ 152.686,80 em valor atualizado em análise no ciclo, dos quais R$ 7.436,80 representam a diferença potencial decorrente do reajuste.",
-    "2.5. Para fins de transparência, a situação dos valores retroativos apurados fica consolidada no quadro complementar.",
-    "Quadro complementar — Situação dos valores retroativos",
-    "2.6. A inclusão dessa parcela no Valor Total Atualizado não representa reconhecimento definitivo da obrigação nem autoriza, por si só, o pagamento. A conversão do retroativo potencial em retroativo reconhecido dependerá da validação dos respectivos Pedidos de Compra pela área gestora, a quem competem a confirmação desses eventos e os procedimentos relacionados ao eventual pagamento.",
-    "3.2. O retroativo reconhecido de R$ 14.156,80 já está incorporado ao valor da execução atualizada considerado na composição do Quadro 3. Por essa razão, ele não é somado novamente como parcela separada, pois isso resultaria em dupla contagem do mesmo valor.",
-    "5.2. Os aditivos e supressões computáveis integram o Valor Total Atualizado quando não estiverem refletidos na execução atualizada, no saldo remanescente ou no valor formalizado anterior, vedada a dupla contagem.",
-    "Ref. | Ciclo | Percentual aplicado | Efeitos financeiros | Situação",
-    "A | C1 | 5,12% | A partir de 01/2024 | TEMPESTIVO",
-    "Ciclo | Pedidos de Compra reconhecidos / valor original | Pedidos de Compra reconhecidos / valor atualizado | Retroativo reconhecido",
-    "C1 | R$ 276.500,00 | R$ 290.656,80 | R$ 14.156,80",
-    "Total | R$ 276.500,00 | R$ 290.656,80 | R$ 14.156,80",
-    "Retroativo reconhecido | R$ 14.156,80 | Sim, já refletido na execução atualizada | Sim | Reconhecido",
-    "retroativo potencial | R$ 7.436,80 | Não informado | Não | Aguardando validação pela área gestora"
-   ]
+   "erro": "VtaNaoOficialError: Emissão bloqueada: O Valor Total Atualizado (VTA) não está disponível nesta apuração. A aba posicao_contratual não tem valores calculados: o arquivo não foi recalculado pelo Excel. Abra o XLS no Excel, salve e reenvie antes de qualquer formalização."
   }
  },
  "valores_xls": {

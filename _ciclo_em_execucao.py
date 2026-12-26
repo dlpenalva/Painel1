@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 import re
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Any, Iterable, Mapping
 
 from openpyxl.formatting.rule import FormulaRule
@@ -23,7 +24,11 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.workbook.defined_name import DefinedName
 
+from _classificacao_economica import moeda
 from _layout_aditivos import COLUNAS_ADITIVOS_12_1, colunas_aditivos_do_workbook
+from _precisao_quantidades import (
+    CASAS_QTD, FORMATO_QTD, RESIDUO_QTD, texto_quantidade, tolerancia_quantidade,
+)
 
 
 ABA_CICLO_EM_EXECUCAO = "CICLO_EM_EXECUCAO"
@@ -50,7 +55,7 @@ def formula_qtd_sem_consumo(linha: int) -> str:
     """C{linha}: copia B+I so com "Nao" declarado e referencia do ciclo atual."""
     return (
         f'=IF(AND({_SEM_CONSUMO},A{linha}<>"",R{linha}=TRUE,'
-        f'ISNUMBER(B{linha}),ISNUMBER(I{linha})),ROUND(B{linha}+I{linha},2),"")'
+        f'ISNUMBER(B{linha}),ISNUMBER(I{linha})),ROUND(B{linha}+I{linha},{CASAS_QTD}),"")'
     )
 CELULA_TOTAL = "A9"
 CELULA_VALIDACAO_TEMPORAL = "A11"
@@ -92,10 +97,27 @@ COLUNAS_TECNICAS = (
 # Cor unica das abas que exigem (ou podem exigir) preenchimento manual.
 COR_ABA_ENTRADA = "FFFFC000"
 
-FORMATO_QTD = "#,##0.00"
 FORMATO_MOEDA = "R$ #,##0.00"
 FORMATO_DATA = "dd/mm/yyyy"
-TOLERANCIA = 0.005
+# Quantidades conservam a precisão informada; a folga cobre só resíduo binário.
+TOLERANCIA = RESIDUO_QTD
+# Consumido + remanescente - disponível: três valores já fechados em centavos.
+# Cada arredondamento desvia até 0,005; a soma, até 0,015. Como o resultado é
+# múltiplo de 0,01, o maior desvio possível é 0,01. O 0,0000001 cobre só a
+# representação binária dessa subtração (RP-10); não é folga econômica.
+TOLERANCIA_CENTAVO = 0.0100001
+
+
+def _valor_da_quantidade(quantidade, preco):
+    return float(moeda(Decimal(str(quantidade)) * Decimal(str(preco))))
+
+
+def _saldo_supera_disponivel(atual, disponivel, tolerancia):
+    # Na Coleta 12.24, K e a validação de C comparam diretamente o saldo
+    # informado ao disponível já arredondado a dez casas.
+    if tolerancia == RESIDUO_QTD:
+        return atual > disponivel
+    return atual - disponivel > tolerancia
 
 
 def _data(valor: Any) -> date | None:
@@ -344,12 +366,12 @@ def calcular_posicao_ciclo_por_data(
                 m["delta"]
                 for m in movs_item
                 if referencia < m["data_efeito"] <= posicao
-            ), 2)
+            ), CASAS_QTD)
             if referencia is not None
             else None
         )
         disponivel = (
-            round(abertura + delta_periodo, 2)
+            round(abertura + delta_periodo, CASAS_QTD)
             if abertura is not None and delta_periodo is not None
             else None
         )
@@ -374,7 +396,7 @@ def calcular_posicao_ciclo_por_data(
             erros_item.append("REMANESCENTE_ATUAL_INVALIDO")
         if disponivel is not None and disponivel < -tolerancia:
             erros_item.append("BASE_FISICA_DISPONIVEL_NEGATIVA")
-        if atual is not None and disponivel is not None and atual - disponivel > tolerancia:
+        if atual is not None and disponivel is not None and _saldo_supera_disponivel(atual, disponivel, tolerancia):
             erros_item.append("REMANESCENTE_ATUAL_SUPERA_DISPONIVEL")
         if vu is None or vu < 0:
             erros_item.append("VU_ATUALIZADO_INVALIDO")
@@ -385,29 +407,29 @@ def calcular_posicao_ciclo_por_data(
         valor_base = None
         check = None
         if atual is not None and disponivel is not None:
-            consumida = round(disponivel - atual, 2)
+            consumida = round(disponivel - atual, CASAS_QTD)
             if consumida < -tolerancia:
                 erros_item.append("CONSUMO_NEGATIVO")
-            check = round(abertura + delta_periodo - consumida - atual, 2)
+            check = round(abertura + delta_periodo - consumida - atual, CASAS_QTD)
             if abs(check) > tolerancia:
                 erros_item.append("CHECK_FISICO_DIVERGENTE")
         if atual is not None and vu is not None:
-            valor_remanescente = round(atual * vu, 2)
+            valor_remanescente = _valor_da_quantidade(atual, vu)
         if consumida is not None and vu is not None:
-            valor_consumido = round(consumida * vu, 2)
-            valor_base = round(disponivel * vu, 2)
-            if abs(valor_consumido + valor_remanescente - valor_base) > tolerancia:
+            valor_consumido = _valor_da_quantidade(consumida, vu)
+            valor_base = _valor_da_quantidade(disponivel, vu)
+            if abs(valor_consumido + valor_remanescente - valor_base) > TOLERANCIA_CENTAVO:
                 erros_item.append("RECONCILIACAO_MONETARIA_DIVERGENTE")
 
         registrado = consumo_por_item.get(chave)
         divergencia = None
         if registrado is not None and consumida is not None:
-            divergencia = round(consumida - registrado, 2)
+            divergencia = round(consumida - registrado, CASAS_QTD)
             if abs(divergencia) > tolerancia:
                 alertas_item.append("DIVERGENCIA_COM_ITENS_CONSUMIDOS")
                 alertas.append(
-                    f"{cadastro['item']}: consumo do balanço ({consumida:.2f}) "
-                    f"diverge de itens_Consumidos ({registrado:.2f})."
+                    f"{cadastro['item']}: consumo do balanço ({texto_quantidade(consumida)}) "
+                    f"diverge de itens_Consumidos ({texto_quantidade(registrado)})."
                 )
 
         if erros_item:
@@ -553,14 +575,14 @@ def _abertura_ciclo_atual(
         f'ROUND(SUMIFS({delta},'
         f'aditivos!$A$2:$A$200,A{linha},'
         f'aditivos!$C$2:$C$200,$C$3,'
-        f'aditivos!$B$2:$B$200,"<"&(INT({foto})+1)),2)'
+        f'aditivos!$B$2:$B$200,"<"&(INT({foto})+1)),{CASAS_QTD})'
     )
     return (
         f'IF(NOT(ISNUMBER({foto})),"",IF(AND(posicao_contratual!$Z{origem},'
         f'COUNTIFS(aditivos!$A$2:$A$200,itens_Remanesc!$A{origem},'
         f'aditivos!$B$2:$B$200,"<"&(INT({foto})+1),'
         f'{delta},">0")=0),0,'
-        f'IF(ISNUMBER({escolha}),ROUND({escolha}+{delta_abertura},2),'
+        f'IF(ISNUMBER({escolha}),ROUND({escolha}+{delta_abertura},{CASAS_QTD}),'
         f'IF({delta_abertura}>0,{delta_abertura},""))))'
     )
 
@@ -619,12 +641,12 @@ def _formula_abertura(
         f'ROUND(SUMIFS({_faixa_aditivos(adt, "delta")},'
         f'aditivos!$A$2:$A$200,A{linha},'
         f'aditivos!$C$2:$C$200,P{linha},'
-        f'aditivos!$B$2:$B$200,"<"&(INT(Q{linha})+1)),2)'
+        f'aditivos!$B$2:$B$200,"<"&(INT(Q{linha})+1)),{CASAS_QTD})'
     )
     return (
         f'=IF(OR(A{linha}="",P{linha}=""),"",IF(P{linha}=$C$3,'
         f'{_abertura_ciclo_atual(linha, origem, adt)},'
-        f'IFERROR(ROUND({saldo_anterior}+{delta_anterior},2),"")))'
+        f'IFERROR(ROUND({saldo_anterior}+{delta_anterior},{CASAS_QTD}),"")))'
     )
 
 
@@ -923,7 +945,7 @@ def _criar_aba_itemizada(wb):
         ws.cell(linha, 3).value = None  # vazio real; zero somente quando confirmado
         ws.cell(linha, 4).value = (
             f'=IF(OR(A{linha}="",$D$5="",C{linha}=""),"",'
-            f'IF(OR(NOT(ISNUMBER(B{linha})),NOT(ISNUMBER(I{linha}))),"",ROUND(B{linha}+I{linha}-C{linha},2)))'
+            f'IF(OR(NOT(ISNUMBER(B{linha})),NOT(ISNUMBER(I{linha}))),"",ROUND(B{linha}+I{linha}-C{linha},{CASAS_QTD})))'
         )
         ws.cell(linha, 5).value = _formula_vu(linha, origem, adt)
         ws.cell(linha, 6).value = (
@@ -937,11 +959,11 @@ def _criar_aba_itemizada(wb):
             f'ROUND(SUMIFS({delta},'
             f'aditivos!$A$2:$A$200,A{linha},'
             f'aditivos!$B$2:$B$200,">="&(INT(Q{linha})+1),'
-            f'aditivos!$B$2:$B$200,"<="&$D$5),2))'
+            f'aditivos!$B$2:$B$200,"<="&$D$5),{CASAS_QTD}))'
         )
         ws.cell(linha, 10).value = (
             f'=IF(OR(A{linha}="",D{linha}="",C{linha}="",I{linha}=""),"",'
-            f'ROUND(B{linha}+I{linha}-D{linha}-C{linha},2))'
+            f'ROUND(B{linha}+I{linha}-D{linha}-C{linha},{CASAS_QTD}))'
         )
         ws.cell(linha, 11).value = (
             f'=IF(A{linha}="","",IF(OR(NOT(ISNUMBER($D$5)),'
@@ -953,18 +975,18 @@ def _criar_aba_itemizada(wb):
             f'"ERRO: QTD INVALIDA",IF(NOT(ISNUMBER(B{linha})),'
             f'"POSICAO ATUAL INFORMADA; CONSUMO NAO CALCULAVEL: SEM REFERENCIA",'
             f'IF(NOT(ISNUMBER(I{linha})),'
-            f'"INCOMPLETO: ADITIVOS",IF(C{linha}>B{linha}+I{linha},'
+            f'"INCOMPLETO: ADITIVOS",IF(C{linha}>ROUND(B{linha}+I{linha},{CASAS_QTD}),'
             f'"ERRO: REMANESCENTE SUPERA DISPONIVEL",IF(D{linha}<0,'
-            f'"ERRO: CONSUMO NEGATIVO",IF(AND({_SEM_CONSUMO},R{linha}=TRUE,ABS(D{linha})>0.005),'
+            f'"ERRO: CONSUMO NEGATIVO",IF(AND({_SEM_CONSUMO},R{linha}=TRUE,ABS(D{linha})>{RESIDUO_QTD:.7f}),'
             f'"ERRO: DECLARADO SEM CONSUMO, MAS A QTD DIFERE DA REFERENCIA",'
             f'IF(NOT(ISNUMBER(E{linha})),'
-            f'"INCOMPLETO: VU",IF(ABS(J{linha})>0.005,'
+            f'"INCOMPLETO: VU",IF(ABS(J{linha})>{RESIDUO_QTD:.7f},'
             f'"ERRO: CHECK FISICO","OK")))))))))))))'
         )
         ws.cell(linha, 12).value = _formula_conferencia(linha, contar=False)
         ws.cell(linha, 13).value = (
             f'=IF(OR(A{linha}="",D{linha}="",N{linha}=0),"",'
-            f'ROUND(D{linha}-L{linha},2))'
+            f'ROUND(D{linha}-L{linha},{CASAS_QTD}))'
         )
         ws.cell(linha, 14).value = _formula_conferencia(linha, contar=True)
         ws.cell(linha, 16).value = _formula_ciclo_referencia(linha, origem, adt)
@@ -1041,7 +1063,7 @@ def _criar_aba_itemizada(wb):
         formula1=(
             '=OR(C13="",AND(A13<>"",ISNUMBER(C13),C13>=0,'
             'OR(NOT(ISNUMBER(B13)),'
-            'IFERROR(C13<=ROUND(B13+I13,2),FALSE))))'
+            f'IFERROR(C13<=ROUND(B13+I13,{CASAS_QTD}),FALSE))))'
         ),
         allow_blank=True,
     )
@@ -1095,7 +1117,7 @@ def _criar_aba_itemizada(wb):
             formula=[
                 f'AND($A{PRIMEIRA_LINHA_ITEM}<>"",ISNUMBER($B{PRIMEIRA_LINHA_ITEM}),'
                 f'ISNUMBER($I{PRIMEIRA_LINHA_ITEM}),ROUND($B{PRIMEIRA_LINHA_ITEM}+'
-                f'$I{PRIMEIRA_LINHA_ITEM},2)=0)'
+                f'$I{PRIMEIRA_LINHA_ITEM},{CASAS_QTD})=0)'
             ],
             fill=PatternFill("solid", fgColor="FFD9D9D9"),
             font=Font(name=fonte, size=10, color="FF7F7F7F"),
@@ -1109,7 +1131,7 @@ def _criar_aba_itemizada(wb):
                 f'OR(NOT(ISNUMBER($C{PRIMEIRA_LINHA_ITEM})),'
                 f'$C{PRIMEIRA_LINHA_ITEM}<0,'
                 f'AND(ISNUMBER($B{PRIMEIRA_LINHA_ITEM}),'
-                f'$C{PRIMEIRA_LINHA_ITEM}>$B{PRIMEIRA_LINHA_ITEM}+$I{PRIMEIRA_LINHA_ITEM})))'
+                f'$C{PRIMEIRA_LINHA_ITEM}>ROUND($B{PRIMEIRA_LINHA_ITEM}+$I{PRIMEIRA_LINHA_ITEM},{CASAS_QTD}))))'
             ],
             fill=PatternFill("solid", fgColor=vermelho_claro),
         ),
@@ -1297,11 +1319,11 @@ def validar_posicao_ciclo_lida(
         if vu is None or vu < 0:
             erros_item.append("VU_ATUALIZADO_INVALIDO")
         if referencia_conhecida and delta is not None and atual is not None:
-            disponivel = round(abertura + delta, 2)
-            esperado = round(disponivel - atual, 2)
+            disponivel = round(abertura + delta, CASAS_QTD)
+            esperado = round(disponivel - atual, CASAS_QTD)
             if sem_consumo and ciclo_referencia == ciclo and abs(esperado) > tolerancia:
                 erros_item.append("DECLARADO_SEM_CONSUMO_MAS_QTD_DIVERGE")
-            if atual - disponivel > tolerancia:
+            if _saldo_supera_disponivel(atual, disponivel, tolerancia):
                 erros_item.append("REMANESCENTE_ATUAL_SUPERA_DISPONIVEL")
             if consumida is None or abs(consumida - esperado) > tolerancia:
                 erros_item.append("CONSUMO_DIVERGENTE_DO_BALANCO")
@@ -1310,10 +1332,10 @@ def validar_posicao_ciclo_lida(
             if check is None or abs(check) > tolerancia:
                 erros_item.append("CHECK_FISICO_DIVERGENTE")
             if vu is not None and not erros_item:
-                valor_consumido = round(esperado * vu, 2)
-                valor_remanescente = round(atual * vu, 2)
-                valor_base = round(disponivel * vu, 2)
-                if abs(valor_consumido + valor_remanescente - valor_base) > tolerancia:
+                valor_consumido = _valor_da_quantidade(esperado, vu)
+                valor_remanescente = _valor_da_quantidade(atual, vu)
+                valor_base = _valor_da_quantidade(disponivel, vu)
+                if abs(valor_consumido + valor_remanescente - valor_base) > TOLERANCIA_CENTAVO:
                     erros_item.append("RECONCILIACAO_MONETARIA_DIVERGENTE")
                 else:
                     total_consumido += valor_consumido
@@ -1359,7 +1381,7 @@ def reconciliar_com_itens_consumidos(
         calculado = _numero(registro.get("quantidade_consumida"))
         if chave not in registrados or calculado is None:
             continue
-        divergencia = round(calculado - registrados[chave], 2)
+        divergencia = round(calculado - registrados[chave], CASAS_QTD)
         if abs(divergencia) > tolerancia:
             divergencias.append({
                 "item": registro.get("item"),
@@ -1504,6 +1526,8 @@ def ler_ciclo_em_execucao(
     if not utilizado:
         return resultado
 
+    # Coletas anteriores à 12.24 trazem quantidades em cache com duas casas.
+    tolerancia = tolerancia_quantidade(wb)
     validacao = validar_posicao_ciclo_lida(
         ciclo=ciclo,
         data_inicio=inicio,
@@ -1512,6 +1536,7 @@ def ler_ciclo_em_execucao(
         itens=itens_lidos,
         nascimentos_pc=nascimentos_pc,
         sem_consumo=ws[CELULA_SEM_CONSUMO].value in ("Não", "Nao"),
+        tolerancia=tolerancia,
     )
     resultado.update({
         "completo": validacao["completo"],
@@ -1522,7 +1547,8 @@ def ler_ciclo_em_execucao(
         "total_valor_remanescente": validacao["total_valor_remanescente"],
         "total_base_fisica_atualizada": validacao["total_base_fisica_atualizada"],
     })
-    divergencias = reconciliar_com_itens_consumidos(resultado, itens_consumidos)
+    divergencias = reconciliar_com_itens_consumidos(
+        resultado, itens_consumidos, tolerancia=tolerancia)
     resultado["diagnosticos"] = divergencias
     for divergencia in divergencias:
         resultado["alertas"].append(

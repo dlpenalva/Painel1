@@ -22,7 +22,7 @@ from _templates_documentos import (
     _situacao_retroativos_pc,
     _vta_texto_doc,
     gerar_despacho_saneador,
-    gerar_termo_apostila,
+    _renderizar_termo_apostila as gerar_termo_apostila,  # redação com dados de exemplo, sem apuração; a trava (RP-13) tem testes próprios
 )
 from test_sumario_executivo import (
     leitura_multiciclo_pc,
@@ -394,7 +394,10 @@ def test_saneador_pc_restaura_vta_canonico_sem_duplicar_e_outros_metodos_preserv
         # textual à pendência do VTA nas seções 6/7 não duplica seu valor.
         doc = Document(BytesIO(gerar_despacho_saneador(leitura)))
         rotulos = [c.text for t in doc.tables for linha in t.rows for c in linha.cells]
-        assert rotulos.count("Valor Total Atualizado do Contrato") == 1
+        # Valor em PRÉVIA leva a ressalva no próprio rótulo (RP-13).
+        assert rotulos.count(
+            "Valor Total Atualizado do Contrato (preliminar, não validado)") == 1
+        assert rotulos.count("Valor Total Atualizado do Contrato") == 0
         assert texto.count(canonico) == 1
         assert "O Valor Total Atualizado do Contrato ainda precisa ser apurado e validado." in texto
         assert "SANEADO PARA FORMALIZAÇÃO" not in texto

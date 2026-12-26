@@ -200,7 +200,8 @@ def test_com_51a_retroativo_calculado_igual_ao_card(tmp_path):
     xl.DisplayAlerts = False
     try:
         wb = xl.Workbooks.Open(str(dest.resolve()), UpdateLinks=0, CorruptLoad=0)
-        res = wb.Worksheets("RESULTADOS")
+        # Os cards da 51A vivem na camada tecnica desde a Coleta 11.2.
+        res = wb.Worksheets("RESULTADOS_DETALHE")
         mem = wb.Worksheets("MEMORIA_RESULTADOS")
         ctrl = wb.Worksheets("CONTROLE")
         par = wb.Worksheets("parametros")

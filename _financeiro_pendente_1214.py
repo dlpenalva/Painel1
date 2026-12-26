@@ -119,12 +119,13 @@ def aplicar_financeiro_pendente(wb):
     ws.row_dimensions[76].height=46
     m["AL1"]="FINANCEIRO_PENDENTE_1214"
     m["AL2"]='=COUNTA(financeiro!$M$2:$P$73)'
-    m["AL3"]=_formula_execucao(65,False,"E").replace("$D65","CONTROLE!$B$3")
+    aplicavel='OR($CF$2="CONTRATO",$CF$2="PERIODO")'  # há igualdade ao centavo (12.43)
+    m["AL3"]=_formula_execucao(65,False,"E",data="CONTROLE!$B$3",dispensa=aplicavel)
     m["AL4"]='=ROUND(SUM(financeiro!$M$2:$M$73),2)'
     m["AL5"]='=ROUND(SUM(financeiro!$Q$2:$Q$73),2)'
     m["AL6"]='=ROUND(SUM(financeiro!$P$2:$P$73),2)'
     m["AL7"]='=ROUND(SUM(financeiro!$O$2:$O$73),2)'
-    m["AL10"]=_formula_execucao(65,False,"C").replace("$D65","CONTROLE!$B$3")
+    m["AL10"]=_formula_execucao(65,False,"C",data="CONTROLE!$B$3",dispensa=aplicavel)
     m["AL11"]='=IF(ISNUMBER(CICLO_EM_EXECUCAO!$A$9),CICLO_EM_EXECUCAO!$A$9,"")'
     m["AM1"]="FIN_SALDO_BASE_POR_ITEM"
     for r in range(2,201):
@@ -146,7 +147,6 @@ def aplicar_financeiro_pendente(wb):
         '$AL$3+$AL$4+$AL$5+$AL$11+$AL$14+$AL$15>=0,'
         'OR(CONTROLE!$G$17="Reconstrução histórica",CONTROLE!$G$17="Último VTA formalizado"),'
         '$W$49=1,$AL$19=1,CICLO_EM_EXECUCAO!$D$5<=CONTROLE!$B$3,CICLO_EM_EXECUCAO!$C$3=CONTROLE!$B$2,'
-        'cobertura_temporal!$B$13=CONTROLE!$B$3,'
         'COUNTIFS(financeiro!$A$2:$A$73,">"&CONTROLE!$B$3,financeiro!$C$2:$C$73,"<>",financeiro!$C$2:$C$73,"<>0")=0,'
         'COUNTIF(CICLO_EM_EXECUCAO!$K$13:$K$211,"OK")=COUNTIF(itens_Remanesc!$A$2:$A$200,"<>"),'
         'COUNTIF(itens_Remanesc!$A$2:$A$200,"<>")>0,'
@@ -207,13 +207,15 @@ def ler_financeiro_pendente(wb, leitura):
     if "financeiro" not in wb.sheetnames:
         return {}
     ws=wb["financeiro"]
-    if tuple(ws.cell(1,k).value for k in range(13,19)) not in (HEADERS,*HEADERS_ANTERIORES):
+    from _financeiro_complementar_1243 import identificador
+    if tuple(identificador(ws.cell(1,k).value) for k in range(13,19)) not in (HEADERS,*HEADERS_ANTERIORES):
         return {}
     preenchidas=[r for r in range(2,74) if any(not _vazio(ws.cell(r,k).value) for k in range(13,17))]
     if not preenchidas:
         return {}
     def falha(msg,**dados):
         return {**dados,"ativo":True,"disponivel":False,"motivo":msg}
+    from _confirmacao_cobertura_1243 import data_confirmada
     c=wb["CONTROLE"]; m=wb["MEMORIA_RESULTADOS"]; p=wb["parametros"]
     corte=_data(c["B3"].value); inicio=_data(p["C2"].value)
     pos=leitura.get("ciclo_em_execucao") or {}
@@ -221,25 +223,27 @@ def ler_financeiro_pendente(wb, leitura):
             or not inicio or c["G17"].value not in ("Reconstrução histórica","Último VTA formalizado")
             or m["T48"].value!=0 or m["T58"].value!=0
             or not pos.get("valido") or not pos.get("completo")
-            or not _data(pos.get("data_posicao")) or _data(pos.get("data_posicao"))>corte or pos.get("ciclo")!=c["B2"].value
-            or _data(wb["cobertura_temporal"]["B13"].value)!=corte):
-        return falha("Exige Financeiro, confirmação explícita, cobertura e posição itemizada no corte, com aditivos e ajustes comprovados, quando existentes.")
-    registros=[]; pagos=[]
+            or not _data(pos.get("data_posicao")) or _data(pos.get("data_posicao"))>corte or pos.get("ciclo")!=c["B2"].value):
+        return falha("Exige Financeiro, confirmação explícita e posição itemizada no corte, com aditivos e ajustes comprovados, quando existentes.")
+    registros=[]; pagos=[]; execucoes=[]
     from _fator_anterior_preservado import fatores_da_apuracao, fator_anterior
     base_fatores=fatores_da_apuracao(wb)
+    from _precisao_quantidades import casas_quantidade
     try:
         from _movimentos_financeiro_pendente import ler_movimentos
         movimentos=ler_movimentos(wb,pos,corte)
         for r in range(2,74):
             d=_data(ws.cell(r,1).value)
             pago,fator,atu,delta,efeito=(ws.cell(r,k).value for k in (3,4,5,6,7))
-            if not _vazio(pago) and (not d or ((d>corte or d<inicio) and pago!=0)):
+            if not _vazio(pago) and (not d or ((d>corte or d<_mes(inicio)) and pago!=0)):
                 return falha(f"Competência paga fora da referência na linha {r}.")
             calculado=valor_financeiro_comprovado(pago,fator,efeito,atu,delta,fator_anterior(base_fatores,d,ws.cell(r,2).value)) if not _vazio(pago) else (None if atu in (None,"",0) and delta in (None,"",0) else "inconsistente")
             pagos.append((d,pago,calculado))
+            if not _vazio(pago):
+                execucoes.append(dict(data=d,total=moeda(pago)))
             if r not in preenchidas:
                 continue
-            if not d or d.day!=1 or not inicio<=d<=corte:
+            if not d or d.day!=1 or not _mes(inicio)<=d<=corte:
                 return falha(f"Competência pendente inválida na linha {r}.")
             ciclo=str(ws.cell(r,2).value or "").upper()
             esperado="C"+str(((d.year-inicio.year)*12+d.month-inicio.month)//12)
@@ -256,12 +260,37 @@ def ler_financeiro_pendente(wb, leitura):
             if marca=="Sim" and (not _num(fator) or abs(Decimal(str(fator))-f)>Decimal("0.0000000001")):
                 return falha(f"Fator divergente na linha {r}.")
             registros.append(dict(linha=r,ciclo=ciclo,principal=n,glosa=g,comprometido=comp,fator=f))
-        execucao=execucao_na_referencia(pagos,inicio,corte,corte,abertura=False)
+            execucoes.append(dict(data=d,total=n+g,deducao=g))
+        # O mês parcial dispensa a data exata só onde a conferência M:R exige igualdade.
+        comparavel=c["G17"].value!="Último VTA formalizado" and c["B2"].value!="C0"
+        execucao=execucao_na_referencia(pagos,inicio,corte,data_confirmada(wb),abertura=False,corte_mensal=comparavel)
         if execucao is None:
-            return falha("Cobertura financeira ou valores pagos inconsistentes.")
+            return falha("Cobertura financeira ou valores pagos inconsistentes: informe cada competência até o corte "
+                         "(R$ 0,00 somente onde não houve pagamento) ou, com todo o histórico conferido, a data em financeiro!J3.")
         from _saldo_financeiro_temporal import recompor_saldo_ao_corte
         saldo_apurado=recompor_saldo_ao_corte(wb,pos,corte)
         saldo=saldo_apurado["saldo"]
+        # 12.43: conferência equivalente à do caminho principal (ver _conferencia_mr_1243).
+        from _conferencia_mr_1243 import MARCADOR as MR,conferir_mr
+        conferencia=conferir_mr(wb,pos,corte,execucoes,saldo_apurado.pop("quantidade_por_item"),
+                                tem_aditivos=bool(movimentos.get("quantidade_aditivos")))
+        if conferencia["status"]!="OK":
+            # O retroativo reconhecido depende só dos pagamentos comprovados: permanece.
+            previa = None
+            if conferencia["status"] == "DIVERGENTE" and m["CH1"].value == "VTA_PRELIMINAR_MR" and _num(m["CH3"].value):
+                composicao = compor_financeiro_por_competencia(pago=execucao["pago"], pago_atualizado=execucao["atualizado"],
+                                                               registros=registros, saldo=saldo)
+                if composicao.get("disponivel"):
+                    soma = moeda(composicao["vta"]) + moeda(movimentos["movimentos_liquidos"])
+                    if soma >= 0 and soma == moeda(m["CH3"].value):
+                        previa = float(soma)
+            return falha(conferencia["motivo"],conferencia_mr=conferencia, vta_preliminar=previa, pago=float(execucao["pago"]),
+                         principal_pendente=float(sum(r["principal"] for r in registros)),
+                         glosa=float(sum(r["glosa"] for r in registros)),
+                         saldo_comprometido=float(sum(r["comprometido"] for r in registros)),
+                         retroativo_reconhecido=float(moeda(execucao["atualizado"]-execucao["pago"])))
+        if m["CF1"].value==MR and m["CF8"].value!="OK":
+            return falha("Conferência Excel × Python divergente no bloco complementar do financeiro.",conferencia_mr=conferencia)
         apurado=compor_financeiro_por_competencia(pago=execucao["pago"],pago_atualizado=execucao["atualizado"],registros=registros,saldo=saldo)
         if not apurado.get("disponivel"):
             return falha(apurado.get("motivo"),**{k:v for k,v in apurado.items() if k not in ("motivo","disponivel")})
@@ -269,6 +298,7 @@ def ler_financeiro_pendente(wb, leitura):
         quantidade=Decimal(str(saldo_apurado["quantidade"]))
         apurado.update(saldo_base=float(saldo_base),quantidade=float(quantidade),ativo=True,**movimentos)
         apurado.update({k:v for k,v in saldo_apurado.items() if k not in ("saldo","saldo_base","quantidade")})
+        apurado["conferencia_mr"]=conferencia
         apurado["impacto_futuro_acumulado"]=float(moeda(saldo)-saldo_base)
         apurado["vta"]=float(moeda(apurado["vta"])+moeda(movimentos["movimentos_liquidos"]))
         if apurado["vta"]<0:
@@ -279,7 +309,7 @@ def ler_financeiro_pendente(wb, leitura):
         for addr,v in provas.items():
             if not _num(m[addr].value) or moeda(m[addr].value)!=moeda(v):
                 return falha(f"Conferência Excel × Python divergente ou ausente em {addr}.",apuracao_python=apurado)
-        if m["AL9"].value!="OK" or not _num(m["AL13"].value) or abs(Decimal(str(m["AL13"].value))-quantidade)>Decimal(".00005"):
+        if m["AL9"].value!="OK" or not _num(m["AL13"].value) or abs(Decimal(str(m["AL13"].value))-quantidade)>Decimal(".00005" if casas_quantidade(wb)==2 else ".0000001"):
             return falha("Status ou quantidade do Excel não demonstrados.",apuracao_python=apurado)
         for r in apurado["linhas"]:
             if ws[f'R{r["linha"]}'].value!="OK" or not _num(ws[f'Q{r["linha"]}'].value) or moeda(ws[f'Q{r["linha"]}'].value)!=moeda(r["potencial"]):

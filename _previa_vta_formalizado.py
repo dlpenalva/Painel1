@@ -1,4 +1,4 @@
-"""Prévia incremental, deliberadamente NÃO oficial durante a homologação.
+"""Cálculo pelo último VTA formalizado. Só `_conferencia_incremental_1243` o torna oficial.
 
 Cobertura: ciclo único vigente C1–C4, base formalizada e elegibilidade
 confirmadas; fotografia na data do efeito, ausência de movimentos confirmada
@@ -26,7 +26,7 @@ ROTULO = "VTA A PARTIR DO ÚLTIMO VALOR OFICIAL — OPCIONAL (COMECE PELA LINHA 
 # inclusive nas travas E1-E7. Cada opcao e explicada na mensagem de entrada.
 ROTULOS_PREVIA = {
     14: "Data do último valor oficial do contrato (último termo ou apostila)",
-    15: "Esse valor oficial já inclui todos os reajustes anteriores e os preços atuais?",
+    15: "Esse valor oficial inclui os reajustes já formalizados e NÃO inclui o reajuste que está em apuração?",
     16: "Você conferiu os itens que entram no reajuste e os acréscimos/supressões, sem contar nada duas vezes?",
     17: "COMECE AQUI: como calcular o VTA? Na dúvida, mantenha \"Reconstrução histórica\" e ignore as outras perguntas deste quadro.",
     18: "A contagem dos itens é de outra data que não o início do reajuste? Qual usar?",
@@ -34,7 +34,7 @@ ROTULOS_PREVIA = {
 }
 PROMPTS_PREVIA = {
     "G14": ("Último valor oficial", "Data do último termo aditivo ou apostila que fixou o valor do contrato."),
-    "G15": ("Valor oficial completo?", "Sim: o último valor oficial já tem todos os reajustes anteriores e os preços vigentes. Não: falta algum reajuste ou preço; o cálculo fica bloqueado."),
+    "G15": ("Valor oficial completo?", "Sim: tem todos os reajustes anteriores e não tem o que está em apuração. Não: falta algum reajuste ou o atual já está incluído; o cálculo fica bloqueado, para não contar o reajuste duas vezes."),
     "G16": ("Conferência feita?", "Sim: você conferiu quais itens entram no reajuste e os acréscimos/supressões, sem contar nada duas vezes. Não: o cálculo fica bloqueado."),
     "G17": ("Como calcular o VTA", "Reconstrução histórica (padrão): o Cl8us refaz a conta desde o início do contrato. Último VTA formalizado: parte do último valor oficial e soma só o reajuste novo."),
     "G18": ("Qual contagem usar", "Abertura: contagem do início do ciclo, nada mudou até o reajuste. Atual: contagem atual, nada mudou desde o reajuste. Movimentos: use a contagem e informe consumo/alterações em itens_Remanesc BM:BN. Não: nenhuma (bloqueia)."),
@@ -367,8 +367,9 @@ def ler_previa_base_formalizada(wb):
             if (not efeito or data_foto==efeito or not all(isinstance(v,(int,float)) and not isinstance(v,bool)
                     for v in (saldo_foto,consumo,alteracoes))):
                 return indisponivel("Reconstrução exige datas distintas e consumo e alterações comprovados por item (inclusive zero).")
+            from _precisao_quantidades import casas_quantidade
             q=quantidade_na_data_efeito(saldo_foto=saldo_foto,data_foto=data_foto,data_efeito=efeito,
-                                       consumo_intervalo=consumo,alteracoes_liquidas_intervalo=alteracoes)
+                                       consumo_intervalo=consumo,alteracoes_liquidas_intervalo=alteracoes,casas=casas_quantidade(wb))
             if q is None:
                 return indisponivel("Movimentos incompatíveis com a quantidade elegível.")
             q=float(q)
@@ -411,6 +412,11 @@ def ler_previa_base_formalizada(wb):
             return indisponivel("VTA incremental não demonstrado na memória oficial.")
         if abs(Decimal(str(m["B26"].value))-resultado["valor"])>Decimal("0.005"):
             return indisponivel("VTA oficial diverge do cálculo incremental independente.")
-    return dict(_serializar(resultado),selecionada=True,oficial=integrado,
+    conferencia={}
+    if integrado:
+        from _conferencia_incremental_1243 import conferir_incremental
+        conferencia=conferir_incremental(wb,n=n,valor=resultado["valor"],base=resultado["base"],
+            movimentos=resultado["movimentos"],parcelas=parcelas,efeito=efeito,corte=corte)
+    return dict(_serializar(resultado),selecionada=True,oficial=integrado,**conferencia,
                 **({"modo_integrado":True} if integrado else {}),
                 fontes=sorted(fontes),data_efeito=efeito.isoformat())

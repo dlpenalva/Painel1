@@ -30,10 +30,15 @@ RAZAO_MAXIMA_COMPRESSAO_MEMBRO = 100
 # 24.531.289 bytes. A distribuição é fechada no topo (p95 de 15.093.731 e
 # 23.068.279), então a folga aqui existe para uma revisão futura do template,
 # não para dispersão do corpus atual: 32 MiB dão 2,00x sobre o maior worksheet
-# e 48 MiB dão 2,05x sobre a maior soma — a mesma ordem de margem adotada na
+# e 48 MiB davam 2,05x sobre a maior soma — a mesma ordem de margem adotada na
 # calibração da geometria.
+#
+# 12.43: a Coleta 12.24 soma 38,9 MiB ao ser gerada e 35,2 MiB salva pelo Excel.
+# A regravada pelo LibreOffice, com as mesmas fórmulas, passou dos 48 MiB: o gate
+# recusou os 79 cenários por este teto, depois de +162 KB no modelo. 64 MiB dão
+# 1,82x sobre a do Excel. O teto por worksheet e os demais não mudaram.
 MAX_BYTES_XML_WORKSHEET = 32 * 1024 * 1024
-MAX_BYTES_XML_WORKSHEETS = 48 * 1024 * 1024
+MAX_BYTES_XML_WORKSHEETS = 64 * 1024 * 1024
 
 # Orçamento de geometria do workbook. A dimensão de uma aba é declarada pelo
 # arquivo, não pela aplicação: uma única célula remota infla o retângulo sem

@@ -10,6 +10,7 @@ oficial e aba CICLO_EM_EXECUCAO gerada em runtime.
 """
 from __future__ import annotations
 
+from _camada_1243 import desfazer_ciclo
 import hashlib
 import io
 import os
@@ -203,7 +204,7 @@ def _desfazer_camada_1215(ws, retirar_if):
         if str(dv.sqref) != CELULA_SEM_CONSUMO
     ]
     for l in range(13, 212):
-        assert ws.cell(l, 3).value == formula_qtd_sem_consumo(l)
+        assert ws.cell(l, 3).value == formula_qtd_sem_consumo(l).replace(",10)", ",2)")
         ws.cell(l, 3).value = None
         ws.cell(l, 11).value = retirar_if(
             ws.cell(l, 11).value,
@@ -252,11 +253,13 @@ def test_ciclo_em_execucao_gerada_tem_a_mesma_estrutura_da_121():
     # camada 12.15 e desfeita numa copia e o teste segue identico ao anterior.
     # Coleta 12.17 (fechamento 12.36): assinatura vigente com o ramo do efeito posterior
     # ao corte em E13:E211. Desfeito SOMENTE esse ramo numa copia, volta a assinatura 12.15.
-    assert assinatura(ws) == ASSINATURA_CICLO_1236
-    assert assinatura(_desfazer_camada_1236(load_workbook(io.BytesIO(_bytes_gerado()))[ABA_CICLO])) == (
+    # 12.43 / Coleta 12.24: desfeitas só a precisão das quantidades e a linha A10,
+    # volta exatamente a assinatura 12.17.
+    assert assinatura(desfazer_ciclo(load_workbook(io.BytesIO(_bytes_gerado()))[ABA_CICLO])) == ASSINATURA_CICLO_1236
+    assert assinatura(_desfazer_camada_1236(desfazer_ciclo(load_workbook(io.BytesIO(_bytes_gerado()))[ABA_CICLO]))) == (
         "43ba2a4f0fe97691ae34310b79ae450a9ecf04b5bacb6685d4795de0c3606b0d")
     ws = _desfazer_camada_1215(
-        _desfazer_camada_1236(load_workbook(io.BytesIO(_bytes_gerado()))[ABA_CICLO]), retirar_if)
+        _desfazer_camada_1236(desfazer_ciclo(load_workbook(io.BytesIO(_bytes_gerado()))[ABA_CICLO])), retirar_if)
 
     anteriores = {}
     for l in range(13, 212):
@@ -442,7 +445,7 @@ def test_ciclo_validacao_temporal_so_ganha_cor():
 def test_ciclo_regras_condicionais_anteriores_preservadas():
     ws = _gerado()[ABA_CICLO]
     faixas = sorted(str(f.sqref) for f in ws.conditional_formatting)
-    assert faixas == sorted(["D5", "A13:G211", "C13:C211", "A13:I211", "A11:G11"])
+    assert faixas == sorted(["D5", "A13:G211", "C13:C211", "A13:I211", "A11:G11", "A10:G10"])
 
 
 def test_ciclo_colunas_mais_confortaveis():
@@ -460,9 +463,9 @@ def test_marcador_do_xls_mostra_a_coleta_123_em_a16_b17():
     assert [ws[c].value for c in ("A16", "B16", "A17", "B17")] == [
         "Modelo de Coleta", COLETA_VERSION, "Gerado pelo Cl8us", CL8US_VERSION]
     # As antigas coordenadas de carimbo agora pertencem ao Orientador.
-    assert ws["A24"].value == "Aditivos/supressões no período"
-    assert ws["A25"].value == "Pedido de reajuste?"
-    assert ws["B24"].value is None and ws["B25"].value is None
+    assert ws["A25"].value == "Aditivos/supressões no período"
+    assert ws["A26"].value == "Pedido de reajuste?"
+    assert ws["B25"].value is None and ws["B26"].value is None
     for rotulo, coord in (("Modelo de Coleta", "A16"), ("Gerado pelo Cl8us", "A17")):
         assert [c.coordinate for row in ws.iter_rows() for c in row
                 if c.value == rotulo] == [coord]
@@ -492,7 +495,7 @@ def _coord_orientador(wb, coord):
     import re
     m = re.fullmatch(r"([D-H])(\d+)", coord)
     if m and 5 <= int(m[2]) <= 34:
-        return dict(D="A", E="D", F="E", G="F", H="G")[m[1]] + str(int(m[2]) + 15)
+        return dict(D="A", E="D", F="E", G="F", H="G")[m[1]] + str(int(m[2]) + 16)
     return coord
 
 
@@ -503,7 +506,7 @@ def _formula_orientador(wb, formula):
     # O descritor tem apenas referencias locais nas colunas E:H e linhas 8:11.
     return re.sub(r"(?<![A-Z0-9_])([\$]?)([E-H])([\$]?)(8|9|11)(?!\d)",
                   lambda m: m[1] + dict(E="D", F="E", G="F", H="G")[m[2]]
-                  + m[3] + str(int(m[4]) + 15), formula)
+                  + m[3] + str(int(m[4]) + 16), formula)
 
 
 def test_orientador_formulas_batem_com_o_descritor_e_sao_ascii():
@@ -561,7 +564,7 @@ def test_orientador_textos_fixos_e_layout():
         assert v("D25") == "O QUE VOCÊ VAI PEDIR AO FISCAL"
         assert "CHAR(10)&CHAR(10)" in v("D26")
         assert "$K$96" in v("D26")
-        caixa = "D26:H34" if wb is _template() else "A41:H49"
+        caixa = "D26:H34" if wb is _template() else "A42:H50"
         assert caixa in {str(r) for r in ws.merged_cells.ranges}
         assert not any(str(r) in {f"D{x}:H{x}" for x in range(26, 35)}
                        for r in ws.merged_cells.ranges) if wb is _template() else True
@@ -576,7 +579,7 @@ def test_orientador_textos_fixos_e_layout():
                    for i in range(d.min, d.max + 1)}
         assert {10, 11, 12} <= ocultas and not {4, 5, 6, 7, 8} & ocultas
         assert ws.sheet_view.showGridLines is False
-        for linha in ((4, 15, 16, 17, 18) if wb is _template() else (4, 30, 31, 32, 33)):
+        for linha in ((4, 15, 16, 17, 18) if wb is _template() else (4, 31, 32, 33, 34)):
             assert not ws.row_dimensions[linha].hidden, linha
 
 
@@ -603,7 +606,7 @@ def test_orientador_dropdowns_e_campos_editaveis():
 def test_orientador_status_coloridos_pelo_codigo_oculto():
     for wb in (_template(), _gerado()):
         ws = wb["CONTROLE"]
-        alvo = "E17:E23" if wb is _template() else "D32:D38"
+        alvo = "E17:E23" if wb is _template() else "D33:D39"
         regras = {r.formula[0] for faixa in ws.conditional_formatting
                   if str(faixa.sqref) == alvo for r in faixa.rules}
         assert regras == {f"$J17={codigo}" for codigo in orc.CORES_STATUS}
@@ -620,11 +623,12 @@ def test_controle_1211_preserva_aviso_e_campos_principais():
                     if str(f.sqref) == alvo for r in f.rules]
         assert regras(novo) == regras(antigo)
     assert novo["D5"].value == "HISTÓRICO DO VALOR CONTRATUAL (OPCIONAL)"
-    assert novo["A20"].value == antigo["D5"].value
-    assert {"D5:H5", "G7:H7", "G8:H8", "G9:H9", "D10:H12", "A41:H49"} <= {
+    assert novo["A20"].value is None  # 12.43: linha vazia entre as duas tabelas
+    assert novo["A21"].value == antigo["D5"].value
+    assert {"D5:H5", "G7:H7", "G8:H8", "G9:H9", "D10:H12", "A42:H50"} <= {
         str(m) for m in novo.merged_cells.ranges}
     assert all(not novo[c].protection.locked for c in ("G7", "G8", "G9"))
-    assert all(not novo.row_dimensions[n].hidden for n in range(20, 50))
+    assert all(not novo.row_dimensions[n].hidden for n in range(20, 51))
 
 
 def test_orientador_regra_abertura_nunca_dispensada_e_sem_literal_de_ano():
@@ -678,18 +682,18 @@ def _cenarios_no_excel(excel, caminho: Path, casos: dict) -> dict:
         ws.Unprotect()
         ws.Range("B1").Value = metodo
         ws.Range("B3").Value = datetime(2027, 8, 31)
-        ws.Range("D23").Value = hist
-        ws.Range("D24").Value = adt
-        ws.Range("D26").Value = pedidos
+        ws.Range("D24").Value = hist
+        ws.Range("D25").Value = adt
+        ws.Range("D27").Value = pedidos
         for coluna in "EFG":                       # C2..C4 sem pedido
-            ws.Range(f"{coluna}26").Value = "Não" if pedidos else None
+            ws.Range(f"{coluna}27").Value = "Não" if pedidos else None
         com_metodo(excel, "CalculateFull")
         leituras[nome] = {
             "ciclo": ws.Range("B2").Text,
             "corte": ws.Range("B3").Value,
-            "saida": [linha for linha in ws.Range("A41").Text.splitlines() if linha],
-            "ciclos_pedido": ws.Range("F27").Text,
-            "status": [ws.Range(f"D{r}").Text for r in range(32, 39)],
+            "saida": [linha for linha in ws.Range("A42").Text.splitlines() if linha],
+            "ciclos_pedido": ws.Range("F28").Text,
+            "status": [ws.Range(f"D{r}").Text for r in range(33, 40)],
             "c1": ws.Range("C1").Text,
         }
     com_metodo(livro, "Close", False)

@@ -118,19 +118,25 @@ def auditar_referencia(wb, conferencia=None):
         m=wb['MEMORIA_RESULTADOS']; c=wb['CONTROLE']; conf=conferencia or {}; comp=conf.get('comparacao_consumo') or {}
         direta = m['BT1'].value == 'POSICAO_CORTE_MENSAL' and m['BT2'].value is True and c['B2'].value == 'C1'
         if m['BT1'].value == 'POSICAO_CORTE_MENSAL':
-            for addr in ('BT8', 'BT14', 'BT11', 'BT6'):
+            for addr in ('BT8', 'BT14', 'BT11', 'BT6', 'CG9'):
                 if m[addr].value:
                     temporal['motivo'] = str(m[addr].value)
                     if m['BT10'].value:
                         temporal['motivo'] += ' ' + str(m['BT10'].value)
                     break
+        # 12.43: abertura no meio do mês com pagamentos a preços originais: a prova é o
+        # contrato inteiro (igualdade ao centavo), recalculada aqui das entradas.
+        contrato = False
+        if m['CG1'].value == 'ABERTURA_INTERMEDIARIA_1243' and m['CG2'].value is True and foto.day != 1:
+            from _conferencia_vta_financeiro import fator_base_pagamento
+            contrato = fator_base_pagamento(wb, c['B2'].value, foto) == 1
         comparavel = (comp.get('disponivel') and _n(comp.get('diferenca_original'))
                       and _q(comp['diferenca_original']) == 0 and comp.get('data_abertura') == foto.isoformat()
                       and comp.get('data_posicao') == corte.isoformat() and comp.get('ciclo') == c['B2'].value)
         try:
             if not (m['BD1'].value==MARCADOR and m['BD2'].value=='ATUAL' and m['T49'].value==1
                     and conf.get('disponivel') and conf.get('fonte')=='CICLO_EM_EXECUCAO'
-                    and corte and conf.get('data')==corte.isoformat() and (direta or comparavel)
+                    and corte and conf.get('data')==corte.isoformat() and (direta or contrato or comparavel)
                     and 'CICLO_EM_EXECUCAO' in wb.sheetnames and 'cobertura_temporal' in wb.sheetnames):
                 raise ValueError('prova temporal insuficiente')
             w=wb['CICLO_EM_EXECUCAO']; ir=wb['itens_Remanesc']; h=wb['historico_VU']
@@ -156,8 +162,20 @@ def auditar_referencia(wb, conferencia=None):
                 detalhes.append({'item':i,'qtd_remanescente':float(q),'valor_original':float(_q(q*original)),'valor_atualizado':float(_q(q*vu)),'ciclo':c['B2'].value,'origem':'CICLO_EM_EXECUCAO'})
             if not n or { _id(w.cell(r,1).value) for r in range(13,212) if w.cell(r,1).value not in (None,'')}!=vistos: raise ValueError('cadastro incompleto')
             pago=_q(conf['executado']); ajuste=_q(conf['ajustes']); saldo=_q(total); base=_q(base)
+            if direta or contrato:
+                from _abertura_intermediaria_1243 import contrato_a_precos_originais
+                referencia = contrato_a_precos_originais(wb, corte)
+                temporal["quadro_fiscal"] = dict(quadro_fiscal=True, fisico=float(referencia-base),
+                    base_original=float(referencia), saldo_original=float(base), execucao=float(pago),
+                    pago=float(pago), pendente=None, deducao=None, comprometido=None,
+                    diferenca=float(pago+base-referencia), corte=corte.isoformat(),
+                    cobertura=corte.isoformat(), data_referencia=corte.isoformat())
             if direta and _q(pago + base) != _q(m['B20'].value):
                 raise ValueError('Execução e saldo divergem do contrato original')
+            if contrato:
+                from _abertura_intermediaria_1243 import contrato_a_precos_originais
+                if _q(pago + base) != contrato_a_precos_originais(wb, corte):
+                    raise ValueError('Execução e saldo divergem do contrato e dos movimentos')
             if _q(m['D20'].value)!=pago or _q(m['B21'].value)!=ajuste or _q(conf['saldo'])!=saldo or _q(conf['valor'])!=_q(pago+ajuste+saldo): raise ValueError('execução divergente')
             for addr,val in (('B35',_q(qtd)),('C35',base),('D35',saldo),('B26',_q(pago+ajuste+saldo))):
                 if _q(m[addr].value)!=val: raise ValueError('Excel × Python divergente em '+addr)

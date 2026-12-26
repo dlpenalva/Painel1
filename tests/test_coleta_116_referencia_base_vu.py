@@ -126,7 +126,7 @@ def test_ciclo_em_execucao_tem_fallback_por_item_e_rastreabilidade(wb_coleta_116
         if str(d.sqref) == "C13:C211"
     )
     assert "NOT(ISNUMBER(B13))" in str(dv.formula1)
-    assert "IFERROR(C13<=ROUND(B13+I13,2),FALSE)" in str(dv.formula1)
+    assert "IFERROR(C13<=ROUND(B13+I13,10),FALSE)" in str(dv.formula1)
 
 
 def test_aditivos_separa_nascimento_fisico_da_base_economica(wb_coleta_116):

@@ -1,6 +1,6 @@
 """Fonte incremental explícita da candidata; memória gráfica é somente leitura.
 A identidade histórica é uma conferência, não ajuste do cálculo incremental.
-A formalização continua bloqueada até homologação.
+Só as conferências de _conferencia_incremental_1243 permitem o VTA oficial.
 """
 from _classificacao_economica import moeda
 from _previa_vta_formalizado import MODO,formula_previa
@@ -18,8 +18,10 @@ def instalar_vta_incremental(wb):
         raise ValueError("VTA histórico não reconhecido.")
     m["AT3"]=antigo
     pend='OR(AND($B$4="Financeiro",$AL$2>0),AND($B$4="Itens",OR(COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + pendência")>0,COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + outros + pendência")>0,COUNTIF(itens_Consumidos!$Z$2:$Z$6,"Pago + glosa + pendência")>0)))'
+    # OR avalia a subtração mesmo quando a composição histórica é dispensável.
+    # IF limita essa comparação ao ramo que precisa comprovar as pendências.
     m["AT4"]=(f'=IF(CONTROLE!$G$17<>"{MODO}","INATIVO",IFERROR(IF(AND(ISNUMBER(AT2),'
-              f'OR(NOT({pend}),AND(ISNUMBER(AT3),ABS(AT3-AT2)<=0.005))),"OK","REVISAR"),"REVISAR"))')
+              f'IF({pend},IF(ISNUMBER(AT3),ABS(AT3-AT2)<=0.005,FALSE),TRUE)),"OK","REVISAR"),"REVISAR"))')
     m["AT5"]='=IF(AND(ISNUMBER(AT2),ISNUMBER(AT3)),ROUND(AT2-AT3,2),"")'
     m["B26"]=f'=IF(CONTROLE!$G$17="{MODO}",IF(AT4="OK",AT2,""),{antigo[1:]})'
     for r in range(1,6):
@@ -27,8 +29,9 @@ def instalar_vta_incremental(wb):
     det=wb["RESULTADOS_DETALHE"]; ant=det["B3"].value
     det["B3"]='=IF(MEMORIA_RESULTADOS!$AT$4="REVISAR","REVISE",'+ant[1:]+')'
     g["G55"]='=IF(ISNUMBER(MEMORIA_RESULTADOS!$AT$2),MEMORIA_RESULTADOS!$AT$2,"")'
+    g["A54"]="7. Composição pelo último VTA formalizado"
     g["A55"]="VTA pelo último valor formalizado"
-    g["A56"]='=IF(MEMORIA_RESULTADOS!$AT$4="OK","Fonte incremental selecionada; emissão formal bloqueada durante homologação.",IF(MEMORIA_RESULTADOS!$AT$4="REVISAR","Base insuficiente ou decomposição pendente incompatível.","Fonte histórica selecionada."))'
+    g["A56"]='=IF(MEMORIA_RESULTADOS!$AT$4="OK",IF(MEMORIA_RESULTADOS!$CH$6="OK","Cálculo pelo último valor formalizado conferido.","Cálculo pelo último valor formalizado com conferência pendente; o valor é preliminar."),IF(MEMORIA_RESULTADOS!$AT$4="REVISAR","Base insuficiente ou decomposição pendente incompatível.","Fonte histórica selecionada."))'
 
 def aplicar_incremental_ao_vta(historico,previa,metodo,*,pendente=False):
     """Dispensa histórico do total, mas não inventa decomposição nem retroativo."""
@@ -62,4 +65,5 @@ def montar_composicao_incremental(historica,previa,vta):
             for i,(label,k) in enumerate((("Último valor formalizado","base"),("Impacto elegível do reajuste","impacto"),("Movimentos líquidos não incorporados","movimentos")))]
     return {**base,"metodo":vta["metodo"],"disponivel":True,"vta_composicao":previa["valor"],
             "linhas":linhas,"fonte_vta":"ultimo_formalizado","decomposicao_historica_comprovada":vta["decomposicao_historica_comprovada"],
-            "bloqueia_formalizacao":True,"motivo":"Composição incremental candidata, em homologação."}
+            "bloqueia_formalizacao":previa.get("homologada") is not True,
+            "motivo":"" if previa.get("homologada") is True else previa.get("divergencia") or "Composição incremental sem as conferências da versão atual."}

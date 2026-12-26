@@ -645,20 +645,7 @@
    "status_vta": null
   },
   "termo_apostila": {
-   "linhas_negociais": [
-    "4. As informações encaminhadas pela área gestora do contrato quanto à execução, ao saldo remanescente, aos itens contratuais, aos aditivos/supressões e aos documentos de suporte da apuração;",
-    "5. A memória de cálculo constante em [PREENCHER: Referencia da memoria de calculo], que apurou os ciclos de reajuste, os percentuais aplicáveis, os efeitos financeiros, o retroativo reconhecido e a composição do Valor Total Atualizado do Contrato;",
-    "2. Da apuração financeira dos valores retroativos",
-    "2.2. No ciclo inicial (C0), por se tratar do período anterior ao primeiro reajuste, os valores dos Pedidos de Compra são considerados pelos seus valores originais, sem geração de retroativo. A partir de C1, quando o Pedido de Compra estiver alcançado pelos efeitos financeiros do reajuste, a diferença entre o valor originalmente considerado e o valor reajustado corresponde ao retroativo reconhecido.",
-    "2.3. Com esses critérios, a execução reconhecida até a data de corte corresponde a R$ 276.500,00 em valores originais e a R$ 276.500,00 após a aplicação dos reajustes cabíveis, resultando em retroativo reconhecido de R$ 0,00, conforme Quadro 2.",
-    "Quadro 2 — Execução reconhecida e retroativo por ciclo",
-    "5.2. Os aditivos e supressões computáveis integram o Valor Total Atualizado quando não estiverem refletidos na execução atualizada, no saldo remanescente ou no valor formalizado anterior, vedada a dupla contagem.",
-    "Ref. | Ciclo | Percentual aplicado | Efeitos financeiros | Situação",
-    "A | C1 | 5,12% | A partir de 07/2024 | TEMPESTIVO",
-    "Ciclo | Pedidos de Compra reconhecidos / valor original | Pedidos de Compra reconhecidos / valor atualizado | Retroativo reconhecido",
-    "C1 | R$ 276.500,00 | R$ 276.500,00 | R$ 0,00",
-    "Total | R$ 276.500,00 | R$ 276.500,00 | R$ 0,00"
-   ]
+   "erro": "VtaNaoOficialError: Emissão bloqueada: O Valor Total Atualizado (VTA) não está disponível nesta apuração. VTA PCs não emitido: há consumo entre a fotografia do ciclo vigente e o início do efeito financeiro do próprio ciclo; a posição física aplicaria a esse consumo um reajuste ainda não devido. Informe a fotografia na data do início do efeito ou use a fonte Último VTA formalizado."
   }
  },
  "valores_xls": {

@@ -48,11 +48,15 @@ def test_mensagens_so_em_validacoes_existentes(gerada):
         dv = _dv(gerada[aba], faixa)
         assert dv.showInputMessage and dv.promptTitle == titulo and dv.prompt == texto, (aba, faixa)
         assert len(titulo) <= 32 and len(texto) <= 255
-    # Validações inalteradas: mesmas faixas e tipos (nenhuma criada).
+    # Mesmas faixas e tipos. 12.43 (RP-10): M, N, O e P com orientação própria e
+    # C2:C73 só com mensagem de entrada, sem regra nova.
     assert {str(d.sqref) for d in gerada["itens_PC"].data_validations.dataValidation} == {"G2:G5001"}
     assert _dv(gerada["itens_PC"], "G2:G5001").type == "list"
     assert {str(d.sqref) for d in gerada["financeiro"].data_validations.dataValidation} == {
-        "G2:G73", "M2:M73 O2:O73 P2:P73", "N2:N73 R76", "R77", "R78"}
+        "G2:G73", "M2:M73", "O2:O73", "P2:P73", "N2:N73", "C2:C73", "R76", "R77", "R78", "J3", "K11"}
+    assert _dv(gerada["financeiro"], "J3").type == "date"  # confirmação do histórico (12.43)
+    assert _dv(gerada["financeiro"], "C2:C73").type is None
+    assert {_dv(gerada["financeiro"], f"{c}2:{c}73").type for c in "MOP"} == {"decimal"}
     assert {str(d.sqref) for d in gerada["aditivos"].data_validations.dataValidation} == {
         "A2:A200", "D2:D200", "E2:E200", "G2:G200", "H2:H200 M2:M200"}
 

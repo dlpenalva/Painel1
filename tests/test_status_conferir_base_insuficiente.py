@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from _conferencias_execucao import FORMULAS_MENSAGENS_RESULTADOS
+from _conferencias_execucao import FORMULAS_MENSAGENS_1243
 from _resultado_consolidado import (
     ORIGEM_STATUS_RESULTADOS,
     STATUS_BASE_INSUFICIENTE,
@@ -98,7 +98,10 @@ def test_status_de_conferencia_e_reconhecido_sem_virar_outro(status, metodo):
     assert "não está disponível" not in c["mensagem_status"]
     assert "recalcule" not in c["mensagem_status"]
     assert status in c["mensagem_status"]
-    assert any("não altera o VTA nem bloqueia" in r for r in c["ressalvas"])
+    # Decisão de 24/12/2026 (RP-13): o valor não muda, mas a situação passou a
+    # impedir a formalização; a autorização é de _seguranca_documental.situacao_vta.
+    ressalva = next(r for r in c["ressalvas"] if "impede a formalização" in r)
+    assert "não altera o valor do VTA" in ressalva
     assert c["formalizacao"] == {
         "bloqueada": False,
         "status": "SEM BLOQUEIO",
@@ -183,7 +186,7 @@ def test_painel_tem_classe_visual_de_ressalva_para_os_dois_status():
 
 
 def test_c13_so_troca_o_texto_quando_o_status_pede_conferencia():
-    formula = FORMULAS_MENSAGENS_RESULTADOS["C13"]
+    formula = FORMULAS_MENSAGENS_1243["C13"]
     # Gate: apuracao sem pendencias (regra de A7) E status de conferencia.
     assert formula.startswith(
         '=IF(AND(LEFT(RESULTADOS_DETALHE!$A$7,4)="APUR",'
@@ -197,8 +200,9 @@ def test_c13_so_troca_o_texto_quando_o_status_pede_conferencia():
     assert "Nenhuma pendência registrada" not in formula
     literais = re.findall(r'"((?:[^"]|"")*)"', formula)
     assert all(len(t) <= 255 for t in literais)  # limite do Excel por literal
-    assert sum("não altera o VTA nem bloqueia a formalização" in t
-               for t in literais) == 2
+    # 12.43 (RP-13): CONFERIR e BASE INSUFICIENTE não autorizam a formalização.
+    assert not any("nem bloqueia a formalização" in t for t in literais)
+    assert sum("a formalização permanece bloqueada" in t for t in literais) == 3
     sem_literais = re.sub(r'"(?:[^"]|"")*"', '""', formula)
     assert sem_literais.isascii()
     assert sem_literais.count("(") == sem_literais.count(")")
@@ -346,9 +350,10 @@ def _gerada():
 def test_faixa_situacao_conferir_em_ambar_antes_do_verde(origem):
     wb = load_workbook(TEMPLATE) if origem == "template" else _gerada()
     regras = _regras_faixa(wb)
+    from tests._extensoes_coleta_1214 import AMBAR_1243
     assert [r.formula[0] for r in regras] == [
         'LEFT($C$12,4)="REVI"',
-        REGRA_RESSALVA,
+        REGRA_RESSALVA if origem == "template" else AMBAR_1243,
         'AND(LEFT($C$12,4)="APUR",N($D$9)>0)',
         'AND(LEFT($C$12,4)="APUR",N($D$9)<=0)',
     ]

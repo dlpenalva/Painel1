@@ -80,3 +80,12 @@ def test_observacao_da_regra_efetiva_e_override():
     for trecho in ("B$26","B$25","T$49","CICLO_EM_EXECUCAO","itens_Remanesc",
                    "Financeiro","PCs","Itens Consumidos","ajuste manual"):
         assert trecho in f
+
+
+def test_quantidade_fracionaria_na_referencia_da_coleta_1224():
+    from _vta_referencia_temporal import quantidade_na_data_efeito
+    qtd = quantidade_na_data_efeito(
+        saldo_foto=0.085, data_foto=date(2025, 8, 13), data_efeito=date(2025, 8, 1),
+        consumo_intervalo=0.0025, alteracoes_liquidas_intervalo=0, casas=10,
+    )
+    assert str(qtd) == "0.0875000000"

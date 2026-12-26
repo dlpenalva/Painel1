@@ -299,8 +299,9 @@ def test_referencias_auditaveis_nao_sao_o_vta_oficial():
 def test_documentos_usam_o_valor_canonico_e_nunca_o_xls_antigo():
     """Com o VTA bloqueado, nenhum documento publica VTA ou retroativo como oficial.
 
-    12.34: o Sumario nao traz VTA, retroativo nem saldo; o Termo deixa o
-    retroativo a preencher e nunca usa o retroativo do XLS antigo. O VTA do XLS
+    12.34: o Sumario nao traz VTA, retroativo nem saldo. 12.43 (RP-13): o Termo
+    deixa de ser gerado, tambem por chamada direta; a verificacao de vazamento
+    do XLS antigo passa para o Saneador, que continua disponivel. O VTA do XLS
     nao pode aparecer nem como PREVIA sob trava impeditiva — no app,
     todos os documentos formalizadores ficam desabilitados (ver
     test_percentual_oficial_duas_casas).
@@ -312,14 +313,13 @@ def test_documentos_usam_o_valor_canonico_e_nunca_o_xls_antigo():
     assert sintese["retroativo_total"] is None
     assert sintese["vta_saldo_remanescente_atualizado"] is None
 
-    corpo = " ".join(documentos["termo_apostila"]["linhas_negociais"])
-    assert "24.678,92" not in corpo, "o valor do XLS antigo vazou para o Termo de Apostila"
-    # o retroativo a pagar nao e declarado (fica a preencher); o Quadro 2 so
-    # mostra a diferenca devido - pago por competencia, que e execucao apurada
-    assert "resultando em valor retroativo a pagar de Não apurado" in corpo
+    termo = documentos["termo_apostila"]
+    assert set(termo) == {"erro"} and termo["erro"].startswith("VtaNaoOficialError")
+    corpo = " ".join(documentos["despacho_saneador"]["linhas_negociais"])
+    assert "24.678,92" not in corpo, "o valor do XLS antigo vazou para o Saneador"
     vta_xls = formatar_moeda(VTA_FINANCEIRO_HOMOLOGADO)
     assert sintese.get("vta_previa") is None
-    assert vta_xls not in corpo, "VTA bloqueado reapareceu no Termo"
+    assert vta_xls not in corpo, "VTA bloqueado reapareceu no Saneador"
     assert formatar_moeda(VTA_FINANCEIRO_REGRA_VIGENTE) not in corpo
 
 

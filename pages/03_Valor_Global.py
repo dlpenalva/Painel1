@@ -20,9 +20,11 @@ from _reajuste_utils import (
     percentual_de_fator,
 )
 from _politica_entrega_segura import MENSAGEM_COLETA_PRECISAO_ANTERIOR
+from _seguranca_documental import documento_formalizacao_liberado, rotulo_situacao_vta, rotulo_vta, situacao_vta, vta_para_exibicao
 from _estado_apuracao_upload import (
     apuracao_persistida_valida,
     assinatura_conteudo_upload,
+    descartar_documentos_gerados,
     id_apuracao_de_assinatura,
     invalidar_estado_caso,
 )
@@ -147,6 +149,12 @@ def moeda(valor):
     except Exception:
         valor = 0.0
     return f"R$ {valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _vta_em_texto(resultado):
+    """VTA oficial ou preliminar; ausência nunca vira R$ 0,00."""
+    valor = vta_para_exibicao(resultado)
+    return "Indisponível" if valor is None else moeda(valor)
 
 
 def percentual(valor, casas=2):
@@ -1748,16 +1756,16 @@ def gerar_planilha_executiva(resultado):
                         obs_rem,
                     )
 
-        valor_total_va = numero_seguro(resultado.get("valor_atualizado_contrato", 0.0), 0.0)
+        valor_total_va = vta_para_exibicao(resultado)
         linha_va += 1
         ws_va.write(linha_va, 0, "TOTAL", fmt_subtitle)
-        ws_va.write(linha_va, 1, "Valor Total Atualizado do Contrato", fmt_subtitle)
+        ws_va.write(linha_va, 1, rotulo_vta(resultado, "Valor Total Atualizado do Contrato"), fmt_subtitle)
         ws_va.write(linha_va, 2, "", fmt_subtitle)
         ws_va.write(linha_va, 3, "", fmt_subtitle)
-        ws_va.write_number(linha_va, 4, valor_total_va, fmt_money_bold)
+        ws_va.write(linha_va, 4, "Indisponível" if valor_total_va is None else valor_total_va, fmt_money_bold)
         ws_va.write(linha_va, 5, "Resultado consolidado usado pelo cl8us.", fmt_text_wrap)
 
-        diferenca_va = round(valor_total_va - soma_va, 2)
+        diferenca_va = 0.0 if valor_total_va is None else round(valor_total_va - soma_va, 2)
         if abs(diferenca_va) > 0.01:
             linha_va += 1
             ws_va.write(linha_va, 0, "CONTROLE", fmt_red_text)
@@ -1791,7 +1799,7 @@ def gerar_planilha_executiva(resultado):
         )
         conf_linhas = [
             ("Modo de apuração", resultado.get("modo_apuracao", "Completo"), "text"),
-            ("Valor Total Atualizado do Contrato", resultado.get("valor_atualizado_contrato", 0.0), "money_bold"),
+            (rotulo_vta(resultado, "Valor Total Atualizado do Contrato"), vta_para_exibicao(resultado), "money_bold"),
             (label_retroativo_conferencia, valor_retroativo_conferencia, "money"),
             ("Meses sem efeitos financeiros", int(resultado.get("quantidade_meses_sem_efeito_financeiro", 0) or 0), "text"),
             ("Valor total sem efeito financeiro", resultado.get("valor_total_sem_efeito_financeiro", 0.0), "money"),
@@ -1804,7 +1812,7 @@ def gerar_planilha_executiva(resultado):
             if tipo == "money":
                 ws_conf.write_number(r, 1, numero_seguro(value, 0.0), fmt_money)
             elif tipo == "money_bold":
-                ws_conf.write_number(r, 1, numero_seguro(value, 0.0), fmt_money_bold)
+                ws_conf.write(r, 1, "Indisponível" if value is None else numero_seguro(value, 0.0), fmt_money_bold)
             else:
                 ws_conf.write(r, 1, str(value), fmt_text_wrap if label == "Observação" else fmt_text)
         df_ef_conf = limpar_nan_inf_df(resultado.get("df_meses_sem_efeito_financeiro", pd.DataFrame())).copy()
@@ -1855,7 +1863,7 @@ def gerar_planilha_executiva(resultado):
             ("Aditivos/Supressões registrados (informativo)", resultado.get("total_aditivos_atualizados", 0.0), "money"),
             ("Aditivos/Supressões informativos", resultado.get("total_aditivos_informativos", 0.0), "money"),
             ("Reajuste acumulado", resultado.get("variacao_acumulada", resultado.get("fator_acumulado", 1.0) - 1), "pct"),
-            ("Valor Total Atualizado do Contrato", resultado.get("valor_atualizado_contrato", 0.0), "money_bold"),
+            (rotulo_vta(resultado, "Valor Total Atualizado do Contrato"), vta_para_exibicao(resultado), "money_bold"),
         ]
         ws.write(3, 0, "Indicador", fmt_subtitle)
         ws.write(3, 1, "Valor", fmt_subtitle)
@@ -1864,7 +1872,7 @@ def gerar_planilha_executiva(resultado):
             if tipo == "money":
                 ws.write_number(r, 1, numero_seguro(value, 0.0), fmt_money)
             elif tipo == "money_bold":
-                ws.write_number(r, 1, numero_seguro(value, 0.0), fmt_money_bold)
+                ws.write(r, 1, "Indisponível" if value is None else numero_seguro(value, 0.0), fmt_money_bold)
             elif tipo == "pct":
                 ws.write_number(r, 1, numero_seguro(value, 0.0), fmt_pct)
             else:
@@ -2832,9 +2840,11 @@ def montar_auditoria_consistencia(resultado):
             "Detalhamento": detalhe,
         })
 
-    valor_total = numero_seguro(resultado.get("valor_atualizado_contrato", 0.0), 0.0)
+    valor_total = vta_para_exibicao(resultado)
     df_comp = resultado.get("df_composicao_valor_total", pd.DataFrame())
-    if isinstance(df_comp, pd.DataFrame) and not df_comp.empty and "Componente" in df_comp.columns and "Valor" in df_comp.columns:
+    if valor_total is None:
+        add_check("Composição do Valor Total Atualizado", "ATENÇÃO", "VTA indisponível: não há total a comparar com os componentes.")
+    elif isinstance(df_comp, pd.DataFrame) and not df_comp.empty and "Componente" in df_comp.columns and "Valor" in df_comp.columns:
         mask_total = df_comp["Componente"].astype(str).str.contains("Valor Total Atualizado", case=False, na=False)
         soma_componentes = df_comp.loc[~mask_total, "Valor"].apply(numero_seguro).sum()
         diferenca = round(valor_total - soma_componentes, 2)
@@ -4474,7 +4484,7 @@ def gerar_pdf_linha_tempo_contrato(resultado):
     resumo = [
         ["Indicador", "Valor", "Indicador", "Valor"],
         ["Índice", str(resultado.get("indice", "-")), "Ciclos", str(resultado.get("quantidade_ciclos", "-"))],
-        ["Reajuste acumulado", percentual(resultado.get("variacao_acumulada", 0.0), 2), "Valor Total Atualizado do Contrato", moeda(resultado.get("valor_atualizado_contrato", 0.0))],
+        ["Reajuste acumulado", percentual(resultado.get("variacao_acumulada", 0.0), 2), rotulo_vta(resultado, "Valor Total Atualizado do Contrato"), _vta_em_texto(resultado)],
         ["Valor represado a pagar", moeda(resultado.get("valor_represado_a_pagar", 0.0)), "Eventos na timeline", str(len(df_eventos))],
         ["Meses sem efeito financeiro", str(resultado.get("quantidade_meses_sem_efeito_financeiro", 0)), "Valor total sem efeito financeiro", moeda(resultado.get("valor_total_sem_efeito_financeiro", 0.0))],
     ]
@@ -5058,9 +5068,10 @@ def _render_fotografias_economicas(resultado):
                 "VTA demonstrativo": _v(x.get("vta_demonstrativo")),
             })
         st.dataframe(linhas, hide_index=True, use_container_width=True)
-        st.caption(
-            f"A fotografia da referência oficial reproduz o VTA oficial "
-            f"({moeda(fot.get('vta_oficial'))}) ao centavo, no Excel e no Python.")
+        if fot.get("vta_oficial") is not None:
+            st.caption(
+                f"A fotografia da referência oficial reproduz o VTA oficial "
+                f"({moeda(fot.get('vta_oficial'))}) ao centavo, no Excel e no Python.")
 
 
 def _render_conferencias_candidata_1214(resultado):
@@ -5069,13 +5080,32 @@ def _render_conferencias_candidata_1214(resultado):
     Cada bloco só aparece com a respectiva modalidade ativa; nenhum repete os
     quatro cards de resumo nem substitui o VTA oficial ou libera documentos.
     """
-    _render_fotografias_economicas(resultado)
+    pendente = resultado.get("financeiro_pendente") or {}
+    mr = pendente.get("conferencia_mr") or {}
+    mr_validado = pendente.get("disponivel") and mr.get("status") == "OK" and mr.get("modo") in ("CONTRATO", "PERIODO")
+    parcelas_adicionais = pendente.get("principal_pendente") or pendente.get("glosa")
+    comparar_pago = mr_validado and bool(parcelas_adicionais)
+    if comparar_pago:
+        st.caption("A conferência da execução inclui pagamentos, principal pendente e deduções confirmadas. "
+                   "As comparações auxiliares baseadas apenas em pagamentos não abrangem essas parcelas.")
+    fotografias = resultado.get("fotografias_economicas") or {}
+    atual = next((ref for ref in fotografias.get("referencias", []) if ref.get("referencia") == "atual"), {})
+    demonstrativo = atual.get("vta_demonstrativo")
+    parcelas_pendentes = round((pendente.get("principal_pendente") or 0) + (pendente.get("retroativo_potencial_vta") or 0), 2)
+    falta_apenas_pendente = (
+        comparar_pago and demonstrativo is not None and pendente.get("vta") is not None
+        and round(pendente["vta"] - demonstrativo, 2) == parcelas_pendentes
+    )
+    if not falta_apenas_pendente or fotografias.get("divergencias_excel_python") or fotografias.get("disponivel"):
+        _render_fotografias_economicas(resultado)
     conferencia_fin = resultado.get("conferencia_vta_financeiro") or {}
     if conferencia_fin:
         with st.expander("Conferência temporal do VTA Financeiro — em homologação"):
             st.caption("Comparação técnica. Não substitui o VTA oficial nem libera documentos.")
             if conferencia_fin.get("disponivel"):
-                st.metric("VTA pela referência compatível", moeda(conferencia_fin["valor"]))
+                st.metric("VTA pela referência compatível", moeda(
+                    conferencia_fin["valor"] if conferencia_fin["valor"] is not None
+                    else conferencia_fin.get("vta_preliminar")))
                 st.caption(conferencia_fin["observacao"])
             else:
                 st.warning(conferencia_fin.get("motivo") or "Base insuficiente.")
@@ -5091,7 +5121,9 @@ def _render_conferencias_candidata_1214(resultado):
                 fis.metric("Consumo físico atualizado", moeda(comp["fisico"]))
                 fin.metric("Execução financeira atualizada", moeda(comp["financeiro"]))
                 dif.metric("Diferença físico − financeiro", moeda(comp["diferenca"]))
-                if abs(comp["diferenca"]) > .05:
+                if comparar_pago and round(comp["diferenca"], 2) == parcelas_pendentes:
+                    st.caption("A execução financeira deste quadro abrange somente pagamentos. A conferência M:R inclui as parcelas adicionais.")
+                elif abs(comp["diferenca"]) > .05:
                     st.warning("As fontes apresentam valores distintos. Confira os dados; a diferença não é automaticamente adicionada ao VTA.")
     temporal=resultado.get("saldo_temporal_comum") or {}
     if temporal.get("ativo"):
@@ -5112,8 +5144,8 @@ def _render_conferencias_candidata_1214(resultado):
                 st.warning(temporal.get("motivo") or "Base insuficiente.")
     previa_vta = resultado.get("previa_vta_formalizado") or {}
     if previa_vta.get("selecionada"):
-        with st.expander("Composição pelo último VTA — fonte em homologação" if previa_vta.get("modo_integrado") else "Composição pelo último VTA — prévia", expanded=True):
-            st.caption("Fonte selecionada na candidata. Documentos formalizadores permanecem bloqueados." if previa_vta.get("modo_integrado") else "Referência comparativa legada. Não substitui o VTA.")
+        with st.expander("Composição pelo último VTA formalizado" if previa_vta.get("modo_integrado") else "Composição pelo último VTA — prévia", expanded=True):
+            st.caption(("Base formalizada, impacto do reajuste e movimentos ainda não incorporados." if previa_vta.get("homologada") else previa_vta.get("divergencia") or "Cálculo ainda não conferido; documentos de formalização bloqueados.") if previa_vta.get("modo_integrado") else "Referência comparativa legada. Não substitui o VTA.")
             if previa_vta.get("disponivel"):
                 st.metric("Último VTA formalizado", moeda(previa_vta["base"]))
                 st.metric("Impacto econômico do ciclo", moeda(previa_vta["impacto"]))
@@ -5323,13 +5355,31 @@ def _render_conferencia_economica(conferencia):
     estado = c.get("status")
     if not c.get("aplicavel") or estado in (None, "NAO_APLICAVEL"):
         return
+    if c.get("quadro_fiscal"):
+        with st.container(border=True):
+            st.markdown("**Conferência entre o consumo dos itens e o financeiro**")
+            for titulo, chave in (("Base original", "base_original"), ("Saldo antes do reajuste", "saldo_original"),
+                                 ("Consumo físico", "fisico"), ("Pagamentos", "pago"),
+                                 ("Executado e ainda não pago", "pendente"), ("Deduções definitivas", "deducao"),
+                                 ("Comprometido (incluído no saldo)", "comprometido"), ("Total financeiro", "execucao"),
+                                 ("Diferença (financeiro menos consumo)", "diferenca")):
+                valor = c.get(chave)
+                st.text(f"{titulo}: {_moeda_resultado(valor) if valor is not None else 'Não informado'}")
+            br = lambda iso: "/".join(reversed(str(iso)[:10].split("-"))) if iso else None
+            st.caption(f"Posição física {br(c.get('data_referencia')) or '—'} · Corte {br(c.get('corte')) or '—'} · "
+                       f"Cobertura financeira {br(c.get('cobertura')) or 'verificar competências'}")
     texto = " ".join(p for p in (c.get("mensagem"), c.get("orientacao")) if p)
-    if estado in ("PENDENTE", "BLOQUEADO"):
+    texto = texto.replace("R$", r"R\$")
+    if estado == "PENDENTE":
+        st.warning(f"**{c.get('titulo') or 'Conferência econômica pendente'}**\n\n{texto}")
+    elif estado == "BLOQUEADO":
         st.error(f"**{c.get('titulo') or 'ATENÇÃO! Conferência econômica pendente.'}**\n\n{texto}")
     elif estado == "VALIDADO_COM_RESSALVA":
         st.warning(f"**Conferência econômica: validado com ressalva.** {texto}")
     elif estado == "VALIDADO":
         st.caption(f"Conferência econômica: valores correspondentes. {texto}")
+    elif c.get("situacao"):
+        st.caption(c.get("texto_situacao") or "")
     else:
         st.info("Conferência econômica: não foi possível conferir — "
                 + (c.get("motivo") or "fontes insuficientes") + ".")
@@ -5349,11 +5399,11 @@ def render_resultado_consolidado(resultado, diagnostico):
         with st.expander("Execução pendente e retroativo potencial — Financeiro",expanded=True):
             st.caption("Modalidade candidata; não utilizar para formalização durante a homologação.")
             if not classe.get("disponivel"):
-                st.error(classe.get("motivo") or "Base não demonstrada.")
+                st.error((classe.get("motivo") or "Base não demonstrada.").replace("$", r"\$"))
             else:
                 for titulo,chave in (("Execução paga","pago"),("Retroativo reconhecido","retroativo_reconhecido"),("Principal não pago","principal_pendente"),("Retroativo potencial","retroativo_potencial_vta"),("Saldo comprometido (parte do saldo)","saldo_comprometido"),("Saldo disponível","saldo_disponivel"),("Dedução definitiva — informativa, não somada","glosa")):
                     st.write(f"{titulo}: {_moeda_resultado(classe.get(chave))}")
-                st.caption("O saldo comprometido não é somado novamente. A diferença física/financeira é apenas informativa.")
+                st.caption("O saldo comprometido já está incluído no saldo físico.")
     previa = consolidado.get("pagamento_pendente_experimental")
     if previa:
         with st.container(border=True):
@@ -5413,15 +5463,20 @@ def render_resultado_consolidado(resultado, diagnostico):
         "VALIDADO": "confiavel",
         "VALIDADO COM RESSALVAS": "ressalvas",
         "ESTIMADO": "ressalvas",
-        # Coleta 12.7: conclusoes com conferencia informativa (nao bloqueiam).
+        # Coleta 12.7: conclusoes com conferencia a esclarecer (RP-13: nao formalizam).
         "CONFERIR": "ressalvas",
         "BASE INSUFICIENTE": "ressalvas",
-        "PENDENTE DE CONFIRMAÇÃO": "pendente",
+        "PENDENTE DE CONFIRMAÇÃO": "ressalvas",
+        "REVISE": "bloqueado",
         "BLOQUEADO": "bloqueado",
     }.get(status, "pendente")
     metodo = (consolidado.get("metodo") or {}).get("rotulo") or "Indeterminado"
     ciclo = consolidado.get("ciclo_vigente") or "—"
 
+    decisao_vta = situacao_vta(resultado)
+    rotulo_vta_atual = rotulo_situacao_vta(resultado)
+    vta_exibido = vta_para_exibicao(resultado)
+    itens_sem_preco = resultado.get("itens_sem_preco") or []
     with st.container(border=True):
         st.markdown('<div class="resultado-cabecalho">Resultado da apuração</div>', unsafe_allow_html=True)
         st.markdown(
@@ -5456,16 +5511,18 @@ def render_resultado_consolidado(resultado, diagnostico):
             # VTA-U2 (achado A): o VTA exibido e sempre o canonico do metodo.
             # As referencias fisicas nunca o substituem; quando o calculo nao
             # esta disponivel o card fica em branco (fail-closed) com a nota.
-            vta_indisponivel = consolidado.get("vta") is None
+            vta_indisponivel = vta_exibido is None
             _celula_resultado(
-                "Valor Total Atualizado — VTA",
-                _moeda_resultado(consolidado.get("vta")),
+                f"Valor Total Atualizado — {rotulo_vta_atual}",
+                _moeda_resultado(vta_exibido),
                 principal=True,
                 ultima_posicao=vta_indisponivel,
                 nota=(
-                    "VTA indisponível: falta base para o cálculo pelo método "
-                    "selecionado. As referências auditáveis não substituem o VTA."
-                    if vta_indisponivel else None
+                    (decisao_vta["motivo"] or "") + (
+                        " Itens sem preço: " + ", ".join(itens_sem_preco[:10])
+                        + (" e outros." if len(itens_sem_preco) > 10 else ".") if itens_sem_preco else "")
+                    + (" As referências auditáveis não substituem o VTA." if vta_indisponivel else "")
+                    or None
                 ),
             )
             # VTA-POT-1: o VTA nunca aparece sem dizer que carrega uma parcela
@@ -5540,6 +5597,8 @@ def render_resultado_consolidado(resultado, diagnostico):
                     ),
                 )
 
+        for alerta in resultado.get("alertas_economicos") or []:
+            st.warning(alerta)
         _render_conferencia_economica(consolidado.get("conferencia_economica")
                                       or resultado.get("conferencia_economica"))
         st.markdown('<div class="resultado-divisor"></div>', unsafe_allow_html=True)
@@ -5711,14 +5770,14 @@ def render_resultado_consolidado(resultado, diagnostico):
                 if consolidado.get("potencial_negativo_nao_incorporado") else ""
             ) +
             '<div class="linha-total"><span>VALOR TOTAL ATUALIZADO — VTA</span>'
-            f'<span>{html.escape(_moeda_resultado(consolidado.get("vta")))}</span></div>'
+            f'<span>{html.escape(_moeda_resultado(vta_exibido))}</span></div>'
             '</div>',
             unsafe_allow_html=True,
         )
         st.caption(consolidado.get("frase_parcela_potencial") or "")
     st.markdown(
-        '<div class="resultado-rodape-vta">VALOR TOTAL ATUALIZADO — VTA OFICIAL · '
-        f'{html.escape(_moeda_resultado(consolidado.get("vta")))}</div>',
+        f'<div class="resultado-rodape-vta">VALOR TOTAL ATUALIZADO — {rotulo_vta_atual} · '
+        f'{html.escape(_moeda_resultado(vta_exibido))}</div>',
         unsafe_allow_html=True,
     )
     if composicao.get("ha_aditivos_nao_computados"):
@@ -5788,7 +5847,7 @@ def _render_acao_documento_upload(chave, documento, resultado):
             _render_pendencia_documento(chave, documento)
 
     elif chave == "termo_apostila":
-        if habilitado:
+        if habilitado and documento_formalizacao_liberado(resultado, chave):
             try:
                 docx = gerar_termo_apostila(resultado)
                 st.session_state["arquivo_termo_apostila_docx"] = docx
@@ -5809,6 +5868,7 @@ def _render_acao_documento_upload(chave, documento, resultado):
             except Exception:
                 _render_pendencia_documento(chave, documento)
         else:
+            st.session_state.pop("arquivo_termo_apostila_docx", None)
             _render_pendencia_documento(chave, documento)
 
     elif chave == "garantia_contratual":
@@ -6572,6 +6632,7 @@ else:
     st.caption(f"Arquivo enviado: {arquivo.name}")
 
     if st.button("Processar", type="primary", use_container_width=False, key="processar_coleta_upload_docs"):
+        descartar_documentos_gerados(st.session_state)
         st.session_state.pop("resultado_valor_global", None)
         st.session_state.pop("diagnostico_coleta_v2", None)
         st.session_state.pop("assinatura_processada_upload_docs", None)
@@ -6896,8 +6957,8 @@ if resultado:
     st.markdown(
         f"""
         <div class="telebras-valor-destaque">
-            <div class="telebras-valor-destaque-label">Valor Total Atualizado do Contrato</div>
-            <div class="telebras-valor-destaque-valor">{moeda(resultado["valor_atualizado_contrato"])}</div>
+            <div class="telebras-valor-destaque-label">{rotulo_vta(resultado, "Valor Total Atualizado do Contrato")}</div>
+            <div class="telebras-valor-destaque-valor">{_vta_em_texto(resultado)}</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -6972,7 +7033,7 @@ if resultado:
 
     with tab2:
         st.markdown("### Valor Total Atualizado do Contrato")
-        st.metric("Valor Total Atualizado do Contrato", moeda(resultado.get("valor_atualizado_contrato", 0.0)))
+        st.metric(rotulo_vta(resultado, "Valor Total Atualizado do Contrato"), _vta_em_texto(resultado))
         st.caption(
             "Composição: execução atualizada por ciclo + saldo remanescente atualizado no último ciclo informado. Aditivos/supressões são apresentados para controle, sem soma autônoma ao total."
         )

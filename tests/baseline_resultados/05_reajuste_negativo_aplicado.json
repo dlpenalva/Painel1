@@ -637,21 +637,7 @@
    "status_vta": null
   },
   "termo_apostila": {
-   "linhas_negociais": [
-    "4. As informações encaminhadas pela área gestora do contrato quanto à execução, ao saldo remanescente, aos itens contratuais, aos aditivos/supressões e aos documentos de suporte da apuração;",
-    "5. A memória de cálculo constante em [PREENCHER: Referencia da memoria de calculo], que apurou os ciclos de reajuste, os percentuais aplicáveis, os efeitos financeiros, o retroativo reconhecido e a composição do Valor Total Atualizado do Contrato;",
-    "2. Da apuração financeira dos valores retroativos",
-    "2.1. A apuração financeira consolidada indicou, na execução realizada por competência, valor pago efetivo de R$ 1.020.000,00 e valor devido após o reajuste de R$ 1.020.000,00, resultando em valor retroativo a pagar de R$ 0,00, conforme Quadro 2.",
-    "5.2. Os aditivos e supressões computáveis integram o Valor Total Atualizado quando não estiverem refletidos na execução atualizada, no saldo remanescente ou no valor formalizado anterior, vedada a dupla contagem.",
-    "Ref. | Ciclo | Percentual aplicado | Efeitos financeiros | Situação",
-    "A | C1 | -2,18% | A partir de 01/2024 | TEMPESTIVO — VARIAÇÃO NEGATIVA",
-    "Ciclo | Valor pago efetivo | Valor devido após o reajuste | Diferença/retroativo",
-    "C0 | R$ 510.000,00 | R$ 510.000,00 | R$ 0,00",
-    "C1 | R$ 510.000,00 | R$ 510.000,00 | R$ 0,00",
-    "Total | R$ 1.020.000,00 | R$ 1.020.000,00 | R$ 0,00",
-    "A | C0 - execução atualizada | R$ 510.000,00",
-    "B | C1 - execução atualizada | R$ 510.000,00"
-   ]
+   "erro": "VtaNaoOficialError: Emissão bloqueada: O Valor Total Atualizado (VTA) não está disponível nesta apuração. Há competência paga na aba financeiro sem EFEITO FINANCEIRO válido (\"Sim\" com diferença calculada ou \"Não\"). Sem essa informação o retroativo e o VTA não estão comprovados. Preencha a coluna, salve no Excel e reenvie antes da formalização."
   }
  },
  "valores_xls": {

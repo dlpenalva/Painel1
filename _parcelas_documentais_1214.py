@@ -16,7 +16,8 @@ def projetar_parcelas_documentais(objeto,leitura=None,campos_nc=()):
     inc=leitura.get("previa_vta_formalizado") or dados.get("previa_vta_formalizado") or {}
     temp=leitura.get("saldo_temporal_comum") or dados.get("saldo_temporal_comum") or {}
     comprometido=leitura.get("comprometido_comum") or dados.get("comprometido_comum") or {}
-    ativa=bool(fin.get("ativo") or inc.get("modo_integrado") or temp.get("ativo") or comprometido.get("ativo"))
+    # Incremental conferido: a composição própria (base, impacto e movimentos) basta.
+    ativa=bool(fin.get("ativo") or (inc.get("modo_integrado") and inc.get("homologada") is not True) or temp.get("ativo") or comprometido.get("ativo"))
     if not ativa:
         return {}
     # Se faltar prova material, não publicar nem mesmo as parcelas numéricas.

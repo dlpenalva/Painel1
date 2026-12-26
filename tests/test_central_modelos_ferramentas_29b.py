@@ -16,7 +16,7 @@ from docx import Document
 
 from _templates_documentos import (
     gerar_despacho_saneador,
-    gerar_termo_apostila,
+    _renderizar_termo_apostila as gerar_termo_apostila,  # redação com dados de exemplo, sem apuração; a trava (RP-13) tem testes próprios
     gerar_modelo_branco_despacho,
     gerar_modelo_branco_termo,
 )

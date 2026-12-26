@@ -404,6 +404,10 @@ def adaptar_coleta_reajuste_para_documentos(
             metodo_canonico = str((memoria.get("vta") or {}).get("metodo") or "")
             if metodo_canonico and metodo_canonico != "consumidos":
                 retroativo = _retroativo_python(memoria, metodo_canonico)
+        if retroativo is None and (
+                (leitura or {}).get("previa_vta_formalizado") or {}).get("ciclo_consumo_zero"):
+            # Consumo zero comprovado (RP-13): zero apurado, não ausência de base.
+            retroativo = 0.0
     rem_original = _numero(resultados["C35"].value)
     if int(residual_vigente.get("itens") or 0) > 0:
         rem_original = _numero(residual_vigente.get("valor_original"))
@@ -465,6 +469,9 @@ def adaptar_coleta_reajuste_para_documentos(
     if metodo_python == "consumidos" and saldo_itens and not incremental:
         rem_original = saldo_itens["valor_original"]
         rem_atualizado = saldo_itens["valor_atualizado"]
+    if metodo_python == "consumidos" and previa.get("saldo_itens"):
+        rem_original = previa["saldo_itens"]["base"]
+        rem_atualizado = previa["saldo_itens"]["atualizado"]
     a3n_bloqueado = bool(memoria.get("a3n_bloqueado"))
     if a3n_bloqueado:
         rem_original = rem_atualizado = None
@@ -825,14 +832,58 @@ def processar_coleta_oficial_runtime(conteudo: bytes) -> tuple[dict[str, Any], d
         contexto.fechar()
 
 
+def _separar_fontes_vta(resultado, preliminar):
+    """Retira totais dos atalhos documentais, conservando parcelas e provas de reconciliação."""
+    # Os mesmos dicionários podem ser expostos pelo diagnóstico, objeto e painel.
+    # Endereçar o significado do campo preserva parcelas de igual valor monetário.
+    # VTA_FINAL fica: é o espelho do arquivo, usado só na auditoria XLS x Python.
+    totais = {"vta_oficial", "valor_total_atualizado", "valor_recomendado",
+              "vta_calculado", "vta_composicao"}
+    grupos = {"vta", "vta_composicao", "conferencia_vta_financeiro"}
+    visitados = set()
+
+    def separar(no, grupo=""):
+        if isinstance(no, list):
+            for linha in no:
+                separar(linha, grupo)
+            return
+        if not isinstance(no, dict) or id(no) in visitados:
+            return
+        visitados.add(id(no))
+        for chave, valor in list(no.items()):
+            total = (chave in totais or chave == "vta" and grupo == "classificacao_economica"
+                     or chave == "valor" and grupo in grupos)
+            if total and isinstance(valor, (int, float)) and not isinstance(valor, bool):
+                no[chave] = None
+                if preliminar is not None:
+                    no["vta_preliminar"] = valor
+                if "vta_disponivel" in no:
+                    no["vta_disponivel"] = False
+            else:
+                separar(valor, chave)
+
+    separar(resultado)
+
+
+def _motivo_indisponivel_na_coleta(contexto) -> str | None:
+    """A Coleta recalculada diz que não há VTA: a Web não mostra valor que o Excel não apurou."""
+    from _metodo_apuracao import metodo_selecionado
+    wb = contexto.workbook_valores
+    if "MEMORIA_RESULTADOS" not in wb.sheetnames or wb["MEMORIA_RESULTADOS"]["CH5"].value != "INDISPONIVEL":
+        return None
+    if not metodo_selecionado(wb["CONTROLE"]["B1"].value):
+        return "Selecione o método de apuração em CONTROLE!B1, recalcule e salve a Coleta no Excel."
+    return "A Coleta não reúne as informações necessárias ao cálculo. Veja as pendências na aba RESULTADOS."
+
+
 def _processar_com_contexto(
-    conteudo: bytes, contexto: ContextoColeta
+    conteudo: bytes, contexto: ContextoColeta, leitura=None, diagnostico=None
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    leitura = ler_masterfile_v10(conteudo, exigir_modelo_oficial=True, contexto=contexto)
+    leitura = leitura or ler_masterfile_v10(conteudo, exigir_modelo_oficial=True, contexto=contexto)
     if not leitura.get("ok"):
         raise ValueError(leitura.get("erro") or "O Arquivo Coleta Oficial não pôde ser lido.")
 
-    diagnostico = ler_coleta_reajuste(conteudo, contexto=contexto)
+    diagnostico = diagnostico or ler_coleta_reajuste(conteudo, contexto=contexto)
     if not diagnostico.get("valido"):
         pendencias = diagnostico.get("pendencias") or diagnostico.get("bloqueios_estruturais") or []
         raise ValueError("; ".join(str(item) for item in pendencias) or "A estrutura do Arquivo Coleta Oficial é inválida.")
@@ -854,13 +905,15 @@ def _processar_com_contexto(
     # 12.38: conferência econômica obrigatória (consumo físico x execução
     # financeira), consumida pelo consolidado, pela WEB e pelos documentos.
     resultado["conferencia_economica"] = leitura.get("conferencia_economica") or {}
+    resultado["alertas_economicos"] = list(leitura.get("alertas_economicos") or [])
     politica = avaliar_entrega_segura(leitura)
     bloqueios = list(politica.get("bloqueios") or [])
 
     # Etapa 5b: campos oficiais nao-confiaveis (divergentes + dependentes) que os
     # 3 documentos liberados devem deixar em branco, sem adotar XLS nem Python.
     campos_nao_confiaveis = sorted(campos_nao_confiaveis_para_documentos(reconciliacao))
-    if (leitura.get("auditoria_c4_referencia") or {}).get("bloqueado"):
+    if ((leitura.get("auditoria_c4_referencia") or {}).get("bloqueado")
+            or resultado["conferencia_economica"].get("impede_formalizacao")):
         campos_nao_confiaveis = sorted(set(campos_nao_confiaveis) | {"VTA_FINAL"})
 
     travas_a3n = leitura.get("travas_economicas_1233") or {}
@@ -962,4 +1015,31 @@ def _processar_com_contexto(
     resultado["suficiencia_resultados"] = avaliar_suficiencia_resultados(
         resultado, resultado["bloqueios_documentais_classificados"]
     )
+    # RP-13: Termo, minuta e DOU exigem VTA oficial; a mesma regra roda nos geradores.
+    from _seguranca_documental import aplicar_trava_documental, situacao_vta
+    sem_preco = (leitura.get("travas_economicas_1233") or {}).get("itens_sem_preco") or []
+    resultado["itens_sem_preco"] = sem_preco
+    consolidado = resultado["resultado_consolidado"]
+    # M:R divergente não chega ao VTA final, mas a composição serve à análise.
+    preliminar = (leitura.get("financeiro_pendente") or {}).get("vta_preliminar")
+    if consolidado.get("vta") is None and preliminar is not None:
+        resultado["vta_preliminar"] = preliminar
+    motivo_coleta = _motivo_indisponivel_na_coleta(contexto)
+    resultado["vta_indisponivel_na_coleta"] = motivo_coleta
+    aplicar_trava_documental(resultado)
+    if situacao_vta(resultado)["oficial"]:
+        resultado["vta_preliminar"] = None
+    else:
+        # O valor sai dos campos exclusivos do oficial e fica só no campo próprio.
+        if resultado.get("vta_preliminar") is None:
+            resultado["vta_preliminar"] = consolidado.get("vta")
+        if motivo_coleta:
+            resultado["vta_preliminar"] = None
+        consolidado["vta"] = None
+        for chave in ("valor_atualizado_contrato", "valor_global_financeiro", "valor_calculado_sem_aditivos"):
+            resultado[chave] = None
+        _separar_fontes_vta(resultado, resultado.get("vta_preliminar"))
+        for chave, coluna in (("df_composicao_valor_total", "Componente"), ("df_comparativo", "Indicador")):
+            tabela = resultado[chave]
+            tabela.loc[tabela[coluna] == "Valor Total Atualizado do Contrato", "Valor"] = None
     return resultado, diagnostico

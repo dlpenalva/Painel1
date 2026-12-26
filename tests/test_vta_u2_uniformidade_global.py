@@ -95,13 +95,14 @@ def test_a3_card_e_rodape_do_vta_usam_o_consolidado_canonico():
     fonte = (RAIZ / "pages" / "03_Valor_Global.py").read_text(encoding="utf-8")
     trecho = fonte[fonte.index("def render_resultado_consolidado"):]
     trecho = trecho[:trecho.index("\ndef ")]
-    assert "Valor Total Atualizado — VTA" in trecho
-    assert 'consolidado.get("vta")' in trecho
+    assert "Valor Total Atualizado — {rotulo_vta_atual}" in trecho
+    assert "vta_exibido = vta_para_exibicao(resultado)" in trecho
     # a primeira ocorrencia do seletor esta no CSS; a renderizacao e a ultima.
     rodape = fonte[fonte.rindex("resultado-rodape-vta"):]
     rodape = rodape[:rodape.index("unsafe_allow_html=True")]
-    assert "VALOR TOTAL ATUALIZADO — VTA OFICIAL" in rodape
-    assert 'consolidado.get("vta")' in rodape
+    # 12.43 (RP-13): valor e situação vêm da decisão única, com o mesmo nome do Excel.
+    assert "VALOR TOTAL ATUALIZADO — {rotulo_vta_atual}" in rodape and "vta_exibido" in rodape
+    assert "rotulo_vta_atual = rotulo_situacao_vta(resultado)" in trecho
 
 
 # ------------------------------------------------------- B. documentos

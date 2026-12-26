@@ -380,10 +380,13 @@ def _garantir_formulas_cronologia_execucao(wb) -> None:
         )
 
     def _bloco(celula: str, minusculo: bool) -> str:
+        # Competência é o mês: a primeira é a do início do contrato, em qualquer
+        # dia. Fato com data exata (PC, aditivo) segue comparado à data real.
+        inicio = f"DATE(YEAR({ref}),MONTH({ref}),1)" if minusculo else ref
         prefixo = '"c"' if minusculo else '"C"'
         return (
             f'IF(NOT(ISNUMBER({ref})),"Fora dos ciclos",'
-            f'IF(OR({celula}<{ref},{_meses(celula)}>59),"Fora dos ciclos",'
+            f'IF(OR({celula}<{inicio},{_meses(celula)}>59),"Fora dos ciclos",'
             f'{prefixo}&INT(({_meses(celula)})/12)))'
         )
 
@@ -2305,6 +2308,29 @@ def obter_coleta_oficial_bytes() -> bytes:
     # 12.42: a prova oficial (BD7/BH4/BH5) deixa de ler a prévia de GRAFICOS.
     from _vta_financeiro_sem_graficos import instalar_referencia_sem_graficos
     instalar_referencia_sem_graficos(wb)
+    # 12.43 / Coleta 12.24: precisão integral das quantidades, motivo do saldo
+    # indisponível e possível inversão, bloco opcional do Financeiro e, por
+    # último, a separação visual do CONTROLE (desloca referências).
+    from _precisao_quantidades import instalar_precisao_quantidades
+    instalar_precisao_quantidades(wb)
+    from _orientacao_saldos_1243 import instalar_orientacao_saldos
+    instalar_orientacao_saldos(wb)
+    from _confirmacao_cobertura_1243 import instalar_confirmacao_cobertura
+    instalar_confirmacao_cobertura(wb)
+    from _confirmacao_deducao_1243 import instalar_confirmacao_deducao
+    instalar_confirmacao_deducao(wb)
+    from _abertura_intermediaria_1243 import instalar_abertura_intermediaria
+    instalar_abertura_intermediaria(wb)
+    from _conferencia_mr_1243 import instalar_conferencia_mr
+    instalar_conferencia_mr(wb)
+    from _financeiro_complementar_1243 import instalar_financeiro_complementar
+    instalar_financeiro_complementar(wb)
+    from _conferencia_fiscal_1243 import instalar as instalar_conferencia_fiscal
+    instalar_conferencia_fiscal(wb)
+    from _quadros_execucao_vta import instalar as instalar_comparativo
+    instalar_comparativo(wb)
+    from _layout_controle_1243 import separar_orientador
+    separar_orientador(wb)
     if wb.sheetnames != ABAS_COLETA_GERADA:
         raise ValueError("Ordem das abas da Coleta gerada inesperada.")
 
@@ -2313,6 +2339,8 @@ def obter_coleta_oficial_bytes() -> bytes:
     wb.calculation.forceFullCalc = True
 
     saida = BytesIO()
+    from _posicao_fisica_1243 import destacar_alertas
+    destacar_alertas(wb)
     wb.save(saida)
     return _preservar_extensoes_x14(
         TEMPLATE_COLETA_OFICIAL.read_bytes(), saida.getvalue()

@@ -73,6 +73,7 @@ def apurar_execucao_pc_temporal(pos,detalhes,abertura,ciclo):
     return valores
 
 def comprovar_pc_temporal(wb,pos,res,corte,eventos):
+    from _precisao_quantidades import casas_quantidade
     m=wb["MEMORIA_RESULTADOS"]; c=wb["CONTROLE"]
     ciclo=c["B2"].value
     if ciclo not in ("C0","C1","C2","C3","C4") or m["T26"].value!=0 or m["W49"].value!=1 or m["T58"].value==1 or any(x["data"]>corte for x in eventos):
@@ -87,6 +88,6 @@ def comprovar_pc_temporal(wb,pos,res,corte,eventos):
     provas={"AY201":soma,"T50":soma,"T51":res["saldo"],"T53":res["saldo_base"]}
     if m["AY202"].value!="OK" or m["T49"].value!=1 or any(moeda(m[k].value)!=moeda(v) for k,v in provas.items()):
         raise ValueError("Composição PC temporal não confirmada no Excel.")
-    if abs(_numero_exato(m["T52"].value)-_numero_exato(res["quantidade"]))>Decimal(".00005"):
+    if abs(_numero_exato(m["T52"].value)-_numero_exato(res["quantidade"]))>Decimal(".00005" if casas_quantidade(wb)==2 else ".0000001"):
         raise ValueError("Quantidade PC no corte divergente.")
     return dict(pc_aplicavel=True,execucao_fisica_atualizada=float(soma))

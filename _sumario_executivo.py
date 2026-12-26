@@ -151,8 +151,35 @@ def montar_dados_sumario_executivo(
 
     from _parcelas_documentais_1214 import projetar_parcelas_documentais
     parcelas_candidatas=projetar_parcelas_documentais(objeto,leitura,campos_nc)
+    composicao_sec = _montar_composicao_vta(dados_op, sintese)
+    # RP-13: VTA em análise é apresentado como PRÉVIA, nunca como oficial. A
+    # composição continua visível; só a natureza do total é declarada.
+    from _seguranca_documental import vta_nao_validado
+    nao_validado = vta_nao_validado(leitura)
+    if nao_validado and sintese.get("vta") is not None:
+        sintese["vta_previa"] = round(float(sintese["vta"]), 2)
+        sintese["vta"] = None
+    sem_oficial = (leitura.get("resultado_consolidado") or {}).get("vta") is None
+    if nao_validado and "vta_preliminar" in leitura and (
+            leitura["vta_preliminar"] is not None or sem_oficial):
+        sintese["vta"] = None
+        if "vta_previa" in sintese:
+            sintese["vta_previa"] = None  # o espelho do arquivo não vira prévia
+        if leitura["vta_preliminar"] is not None:
+            sintese["vta_previa"] = leitura["vta_preliminar"]
+        comp = dados_op.get("composicao_vta") or {}
+        # A mesma conferência de parcelas também serve à composição identificada como prévia.
+        composicao_sec = _montar_composicao_vta(
+            {**dados_op, "composicao_vta": {**comp, "vta_composicao": comp.get("vta_preliminar")}},
+            {**sintese, "vta": leitura["vta_preliminar"]},
+        )
     return {
+        "vta_nao_validado": nao_validado,
         **({"parcelas_candidatas":parcelas_candidatas} if parcelas_candidatas else {}),
+        # Base formalizada + impacto + movimentos: a única composição que fecha nesta modalidade.
+        **({"composicao_incremental": composicao_sec["componentes"]}
+           if composicao_sec.get("exibivel")
+           and (dados_op.get("composicao_vta") or {}).get("fonte_vta") == "ultimo_formalizado" else {}),
         **({"pagamento_pendente_experimental": pendencia_experimental}
            if pendencia_experimental else {}),
         **({"pagamento_pendente_documental": pendencia_documental} if pendencia_documental else {}),
@@ -164,7 +191,7 @@ def montar_dados_sumario_executivo(
         "sintese": sintese,
         # Composicao canonica do VTA (motor de composicao), ja pronta para
         # formatacao. O renderer nao conhece nenhuma formula do VTA.
-        "composicao_vta": _montar_composicao_vta(dados_op, sintese),
+        "composicao_vta": composicao_sec,
         "ciclos": ciclos_sec,
         "financeiro": financeiro_sec,
         "itens": _montar_secao_itens(memoria_ciclo, parametros),
@@ -1282,6 +1309,15 @@ TEXTO_FOTOGRAFIAS = (
 )
 
 
+TEXTO_FOTOGRAFIAS_NAO_VALIDADO = (
+    "Quadro demonstrativo. O VTA desta apuração é preliminar e ainda não foi validado. "
+    "Cada abertura mostra a posição na data da fotografia, sem aditivos, consumos ou "
+    "reajustes posteriores e sem a execução da própria data; a posição atual inclui os "
+    "movimentos até a data de corte. Nenhum valor deste quadro é oficial nem produz efeito "
+    "de formalização ou pagamento."
+)
+
+
 def _bloco_fotografias_economicas(historia, dados, estilos) -> None:
     """R2 (12.37): só quando Excel e Python convergem e o VTA oficial foi emitido."""
     fot = dados.get("fotografias_economicas") or {}
@@ -1289,13 +1325,17 @@ def _bloco_fotografias_economicas(historia, dados, estilos) -> None:
         return
     largura = _largura_util()
     historia.append(_paragrafo(TITULO_FOTOGRAFIAS, estilos["secao"]))
-    historia.append(_paragrafo(TEXTO_FOTOGRAFIAS, estilos["normal"]))
+    nao_validado = bool(dados.get("vta_nao_validado"))
+    historia.append(_paragrafo(
+        TEXTO_FOTOGRAFIAS_NAO_VALIDADO if nao_validado else TEXTO_FOTOGRAFIAS, estilos["normal"]))
     linhas = [["Referência", "Data", "Execução acumulada", "Saldo", "VTA demonstrativo"]]
     for x in fot.get("referencias") or []:
         if not x.get("disponivel"):
             continue
         linhas.append([
-            (x.get("rotulo") or "") + (" (referência oficial)" if x.get("oficial") else ""),
+            (x.get("rotulo") or "") + (
+                (" (referência do cálculo, não validada)" if nao_validado else " (referência oficial)")
+                if x.get("oficial") else ""),
             _fmt_data(x.get("data")),
             formatar_moeda(x.get("execucao_acumulada")),
             formatar_moeda(x.get("saldo")),
@@ -1316,7 +1356,7 @@ def _bloco_pagamento_pendente_documental(historia, dados, estilos) -> None:
         if r["potencial"]:
             destaque.add(len(linhas))
         linhas.append([r["descricao"], formatar_moeda(r["valor"])])
-    linhas.append([ROTULO_TOTAL_VTA, formatar_moeda(comp["total"])])
+    linhas.append([ROTULO_TOTAL_VTA + _ressalva_vta(dados), formatar_moeda(comp["total"])])
     historia.append(_tabela(linhas, [largura*.68, largura*.32], estilos,
                            alinhamentos_direita={1}, linha_total=True, linhas_destaque=destaque))
     historia.append(_paragrafo("Parcelas declaradas por ciclo", estilos["subsecao"]))
@@ -1594,11 +1634,20 @@ def _bloco_identificacao(historia, dados, estilos) -> None:
     ))
 
 
+def _ressalva_vta(dados) -> str:
+    from _seguranca_documental import ROTULO_NAO_VALIDADO
+    sintese = dados.get("sintese") or {}
+    if sintese.get("vta") is None and sintese.get("vta_previa") is not None:
+        return f" ({ROTULO_NAO_VALIDADO})"
+    return ""
+
+
 def _bloco_sintese(historia, dados, estilos) -> None:
     sintese = dados.get("sintese") or {}
     historia.append(_paragrafo("2. Síntese da apuração", estilos["secao"]))
     largura = _largura_util()
     vta_txt = formatar_moeda(sintese.get("vta"))
+    ressalva_vta = _ressalva_vta(dados)
     if sintese.get("vta") is None:
         if sintese.get("vta_previa") is not None:
             # Etapa 26H: numero XLS oficial sem resultado definitivo -> PREVIA.
@@ -1619,7 +1668,7 @@ def _bloco_sintese(historia, dados, estilos) -> None:
     if not detalhar_vta:
         # Sem composicao com valores conferentes, o VTA continua sendo apresentado aqui,
         # exatamente como antes.
-        linhas.append(["Valor total atualizado (VTA)", vta_txt])
+        linhas.append(["Valor total atualizado (VTA)" + ressalva_vta, vta_txt])
     linhas += [
         ["Variação acumulada", variacao_txt],
         ["Retroativo total", formatar_moeda(sintese.get("retroativo_total"))],
@@ -1640,7 +1689,7 @@ def _bloco_sintese(historia, dados, estilos) -> None:
                 formatar_moeda(componente.get("valor")),
             ])
         linhas_composicao.append([
-            ROTULO_TOTAL_VTA, formatar_moeda(composicao.get("total")),
+            ROTULO_TOTAL_VTA + ressalva_vta, formatar_moeda(composicao.get("total")),
         ])
         historia.append(_tabela(
             linhas_composicao, [largura * 0.62, largura * 0.38], estilos,

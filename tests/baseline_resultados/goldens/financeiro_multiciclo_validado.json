@@ -582,39 +582,7 @@
    "status_vta": null
   },
   "termo_apostila": {
-   "linhas_negociais": [
-    "4. As informações encaminhadas pela área gestora do contrato quanto à execução, ao saldo remanescente, aos itens contratuais, aos aditivos/supressões e aos documentos de suporte da apuração;",
-    "5. A memória de cálculo constante em [PREENCHER: Referencia da memoria de calculo], que apurou os ciclos de reajuste, os percentuais aplicáveis, os efeitos financeiros, o retroativo reconhecido e a composição do Valor Total Atualizado do Contrato;",
-    "6. O índice contratual utilizado na análise, qual seja ICTI (Ipeadata), e o percentual acumulado apurado de 2,89%;",
-    "2. Da apuração financeira dos valores retroativos",
-    "2.1. A apuração financeira consolidada indicou, na execução realizada por competência, valor pago efetivo de R$ 7.300.890,27 e valor devido após o reajuste de R$ 7.325.569,74, resultando em valor retroativo a pagar de Não apurado, conforme Quadro 2.",
-    "5.2. Os aditivos e supressões computáveis integram o Valor Total Atualizado quando não estiverem refletidos na execução atualizada, no saldo remanescente ou no valor formalizado anterior, vedada a dupla contagem.",
-    "ANEXO 1 - HISTÓRICO DOS VALORES UNITÁRIOS POR CICLO",
-    "Ref. | Ciclo | Percentual aplicado | Efeitos financeiros | Situação",
-    "A | C1 | 0,00% | Sem efeitos financeiros | PRECLUSO",
-    "B | C2 | 0,00% | Sem efeitos financeiros | PRECLUSO",
-    "C | C3 | 2,89% | A partir de 02/2026 | TEMPESTIVO",
-    "D | Acumulado | 2,89% | Conforme composição dos ciclos | Percentual acumulado apurado",
-    "Ciclo | Valor pago efetivo | Valor devido após o reajuste | Diferença/retroativo",
-    "C0 | R$ 4.739.007,27 | R$ 4.739.007,27 | R$ 0,00",
-    "C1 | R$ 853.961,00 | R$ 853.961,00 | R$ 0,00",
-    "C2 | R$ 853.961,00 | R$ 853.961,00 | R$ 0,00",
-    "C3 | R$ 853.961,00 | R$ 878.640,47 | R$ 24.679,47",
-    "Total | R$ 7.300.890,27 | R$ 7.325.569,74 | Não apurado",
-    "A | C0 - execução atualizada | R$ 4.739.007,27",
-    "B | C1 - execução atualizada | R$ 853.961,00",
-    "C | C2 - execução atualizada | R$ 853.961,00",
-    "D | C3 - execução atualizada | R$ 903.319,94",
-    "Item | VU_C0 | VU_C1 | VU_C2 | VU_C3",
-    "1 | R$ 229.784,40 | R$ 229.784,40 | R$ 229.784,40 | R$ 236.425,17",
-    "2 | R$ 1.817.722,00 | R$ 1.817.722,00 | R$ 1.817.722,00 | R$ 1.870.254,17",
-    "3 | R$ 392.703,20 | R$ 392.703,20 | R$ 392.703,20 | R$ 404.052,32",
-    "4 | R$ 37.664,60 | R$ 37.664,60 | R$ 37.664,60 | R$ 38.753,11",
-    "5 | R$ 140.535,00 | R$ 140.535,00 | R$ 140.535,00 | R$ 144.596,46",
-    "6 | R$ 281.356,00 | R$ 281.356,00 | R$ 281.356,00 | R$ 289.487,19",
-    "7 | R$ 53.273,80 | R$ 53.273,80 | R$ 53.273,80 | R$ 54.813,41",
-    "8 | R$ 37.291,50 | R$ 37.291,50 | R$ 37.291,50 | R$ 38.369,22"
-   ]
+   "erro": "VtaNaoOficialError: Emissão bloqueada: O Valor Total Atualizado (VTA) não está disponível nesta apuração. VTA Financeiro: pagamento em competência alcançada pela fotografia de abertura; execução e saldo na mesma referência não comprovados. Não somar datas distintas. Confira a cobertura, a posição física e as parcelas pagas/pendentes ou a base formalizada."
   }
  },
  "valores_xls": {
@@ -1140,9 +1108,9 @@
     "vta_ajuste_manual": null,
     "vta_ajuste_remanescente": 38992.69,
     "vta_base_contratual": 8261188,
-    "vta_calculado": 8324859.61,
+    "vta_calculado": null,
     "vta_manual_oficial": null,
-    "vta_oficial": 8713820.26,
+    "vta_oficial": null,
     "vta_pc_execucao_anterior": 0,
     "vta_pc_parcelas_intermediarias": 0,
     "vta_pc_remanescente_corte": 1388251.07,

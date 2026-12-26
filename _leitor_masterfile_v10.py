@@ -3590,6 +3590,7 @@ def _materializar_aberturas_temporais(registro: dict[str, Any]) -> None:
     coluna auxiliar (arquivos anteriores a essa camada), a abertura permanece
     igual a QTD_REM_AJUSTADA_Cn: nenhuma regressao.
     """
+    from _precisao_quantidades import CASAS_QTD
     for n in range(5):
         ajustada = registro.get(f"QTD_REM_AJUSTADA_C{n}")
         posterior = registro.get(f"DELTA_POSTERIOR_ABERTURA_C{n}")
@@ -3597,7 +3598,7 @@ def _materializar_aberturas_temporais(registro: dict[str, Any]) -> None:
                 and isinstance(posterior, (int, float)) \
                 and not isinstance(posterior, bool):
             registro[f"QTD_REM_ABERTURA_C{n}"] = round(
-                float(ajustada) - float(posterior), 2
+                float(ajustada) - float(posterior), CASAS_QTD
             )
             registro[f"ALTERACAO_POSTERIOR_ABERTURA_C{n}"] = float(posterior)
         else:
@@ -4338,6 +4339,8 @@ def ler_masterfile_v10(
     res["referencias_vta"] = _ler_referencias_vta(wb)
     from _previa_vta_formalizado import ler_previa_base_formalizada
     res["previa_vta_formalizado"] = ler_previa_base_formalizada(wb)
+    from _conferencia_incremental_1243 import alertas_incremental
+    res["alertas_economicos"] = alertas_incremental(wb, res["previa_vta_formalizado"])
     from _conferencia_vta_financeiro import ler_conferencia_financeira
     res["conferencia_vta_financeiro"] = ler_conferencia_financeira(wb)
     # R2 (12.37): fotografias demonstrativas dos três métodos, separadas do VTA oficial.
@@ -4471,6 +4474,14 @@ def ler_masterfile_v10(
     if res["ciclo_em_execucao"].get("utilizado"):
         for alerta in res["ciclo_em_execucao"].get("alertas", []):
             res["avisos"].append(alerta)
+    # 12.43: motivo do saldo indisponível, possível inversão e valores
+    # digitados; informativo, sem alterar dados nem criar trava.
+    from _orientacao_saldos_1243 import avisos_saldos
+    res["diagnostico_saldos"], avisos_1243 = avisos_saldos(wb, res["ciclo_em_execucao"])
+    res["avisos"].extend(avisos_1243)
+    from _confirmacao_cobertura_1243 import conflito_confirmacao
+    if conflito_confirmacao(wb):
+        res["avisos"].append(conflito_confirmacao(wb))
 
     parcelas_sombra = []
     parcelas_financeiro = _ler_parcelas_sombra_financeiro(wb)
@@ -4569,6 +4580,10 @@ def ler_masterfile_v10(
         # 12.38: consumo físico valorizado x PCs/Financeiro na fotografia do
         # ciclo vigente (também para Coletas anteriores: lê só as fontes).
         res["conferencia_economica"] = conferir_consumo_execucao(wb)
+        from _conferencia_mr_1243 import situar_conferencia
+        situar_conferencia(wb, res)
+        from _posicao_fisica_1243 import situar_posicao_fisica
+        situar_posicao_fisica(wb, res)
 
     # RFC Motor de Reconciliacao: camada paralela por ciclo, com decisoes
     # manuais vigentes carregadas do log apartado (JSONL por hash da entrada).

@@ -55,14 +55,14 @@ def test_c_copia_b_mais_i_so_com_nao_e_referencia_do_ciclo_atual(ws):
         assert ws.cell(linha, 3).protection.locked is False
     assert formula_qtd_sem_consumo(13) == (
         '=IF(AND(OR($D$6="Não",$D$6="Nao"),A13<>"",R13=TRUE,'
-        'ISNUMBER(B13),ISNUMBER(I13)),ROUND(B13+I13,2),"")'
+        'ISNUMBER(B13),ISNUMBER(I13)),ROUND(B13+I13,10),"")'
     )
 
 
 def test_status_acusa_nao_declarado_com_quantidade_divergente(ws):
     for linha in (PRIMEIRA_LINHA_ITEM, ULTIMA_LINHA_ITEM):
         k = ws.cell(linha, 11).value
-        assert (f'IF(AND(OR($D$6="Não",$D$6="Nao"),R{linha}=TRUE,ABS(D{linha})>0.005),'
+        assert (f'IF(AND(OR($D$6="Não",$D$6="Nao"),R{linha}=TRUE,ABS(D{linha})>0.0000001),'
                 '"ERRO: DECLARADO SEM CONSUMO, MAS A QTD DIFERE DA REFERENCIA"') in k
         # As travas anteriores continuam todas presentes.
         for trecho in ("ERRO: DATA FORA DO CICLO", "INCOMPLETO: QTD ATUAL",
@@ -139,7 +139,16 @@ def test_lo_declarar_nao_equivale_a_digitar_a_referencia(tmp_path, nome, idx):
     a, b = ler(nao), ler(digitado)
     assert a == b
     assert a["MEMORIA_RESULTADOS!B26"] not in (None, "")
-    assert a["py.vta"] == pytest.approx(a["MEMORIA_RESULTADOS!B26"], abs=0.005)
+    # RP-13 (12.43): o valor continua exato, mas sem execução no C4 o retroativo do ciclo não
+    # tem base (H14 = REVISE, como na produção). "Não" só comprova zero na modalidade do último
+    # VTA formalizado; aqui o VTA é preliminar, em campo próprio, e não libera documentos.
+    assert a["py.vta_preliminar"] == pytest.approx(a["MEMORIA_RESULTADOS!B26"], abs=0.005)
+    assert a["py.vta"] is None and a["py.composicao"] is None
+    assert a["RESULTADOS_DETALHE!B3"] == "REVISE" and "REVISE" in a["py.motivo"]
+    assert (a["MEMORIA_RESULTADOS!CH5"], a["py.situacao"]) == ("PRELIMINAR", "preliminar")
+    assert a["RESULTADOS!B8"] == a["py.rotulo"]
+    assert a["py.gerador_recusa"] is True and a["py.formaliza"] is False
+    assert a["py.formalizacao_habilitada"] == []
 
 
 def test_sem_consumo_python_independente_de_status_xls():

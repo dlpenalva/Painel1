@@ -68,6 +68,11 @@ MOTIVO_PE = ("VTA não emitido: o início do efeito financeiro do ciclo vigente 
              "em historico_VU. Confira as datas de início do efeito (parametros!H) e os VUs; o "
              "reajuste futuro não é antecipado.")
 
+# 12.43 — sem o preço, a parcela do item sumia da soma e o saldo saía menor ou zero.
+MOTIVO_PRECO = ("Há item com quantidade e sem preço unitário original válido na coluna C de itens_Remanesc "
+                "(ou de itens_Consumidos, no método Itens). O VTA não é calculado com preço presumido. "
+                "Informe o preço; digite 0 somente quando o preço for realmente zero.")
+
 # Colunas de quantidade consumida por ciclo em itens_Consumidos (C1..C4).
 _COL_ITENS = {1: "G", 2: "I", 3: "K", 4: "M"}
 _COL_ITENS_IDX = {1: 7, 2: 9, 3: 11, 4: 13}
@@ -168,6 +173,9 @@ def _envolver(ws, addr: str, cond: str, novo: str) -> None:
 def instalar_travas_economicas(wb) -> None:
     """Instala as travas na Coleta gerada (idempotente; área BF reservada)."""
     m = wb["MEMORIA_RESULTADOS"]
+    from _precisao_quantidades import precisao_integral
+    if m["BF1"].value == MARCADOR and precisao_integral(wb):
+        return  # camada já instalada; a 12.43 ampliou a precisão por cima
     formulas = _formulas()
     for r in range(1, 30):
         atual = m[f"BF{r}"].value
@@ -267,6 +275,41 @@ def _itens_remanesc(ir) -> list[tuple[int, str]]:
             if str(ir.cell(r, 1).value or "").strip()]
 
 
+def itens_sem_preco(wb, metodo: str, k: int | None) -> list[str]:
+    """Itens com quantidade no ciclo vigente e preço original ausente, em texto ou negativo.
+
+    Zero digitado é preço válido. Lê só as entradas; por isso alcança também Coletas anteriores.
+    """
+    def positivo(valor):
+        return (_num(valor) or 0) > 0
+
+    def preco_invalido(valor):
+        numero = _num(valor)
+        return numero is None or numero < 0
+
+    if metodo == "Itens":
+        if "itens_Consumidos" not in wb.sheetnames:
+            return []
+        it = wb["itens_Consumidos"]
+        mem = wb["MEMORIA_RESULTADOS"] if "MEMORIA_RESULTADOS" in wb.sheetnames else None
+        vigente = lambda r: mem[f"BN{r}"].value if mem is not None else None  # noqa: E731 — com aditivos
+        return [str(it.cell(r, 1).value).strip() for r in range(2, 201)
+                if str(it.cell(r, 1).value or "").strip() and preco_invalido(it.cell(r, 3).value)
+                and (positivo(vigente(r))
+                     or any(positivo(it.cell(r, c).value) for c in (2, 5, *_COL_ITENS_IDX.values())))]
+    if metodo not in ("Financeiro", "PCs") or k is None:
+        return []
+    ir = wb["itens_Remanesc"]
+    pos = wb["posicao_contratual"] if "posicao_contratual" in wb.sheetnames else None
+    cee = wb["CICLO_EM_EXECUCAO"] if "CICLO_EM_EXECUCAO" in wb.sheetnames else None
+    # posicao_contratual G/K/O/S/W: quantidade do ciclo já com os aditivos.
+    quantidades = lambda r: (ir.cell(r, _COL_ABERTURA_IDX.get(k, 2)).value,  # noqa: E731
+                             pos.cell(r, 7 + 4 * k).value if pos is not None else None,
+                             cee.cell(r + 11, 3).value if cee is not None else None)
+    return [item for r, item in _itens_remanesc(ir)
+            if preco_invalido(ir.cell(r, 3).value) and any(positivo(q) for q in quantidades(r))]
+
+
 def auditar_travas(wb, prova_itens: dict[str, Any] | None = None,
                    resolucoes: dict[str, Any] | None = None) -> dict[str, Any]:
     """Avaliação independente das travas a partir das ENTRADAS da Coleta.
@@ -292,11 +335,14 @@ def auditar_travas(wb, prova_itens: dict[str, Any] | None = None,
     manual = bool(det is not None and str(det["G45"].value or "").strip().casefold() == "sim"
                   and det["C45"].value not in (None, ""))
     travas: dict[str, bool] = {"E1": False, "E3": False, "E4": False, "E6": False, "E7": False}
+    sem_preco: list[str] = []
     if not incremental and not manual:
         ciclo = str(c["B2"].value or "").strip().upper()
         k = int(ciclo[1]) if len(ciclo) == 2 and ciclo[0] == "C" and ciclo[1] in "1234" else None
         corte = _data(c["B3"].value)
         itens = _itens_remanesc(ir)
+        sem_preco = itens_sem_preco(wb, metodo, 0 if ciclo == "C0" else k)
+        travas["PRECO"] = bool(sem_preco)
         cee = wb["CICLO_EM_EXECUCAO"] if "CICLO_EM_EXECUCAO" in wb.sheetnames else None
         pos_data = _data(cee["D5"].value) if cee is not None else None
         foto = _data(p.cell(k + 2, 9).value) if k else None
@@ -363,11 +409,13 @@ def auditar_travas(wb, prova_itens: dict[str, Any] | None = None,
             prova.get("conflito_dados") or prova.get("divergente")):
         travas["A3N"] = True
     cache = None
-    celulas = {"E1": "BF2", "E3": "BF3", "E4": "BF4", "E6": "BF9", "E7": "BF10", "A3N": "BF11"}
+    celulas = {"E1": "BF2", "E3": "BF3", "E4": "BF4", "E6": "BF9", "E7": "BF10", "A3N": "BF11", "PRECO": "CH4"}
     if instalado:
         cache = {cel: m[cel].value for cel in ("BF2", "BF3", "BF4", "BF5", "BF9", "BF10", "BF11")}
+        if m["CH4"].value is True:
+            cache["CH4"] = "BLOQUEADO"
     cache_bloqueia = bool(cache) and ("BLOQUEADO" in cache.values())
-    motivos = [mot for chave, mot in (("E1", MOTIVO_E1), ("E3", MOTIVO_E3), ("E4", MOTIVO_E4),
+    motivos = [mot for chave, mot in (("PRECO", MOTIVO_PRECO), ("E1", MOTIVO_E1), ("E3", MOTIVO_E3), ("E4", MOTIVO_E4),
                                       ("E6", MOTIVO_E6), ("E7", MOTIVO_E7), ("A3N", MOTIVO_A3N),
                                       ("PE", MOTIVO_PE), ("T1236", _motivo_divergencia_1236()))
                if travas.get(chave) or (cache and cache.get(celulas.get(chave, "")) == "BLOQUEADO")]
@@ -375,17 +423,17 @@ def auditar_travas(wb, prova_itens: dict[str, Any] | None = None,
         motivos.append("VTA bloqueado pelas travas econômicas da Coleta.")
     bloqueado = any(travas.values()) or cache_bloqueia
     return {"bloqueado": bloqueado, "travas": travas, "motivos": motivos, "cache": cache,
-            "instalado": instalado}
+            "instalado": instalado, "itens_sem_preco": sem_preco}
 
 
-def _delta_aditivo(tipo: Any, qtd: Any) -> float | None:
+def _delta_aditivo(tipo: Any, qtd: Any, casas: int = 10) -> float | None:
     t, q = str(tipo or "").strip().upper(), _num(qtd)
     if q is None:
         return None
     if t.startswith("ACR"):
-        return round(abs(q), 2)
+        return round(abs(q), casas)
     if t.startswith("SUPR") or t.startswith("DECR"):
-        return round(-abs(q), 2)
+        return round(-abs(q), casas)
     return None
 
 
@@ -402,6 +450,8 @@ def _travas_aditivos(wb, metodo: str, corte: date | None, travas: dict[str, bool
     bloquear somente quando comprovadas pelo Python e pelo Excel."""
     reconstruidos = reconstruidos or {}
     ad = wb["aditivos"]
+    from _precisao_quantidades import casas_quantidade, tolerancia_quantidade
+    casas, tol = casas_quantidade(wb), tolerancia_quantidade(wb)
     deltas: dict[str, float] = {}
     for r in range(2, 201):
         item = str(ad.cell(r, 1).value or "").strip()
@@ -412,7 +462,7 @@ def _travas_aditivos(wb, metodo: str, corte: date | None, travas: dict[str, bool
         base = str(ad.cell(r, 7).value or "").strip().upper()
         if "NOVO" in str(tipo or "").upper() and base in ("C1", "C2", "C3", "C4") and not e6_resolvido:
             travas["E6"] = True
-        delta = _delta_aditivo(tipo, ad.cell(r, 5).value)
+        delta = _delta_aditivo(tipo, ad.cell(r, 5).value, casas)
         if delta:
             deltas[item] = deltas.get(item, 0.0) + delta
     if metodo != "Itens" or not deltas or "itens_Consumidos" not in wb.sheetnames:
@@ -427,8 +477,8 @@ def _travas_aditivos(wb, metodo: str, corte: date | None, travas: dict[str, bool
         item = str(it.cell(r, 1).value or "").strip()
         if item in deltas:
             contratado = _num(it.cell(r, 2).value) or 0.0
-            if abs(contratado - original.get(item, 0.0) - deltas[item]) > 0.005 and not (
-                    item in reconstruidos and abs(contratado - original.get(item, 0.0)) <= 0.005):
+            if abs(contratado - original.get(item, 0.0) - deltas[item]) > tol and not (
+                    item in reconstruidos and abs(contratado - original.get(item, 0.0)) <= tol):
                 travas["E7"] = True
 
 

@@ -565,6 +565,8 @@ def _aditivos(wb, corte: date | None) -> tuple[list[dict[str, Any]], bool]:
     ad, ir, p = wb["aditivos"], wb["itens_Remanesc"], wb["parametros"]
     ids = [_id(ir.cell(r, 1).value) for r in range(2, 201)]
     inicio = _data(p["C2"].value)
+    from _precisao_quantidades import casas_quantidade, quantidade
+    casas = casas_quantidade(wb)
     regs, validos = [], True
     for r in range(2, 201):
         vals = [ad[f"{c}{r}"].value for c in "ABDEFGHM"]
@@ -574,7 +576,7 @@ def _aditivos(wb, corte: date | None) -> tuple[list[dict[str, Any]], bool]:
         ok = bool(item) and ids.count(item) == 1 and d is not None and inicio is not None and d >= inicio
         delta = None
         if q is not None and q != 0 and tipo.startswith(("ACR", "SUPR", "DECR")):
-            delta = _r2(abs(q)) if tipo.startswith("ACR") else -_r2(abs(q))
+            delta = quantidade(abs(q), casas) * (1 if tipo.startswith("ACR") else -1)
         n, j, l_ = _dec(ad[f"N{r}"].value), _dec(ad[f"J{r}"].value), _dec(ad[f"L{r}"].value)
         ok = (ok and delta is not None and n == delta and j is not None and j >= 0
               and l_ is not None and abs(l_ - _r2(n * j)) <= Decimal("0.005") and ad[f"O{r}"].value == "OK")
@@ -595,6 +597,8 @@ def _avaliar_e7(wb, regs, validos) -> dict[str, Any]:
     for x in regs:
         if x["ate_corte"] and x["delta"]:
             deltas[x["item"]] = deltas.get(x["item"], Decimal(0)) + x["delta"]
+    from _precisao_quantidades import tolerancia_quantidade
+    tol = Decimal(str(tolerancia_quantidade(wb)))
     reconstruidos, divergencias = {}, []
     for r in range(2, 201):
         item = _id(it.cell(r, 1).value)
@@ -604,9 +608,9 @@ def _avaliar_e7(wb, regs, validos) -> dict[str, Any]:
         orig = original.get(item, Decimal(0))
         vig = orig + deltas[item]
         py = None
-        if b is not None and abs(b - vig) <= Decimal("0.005"):
+        if b is not None and abs(b - vig) <= tol:
             py = "OK"
-        elif b is not None and abs(b - orig) <= Decimal("0.005") and validos:
+        elif b is not None and abs(b - orig) <= tol and validos:
             py = "RECONSTRUIDO"
         cache = m[f"BG{r}"].value
         if cache == "RECONSTRUIDO" and py == "RECONSTRUIDO":
@@ -621,9 +625,10 @@ def _avaliar_e3(wb, metodo, k, corte, regs) -> dict[str, Any]:
     out: dict[str, Any] = {"resolvido": False, "excel": m["BI2"].value is True, "motivo": "", "itens": {}}
     if metodo != "PCs" or not k:
         return out
+    from _layout_controle_1243 import coordenada_controle
     c, p, ir = wb["CONTROLE"], wb["parametros"], wb["itens_Remanesc"]
-    if str(c["G29"].value or "").strip() == "Sim":
-        out["motivo"] = "Fonte temporal comum (CONTROLE!G29) não suportada pela resolução E3."
+    if str(c[coordenada_controle(c, "G29")].value or "").strip() == "Sim":
+        out["motivo"] = f"Fonte temporal comum (CONTROLE!{coordenada_controle(c, 'G29')}) não suportada pela resolução E3."
         return out
     foto, efeito = _data(p.cell(k + 2, 9).value), _data(p.cell(k + 2, 8).value)
     if not (foto and efeito and corte and foto < efeito <= corte):

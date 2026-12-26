@@ -23,7 +23,6 @@ puras sao testadas direto nas funcoes.
 """
 from __future__ import annotations
 
-import gc
 import hashlib
 import inspect
 import io
@@ -289,74 +288,72 @@ COLUNAS_LIDAS = ("C", "E", "F", "H", "I", "J", "K", "L", "U")
 
 
 def _excel_preencher_e_ler(caminho: Path, *, tentar_formulas: bool):
-    client = pytest.importorskip("win32com.client")
-    pythoncom = pytest.importorskip("pythoncom")
+    pytest.importorskip("win32com.client")
+    pytest.importorskip("pythoncom")
+    from tests._excel_com import excel_privado
+
+    # Sessão privada com filtro de mensagens: "Excel ocupado" é repetido, não vira falha.
+    with excel_privado() as sessao:
+        return _preencher_e_ler_na_sessao(sessao.app, caminho, tentar_formulas=tentar_formulas)
+
+
+def _preencher_e_ler_na_sessao(excel, caminho: Path, *, tentar_formulas: bool):
     import pywintypes
 
-    pythoncom.CoInitialize()
-    excel = client.DispatchEx("Excel.Application")
-    excel.Visible = False
-    excel.DisplayAlerts = False
     travadas: dict[str, bool] = {}
-    try:
-        pasta = excel.Workbooks.Open(str(caminho), UpdateLinks=0, ReadOnly=False, CorruptLoad=0)
-        assert "repar" not in str(pasta.Name).lower()
-        ws = pasta.Worksheets("itens_PC")
-        for linha, numero, data_pc, valor, pago in PCS_EXCEL:
-            ws.Range(f"A{linha}").Value = numero
-            ws.Range(f"B{linha}").Value = data_pc
-            ws.Range(f"D{linha}").Value = valor
-            ws.Range(f"G{linha}").Value = pago
-        if tentar_formulas:
-            assert bool(ws.ProtectContents) is True
-            for coord in ("C2", "E2", "F2", "H2", "L2", "U2", f"F{ULTIMA_LINHA_PCS}"):
-                try:
-                    ws.Range(coord).Value = 1
-                    travadas[coord] = False
-                except pywintypes.com_error:
-                    travadas[coord] = True
-            # Colagem real (area de transferencia): bloco que atravessa coluna
-            # automatica e recusado por inteiro; colar so em A continua livre.
-            origem = excel.Workbooks.Add()
-            fonte = origem.Worksheets(1)
-            fonte.Range("A1:D1").Value = (("PC-X", 45000, "C9", 1.0),)
-            for faixa, destino in (("A1:D1", "A5"), ("C1", "C2")):
-                fonte.Range(faixa).Copy()
-                try:
-                    ws.Paste(ws.Range(destino))
-                    travadas[f"colar {destino}"] = False
-                except pywintypes.com_error:
-                    travadas[f"colar {destino}"] = True
-            assert ws.Range("A5").Value is None
-            assert bool(ws.Range("C2").HasFormula) and bool(ws.Range("C5").HasFormula)
-            fonte.Range("A1").Copy()
-            ws.Paste(ws.Range("A6"))
-            assert ws.Range("A6").Value == "PC-X"
-            ws.Range("A6").Value = None
-            excel.CutCopyMode = False
-            origem.Close(SaveChanges=False)
-        excel.CalculateFullRebuild()
-        valores = {
-            linha: tuple(ws.Range(f"{c}{linha}").Value for c in COLUNAS_LIDAS)
-            for linha, *_ in PCS_EXCEL
-        }
-        resumo = tuple(
-            ws.Range(f"{c}{linha}").Value for linha in range(3, 10) for c in "NOPQRS"
-        )
-        pasta.Save()
-        pasta.Close(SaveChanges=False)
+    pasta = excel.Workbooks.Open(str(caminho), UpdateLinks=0, ReadOnly=False, CorruptLoad=0)
+    assert "repar" not in str(pasta.Name).lower()
+    ws = pasta.Worksheets("itens_PC")
+    for linha, numero, data_pc, valor, pago in PCS_EXCEL:
+        ws.Range(f"A{linha}").Value = numero
+        ws.Range(f"B{linha}").Value = data_pc
+        ws.Range(f"D{linha}").Value = valor
+        ws.Range(f"G{linha}").Value = pago
+    if tentar_formulas:
+        assert bool(ws.ProtectContents) is True
+        for coord in ("C2", "E2", "F2", "H2", "L2", "U2", f"F{ULTIMA_LINHA_PCS}"):
+            try:
+                ws.Range(coord).Value = 1
+                travadas[coord] = False
+            except pywintypes.com_error:
+                travadas[coord] = True
+        # Colagem real (area de transferencia): bloco que atravessa coluna
+        # automatica e recusado por inteiro; colar so em A continua livre.
+        origem = excel.Workbooks.Add()
+        fonte = origem.Worksheets(1)
+        fonte.Range("A1:D1").Value = (("PC-X", 45000, "C9", 1.0),)
+        for faixa, destino in (("A1:D1", "A5"), ("C1", "C2")):
+            fonte.Range(faixa).Copy()
+            try:
+                ws.Paste(ws.Range(destino))
+                travadas[f"colar {destino}"] = False
+            except pywintypes.com_error:
+                travadas[f"colar {destino}"] = True
+        assert ws.Range("A5").Value is None
+        assert bool(ws.Range("C2").HasFormula) and bool(ws.Range("C5").HasFormula)
+        fonte.Range("A1").Copy()
+        ws.Paste(ws.Range("A6"))
+        assert ws.Range("A6").Value == "PC-X"
+        ws.Range("A6").Value = None
+        excel.CutCopyMode = False
+        origem.Close(SaveChanges=False)
+    excel.CalculateFullRebuild()
+    valores = {
+        linha: tuple(ws.Range(f"{c}{linha}").Value for c in COLUNAS_LIDAS)
+        for linha, *_ in PCS_EXCEL
+    }
+    resumo = tuple(
+        ws.Range(f"{c}{linha}").Value for linha in range(3, 10) for c in "NOPQRS"
+    )
+    pasta.Save()
+    pasta.Close(SaveChanges=False)
 
-        reaberta = excel.Workbooks.Open(str(caminho), UpdateLinks=0, ReadOnly=True, CorruptLoad=0)
-        assert "repar" not in str(reaberta.Name).lower()
-        ws2 = reaberta.Worksheets("itens_PC")
-        protegida_reaberta = bool(ws2.ProtectContents)
-        assert ws2.Range("A3").Value == "PC-EXATO"
-        reaberta.Close(SaveChanges=False)
-    finally:
-        excel.Quit()
-        excel = None
-        gc.collect()
-        pythoncom.CoUninitialize()
+    reaberta = excel.Workbooks.Open(str(caminho), UpdateLinks=0, ReadOnly=True, CorruptLoad=0)
+    assert "repar" not in str(reaberta.Name).lower()
+    ws2 = reaberta.Worksheets("itens_PC")
+    protegida_reaberta = bool(ws2.ProtectContents)
+    assert ws2.Range("A3").Value == "PC-EXATO"
+    reaberta.Close(SaveChanges=False)
     return valores, resumo, travadas, protegida_reaberta
 
 

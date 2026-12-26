@@ -22,6 +22,13 @@ VERSAO_SCHEMA = "1.1"
 CHAVE_OBJETO_PROCESSO = "objeto_processo"
 
 
+def _produto_em_centavos(quantidade: float, preco: float) -> float:
+    """ROUND(qtd*preço;2) do Excel. O produto binário 899,915 x 11 vale 9899,0649..., um centavo a menos."""
+    from decimal import Decimal, ROUND_HALF_UP
+    produto = Decimal(repr(float(quantidade))) * Decimal(repr(float(preco)))
+    return float(produto.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
 def obter_objeto_processo_reajuste(leitura_ou_objeto: dict[str, Any] | None) -> dict[str, Any] | None:
     """Retorna o Objeto Processo quando ele ja estiver materializado."""
     if not isinstance(leitura_ou_objeto, dict):
@@ -866,7 +873,7 @@ def _montar_memoria_por_ciclo(
         qtd = _f(foto.get("qtd_remanescente"))
         original = _f(foto.get("valor_original"))
         residual = ciclos[ciclo]["residuais"]
-        residual["quantidade"] = round(residual["quantidade"] + qtd, 4)
+        residual["quantidade"] = round(residual["quantidade"] + qtd, 10)
         residual["valor_original"] = round(residual["valor_original"] + original, 2)
         residual["valor_atualizado"] = round(residual["valor_atualizado"] + original * fator, 2)
         residual["itens"] += 1
@@ -901,12 +908,12 @@ def _montar_memoria_por_ciclo(
             if (vu is None or qtd is None or vu_vigente is None
                     or fator_vigente is None):
                 continue
-            original = round(qtd * vu, 2)
+            original = _produto_em_centavos(qtd, vu)
             residual = ciclos[vigente]["residuais"]
-            residual["quantidade"] = round(residual["quantidade"] + qtd, 4)
+            residual["quantidade"] = round(residual["quantidade"] + qtd, 10)
             residual["valor_original"] = round(residual["valor_original"] + original, 2)
             residual["valor_atualizado"] = round(
-                residual["valor_atualizado"] + round(qtd * vu_vigente, 2), 2
+                residual["valor_atualizado"] + _produto_em_centavos(qtd, vu_vigente), 2
             )
             residual["itens"] += 1
             residual["fotografias"].append({
@@ -1325,7 +1332,7 @@ def _montar_memoria_por_ciclo(
         # de Itens. Fotografia de abertura continua apenas histórica.
         **({"saldo_consumidos_oficial": {
             "quantidade": prova_itens["quantidade"] if prova_itens.get("oficial")
-                          else round(quantidade_consumidos, 4),
+                          else round(quantidade_consumidos, 10),
             "valor_original": remanescente_consumidos[0],
             "valor_atualizado": remanescente_consumidos[1],
             "itens": itens_saldo_consumidos,
@@ -1337,7 +1344,7 @@ def _montar_memoria_por_ciclo(
         # Expor o saldo que já integra o VTA, sem substituir as fotografias
         # de abertura nem utilizar caches oficiais como entrada do motor.
         **({"saldo_consumidos_pendente": {
-            "quantidade": round(quantidade_consumidos, 4),
+            "quantidade": round(quantidade_consumidos, 10),
             "valor_original": remanescente_consumidos[0],
             "valor_atualizado": remanescente_consumidos[1],
             "itens": itens_saldo_consumidos,

@@ -22,6 +22,8 @@ from _previa_vta_formalizado import MODO
 from _leitor_masterfile_v10 import ler_masterfile_v10
 from test_coleta_oficial_runtime_excel import _recalcular_excel
 
+from tests._vta_1243 import vta_conferido
+
 pytestmark=pytest.mark.skipif(os.environ.get("RUN_EXCEL_INTEGRATION")!="1",
                             reason="Gate exige Excel COM nativo; execute explicitamente no Windows.")
 
@@ -95,6 +97,7 @@ def test_excel_python_documentos_mesma_base(tmp_path,n,metodo,consumo):
     if metodo==ROTULO_PRINCIPAL:
         assert guia["G66"].value==pytest.approx(esperado,abs=.005,rel=0)
     oficial=cache["MEMORIA_RESULTADOS"]["B26"].value
+    situacao=cache["MEMORIA_RESULTADOS"]["CH5"].value
     cache.close()
     dados=caminho.read_bytes()
     leitura=ler_masterfile_v10(dados,exigir_modelo_oficial=True)
@@ -104,7 +107,7 @@ def test_excel_python_documentos_mesma_base(tmp_path,n,metodo,consumo):
         assert leitura["conferencia_vta_financeiro"]["valor"]==pytest.approx(esperado,abs=.005,rel=0)
     resultado,_=processar_coleta_oficial_runtime(dados)
     assert oficial==pytest.approx(esperado,abs=.005,rel=0), "VTA_FINAL não corresponde à base econômica"
-    assert resultado["valor_atualizado_contrato"]==pytest.approx(esperado,abs=.005,rel=0)
+    assert vta_conferido(resultado,situacao)==pytest.approx(esperado,abs=.005,rel=0)
     assert not any(d.get("campo")=="VTA_FINAL" for d in resultado["reconciliacao_xls_python"]["divergencias_relevantes"])
 
 
@@ -114,7 +117,7 @@ def test_financeiro_pendente_excel_python(tmp_path):
     wb=load_workbook(BytesIO(gerar_coleta_oficial_preenchida(_dados(1))))
     _preencher(wb,1,ROTULO_PRINCIPAL,300)
     wb["CONTROLE"]["G17"]=HISTORICO
-    wb["cobertura_temporal"]["B13"]=date(2024,12,31)
+    wb["financeiro"]["J3"]=date(2024,12,31)  # 12.43: confirmação junto às competências
     f=wb["financeiro"]
     for r in range(2,74):
         d=f.cell(r,1).value
@@ -165,7 +168,10 @@ def _vta_runtime(dados):
         resultado, _ = processar_coleta_oficial_runtime(dados)
     except ValueError:
         return None
-    return resultado.get("valor_atualizado_contrato")
+    cache = load_workbook(BytesIO(dados), data_only=True)
+    situacao = cache["MEMORIA_RESULTADOS"]["CH5"].value
+    cache.close()
+    return vta_conferido(resultado, situacao)
 
 
 @pytest.mark.parametrize("n", [2, 3])
@@ -198,14 +204,14 @@ def test_reconstrucao_historica_excel_igual_python(tmp_path, n, metodo):
 
 
 def test_pc_temporal_sem_prova_nao_produz_vta(tmp_path):
-    """G29 = Sim sem fotografia anterior ao corte nem consumo comprovado:
+    """G30 = Sim sem fotografia anterior ao corte nem consumo comprovado:
     T25 pede cálculo manual, B26 vazio e o upload não apura VTA."""
     from _previa_vta_formalizado import HISTORICO
 
     wb = load_workbook(BytesIO(gerar_coleta_oficial_preenchida(_dados(1))))
     _preencher(wb, 1, ROTULO_PC, 300)
     wb["CONTROLE"]["G17"] = HISTORICO
-    wb["CONTROLE"]["G29"] = "Sim"
+    wb["CONTROLE"]["G30"] = "Sim"
     dados, memoria = _recalculado(tmp_path, "pc_temporal.xlsx", wb)
     assert memoria["AY202"] != "OK"
     assert memoria["T25"] == "CALCULO MANUAL REQUERIDO"
@@ -222,3 +228,22 @@ def test_ultimo_vta_sem_base_formalizada_nao_recai_no_historico(tmp_path):
     assert memoria["AT4"] != "OK"
     assert memoria["B26"] in (None, "")
     assert _vta_runtime(dados) is None
+
+
+@pytest.mark.parametrize("metodo", [ROTULO_PC, ROTULO_CONSUMIDOS])
+def test_c4_formalizado_sem_execucao_individualizada_anterior(tmp_path, metodo):
+    wb = load_workbook(BytesIO(gerar_coleta_oficial_preenchida(_dados(4))))
+    _preencher(wb, 4, metodo, 300)
+    for coluna in "EGI":
+        wb["itens_Remanesc"][f"{coluna}2"] = None
+    if metodo == ROTULO_PC:
+        for coluna in "ABDG":
+            wb["itens_PC"][f"{coluna}2"] = None
+    else:
+        for coluna in "EGIK":
+            wb["itens_Consumidos"][f"{coluna}2"] = None
+    dados, memoria = _recalculado(tmp_path, "c4-incremental.xlsx", wb)
+    # VTA anterior 10.000 + 900 unidades elegíveis × (11 - 10).
+    assert memoria["AT4"] == "OK"
+    assert memoria["B26"] == 10900
+    assert _vta_runtime(dados) == 10900

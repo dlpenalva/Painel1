@@ -99,7 +99,7 @@ def test_d_todas_as_demais_validacoes_do_template_sao_preservadas(workbooks):
     encontradas = _validacoes_por_faixa(runtime)
     # Coleta 12.11: apenas estas tres validacoes mudam de coordenada.
     # Verifica a assinatura integral antes de remapear as chaves esperadas.
-    relocadas = {"E8": "D23", "E9": "D24", "E11:H11": "D26:G26"}
+    relocadas = {"E8": "D24", "E9": "D25", "E11:H11": "D27:G27"}
     for anterior, atual in relocadas.items():
         origem = ("CONTROLE", anterior)
         destino = ("CONTROLE", atual)
@@ -108,6 +108,9 @@ def test_d_todas_as_demais_validacoes_do_template_sao_preservadas(workbooks):
         assert encontradas[destino] == esperadas[origem], destino
         esperadas[destino] = esperadas.pop(origem)
     assert not (set(esperadas) - set(encontradas))
+    # 12.43: B13 passou a refletir financeiro!J3 e ficou travada; a data é digitada em J3.
+    assert encontradas[("cobertura_temporal", "B13")][:2] == ("custom", "FALSE")
+    assert encontradas[("financeiro", "J3")][0] == esperadas.pop(("cobertura_temporal", "B13"))[0] == "date"
     assert {
         chave: encontradas[chave][0]
         for chave in esperadas
@@ -132,7 +135,8 @@ def test_e_f_j_consumindo_h_preserva_os_dois_ramos(workbooks):
 def test_g_h_nao_altera_delta_de_quantidade_l(workbooks):
     base, runtime = workbooks
     formula = runtime["aditivos"]["N2"].value  # DELTA (L ate a 12.0)
-    assert formula == base["aditivos"]["N2"].value
+    # 12.43: quantidade com até 10 casas; só a precisão muda em relação ao template.
+    assert formula == base["aditivos"]["N2"].value.replace("ABS(E2),2)", "ABS(E2),10)")
     assert "H2" not in formula.upper()
 
 

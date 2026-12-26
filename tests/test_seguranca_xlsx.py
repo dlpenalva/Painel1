@@ -216,10 +216,42 @@ def _ooxml_com_worksheets(tamanhos: list[int], extras: list[str] | None = None) 
 
 def test_limites_de_xml_de_worksheet_sao_os_calibrados() -> None:
     assert seguranca.MAX_BYTES_XML_WORKSHEET == 32 * 1024 * 1024
-    assert seguranca.MAX_BYTES_XML_WORKSHEETS == 48 * 1024 * 1024
+    assert seguranca.MAX_BYTES_XML_WORKSHEETS == 64 * 1024 * 1024
     # A folga sobre o corpus e deliberada e precisa continuar existindo.
     assert seguranca.MAX_BYTES_XML_WORKSHEET > CORPUS_MAIOR_XML_WORKSHEET
     assert seguranca.MAX_BYTES_XML_WORKSHEETS > CORPUS_MAIOR_SOMA_WORKSHEETS
+
+
+def _xml_compressivel(tamanho: int) -> bytes:
+    """Compressão próxima de 20:1, como a da Coleta real, abaixo do gate de razão."""
+    sorteio = random.Random(20261225)
+    bloco = 20 * 1024
+    partes = [sorteio.randbytes(1024) + b"A" * (bloco - 1024) for _ in range(tamanho // bloco + 1)]
+    return b"".join(partes)[:tamanho]
+
+
+@pytest.mark.parametrize("tamanhos,aceito", [
+    ((32 * 2**20, 32 * 2**20), True),               # exatamente 64 MiB, 32 por aba
+    ((32 * 2**20, 32 * 2**20 - 1, 2), False),       # soma de 64 MiB + 1 byte
+    ((32 * 2**20 + 1,), False),                     # teto por aba inalterado
+])
+def test_fronteira_real_do_orcamento_de_worksheets(tamanhos, aceito) -> None:
+    """12.43: aceitação e rejeição nos valores reais, sem substituir os limites."""
+    maior = _xml_compressivel(max(tamanhos))
+    pacote = _zip(list(COMPONENTES.items()) + [
+        (f"xl/worksheets/sheet{i}.xml", maior[:t]) for i, t in enumerate(tamanhos, start=1)])
+    if aceito:
+        assert bytes(seguranca.validar_xlsx_antes_do_parser(pacote)) == pacote
+        return
+    with pytest.raises(seguranca.XlsxLimiteError):
+        seguranca.validar_xlsx_antes_do_parser(pacote)
+
+
+def test_demais_limites_nao_mudaram_na_1243() -> None:
+    assert seguranca.TAMANHO_MAXIMO_DESCOMPACTADO == 100 * 1024 * 1024
+    assert seguranca.TAMANHO_MAXIMO_MEMBRO == 50 * 1024 * 1024
+    assert seguranca.QUANTIDADE_MAXIMA_MEMBROS == 250
+    assert seguranca.RAZAO_MAXIMA_COMPRESSAO_MEMBRO == 100
 
 
 def test_worksheet_isolado_acima_do_teto_e_rejeitado(monkeypatch) -> None:

@@ -56,6 +56,10 @@ def test_formulas_exigem_efeito_comprovado(origem):
         # reajuste próprio (fator anterior preservado); a guarda 12.6 de
         # efeito comprovado permanece integral.
         esperado = formula if origem == "template" else forma_retro_ciclo_1214(celula, formula)
+        ciclo = int(celula[1:]) - 10
+        if origem == "gerada" and ciclo:
+            # RP-13 (24/12/2026): zero comprovado no ciclo vigente (CH8) dá retroativo zero.
+            esperado = f'=IF(AND($CH$8=TRUE,$B$4="Financeiro",$T$20={ciclo}),0,{esperado[1:]})'
         assert mem[celula].value == esperado
         assert 'financeiro!$G$2:$G$73="Nao"' in formula
         assert "ISNUMBER(financeiro!$F$2:$F$73)" in formula
@@ -78,6 +82,8 @@ def test_migracao_aceita_12_5_e_12_6_v1_e_rejeita_formato_desconhecido():
         assert all(mem[c].value == f for c, f in _FORMULAS_RETRO_FINANCEIRO_126.items())
         assert mem["B15"].value == _FORMULA_B15_126 and mem["B44"].value == _FORMULA_B44_126
     wb = load_workbook(io.BytesIO(obter_coleta_oficial_bytes()))
+    for celula, formula in _FORMULAS_RETRO_FINANCEIRO_126.items():
+        wb["MEMORIA_RESULTADOS"][celula].value = formula  # a migração antecede a camada 12.43
     wb["MEMORIA_RESULTADOS"]["B44"].value = "=0"
     with pytest.raises(ValueError, match="B44"):
         _garantir_retro_zero_e_referencias_temporais(wb)
@@ -165,7 +171,9 @@ def test_metodos_integros_preservam_vta_e_formalizacao(nome, vta):
     assert leitura["financeiro_efeito_pendente"] == []
     assert resultado["pendencia_efeito_financeiro"] is False
     esperado = round(vta - DUPLA_CONTAGEM_RP1.get(nome, 0.0), 2)
-    assert resultado["resultado_consolidado"]["vta"] == pytest.approx(esperado, abs=TOL)
+    # RP-13: sem todas as evidências, o mesmo valor fica no campo do preliminar.
+    assert resultado["resultado_consolidado"]["vta"] is None
+    assert resultado["vta_preliminar"] == pytest.approx(esperado, abs=TOL)
     assert MENSAGEM_EFEITO_FINANCEIRO_PENDENTE not in (resultado.get("bloqueios_formalizacao") or [])
 
 
@@ -173,7 +181,12 @@ def test_financeiro_integro_preserva_retroativo_e_documentos():
     resultado, _, _ = _processar("coleta_11_financeiro")
     assert resultado["resultado_consolidado"]["retroativo_reconhecido"] == pytest.approx(26_112.0, abs=TOL)
     documentos = resultado["capacidades"]["documentos"]
-    assert all(documentos[d]["habilitado"] for d in DOCS_FORMALIZADORES)
+    # O efeito financeiro não impõe trava. O Termo fecha por outro motivo: esta
+    # Coleta conclui REVISE na aba RESULTADOS e o VTA não é oficial (RP-13).
+    assert resultado["resultado_consolidado"]["status_confiabilidade"] == "PENDENTE DE CONFIRMAÇÃO"
+    assert MENSAGEM_EFEITO_FINANCEIRO_PENDENTE not in documentos["termo_apostila"]["motivo"]
+    for d in DOCS_FORMALIZADORES:
+        assert documentos[d]["habilitado"] is (d != "termo_apostila"), d
 
 
 def test_financeiro_com_efeito_pendente_nao_libera_retro_vta_nem_formalizacao(monkeypatch):

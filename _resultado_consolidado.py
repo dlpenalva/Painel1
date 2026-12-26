@@ -22,8 +22,9 @@ STATUS_PENDENTE = "PENDENTE DE CONFIRMAÇÃO"
 # Coleta 12.7 (PR #199): conclusoes de RESULTADOS!B3 abaixo de REVISE/ESTIMADO.
 # O VTA foi calculado; o que resta sao conferencias INFORMATIVAS (decomposicoes
 # do VTA ou execucao por periodo) a revisar ou sem base comparavel. Nao sao
-# VALIDADO, nao sao REVISE e nao sao indisponibilidade; por si so nao bloqueiam
-# a formalizacao (decisao de 16/11/2026).
+# VALIDADO, nao sao REVISE e nao sao indisponibilidade. A decisao de 16/11/2026
+# (nao bloquear) foi substituida em 24/12/2026: a autorizacao para formalizar
+# pertence a _seguranca_documental.situacao_vta (RP-13).
 STATUS_CONFERIR = "CONFERIR"
 STATUS_BASE_INSUFICIENTE = "BASE INSUFICIENTE"
 # Compatibilidade: BLOQUEADO deixou de ser status DA APURACAO. Bloqueio e um
@@ -64,13 +65,14 @@ _STATUS_OFICIAL_CONCLUSIVOS = {
 _RESSALVA_STATUS_CONFERENCIA = {
     STATUS_CONFERIR: (
         "A aba RESULTADOS indica conferência informativa a revisar "
-        "(decomposições do VTA ou execução por período). Por si só, ela não "
-        "altera o VTA nem bloqueia a formalização."
+        "(decomposições do VTA ou execução por período). Ela não altera o valor "
+        "do VTA, mas impede a formalização até ser esclarecida."
     ),
     STATUS_BASE_INSUFICIENTE: (
         "Parte das conferências informativas da aba RESULTADOS não pôde ser "
-        "feita por falta de base comparável. Por si só, isso não altera o VTA "
-        "nem bloqueia a formalização."
+        "feita por falta de base comparável. Isso não altera o valor do VTA, mas "
+        "impede a formalização quando a conferência integral do contrato até a "
+        "data de corte não estiver demonstrada."
     ),
 }
 
@@ -389,7 +391,8 @@ def montar_resultado_consolidado(
     potencial_comum=None
     subtotal_reconhecido=None
     if pend_fin:
-        retroativo_reconhecido=_numero(fin.get("retroativo_reconhecido")) if fin.get("disponivel") else None
+        divergente=(fin.get("conferencia_mr") or {}).get("status")=="DIVERGENTE"
+        retroativo_reconhecido=_numero(fin.get("retroativo_reconhecido")) if fin.get("disponivel") or divergente else None
         retroativo_potencial=_numero(fin.get("retroativo_potencial_apurado")) if fin.get("disponivel") else None
         potencial_comum=_numero(fin.get("retroativo_potencial_vta")) if fin.get("disponivel") else None
     elif pend_itens:
@@ -617,12 +620,16 @@ def montar_resultado_consolidado(
     # nunca como validado; o valor não é alterado nem compensado.
     conferencia = resultado.get("conferencia_economica") or {}
     if conferencia.get("impede_formalizacao"):
-        status = STATUS_PENDENTE
+        status = (STATUS_BASE_INSUFICIENTE if conferencia.get("status") == "NAO_CONFERIVEL"
+                  else STATUS_PENDENTE)
         mensagem_status = (
             (conferencia.get("titulo") or "Conferência econômica pendente.")
             + " " + (conferencia.get("mensagem") or "")
         ).strip()
-    status_conclusivo = status not in (STATUS_PENDENTE,)
+    if status_oficial.get("codigo") == "REVISE" and conferencia.get("quadro_fiscal"):
+        status = "REVISE"
+        mensagem_status = "A apuração tem trava impeditiva. Confira a situação e as parcelas demonstradas."
+    status_conclusivo = status not in (STATUS_PENDENTE, "REVISE") and not conferencia.get("impede_formalizacao")
     if status in _RESSALVA_STATUS_CONFERENCIA:
         ressalvas = _unicos(ressalvas + [_RESSALVA_STATUS_CONFERENCIA[status]])
 

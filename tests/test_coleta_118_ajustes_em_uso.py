@@ -10,6 +10,7 @@ O comportamento numerico no Excel real esta em test_coleta_118_excel_real.py.
 """
 from __future__ import annotations
 
+from _precisao_literal_1243 import conferir
 import io
 import re
 from datetime import date
@@ -212,10 +213,8 @@ def test_geracao_nao_conserta_os_pontos_da_11_8():
 
     # Coleta 12.14: a geracao nao reescreve os pontos da 11.8; so admite os
     # ramos condicionais exatos da candidata em volta da formula homologada.
-    assert [
-        p for p in pontos
-        if gerada[p[0]][p[1]].value != formula_esperada(p[0], p[1], tpl[p[0]][p[1]].value)
-    ] == []
+    for aba, cel in pontos:
+        conferir(aba, cel, gerada[aba][cel].value, formula_esperada(aba, cel, tpl[aba][cel].value))
 
 
 def test_dropdown_pc_pago_segue_so_sim_nao_e_leitura_normaliza_o_acento():

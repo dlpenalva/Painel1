@@ -238,7 +238,9 @@ ESPERADOS = {
     "05_PCs_Bloqueio.xlsx": dict(vta=None, pos=(224.00, None, None)),
     "06_Itens_Bloqueio.xlsx": dict(vta=None),
     "V1_PC011_pago.xlsx": dict(vta=26882.00, retro=1202.00, pos=(0.00, 0.00, 0.00)),
-    "V2_abertura_sem_posicao.xlsx": dict(vta=26882.00, retro=978.00, pos=(224.00, 224.00, 0.00)),
+    # RP-13: sem posição física no corte, o saldo dentro do VTA é estimado; o valor é o mesmo.
+    "V2_abertura_sem_posicao.xlsx": dict(vta=26882.00, retro=978.00, pos=(224.00, 224.00, 0.00),
+                                         preliminar="ESTIMADO"),
     "V3_PC007_ciclo_anterior_nao_pago.xlsx": dict(vta=26882.00, retro=868.00,
                                                   pos=(334.00, 224.00, 110.00)),
     "V4_PC007_nao_pago_PC011_pago.xlsx": dict(vta=26882.00, retro=1092.00, pos=(110.00, 0.00, 110.00)),

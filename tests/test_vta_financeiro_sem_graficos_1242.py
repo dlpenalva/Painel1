@@ -14,6 +14,7 @@ do oráculo ou de conta manual, nunca das fórmulas alteradas.
 """
 from __future__ import annotations
 
+from _precisao_literal_1243 import conferir
 import os
 import re
 import sys
@@ -51,7 +52,9 @@ def test_prova_oficial_le_o_espelho_com_a_prova_homologada(coleta):
     assert m["BV1"].value == MARCADOR and all(m.column_dimensions[c].hidden for c in COLUNAS)
     bd7 = m["BD7"].value
     # Ramo direto do C1 (5ffe929) e prova dos aditivos (12.36) preservados.
-    assert bd7.startswith("=IF($BT$2,IFERROR(AND(ISNUMBER($BT$3),$BT$5=0,")
+    # 12.43 (RP-12): antes dele, só o contrato inteiro com abertura no meio do mês.
+    rp12 = "=IF($CG$2,IFERROR(AND(ISNUMBER($BT$3),$CG$5=0,ROUND($D$20+$B$21-$BT$3,2)=0),FALSE),"
+    assert bd7.startswith(rp12 + "IF($BT$2,IFERROR(AND(ISNUMBER($BT$3),$BT$5=0,")
     # Núcleo 12.35 idêntico, só com as referências da prévia redirecionadas.
     assert "IF($BH$3,$BH$4," + redirecionar(fa._PREFIXO_BD7)[1:] in bd7
     assert "ABS(ROUND($BX$7-$D$20-$B$21,2))<0.005" in bd7  # execução = D20 + B21
@@ -100,7 +103,9 @@ def test_ultimo_vta_formalizado_e_quantidade_elegivel_inalterados(coleta):
     m, ir = coleta["MEMORIA_RESULTADOS"], coleta["itens_Remanesc"]
     assert m["AT2"].value == formula_previa()
     for r in (2, 101, 200):
-        assert (ir[f"BK{r}"].value, ir[f"BL{r}"].value) == formulas_por_item(r)
+        # 12.43: mesma regra, com a quantidade sem arredondamento a 2 casas.
+        for col, anterior in zip(("BK", "BL"), formulas_por_item(r)):
+            conferir("itens_Remanesc", f"{col}{r}", ir[f"{col}{r}"].value, anterior)
     # Prova da quantidade na mudança de preço: fotografia na data do efeito, contagem
     # confirmada ou movimentos informados; célula vazia não vale como zero.
     qtd = formulas_por_item(2)[0]
@@ -148,6 +153,8 @@ CASOS_FIN = {
     "AD_supressao_C4": ("AD_supressao_C4", _confirma_movimentos, "oraculo"),
     "A1_pago_a_maior": ("S2_c4_precluso_intercalado_efeito_parcial", _pago_a_maior_no_ciclo, "fechado"),
 }
+from tests._vta_1243 import vta_conferido
+
 CELULAS = ("B26", "BD2", "BD7", "T49", "D20", "B21", "D35")
 
 
@@ -175,10 +182,11 @@ def _ler(caminho):
     out["espelho"]["BZ8"] = m["BZ8"].value
     out["previa"] = {f"{c}{r}": g[f"{c}{r}"].value for c in "DFHJ" for r in range(60, 66)}
     out["previa"]["G66"] = g["G66"].value
+    situacao = m["CH5"].value
     wb.close()
     try:
         res, _ = processar_coleta_oficial_runtime(Path(caminho).read_bytes())
-        out["py.vta"] = res.get("valor_atualizado_contrato")
+        out["py.vta"] = vta_conferido(res, situacao)
         out["py.res"] = res
     except ValueError as exc:
         out["py.vta"], out["py.res"], out["py.erro"] = None, None, str(exc)
@@ -265,9 +273,15 @@ def test_espelho_reproduz_a_previa_do_financeiro(financeiro, cid):
 
 @excel
 def test_documentos_reproduzem_o_vta_oficial(financeiro):
+    from _seguranca_documental import VtaNaoOficialError, situacao_vta
     from _templates_documentos import gerar_termo_apostila
     for cid in ("C2_S4", "C3_S3_efeito_parcial", "AD_supressao_C4"):
         r = financeiro[(cid, "sem_previa")]
+        if not situacao_vta(r["py.res"])["formaliza"]:
+            # Diferença nas conferências (CONFERIR): valor preliminar não vai ao Termo.
+            with pytest.raises(VtaNaoOficialError):
+                gerar_termo_apostila(r["py.res"])
+            continue
         texto = _texto_docx(gerar_termo_apostila(r["py.res"]))
         assert _brl(r["B26"]) in texto, (cid, _brl(r["B26"]))
 
@@ -318,11 +332,12 @@ def ultimo_vta(tmp_path_factory):
             c = load_workbook(arq, data_only=True)
             m = c["MEMORIA_RESULTADOS"]
             leitura = {a: m[a].value for a in ("AT2", "AT4", "B26", "BD2")}
+            situacao = m["CH5"].value
             leitura["BK2"] = c["itens_Remanesc"]["BK2"].value
             c.close()
             try:
                 res, _ = processar_coleta_oficial_runtime(arq.read_bytes())
-                leitura["py.vta"] = res.get("valor_atualizado_contrato")
+                leitura["py.vta"] = vta_conferido(res, situacao)
             except ValueError:
                 leitura["py.vta"] = None
             saida[(cid, variante)] = leitura

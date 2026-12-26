@@ -9,7 +9,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 
 from _consumo_pagamento_pendente import OPCOES_PENDENCIA
 from _sumario_executivo import gerar_sumario_executivo
-from _templates_documentos import gerar_termo_apostila, gerar_despacho_saneador
+from _templates_documentos import _renderizar_termo_apostila as gerar_termo_apostila, gerar_despacho_saneador
 from test_consumo_pendente_integracao import leitura, _objeto_documental
 from test_templates_documentos import (
     CAMPOS_TERMO, CAMPOS_SANEADOR, _leitura_financeiro,

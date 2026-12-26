@@ -261,8 +261,8 @@ def orientar_parametros(wb):
 
 def alertar_resultados(wb):
     ws = wb["RESULTADOS"]
-    from _conferencias_execucao import FORMULAS_MENSAGENS_RESULTADOS
-    ws["C13"] = formula_alerta_vta(FORMULAS_MENSAGENS_RESULTADOS["C13"])
+    from _conferencias_execucao import FORMULAS_MENSAGENS_1243
+    ws["C13"] = formula_alerta_vta(FORMULAS_MENSAGENS_1243["C13"])
     ws.row_dimensions[13].height = max(ws.row_dimensions[13].height or 0, 56)
     for r in (6, 9):
         ws[f"{'F' if r == 6 else 'G'}{r}"].number_format = PCT
@@ -272,7 +272,10 @@ def alertar_resultados(wb):
 
 
 def formula_alerta_vta(base):
-    return base + '&IF(AND(ISNUMBER(MEMORIA_RESULTADOS!$W$51),IFERROR(ABS(MEMORIA_RESULTADOS!$W$51)>MEMORIA_RESULTADOS!$D$4,FALSE))," VTA: as referências temporais divergem; confira execução e saldo na mesma data antes da formalização. Ver GRAFICOS.","")'
+    # W51 não considera o executado e não pago; com a conferência M:R aprovada
+    # (AL9 = OK), a comparação não se aplica (12.43, PD-4). Também não se aplica ao
+    # cálculo pelo último VTA formalizado, que não usa a decomposição histórica.
+    return base + '&IF(AND(MEMORIA_RESULTADOS!$AL$9<>"OK",MEMORIA_RESULTADOS!$BF$8<>"INCREMENTAL",ISNUMBER(MEMORIA_RESULTADOS!$W$51),IFERROR(ABS(MEMORIA_RESULTADOS!$W$51)>MEMORIA_RESULTADOS!$D$4,FALSE))," VTA: as referências temporais divergem; confira execução e saldo na mesma data antes da formalização. Ver GRAFICOS.","")'
 
 
 def formula_observacao_vta():
