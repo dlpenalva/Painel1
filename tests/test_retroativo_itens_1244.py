@@ -278,6 +278,14 @@ def test_data_de_efeito_contestada_ou_anterior_ao_ciclo_fica_pendente():
     assert _avaliacao(_leitura(**FORMALIZADO, efeitos={"C4": "2026-12-01"}))["situacao"] == ri.PENDENTE
 
 
+def test_coleta_antiga_divergente_fica_pendente_com_o_mesmo_calculo():
+    """Percentual não arredondado na planilha antiga: R$ 6.673,77 gravados, R$ 6.668,80 devidos."""
+    antiga, atual = (_resultado(n)["retroativo_itens"] for n in ("pre11_l1_consumidos", "coleta_11_consumidos"))
+    assert (antiga["situacao"], antiga["valor"], antiga["motivos"]) == (ri.PENDENTE, None, [ri.MOTIVO_DIVERGENTE])
+    assert (atual["situacao"], atual["valor"]) == (ri.VALIDADO, 6668.8)
+    assert antiga["por_ciclo"] == pytest.approx(atual["por_ciclo"], abs=.005)
+
+
 def _documentar(leitura, **vus):
     """Digita preços em historico_VU, como o leitor os marca, e recalcula."""
     dados = {k: v for k, v in leitura.items() if k != CHAVE_OBJETO_PROCESSO}

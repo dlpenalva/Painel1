@@ -404,7 +404,9 @@ _FILTRO_XLS_E_GATES = re.compile(
     r"capacidades\.|resultados_xls|status_resultados|resultados_progressivos|"
     r"referencias_vta|reconciliacao_xls_python|bloqueios|formalizacao|"
     r"politica_entrega|ressalvas|campos_nao_confiaveis|limitacoes|"
-    r"resultado_consolidado|ciclos_precisao_bruta"
+    r"resultado_consolidado|ciclos_precisao_bruta|"
+    # Situação do retroativo de Itens é trava do arquivo; o cálculo (por_ciclo) segue comparado.
+    r"^\.retroativo_itens\.(?!por_ciclo)"
 )
 
 
@@ -416,7 +418,9 @@ def _normalizar(valor):
     if isinstance(valor, dict):
         return {str(k): _normalizar(v) for k, v in valor.items() if str(k) not in _IGNORADAS}
     if isinstance(valor, (list, tuple)):
-        return [_normalizar(v) for v in valor]
+        # A mensagem de pendência do retroativo de Itens descreve o arquivo, não o cálculo.
+        return [_normalizar(v) for v in valor
+                if not (isinstance(v, str) and v.startswith("O retroativo do método Itens está pendente"))]
     if isinstance(valor, float) and math.isnan(valor):
         return None
     if isinstance(valor, (dt.datetime, dt.date, pd.Timestamp)):
