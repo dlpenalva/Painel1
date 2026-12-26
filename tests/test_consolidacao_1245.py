@@ -186,6 +186,52 @@ def test_excel_python_e_documentos_coincidem(tmp_path, parte):
     assert not erros, "\n\n".join(map(str, erros))
 
 
+def _fluxo_real(efeitos, em_apuracao):
+    """Datas decididas pela geração: só o pedido e o efeito são informados, como faz a Calculadora."""
+    dados = _dados(3)
+    dados["contexto_contratual_anterior"] = {"ultimo_ciclo_concedido": f"C{min(em_apuracao) - 1}"}
+    for n, ciclo in enumerate(dados["ciclos"], 1):
+        ciclo.update(percentual_aplicado=.10, ciclo_ja_concedido=n not in em_apuracao, objeto_analise_atual=n in em_apuracao)
+        if n in efeitos:
+            ciclo.update({k: efeitos[n].date() for k in ("data_pedido", "financeiro_inicio", "data_abertura_fisica_exata")})
+    return dados
+
+
+# Efeito tardio pelo fluxo normal, com VTA calculável. A partir do último VTA e pela reconstrução:
+# C3 em 01/04/2026: 115.150 + 460 x 12,10 = 20.000 + 16.500 + 18.150 + 40 x 121 + 460 x 133,10 = 120.716; retroativo 60 x 12,10.
+# C2 em 01/04/2025, que leva C3 a 01/04/2026: 108.000 + 610 x 11 + 490 x 12,10 = 20.000 + 16.500 + 40 x 110 + 120 x 121
+# + 490 x 133,10 = 120.639; retroativo 120 x 11 + 100 x 23,10.
+FLUXO_REAL = {
+    "c3_tardio": ({3: D(2026, 4, 1)}, (3,), D(2026, 1, 1), 115150, (650, 460, 150, 400), {("itens_Consumidos", "AS2"): 40}, 120716, 726),
+    "c2_tardio_desloca_c3": ({2: D(2025, 4, 1), 3: D(2026, 4, 1)}, (2, 3), D(2026, 4, 1), 108000, (610, 490, 160, 390),
+                             {("itens_Consumidos", "AR2"): 40}, 120639, 3630),
+}
+
+
+@nativo
+@pytest.mark.parametrize("nome", list(FLUXO_REAL))
+def test_efeito_tardio_pelo_fluxo_real_tem_vta_pelos_dois_caminhos(tmp_path, nome):
+    from _coleta_oficial import gerar_coleta_oficial_preenchida
+    from tests._excel_com import excel_privado
+    efeitos, apurados, inicio_c3, g8, (q2, q3, consumo_c2, posicao), antes, vta, retro = FLUXO_REAL[nome]
+    origem = tmp_path / "origem.xlsx"
+    origem.write_bytes(gerar_coleta_oficial_preenchida(_fluxo_real(efeitos, apurados)))
+    assert load_workbook(origem, read_only=True)["parametros"]["C5"].value == inicio_c3
+    n, _, d = eq(3, g8, (), {})
+    d.update({("itens_Remanesc", c): q for c, q in (("E2", 800), ("G2", q2), ("I2", q3))})
+    d.update({("itens_Consumidos", c): q for c, q in (("E2", 200), ("G2", 150), ("I2", consumo_c2), ("K2", 100))})
+    d.update({("parametros", f"A{k + 2}"): "Sim" if k in apurados else "Nao" for k in (1, 2, 3)})
+    d.update({("CICLO_EM_EXECUCAO", "C13"): posicao, ("CONTROLE", "G14"): D(2024, 6, 1),
+              ("CONTROLE", "G15"): f"C{min(apurados) - 1}", **antes})
+    d.update({("parametros", c): v for c, v in (("H5", D(2026, 4, 1)),)})  # valor da própria geração
+    casos = {"base": (n, g8, d), "reconstrucao": (n, g8, {**d, ("CONTROLE", "G17"): "Reconstrução histórica"})}
+    with excel_privado() as sessao:
+        _calcular(sessao.app, origem, tmp_path, casos)
+    for caso_ in casos:
+        wb = load_workbook(tmp_path / f"{caso_}.xlsx", data_only=True)
+        assert (wb["RESULTADOS"]["B8"].value, wb["RESULTADOS"]["B9"].value, wb["MEMORIA_RESULTADOS"]["D15"].value) == (O, vta, retro), caso_
+
+
 @pytest.fixture(scope="module")
 def coleta():
     from _coleta_oficial import gerar_coleta_oficial_preenchida

@@ -485,6 +485,15 @@ def test_intervalo_precluso_sem_prova_fica_pendente(dados, trecho):
     assert a["valor"] is None and trecho in a["mensagem"], a["mensagem"]
 
 
+def test_data_base_movel_nao_interrompe_a_sequencia():
+    """RP-7: o efeito de C1 em 01/04/2024 leva o início do ciclo seguinte, precluso, a 01/04/2025."""
+    tardio = {"data_fim": "2024-12-31", "inicio_efeito_financeiro": "2024-04-01"}
+    c2 = dict(data_fim="2026-03-31", inicio_efeito_financeiro=None)
+    assert _precluso(c1=tardio, data_inicio="2025-04-01", **c2)["valor"] == 700
+    a = _precluso(c1=tardio, data_inicio="2025-05-01", **c2)
+    assert a["valor"] is None and "sequência" in a["mensagem"]
+
+
 def test_intervalo_precluso_comprovado():
     assert _precluso()["valor"] == 700 and _precluso(c1={"data_fim": "2024-12-31"})["valor"] == 700
     assert _precluso(qtd=0, qtd_c3=10)["valor"] == 210 and _precluso(qtd=0)["situacao"] == ri.ZERO

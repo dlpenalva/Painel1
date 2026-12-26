@@ -29,6 +29,8 @@ from datetime import date, datetime
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
+from dateutil.relativedelta import relativedelta
+
 VALIDADO = "VALIDADO"
 ZERO = "ZERO_COMPROVADO"
 PENDENTE = "PENDENTE"
@@ -235,6 +237,10 @@ def _exigir_intervalo_precluso(n, cic, corte, com_consumo) -> None:
             continue  # antes do primeiro reajuste em apuração, nada a transportar
         dias = (reg["ini"] - (anterior["fim"] or anterior["ini"])).days if reg["ini"] and anterior["ini"] else None
         continuo = dias == 1 if anterior["fim"] else dias in (365, 366)
+        # RP-7: o ciclo seguinte também pode começar 12 meses depois do efeito tardio do anterior.
+        ef = anterior.get("ef")
+        continuo = continuo or bool(ef and reg["ini"] and anterior["ini"] and ef > anterior["ini"]
+                                    and reg["ini"] == ef + relativedelta(months=12))
         # Tolerância só para o resíduo binário do produto dos fatores.
         coerente = reg["pct"] is not None and reg["fator"] and anterior["fator"] and all(
             abs(f - anterior["fator"] * (1 + reg["pct"])) < Decimal("1e-9") for f in (reg["fator"], reg["fator_gravado"]) if f)
@@ -245,7 +251,7 @@ def _exigir_intervalo_precluso(n, cic, corte, com_consumo) -> None:
 
 
 def _nada_vigora(dados, corte) -> bool:
-    """O reajuste do ciclo só começa depois do corte ou depois do fim do próprio ciclo."""
+    """O reajuste do ciclo só começa depois do corte ou já dentro do ciclo seguinte."""
     return bool(dados["ef"] and (corte and dados["ef"] > corte or dados.get("tudo_antes")))
 
 

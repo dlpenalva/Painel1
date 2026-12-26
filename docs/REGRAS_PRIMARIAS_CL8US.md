@@ -750,9 +750,17 @@ comparados ao centavo. Pendência em qualquer dos lados impede o valor. A repeti
    01/04, com 460 un., R$ 1.386,00; C2 em 01/04 (460) e C3 em 01/07 (430), R$ 1.023,00. AQ:AT e `BJ` medem a mesma
    quantidade: são comparadas, nunca somadas, e a divergência deixa o ciclo pendente. Aditivo posterior à contagem é
    somado uma vez; aditivo do ciclo até a contagem impede a conta, porque pode já estar nela. Não há rateio nem
-   presunção de consumo uniforme. Faltando a posição, pede-se só ela, com data e local. Se o efeito começa depois do
-   fim do próprio ciclo, a abertura desse ciclo não é a quantidade na data do efeito, e o VTA que dependa dela não é
-   validado; o retroativo tem validação própria.
+   presunção de consumo uniforme. Faltando a posição, pede-se só ela, com data e local. Se o efeito alcança o início
+   do ciclo seguinte, a abertura do próprio ciclo não é a quantidade nessa data, e o VTA que dependa dela não é
+   validado; o retroativo tem validação própria. A geração não produz essa situação: pela RP-7, o ciclo seguinte começa
+   12 meses depois do efeito. Ela só surge com datas alteradas à mão em `parametros`, e os dois valores do exemplo são
+   testes de cálculo, não casos de negócio. O intervalo que a RP-7 abre entre as janelas não interrompe a sequência.
+
+8. *Conferência independente em Financeiro e PCs (requisito).* O retroativo segue pelo fator (RP-5). Quando houver
+   informações físicas e financeiras suficientes e comparáveis, o valor pelos preços unitários deve ser conferido à parte.
+   Exemplo: 1.000 un., de R$ 10,06 para R$ 11,07: R$ 1.006,00 pelo fator e R$ 1.010,00 pelos preços. O valor correto depende
+   da forma contratual de remuneração e da composição comprovada do consumo; o remanescente, sozinho, não a comprova, e
+   nenhuma quantidade é deduzida de valor em reais.
 
 Testes: `tests/test_retroativo_itens_1244.py` e `tests/test_consolidacao_1245.py`.
 

@@ -226,8 +226,9 @@ def formulas_memoria() -> dict[int, tuple[str, str]]:
         h, i = f"{_P}$H${j + 2}", f"{_P}$I${j + 2}"
         f[9 + j] = (f"Quantidade de C{j} comprovada na data do efeito",
                     f'=IFERROR(AND(ISNUMBER({h}),ISNUMBER({i}),{h}<={_C}$B$3,{i}<={_C}$B$3,'
-                    # Efeito em ciclo posterior: a abertura do próprio ciclo não é a quantidade nessa data.
-                    f'OR(N({_P}$D${j + 2})=0,{h}<={_P}$D${j + 2}),'
+                    # Efeito que alcança o ciclo seguinte: a abertura do próprio ciclo não é a quantidade nessa data.
+                    # A geração nunca produz isso (o seguinte começa 12 meses depois do efeito, RP-7); só datas alteradas.
+                    f'OR(N({_P}$C${j + 3})=0,{h}<{_P}$C${j + 3}),'
                     f'OR({i}={h},{_C}$G$18="Abertura"),COUNTIFS({_faixa("aditivos", "C")},"C{j}",'
                     f'{_faixa("aditivos", "B")},"<="&MAX({h},{i}))=0),FALSE)')
     f[13] = ("Pergunta sobre a metodologia anterior aplicável",
@@ -720,11 +721,13 @@ def _retroativo_itens(wb) -> None:
         if formula.count(todo) != 1:
             raise ValueError("Consumo do retroativo de Itens fora do formato esperado.")
         # CN70:CN73: 0 = nada informado; 2 = parte do consumo é anterior ao efeito (AQ:AT); 3 = efeito
-        # posterior à data de corte ou ao fim do ciclo, e nada do ciclo está sob o preço novo.
+        # posterior à data de corte ou já dentro do ciclo seguinte, e nada do ciclo está sob o preço novo.
+        # Depois do fim da própria janela, mas antes do ciclo seguinte, o reajuste vigora (acordo sobre ciclo precluso).
+        seguinte = f'AND(N({_P}$C${j + 3})>0,N({_P}$H${j + 2})>=N({_P}$C${j + 3}))' if j < 4 else "FALSE"
         m[f"CM{69 + j}"] = f"CONSUMO_ANTES_DO_EFEITO_C{j}"
         m[f"CN{69 + j}"] = (
             f'=IF(OR($BI${16 + j}=3,AND({_C}$G$17="{MODO}",$B$4="Itens",{_P}$A${j + 2}="Sim",ISNUMBER({_C}$B$3),'
-            f'OR(N({_P}$H${j + 2})>N({_C}$B$3),AND(N({_P}$D${j + 2})>0,N({_P}$H${j + 2})>N({_P}$D${j + 2}))))),3,IF(AND(OR({_C}$G$17="{MODO}",$BI${16 + j}=2),SUM({pre})>0),2,0))')
+            f'OR(N({_P}$H${j + 2})>N({_C}$B$3),{seguinte}))),3,IF(AND(OR({_C}$G$17="{MODO}",$BI${16 + j}=2),SUM({pre})>0),2,0))')
         m[f"CN{69 + j}"].protection = Protection(locked=True)
         modo = f"$CN${69 + j}"
         formula = formula.replace(todo, f"({todo}-IF({modo}=2,SUMPRODUCT({pre},{original}),0))")
@@ -933,9 +936,9 @@ def quantidade_comprovada(wb, j, corte) -> bool:
     efeito, foto = _data(p.cell(j + 2, 8).value), _data(p.cell(j + 2, 9).value)
     if not efeito or not foto or max(efeito, foto) > corte:
         return False
-    fim = _data(p.cell(j + 2, 4).value)
-    if fim and efeito > fim and wb["MEMORIA_RESULTADOS"]["A301"].value == "CONSOLIDACAO_1245":
-        return False  # efeito em ciclo posterior: a abertura do próprio ciclo não é a quantidade nessa data
+    seguinte = _data(p.cell(j + 3, 3).value) if j < 4 else None
+    if seguinte and efeito >= seguinte and wb["MEMORIA_RESULTADOS"]["A301"].value == "CONSOLIDACAO_1245":
+        return False  # efeito já no ciclo seguinte: a abertura do próprio ciclo não é a quantidade nessa data
     if foto != efeito and wb["CONTROLE"]["G18"].value != "Abertura":
         return False
     return not any(str(c or "").upper() == f"C{j}" and _data(b) and _data(b) <= max(efeito, foto)

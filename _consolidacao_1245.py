@@ -304,8 +304,11 @@ def _instalar_ciclo(m, j: int) -> None:
     sit = f"{_P}$G${p}"
     precluso = f'AND(ISNUMBER(SEARCH("PRECLUSO",{sit})),NOT(ISNUMBER(SEARCH("N?O PRECLUSO",{sit}))))'
     repetido = ",".join(f'AND({com_efeito(k)},ISNUMBER(SEARCH("FORMALIZADO",{_P}$G${k + 2})))' for k in anteriores)
-    dias = lambda k: (f"IF(ISNUMBER({_P}$D${k + 1}),{_P}$C${k + 2}-{_P}$D${k + 1}=1,"
-                      f"ABS({_P}$C${k + 2}-{_P}$C${k + 1}-365.5)<1)")
+    # RP-7: o ciclo seguinte também pode começar 12 meses depois do efeito tardio do anterior.
+    dias = lambda k: (f"OR(IF(ISNUMBER({_P}$D${k + 1}),{_P}$C${k + 2}-{_P}$D${k + 1}=1,"
+                      f"ABS({_P}$C${k + 2}-{_P}$C${k + 1}-365.5)<1),"
+                      f"AND(N({_P}$H${k + 1})>N({_P}$C${k + 1}),{_P}$C${k + 2}=EDATE(N({_P}$H${k + 1}),12)))"
+                      )
     continuo = ",".join(
         f"OR({CICLOS[k]}${L_ANT}=1,IFERROR(AND(N({_P}$C${k + 2})>0,N({_P}$C${k + 1})>0,{dias(k)},"
         f"ABS({_P}$F${k + 2}-{_P}$F${k + 1}*(1+{_P}$E${k + 2}))<0.000000001),FALSE))" for k in range(1, j + 1))
@@ -468,6 +471,8 @@ def _um_preco_em_todas_as_abas(wb) -> None:
             continue
         for c, vezes in (("BJ", 1), ("BK", 2)):  # consumo antes e depois do efeito no ciclo vigente
             cel = m[f"{c}{r}"]
+            if cel.value is None and m["BI1"].value is None:
+                continue  # camada 12.36 não instalada: não há fórmula a adaptar
             preco = re.compile(r"ROUND\((INDEX\(historico_VU![^()]*\)),2\)")
             cel.value, trocas = preco.subn(r"\1", str(cel.value))
             if trocas != vezes:

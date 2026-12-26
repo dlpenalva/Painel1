@@ -328,11 +328,8 @@ def test_referencia_por_ciclo_usa_o_vu_canonico(wb, linha, qtd, vu):
 
 def test_historico_vu_e_a_fonte_canonica_do_vu(wb):
     """VU_ATUALIZADO_Cn = ARRED(VU_ORIGINAL x FATOR_ACUMULADO_Cn; 2)."""
-    # 12.26: o produto fica sem arredondar na memória; a duas casas (ou pela regra do contrato) só no histórico.
-    exata = str(wb["MEMORIA_RESULTADOS"]["U302"].value)
-    assert "(itens_Remanesc!C2*historico_VU!$L$3/INDEX(historico_VU!$L$2:$L$6," in exata and "ROUND(" not in exata
     formula = str(wb["historico_VU"]["D2"].value)
-    assert "ROUND(ROUND(MEMORIA_RESULTADOS!$U$302,10)" in formula and "MEMORIA_RESULTADOS!$B$329,2)" in formula
+    assert "ROUND(itens_Remanesc!C2*$L$3/INDEX($L$2:$L$6," in formula
 
 
 def test_metodos_pc_e_financeiro_preservados(wb):
