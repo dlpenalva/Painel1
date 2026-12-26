@@ -278,9 +278,106 @@ def test_data_de_efeito_contestada_ou_anterior_ao_ciclo_fica_pendente():
     assert _avaliacao(_leitura(**FORMALIZADO, efeitos={"C4": "2026-12-01"}))["situacao"] == ri.PENDENTE
 
 
-def test_segunda_conta_so_comprova_quando_a_folga_e_menor_que_o_devido():
-    avaliacao = _avaliacao(_leitura({"C1": .05}, {"C1": 1_000_000}, em_apuracao={"C1"}, vu=0.37))
-    assert avaliacao["valor"] == 18500.0 and not avaliacao["conferido_por_precos"]
+def _documentar(leitura, **vus):
+    """Digita preços em historico_VU, como o leitor os marca, e recalcula."""
+    dados = {k: v for k, v in leitura.items() if k != CHAVE_OBJETO_PROCESSO}
+    reg = dados["historico_vu"]["itens"][0]
+    reg["vu_ciclos"].update(vus)
+    reg["vu_documentados"] = list(vus)
+    dados[CHAVE_OBJETO_PROCESSO] = montar_objeto_processo_reajuste(dados)
+    return dados
+
+
+BAIXO = dict(percentuais={"C1": .05}, consumo={"C1": 1_000_000}, em_apuracao={"C1"}, vu=0.37)
+
+
+def test_preco_baixo_com_grande_quantidade_demonstra_os_dois_valores():
+    """1.000.000 × R$ 0,37 a 5%: R$ 18.500,00 pelo fator, R$ 20.000,00 pelo preço de R$ 0,39."""
+    leitura = _leitura(**BAIXO)
+    avaliacao = _avaliacao(leitura)
+    assert (avaliacao["situacao"], avaliacao["valor"]) == (ri.PENDENTE, None)
+    for trecho in ("R$ 18.500,00", "R$ 20.000,00", "R$ 1.500,00", "R$ 0,3885", "R$ 0,39", "historico_VU"):
+        assert trecho in avaliacao["mensagem"]
+    assert _termo_23(leitura).startswith("2.3. O retroativo do método Itens está pendente")
+
+
+@pytest.mark.parametrize("preco, valor, anexo", [
+    (0.39, 20000.0, "R$ 0,39"), (0.389, 19000.0, "R$ 0,389"), (0.3885, 18500.0, "R$ 0,3885")])
+def test_preco_documentado_decide_e_coincide_com_o_anexo_1(preco, valor, anexo):
+    leitura = _documentar(_leitura(**BAIXO), VU_C1=preco)
+    avaliacao = _avaliacao(leitura)
+    assert (avaliacao["situacao"], avaliacao["valor"]) == (ri.VALIDADO, valor)
+    texto = _termo_23(leitura)
+    assert f"corresponde a R$ {valor:,.0f}".replace(",", ".") + ",00." in texto
+    # Só há explicação quando a precisão muda o valor.
+    assert ("Pelo fator, sem arredondar o preço, seria R$ 18.500,00" in texto) == (valor != 18500.0)
+    termo = "\n".join(p.text for p in Document(io.BytesIO(_renderizar_termo_apostila(leitura))).paragraphs)
+    # O Termo não afirma que a execução pelo fator já contém a diferença de precisão.
+    assert ("não integra o Valor Total Atualizado" in termo) == (valor != 18500.0)
+    assert ("já incorpora R$ 18.500,00" in termo) == (valor != 18500.0)
+    celulas = [c.text for t in Document(io.BytesIO(_renderizar_termo_apostila(leitura))).tables
+               for linha in t.rows for c in linha.cells]
+    assert anexo in celulas and "R$ 0,37" in celulas
+
+
+def test_preco_com_tres_casas_e_ultimo_preco_formalizado():
+    dados = dict(percentuais={"C1": .1, "C2": .1}, consumo={"C1": 10, "C2": 1000}, em_apuracao={"C2"}, vu=0.375)
+    # 0,375 → 0,4125 → 0,45375: sem o preço faturado em C1 e C2, os critérios divergem.
+    assert _avaliacao(_leitura(**dados))["situacao"] == ri.PENDENTE
+    assert _avaliacao(_documentar(_leitura(**dados), VU_C2=0.454))["situacao"] == ri.PENDENTE
+    completo = _avaliacao(_documentar(_leitura(**dados), VU_C1=0.413, VU_C2=0.454))
+    assert completo["valor"] == 41.0  # 1.000 × (0,454 − 0,413)
+    # Preço original com três casas e reajuste exato em três casas: nada a confirmar.
+    exato = _leitura({"C1": .2}, {"C1": 1000}, em_apuracao={"C1"}, vu=0.125)
+    assert _avaliacao(exato)["valor"] == 25.0
+
+
+@pytest.mark.parametrize("preco", [0.45, 0.40, 0.37])
+def test_preco_digitado_errado_e_recusado(preco):
+    """0,3885 vira 0,39 (arredondado) ou 0,38 (cortado); 0,37 negaria o reajuste."""
+    assert _avaliacao(_documentar(_leitura(**BAIXO), VU_C1=preco))["situacao"] == ri.PENDENTE
+    assert _avaliacao(_documentar(_leitura(**BAIXO), VU_C1=0.38))["valor"] == 10000.0
+
+
+def test_folga_do_preco_nao_cresce_com_os_ciclos():
+    dados = dict(percentuais={f"C{n}": .05 for n in range(1, 5)}, consumo={"C4": 1_000_000}, em_apuracao={"C4"},
+                 vu=0.37)
+    assert _avaliacao(_documentar(_leitura(**dados), VU_C3=0.43, VU_C4=0.49))["situacao"] == ri.PENDENTE
+    assert _avaliacao(_documentar(_leitura(**dados), VU_C3=0.43, VU_C4=0.45))["valor"] == 20000.0
+
+
+def test_precluso_antes_do_formalizado_nao_impede_o_preco_documentado():
+    leitura = _leitura({"C1": 0, "C2": .05, "C3": .05}, {"C3": 1_000_000}, em_apuracao={"C1", "C3"}, vu=0.37)
+    assert _avaliacao(_documentar(leitura, VU_C2=0.39, VU_C3=0.41))["valor"] == 20000.0
+
+
+def test_ciclos_conjuntos_com_preco_documentado_preservam_o_efeito():
+    dados = dict(percentuais={"C1": .05, "C2": .05}, em_apuracao={"C1", "C2"}, vu=0.37,
+                 consumo={"C1": 0, "C2": 1_000_000}, antes={"C2": 400_000}, efeitos={"C2": "2025-04-01"})
+    assert _avaliacao(_leitura(**dados))["situacao"] == ri.PENDENTE
+    # 400 mil antes do efeito de C2 devem só C1 (0,39 − 0,37); 600 mil devem os dois (0,41 − 0,37).
+    assert _avaliacao(_documentar(_leitura(**dados), VU_C1=0.39, VU_C2=0.41))["valor"] == 8000 + 24000
+
+
+def test_deducao_com_preco_impreciso_nao_e_validada():
+    ajuste = {"C1": dict(ciclo="C1", tipo="Glosa", tipo_bruto="Dedução definitiva", valor_bruto=1000.0,
+                         valor_vazio=False)}
+    assert _avaliacao(_leitura(**BAIXO, ajustes=ajuste))["situacao"] == ri.PENDENTE
+
+
+def test_leitor_distingue_preco_digitado_de_formula():
+    from _leitor_masterfile_v10 import _ler_historico_vu, _marcar_vu_documentados
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "historico_VU"
+    ws.append(["ITEM", "QTD_C0", "VU_C0", "VU_C1"])
+    ws.append(["I1", 10, "=itens_Remanesc!C2", 0.389])
+    ws.append(["I2", 10, "=itens_Remanesc!C3", "=ROUND(C3*1.05,2)"])
+    historico = _ler_historico_vu(wb)
+    historico["itens"][0]["vu_ciclos"]["VU_C1"] = 0.39  # leitura adaptada de Coleta anterior
+    _marcar_vu_documentados(historico, wb)
+    assert [i.get("vu_documentados") for i in historico["itens"]] == [["VU_C1"], None]
+    assert historico["itens"][0]["vu_ciclos"]["VU_C1"] == 0.389
 
 
 def test_divergencia_com_a_planilha_retira_a_validacao():

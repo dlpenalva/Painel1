@@ -1988,7 +1988,8 @@ def gerar_minuta_apostilamento_docx(adm, res):
         document,
         # Itens: não há pagamento por competência; o retroativo é o validado para o método.
         "2.1. A apuração considera o consumo itemizado declarado, atualizado pelos reajustes em apuração. O "
-        f"retroativo resultante corresponde a {moeda((res.get('retroativo_itens') or {}).get('valor'))}."
+        f"retroativo resultante corresponde a {moeda((res.get('retroativo_itens') or {}).get('valor'))}. "
+        f"{(res.get('retroativo_itens') or {}).get('nota_precisao') or ''}".rstrip()
         if metodo_itens else
         f"2.1. A apuração financeira consolidada indicou valor pago efetivo de {moeda(valor_pago)} e valor teórico calculado de {moeda(valor_teorico)}, resultando em valor retroativo a pagar de {moeda(retroativo)}, conforme Quadro 2."
     )

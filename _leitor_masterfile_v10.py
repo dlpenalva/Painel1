@@ -290,6 +290,22 @@ def _normalizar_modo(valor_bruto: str) -> str:
 # Leitores especificos v10
 # ---------------------------------------------------------------------------
 
+def _marcar_vu_documentados(historico: dict[str, Any], wb_formulas) -> None:
+    """Preço digitado em historico_VU é o documentado; a fórmula só arredonda a duas casas."""
+    if ABA_HISTORICO_VU not in wb_formulas.sheetnames:
+        return
+    ws = wb_formulas[ABA_HISTORICO_VU]
+    mapa = _mapear_colunas_por_cabecalho(ws)
+    for reg in historico.get("itens") or []:
+        valores = {f"VU_C{i}": ws.cell(reg["linha"], mapa[f"vu_c{i}"]).value
+                   for i in range(5) if mapa.get(f"vu_c{i}")}
+        digitados = {c: v for c, v in valores.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+        if digitados:
+            reg["vu_documentados"] = list(digitados)
+            # Vale o digitado, mesmo que a adaptação de Coleta anterior o tenha arredondado na leitura.
+            reg["vu_ciclos"].update(digitados)
+
+
 def _ler_historico_vu(wb) -> dict[str, Any]:
     """Le a aba historico_VU por cabecalho."""
     resultado: dict[str, Any] = {"itens": [], "alertas": [], "ok": False}
@@ -345,6 +361,7 @@ def _ler_historico_vu(wb) -> dict[str, Any]:
 
         resultado["itens"].append({
             "item":            item,
+            "linha":           r,
             "descricao":       ws.cell(r, col_desc).value   if col_desc  else None,
             "vu_original":     vu_orig,
             "vu_ciclos":       vu_ciclos,
@@ -4327,6 +4344,8 @@ def ler_masterfile_v10(
     }
 
     res["historico_vu"] = _ler_historico_vu(wb)
+    if contexto is not None:
+        _marcar_vu_documentados(res["historico_vu"], contexto.workbook_formulas)
     for alerta in res["historico_vu"].get("alertas", []):
         res["avisos"].append(f"historico_VU: {alerta}")
 

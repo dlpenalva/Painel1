@@ -34,6 +34,7 @@ from _sumario_executivo import (
     NAO_HOUVE_PEDIDO,
     NAO_INFORMADO,
     formatar_moeda,
+    formatar_preco_unitario,
     montar_dados_sumario_executivo,
     texto_percentual_fator,
     _num_ou_none,
@@ -1238,7 +1239,7 @@ def montar_historico_vu_documental(dados: dict) -> dict:
         linha = [str(reg.get("item") or "")]
         for c in ciclos:
             valor = vus.get(c)
-            linha.append(formatar_moeda(valor) if valor is not None else "")
+            linha.append(formatar_preco_unitario(valor) if valor is not None else "")
         linhas.append(linha)
     return {"disponivel": True, "cabecalhos": cabecalhos, "linhas": linhas,
             "ciclo_final": hvu.get("ultimo_ciclo")}
@@ -2470,6 +2471,8 @@ def _ta_secao2_consumidos(doc: Document, dados: dict) -> None:
             "corresponde a ")
         _adicionar_run(p, formatar_moeda(retro), negrito=True)
         _adicionar_run(p, ".")
+        if (dados.get("retroativo_itens") or {}).get("nota_precisao"):
+            _adicionar_run(p, " " + dados["retroativo_itens"]["nota_precisao"])
     elif (dados.get("retroativo_itens") or {}).get("mensagem"):
         # Há consumo, mas não há prova suficiente do valor: nunca dizer que não há consumo.
         _adicionar_run(p, dados["retroativo_itens"]["mensagem"])
@@ -2642,6 +2645,16 @@ def _ta_secao3_composicao_vta(doc: Document, dados: dict) -> None:
                 "O retroativo" if dados.get("metodo") == "d"
                 else "O retroativo reconhecido"
             )
+            efeito = (dados.get("retroativo_itens") or {}).get("efeito_precisao")
+            if efeito:
+                # A execução atualizada do Quadro 3 usa o fator: só essa parte já está nela.
+                _adicionar_run(p,
+                    f"Do retroativo de {formatar_moeda(retro)}, a execução atualizada da composição do "
+                    f"Quadro 3 já incorpora {formatar_moeda(retro - efeito)}, calculados pelo fator, que não são "
+                    f"somados novamente. A diferença de {formatar_moeda(efeito)} decorre da precisão do preço "
+                    "unitário e não integra o Valor Total Atualizado do Contrato.")
+                doc.add_paragraph()
+                return
             _adicionar_run(p,
                 f"{rotulo_retro} de {formatar_moeda(retro)} já está "
                 "incorporado ao valor da execução atualizada considerado na "

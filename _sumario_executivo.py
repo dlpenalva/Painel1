@@ -1147,6 +1147,15 @@ def formatar_moeda(valor: Any) -> str:
     return f"R$ {texto}"
 
 
+def formatar_preco_unitario(valor: Any) -> str:
+    """Preço unitário com as casas informadas (no mínimo duas); R$ 0,389 não vira R$ 0,39."""
+    numero = _num_ou_none(valor)
+    if numero is None:
+        return NAO_INFORMADO
+    inteiro, _, fracao = f"{numero:,.8f}".partition(".")
+    return f"R$ {inteiro.replace(',', '.')},{fracao.rstrip('0').ljust(2, '0')}"
+
+
 def formatar_percentual(valor: Any, casas: int = 4) -> str:
     """Percentual a partir do decimal canonico (0.0745 -> '7,4500%')."""
     numero = _num_ou_none(valor)
@@ -1942,7 +1951,7 @@ def _bloco_itens(historia, dados, estilos) -> None:
         for n, ciclo in enumerate(ciclos_tabela):
             vu = vus.get(ciclo)
             if vu is not None:
-                celulas.append(formatar_moeda(vu))
+                celulas.append(formatar_preco_unitario(vu))
             elif primeiro_vu is None or n < primeiro_vu:
                 celulas.append("—")           # item ainda nao existia
             else:
