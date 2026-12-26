@@ -83,6 +83,9 @@ RAMOS: dict[tuple[str, str], tuple[str, str]] = {
 
 def sem_ramo(aba: str, celula: str, formula):
     """Retira só o ramo exato da célula; qualquer outra mudança continua aparecendo."""
+    if (aba, celula) == ("MEMORIA_RESULTADOS", "W52") and isinstance(formula, str):
+        from tests._camada_1244 import sem_arredondamento_w52
+        formula = sem_arredondamento_w52(formula)
     ramo, antes = RAMOS.get((aba, celula), ("", ""))
     if ramo and isinstance(formula, str) and formula.startswith(antes + ramo) and formula.endswith(")"):
         return antes + formula[len(antes + ramo):-1]

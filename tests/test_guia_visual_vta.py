@@ -103,8 +103,9 @@ def test_guia_sem_comentarios_e_mensagens_idempotentes(wb):
     from _conferencias_execucao import PREFIXO_ALERTA_C13
     from tests._extensoes_coleta_1214 import c13_corte_mensal
     from tests._extensoes_coleta_1214 import situacao_1243
+    from tests._camada_1244 import com_continuidade  # 12.44: envoltório externo exato
     assert anterior==(situacao_1243("C13",c13_corte_mensal(PREFIXO_ALERTA_C13+formula_alerta_vta(FORMULAS_MENSAGENS_1243["C13"])[1:])),
-                      formula_data_neutra(f"=IF({cond},{novo},{formula_observacao_vta()[1:]})"))
+                      com_continuidade("D20",formula_data_neutra(f"=IF({cond},{novo},{formula_observacao_vta()[1:]})")))
 
 
 def test_terminologia_conferencia_preserva_chaves_e_formulas(wb):

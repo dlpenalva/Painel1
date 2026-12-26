@@ -372,7 +372,7 @@ def test_formatacao_condicional_executiva_sobrevive_a_geracao():
         for faixa, formula in regras:
             assert "!" not in formula, f"{faixa}: {formula}"
     # 12.43: a Coleta gerada acrescenta só as cores de CONFERE/DIVERGÊNCIA dos quadros.
-    quadros = ["G106", "G108", "G96"]
+    quadros = ["G106", "G108", "G96", "B18:G19", "B20:G20"]  # 12.44: ajuste histórico na composição
     assert sorted(_faixas(_template()[ABA_RESULTADOS]) + quadros) == _faixas(_gerado()[ABA_RESULTADOS])
     # Regras sobrepostas (bordas x ambar) so convivem sem "parar se verdadeiro".
     for ws in (_template()[ABA_RESULTADOS], _gerado()[ABA_RESULTADOS]):
