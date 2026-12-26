@@ -209,7 +209,7 @@ CEN_REGRA1 = {
                                   O, 125193, "OK", "CONFERIDO", 2 * 1210 + 2541),
     # Abertura intermediária 0,002 maior: R$ 0,03 cabe no arredondamento, mas a quantidade não confere.
     "R_c3c4_abertura_intermediaria": (*(lambda x: (x[0], x[1], {**x[2], **_CONJ, ("itens_Remanesc", "I2"): 500.002}))(
-        eq(4, 115150, (1, 2, 3, 4))), PR, 125193.03, "OK", "DIVERGÊNCIA IDENTIFICADA", None),
+        eq(4, 115150, (1, 2, 3, 4))), PR, 125193.03, "OK", "DIVERGÊNCIA IDENTIFICADA", 2 * 1210 + 2541),
 }
 # Financeiro com todos os ciclos pagos ao preço da época: 1.200 + 3.960 + 2.772 + 2.772 (C3 ao preço de C2) + 762,30.
 # O fator cheio daria R$ 0,88 a mais que os preços a centavos: diferença demonstrada, não divergência.
