@@ -22,7 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     # Duração observada 20-29 min; 30 cancelava a etapa sentinela sem falha
     # (CI 494, duas vezes a 98%). Margem de ambiente, mesma cobertura.
-    timeout-minutes: 45
+    # 12.44: observado 32-43 min; 45 cancelou a sentinela a 88%, sem falha.
+    timeout-minutes: 60
 
     steps:
       - name: Obter repositorio

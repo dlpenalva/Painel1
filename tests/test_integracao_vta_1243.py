@@ -351,7 +351,7 @@ def test_excel_python_e_web_dizem_a_mesma_situacao(tmp_path, nome):
         from _templates_documentos import gerar_termo_apostila
         quadro = next(t for t in Document(BytesIO(gerar_termo_apostila(resultado))).tables
                       if t.rows[-1].cells[0].text.startswith("Total (A + B"))
-        numeros = [float(re.sub(r"[^0-9,-]", "", linha.cells[2].text).replace(",", ".")) for linha in quadro.rows[1:]]
+        numeros = [float(re.sub(r"[^0-9,-]", "", linha.cells[2].text.replace("−", "-")).replace(",", ".")) for linha in quadro.rows[1:]]
         assert round(sum(numeros[:-1]), 2) == numeros[-1] == valor
 
 
