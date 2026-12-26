@@ -35,10 +35,12 @@ def _abrir(gerada):
 
 # --------------------------------------------------------------- três situações
 def test_b8_c14_b20_e_d27_leem_a_mesma_situacao(gerada):
+    from tests._camada_1244 import sem_continuidade
     wb = _abrir(gerada)
     rs, m = wb["RESULTADOS"], wb["MEMORIA_RESULTADOS"]
     for celula in ("B8", "C14", "B20", "D27"):
-        assert rs[celula].value.startswith('=IF(MEMORIA_RESULTADOS!$CH$5="OFICIAL",'), celula
+        # 12.44: com ajuste histórico na composição, B20 mostra a parcela própria (camada exata).
+        assert sem_continuidade(celula, rs[celula].value).startswith('=IF(MEMORIA_RESULTADOS!$CH$5="OFICIAL",'), celula
     assert all(nome in rs["B8"].value for nome in (OFICIAL, PRELIMINAR, INDISPONIVEL))
     # CONFERIR, ESTIMADO e PENDENTE não constam da lista que valida.
     assert not re.search("CONFERIR|ESTIMADO|PENDENTE DE", m["CH5"].value)
@@ -189,6 +191,9 @@ def _c4_incremental(*, historico=None, **celulas):
                 None if historico is None else historico if r == 49 else 0)
     for k in range(1, 5):
         ir.cell(2, 2 * k + 3).value = None if historico is None else (8800 if k < 4 else 2400)
+    # 12.44: há reajuste anterior formalizado (C1). Nada foi consumido antes do efeito, então o
+    # contrato inteiro x 1,25 é legítimo: o remanescente de C1 demonstra isso. Só entradas.
+    c["G11"], ir["E2"] = "Não", 8800
     wb["CICLO_EM_EXECUCAO"]["C13"] = 2300
     for nome, conteudo in celulas.items():
         aba, celula = nome.split("__")
@@ -204,7 +209,8 @@ def _c4_por_ciclo(metodo, *, historico, vigente, c3=1600, **celulas):
     VTA = 1.080.000,00 + 15.000,00 = 780.000,00 + 315.000,00 = 1.095.000,00.
     ``vigente`` é a quantidade consumida em C4, já contida nas 2.400.
     """
-    wb = _c4_incremental(CONTROLE__B1=metodo, CONTROLE__G8=1080000, itens_Remanesc__K2=2400)
+    wb = _c4_incremental(CONTROLE__B1=metodo, CONTROLE__G8=1080000, itens_Remanesc__K2=2400,
+                         itens_Remanesc__E2=8000)  # 800 consumidas em C0 (12.44)
     if historico:
         for coluna, saldo in zip("EGI", (8000, 6000, 4000)):
             wb["itens_Remanesc"][f"{coluna}2"] = saldo

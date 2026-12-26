@@ -95,9 +95,12 @@ def test_aditivos_alerta_nxxx_com_mais_de_uma_inclusao(wb_template):
 
 
 def test_geracao_entrega_o_template_sem_reescrita(wb_template, wb_coleta_117):
-    assert _formulas_historico(wb_coleta_117["historico_VU"]) == (
-        _formulas_historico(wb_template["historico_VU"])
-    )
+    # 12.44: única diferença admitida, o envoltório exato do VU anterior formalizado.
+    from tests._camada_1244 import historico_vu
+    assert _formulas_historico(wb_coleta_117["historico_VU"]) == {
+        celula: historico_vu(celula[0], int(celula[1:]), formula)
+        for celula, formula in _formulas_historico(wb_template["historico_VU"]).items()
+    }
 
 
 def test_migracao_runtime_converte_a_forma_11_6_e_e_idempotente():

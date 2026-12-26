@@ -324,6 +324,9 @@ def test_aditivos_item_mostra_orientacao_de_novo_item():
 def test_aditivos_dropdowns_e_demais_validacoes_preservados():
     for wb in (_template(), _gerado()):
         dvs = _validacoes(wb["aditivos"])
+        if "GRAFICOS" in wb.sheetnames:  # 12.44: já incluído no último VTA formalizado?
+            incluido = dvs.pop("Q2:Q200")
+            assert (incluido.type, incluido.formula1) == ("list", '"Sim,Não"')
         assert set(dvs) == {"H2:H200 M2:M200", "D2:D200", "A2:A200", "E2:E200", "G2:G200"}
         assert (dvs["H2:H200 M2:M200"].type, dvs["H2:H200 M2:M200"].formula1) == (
             "list", '"Sim,Nao"')
@@ -625,7 +628,9 @@ def test_controle_1211_preserva_aviso_e_campos_principais():
     assert novo["D5"].value == "HISTÓRICO DO VALOR CONTRATUAL (OPCIONAL)"
     assert novo["A20"].value is None  # 12.43: linha vazia entre as duas tabelas
     assert novo["A21"].value == antigo["D5"].value
-    assert {"D5:H5", "G7:H7", "G8:H8", "G9:H9", "D10:H12", "A42:H50"} <= {
+    assert {"D5:H5", "G7:H7", "G8:H8", "G9:H9", "A42:H50",
+            # 12.44: a ajuda D10:H12 deu lugar a ajuda, pergunta, resposta e orientação.
+            "D10:H10", "D11:F11", "G11:H11", "D12:H12"} <= {
         str(m) for m in novo.merged_cells.ranges}
     assert all(not novo[c].protection.locked for c in ("G7", "G8", "G9"))
     assert all(not novo.row_dimensions[n].hidden for n in range(20, 51))

@@ -119,8 +119,15 @@ def test_f1_formulas_e_dropdown_na_coleta_gerada(coleta_branca, template):
         z, am, ag, aa = (f"${c}{linha}" for c in ("Z", "AM", "AG", "AA"))
         misto = f'OR({z}="Pago + outros + pendência",{z}="Pago + glosa + pendência")'
         novo = f'OR({z}="Pago + pendência",{misto})'
-        for col in ("Y", "AD", "AE", "AF"):
+        from tests._camada_1244 import sem_preco_comprovado  # 12.44: ramo do preço comprovado (BQ)
+        assert sem_preco_comprovado(f"Y{linha}", ws_g[f"Y{linha}"].value) == ws_t[f"Y{linha}"].value
+        for col in ("AE", "AF"):
             assert ws_g[f"{col}{linha}"].value == ws_t[f"{col}{linha}"].value
+        # 12.44: AD parte do ultimo preco formalizado (fator de todos os ciclos em
+        # apuracao), nos dois modos: retroativo = tudo o que e devido e nao foi pago.
+        d, e = f"parametros!$D{linha + 9}", f"parametros!$E{linha + 9}"
+        assert ws_g[f"AD{linha}"].value == (
+            f'=IF(AND(ISNUMBER({d}),ISNUMBER({e})),{e},"")')
         ab_t, ac_t, ag_t = (ws_t[f"{c}{linha}"].value for c in ("AB", "AC", "AG"))
         # R7 (12.37): a Coleta gerada aplica a migracao de rotulos de deducao
         # (aceita os rotulos novos e os anteriores); a expectativa e a mesma

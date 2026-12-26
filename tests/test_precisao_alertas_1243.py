@@ -117,7 +117,7 @@ def test_itens_remanesc_protegida_com_entradas_livres(coleta):
 def test_coleta_nao_depende_de_sistema_externo(coleta):
     """PD-2: sem campo, atalho, orientação ou fórmula de saldo externo."""
     ws = coleta["itens_Remanesc"]
-    assert ws.max_column == 68 and not any(c.hyperlink for linha in ws.iter_rows() for c in linha)
+    assert ws.max_column == 70 and not any(c.hyperlink for linha in ws.iter_rows() for c in linha)
     termo = re.compile(r"\bSAP\b|outro sistema|SALDO FINANCEIRO INFORMADO", re.I)
     for aba in coleta.worksheets:
         textos = [c.value for linha in aba.iter_rows() for c in linha if isinstance(c.value, str)]

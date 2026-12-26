@@ -163,6 +163,11 @@ def test_formulas_da_coleta_gerada():
     assert 'MEMORIA_RESULTADOS!$CH$19="DIFERENCA")' in d["B3"].value
     assert w["RESULTADOS"]["D32"].value.endswith("&MEMORIA_RESULTADOS!$CH$20")
     assert w["RESULTADOS"]["C13"].value.startswith("=MEMORIA_RESULTADOS!$CH$22&(")
-    assert "NÃO inclui o reajuste que está em apuração" in w["CONTROLE"]["D15"].value
+    # 12.44: G15 pergunta até qual ciclo o VTA já incorpora; a exclusão do ciclo em apuração segue
+    # escrita na orientação da própria resposta.
+    c = w["CONTROLE"]
+    assert c["D15"].value == "Até qual ciclo o último VTA formalizado já incorpora os reajustes concedidos?"
+    dv = next(v for v in c.data_validations.dataValidation if "G15" in v.sqref)
+    assert "Não informe o ciclo em apuração" in dv.prompt
     for celula in [m[f"CH{r}"] for r in range(14, 23)] + [d["B3"]] + [d[f"E{r}"] for r in range(74, 78)]:
         assert len(celula.value) <= 8192 and celula.value.count("(") == celula.value.count(")"), celula.coordinate

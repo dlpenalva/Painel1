@@ -535,6 +535,9 @@ def adaptar_coleta_reajuste_para_documentos(
     if incremental and valor_total is not None:
         df_composicao=pd.DataFrame([
             {"Componente":"Último VTA formalizado","Valor":previa["base"]},
+            # 12.44: só a redução adotada integra a composição, com sinal negativo.
+            *([{"Componente":"Redução decorrente da adequação metodológica","Valor":-previa["ajuste"]}]
+              if previa.get("ajuste") else []),
             {"Componente":"Impacto elegível do reajuste","Valor":previa["impacto"]},
             {"Componente":"Movimentos líquidos adicionais","Valor":previa["movimentos"]},
             {"Componente":"Valor Total Atualizado do Contrato","Valor":valor_total}])
@@ -549,6 +552,13 @@ def adaptar_coleta_reajuste_para_documentos(
             {"Indicador": "Valor Total Atualizado do Contrato", "Valor": valor_total},
         ]
     )
+
+    # 12.44: variação contada do último valor formalizado, também na reconstrução histórica.
+    historico_formal = ((leitura or {}).get("controle") or {}).get("historico_valor_contratual") or {}
+    valor_formalizado = previa.get("base") if incremental else (
+        historico_formal["valor_formalizado_anterior"] if historico_formal.get("origem") == "informado" else valor_original)
+    variacao_liquida = (round(valor_total - valor_formalizado, 2)
+                        if valor_total is not None and valor_formalizado is not None else None)
 
     resultado_documental = {
         "ok": True,
@@ -569,10 +579,12 @@ def adaptar_coleta_reajuste_para_documentos(
         "quantidade_ciclos": len(ciclos_rows),
         "valor_original_contrato": valor_original,
         "contexto_contratual_anterior": {},
-        "valor_formalizado_anterior": previa.get("base") if incremental else valor_original,
-        "impacto_analise_atual": (previa.get("impacto") if incremental and valor_total is not None else
-            valor_total - valor_original if not incremental and valor_total is not None and valor_original is not None else None
-        ),
+        "valor_formalizado_anterior": valor_formalizado,
+        # Impacto do reajuste só existe separado na modalidade do último VTA; na
+        # reconstrução histórica o que se conhece é a variação total.
+        "impacto_analise_atual": (previa.get("impacto") if valor_total is not None else None) if incremental else variacao_liquida,
+        "variacao_liquida_ultimo_formalizado": variacao_liquida,
+        "ajuste_historico": previa.get("ajuste_historico") if incremental else None,
         "valor_pago_efetivo": pago_total,
         "total_pago_faturado": pago_total,
         "valor_teorico_calculado": devido_total,

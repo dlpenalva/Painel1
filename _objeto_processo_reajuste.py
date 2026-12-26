@@ -858,6 +858,22 @@ def _montar_memoria_por_ciclo(
     consumidos_falha_completude = (
         consumidos_falha_completude or ajustes_invalidos
     )
+    # 12.44: o consumo já está ao último preço formalizado; o retroativo reúne todos os
+    # ciclos em apuração. Coletas anteriores à 12.25 seguem a regra com que foram geradas.
+    from _continuidade_1244 import retroativo_ao_vu_formalizado
+    for nome in _CICLOS_AJUSTE if leitura.get("continuidade_1244") else ():
+        bloco, fator = ciclos[nome]["retroativo"]["consumidos"], ciclos[nome]["fator_acumulado"]
+        novo = _fator_da_apuracao(nome, por_ciclo)
+        if (not bloco["evidencias"] or not fator or not novo or abs(fator / novo - 1) < 1e-9
+                or (ajustes_execucao.get(nome) or {}).get("status") == "AJUSTE APLICADO"):
+            continue
+        base, atualizado = bloco["base_original"], bloco["valor_atualizado"]
+        bloco["retroativo"] = (round(base * (fator - fator / novo), 2)
+                               if abs(atualizado - base * fator) <= .01 * bloco["evidencias"]
+                               else round(atualizado - atualizado / novo, 2))
+        comprovado = retroativo_ao_vu_formalizado(leitura, nome, novo)
+        if comprovado is not None:
+            bloco["retroativo"] = comprovado
 
     fotos_escolhidas: dict[tuple[str, str], dict[str, Any]] = {}
     for foto in (leitura.get("execucao_saldo") or {}).get("fotografias_ciclo") or []:
@@ -1065,6 +1081,7 @@ def _montar_memoria_por_ciclo(
         original_consumidos = 0.0
         quantidade_consumidos = 0.0
         itens_saldo_consumidos = 0
+        saldos_consumidos = []
         tem_item_real = False
         falha_remanescente = False
         for item in (leitura.get("itens_consumidos_v10") or {}).get("itens") or []:
@@ -1084,14 +1101,18 @@ def _montar_memoria_por_ciclo(
             diferenca = qtd_contratada - qtd_total
             original_consumidos += max(diferenca, 0.0) * vu_original
             quantidade_consumidos += max(diferenca, 0.0)
+            saldos_consumidos.append((item["item"], max(diferenca, 0.0)))
             itens_saldo_consumidos += 1
         if falha_remanescente:
             remanescente_consumidos = "FALHA"
         elif tem_item_real:
             original_consumidos = round(original_consumidos, 2)
+            # 12.44: com preço comprovado (BQ), o saldo usa o preço vigente que parte dele.
+            from _continuidade_1244 import saldo_ao_vu_vigente
+            comprovado = saldo_ao_vu_vigente(leitura, saldos_consumidos)
             remanescente_consumidos = (
                 original_consumidos,
-                round(original_consumidos * fator_vigente_consumidos, 2),
+                round(original_consumidos * fator_vigente_consumidos, 2) if comprovado is None else comprovado,
             )
     # 12.14: posição de CICLO_EM_EXECUCAO comprovada e coincidente item a item
     # com o consumo declarado passa a ser o saldo oficial do método (espelho de
@@ -1422,6 +1443,22 @@ def _fator_novo_do_ciclo(
     return fator if fator else None
 
 
+def _fator_da_apuracao(nome: str, por_ciclo: dict[str, Any]) -> float | None:
+    """Produto dos reajustes marcados para apuração até o ciclo (parametros!E11:E15).
+
+    None quando a Coleta não diz quais ciclos estão em apuração.
+    """
+    fator, marcado = 1.0, False
+    for numero in range(1, 5):
+        reg = por_ciclo.get(f"C{numero}") or {}
+        sim = str(reg.get("computar_nesta_apuracao") or "").strip().lower() in {"sim", "s", "true", "1", "yes"}
+        marcado = marcado or sim
+        percentual = _f_none(reg.get("percentual_reajuste"))
+        if sim and numero <= int(nome[1]) and percentual is not None:
+            fator *= 1.0 + percentual
+    return round(fator, 12) if marcado else None
+
+
 def _aplicar_ajustes_execucao_consumidos(
     leitura: dict[str, Any],
     ciclos: dict[str, dict[str, Any]],
@@ -1484,6 +1521,9 @@ def _aplicar_ajustes_execucao_consumidos(
     for nome in _CICLOS_AJUSTE:
         bloco = ciclos[nome]["retroativo"]["consumidos"]
         fator_novo = _fator_novo_do_ciclo(nome, por_ciclo_param)
+        if fator_novo and leitura.get("continuidade_1244"):
+            # Vários ciclos em apuração sobre o último preço formalizado (itens_Consumidos!AD).
+            fator_novo = _fator_da_apuracao(nome, por_ciclo_param) or fator_novo
         fator_acumulado = ciclos[nome].get("fator_acumulado")
         # Zero apurado COM evidencia e um valor calculado legitimo; ausencia
         # de evidencia e ausencia de base, nao zero.
@@ -1497,6 +1537,11 @@ def _aplicar_ajustes_execucao_consumidos(
             valor_calculado = round(
                 bloco["base_original"] * fator_acumulado / fator_novo, 2
             )
+            # 12.44: preço comprovado do instrumento (BQ) prevalece, como em itens_Consumidos!Y.
+            from _continuidade_1244 import consumo_ao_vu_formalizado
+            comprovado = consumo_ao_vu_formalizado(leitura, nome)
+            if comprovado is not None:
+                valor_calculado = round(float(comprovado), 2)
         # O "fator" publicado e o do reajuste NOVO do ciclo: e ele, e nao o
         # acumulado, que incide sobre o valor pago.
         fator = fator_novo

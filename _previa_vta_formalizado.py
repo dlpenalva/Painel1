@@ -1,8 +1,8 @@
 """Cálculo pelo último VTA formalizado. Só `_conferencia_incremental_1243` o torna oficial.
 
-Cobertura: ciclo único vigente C1–C4, base formalizada e elegibilidade
-confirmadas; fotografia na data do efeito, ausência de movimentos confirmada
-ou quantidade elegível comprovada por item. Alterações contratuais não
+Cobertura: ciclo vigente C1–C4, sozinho ou com ciclos anteriores ainda não
+formalizados (12.44); base e elegibilidade confirmadas; fotografia na data do efeito,
+ausência de movimentos confirmada ou quantidade elegível comprovada por item. Alterações contratuais não
 incluídas na base entram por valor líquido explicitamente comprovado. Excel e Python conferem
 a mesma base; histórico já formalizado não é somado outra vez.
 """
@@ -26,7 +26,8 @@ ROTULO = "VTA A PARTIR DO ÚLTIMO VALOR OFICIAL — OPCIONAL (COMECE PELA LINHA 
 # inclusive nas travas E1-E7. Cada opcao e explicada na mensagem de entrada.
 ROTULOS_PREVIA = {
     14: "Data do último valor oficial do contrato (último termo ou apostila)",
-    15: "Esse valor oficial inclui os reajustes já formalizados e NÃO inclui o reajuste que está em apuração?",
+    # 12.44: a mesma célula passa a dizer ATÉ QUAL ciclo a base já foi reajustada.
+    15: "Até qual ciclo o último VTA formalizado já incorpora os reajustes concedidos?",
     16: "Você conferiu os itens que entram no reajuste e os acréscimos/supressões, sem contar nada duas vezes?",
     17: "COMECE AQUI: como calcular o VTA? Na dúvida, mantenha \"Reconstrução histórica\" e ignore as outras perguntas deste quadro.",
     18: "A contagem dos itens é de outra data que não o início do reajuste? Qual usar?",
@@ -34,7 +35,7 @@ ROTULOS_PREVIA = {
 }
 PROMPTS_PREVIA = {
     "G14": ("Último valor oficial", "Data do último termo aditivo ou apostila que fixou o valor do contrato."),
-    "G15": ("Valor oficial completo?", "Sim: tem todos os reajustes anteriores e não tem o que está em apuração. Não: falta algum reajuste ou o atual já está incluído; o cálculo fica bloqueado, para não contar o reajuste duas vezes."),
+    "G15": ("Último ciclo incorporado", "Veja no instrumento o último ciclo já somado ao valor informado, mesmo que assinado depois. Ciclo precluso não muda a resposta. Nenhum: só o valor original e aditivos. Não informe o ciclo em apuração."),
     "G16": ("Conferência feita?", "Sim: você conferiu quais itens entram no reajuste e os acréscimos/supressões, sem contar nada duas vezes. Não: o cálculo fica bloqueado."),
     "G17": ("Como calcular o VTA", "Reconstrução histórica (padrão): o Cl8us refaz a conta desde o início do contrato. Último VTA formalizado: parte do último valor oficial e soma só o reajuste novo."),
     "G18": ("Qual contagem usar", "Abertura: contagem do início do ciclo, nada mudou até o reajuste. Atual: contagem atual, nada mudou desde o reajuste. Movimentos: use a contagem e informe consumo/alterações em itens_Remanesc BM:BN. Não: nenhuma (bloqueia)."),
@@ -107,10 +108,12 @@ def formula_previa():
         f'{c}$G$17="{MODO}"',
         f'{c}$G$7="Sim"', f'ISNUMBER({c}$G$8)', f'{c}$G$8>0',
         f'{c}$G$9<>""', f'ISNUMBER({c}$G$14)',
-        f'{c}$G$15="Sim"', f'{c}$G$16="Sim"',
+        'MEMORIA_RESULTADOS!$CN$4=TRUE', f'{c}$G$16="Sim"',
         f'ISNUMBER({c}$B$3)', f'ISNUMBER({efeito})',
-        f'{c}$G$14<={efeito}', f'{efeito}<={c}$B$3',
-        'COUNTIF(parametros!$A$2:$A$6,"Sim")=1', f'{alvo}="Sim"',
+        # Instrumento posterior ao efeito só é aceito com o ciclo incorporado declarado em G15.
+        f'OR({c}$G$14<=INDEX(parametros!$H$1:$H$6,MEMORIA_RESULTADOS!$CN$2+2),'
+        f'AND(ISNUMBER(MEMORIA_RESULTADOS!$CN$3),{c}$G$14<={c}$B$3))', f'{efeito}<={c}$B$3',
+        'MEMORIA_RESULTADOS!$CN$6=TRUE', f'{alvo}="Sim"',
         f'OR(AND({aditivos}=0,{c}$G$19="",MEMORIA_RESULTADOS!$B$24="",N(MEMORIA_RESULTADOS!$N$263)=0),ISNUMBER({c}$G$19))',
         'MEMORIA_RESULTADOS!$B$25=""',
         f'{n}>0', f'{validos}={n}',
@@ -121,7 +124,8 @@ def formula_previa():
         *[f'IF({row}>={r},IFERROR(AND(ISNUMBER(parametros!$E${r}),ABS(parametros!$E${r}-ROUND(parametros!$E${r},4))<0.0000000001),FALSE),TRUE)'
           for r in range(3,7)],
     ]
-    total=f'ROUND(ROUND({c}$G$8,2)+SUM({impactos})+ROUND(N({c}$G$19),2),2)'
+    total=(f'ROUND(ROUND({c}$G$8,2)-MEMORIA_RESULTADOS!$CN$21+N(MEMORIA_RESULTADOS!$CN$5)'
+           f'+SUM({impactos})+ROUND(N({c}$G$19),2),2)')
     return '=IFERROR(IF(AND('+','.join(gates)+f'),IF({total}>=0,{total},""),""),"")'
 
 
@@ -155,7 +159,7 @@ def aplicar_previa_base_formalizada(wb):
         c.fill = PatternFill("solid",fgColor="FFF2CC")
         c.alignment = Alignment(wrap_text=True,vertical="center")
     ws.row_dimensions[17].height = max(ws.row_dimensions[17].height or 0,30)
-    for formula, refs in ((f'"{HISTORICO},{MODO}"',("G17",)),('"Sim,Não"',("G15",)),('"Sim,Não"',("G16",))):
+    for formula, refs in ((f'"{HISTORICO},{MODO}"',("G17",)),('"Nenhum,C1,C2,C3,C4"',("G15",)),('"Sim,Não"',("G16",))):
         dv = DataValidation(type="list", formula1=formula,allow_blank=True,
                             showErrorMessage=True,errorStyle="stop")
         dv.showInputMessage = True
@@ -307,7 +311,12 @@ def ler_previa_base_formalizada(wb):
         return indisponivel("Ciclo vigente ausente ou fora do escopo.")
     n=int(ciclo[1])
     p=wb["parametros"]
-    if p.cell(n+2,1).value!="Sim" or sum(p.cell(r,1).value=="Sim" for r in range(2,7))!=1:
+    import _continuidade_1244 as ct
+    continuidade=integrado and ct.tem_continuidade(wb)
+    computados=[r-2 for r in range(2,7) if p.cell(r,1).value=="Sim"]
+    if n not in computados or max(computados)>n or min(computados)<1:
+        return indisponivel("O ciclo vigente precisa estar em apuração, sem ciclos posteriores a ele.")
+    if len(computados)>1 and not continuidade:
         return indisponivel("A prévia exige somente o ciclo vigente em apuração.")
     if c["G7"].value!="Sim" or not c["G9"].value or not isinstance(c["G8"].value,(int,float)) or isinstance(c["G8"].value,bool):
         return indisponivel("Último VTA ou instrumento não identificado.")
@@ -392,13 +401,35 @@ def ler_previa_base_formalizada(wb):
             old=new=0
         if not all(isinstance(v,(int,float)) and not isinstance(v,bool) for v in (old,new)):
             return indisponivel("Preço histórico não calculado.")
-        parcelas.append(dict(item=item,quantidade=q,vu_anterior=old,vu_novo=new))
+        parcelas.append(dict(item=item,ciclo=ciclo,quantidade=q,vu_anterior=old,vu_novo=new))
+    # 12.44: ciclos anteriores em apuração usam a abertura do próprio ciclo; nunca a de outro.
+    anteriores=[]
+    ajuste=None
+    k0=n
+    if continuidade:
+        k0=ct.primeiro_ciclo(wb,n)
+        falha=ct.abrangencia(wb,n)
+        if falha:
+            return indisponivel(falha)
+        for j in ct.ciclos_em_apuracao(wb,n):
+            if j==n:
+                continue
+            do_ciclo=ct.parcelas_da_abertura(wb,j)
+            if not do_ciclo or not corte or not ct.quantidade_comprovada(wb,j,corte):
+                return indisponivel(f"Informe a quantidade remanescente de C{j} na data do efeito em itens_Remanesc: "
+                                    "a posição de outro ciclo não a substitui.")
+            anteriores+=do_ciclo
+        ajuste=ct.ajuste_historico(wb,n,corte,ct._impacto(anteriores+parcelas)+ct._c(ct._num(movimentos)))
+    base_declarada=continuidade and ct.ciclo_declarado(wb) is not None
+    abrange=c["G15"].value=="Sim" or base_declarada
     resultado=apurar_vta_por_base_formalizada(
         anterior=c["G8"].value,data_base=_data(c["G14"].value),
-        data_efeito=efeito,data_quantidades=efeito,
-        data_corte=corte,escopo_confirmado=c["G15"].value=="Sim",
-        precos_confirmados=c["G15"].value=="Sim",movimentos_confirmados=c["G16"].value=="Sim",
-        parcelas=parcelas,movimentos_nao_incluidos=movimentos,
+        data_efeito=_data(p.cell(k0+2,8).value),data_quantidades=_data(p.cell(k0+2,8).value),
+        data_corte=corte,escopo_confirmado=abrange,
+        precos_confirmados=abrange,movimentos_confirmados=c["G16"].value=="Sim",
+        parcelas=anteriores+parcelas,movimentos_nao_incluidos=movimentos,
+        ciclo_da_base_declarado=base_declarada,
+        reducao_metodologica=ajuste["deduzido"] if ajuste else 0,
     )
     if not resultado["disponivel"]:
         return indisponivel(resultado["motivo"])
@@ -416,7 +447,12 @@ def ler_previa_base_formalizada(wb):
     if integrado:
         from _conferencia_incremental_1243 import conferir_incremental
         conferencia=conferir_incremental(wb,n=n,valor=resultado["valor"],base=resultado["base"],
-            movimentos=resultado["movimentos"],parcelas=parcelas,efeito=efeito,corte=corte)
+            movimentos=resultado["movimentos"],parcelas=parcelas,efeito=efeito,corte=corte,ajuste=ajuste)
+        if ajuste:
+            publico=ct.ajuste_para_resultado(ajuste)
+            conferencia.update(ultimo_formalizado=float(resultado["base"]),
+                               ciclos_apurados=[f"C{j}" for j in ct.ciclos_em_apuracao(wb,n)],
+                               **({"ajuste_historico":publico} if publico else {}))
     return dict(_serializar(resultado),selecionada=True,oficial=integrado,**conferencia,
                 **({"modo_integrado":True} if integrado else {}),
                 fontes=sorted(fontes),data_efeito=efeito.isoformat())

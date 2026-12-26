@@ -4341,6 +4341,8 @@ def ler_masterfile_v10(
     res["previa_vta_formalizado"] = ler_previa_base_formalizada(wb)
     from _conferencia_incremental_1243 import alertas_incremental
     res["alertas_economicos"] = alertas_incremental(wb, res["previa_vta_formalizado"])
+    from _continuidade_1244 import ler_continuidade
+    res["continuidade_1244"] = ler_continuidade(wb)
     from _conferencia_vta_financeiro import ler_conferencia_financeira
     res["conferencia_vta_financeiro"] = ler_conferencia_financeira(wb)
     # R2 (12.37): fotografias demonstrativas dos três métodos, separadas do VTA oficial.

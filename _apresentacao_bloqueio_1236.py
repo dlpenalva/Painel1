@@ -38,7 +38,8 @@ def instalar_apresentacao_bloqueio(wb) -> None:
     """Idempotente; fail-closed se alguma célula fugir do formato esperado."""
     res = wb["RESULTADOS"]
     atuais = {c: res[c].value for c in CELULAS}
-    if all(isinstance(v, str) and v.startswith(f"=IF({MARCADOR_CONDICAO},") for v in atuais.values()):
+    # Já instalada, sozinha ou dentro do ramo da composição com ajuste histórico (12.44).
+    if all(isinstance(v, str) and v.startswith("=") and f"IF({MARCADOR_CONDICAO}," in v for v in atuais.values()):
         return
     for c, v in atuais.items():
         if not isinstance(v, str) or not v.startswith("=") or MARCADOR_CONDICAO in v:

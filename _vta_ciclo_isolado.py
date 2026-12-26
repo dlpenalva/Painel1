@@ -34,7 +34,8 @@ def apurar_vta_por_base_formalizada(*, anterior, data_base, data_efeito,
                                    data_quantidades, data_corte,
                                    escopo_confirmado, precos_confirmados,
                                    movimentos_confirmados, parcelas,
-                                   movimentos_nao_incluidos, sem_movimentos_entre_datas=False):
+                                   movimentos_nao_incluidos, sem_movimentos_entre_datas=False,
+                                   ciclo_da_base_declarado=False, reducao_metodologica=0):
     """Composição incremental por parcelas elegíveis, sem duplicar retroativo.
 
     Cada parcela contém item, quantidade, vu_anterior e vu_novo na data
@@ -42,11 +43,16 @@ def apurar_vta_por_base_formalizada(*, anterior, data_base, data_efeito,
     pela base ou inelegíveis. Movimentos monetários assinados entram somente
     se não compuserem as parcelas ou a base anterior.
     Não inferir quantidades em uma data diferente da evidência disponível.
+    O mesmo item pode ter uma parcela por ciclo em apuração (``ciclo``), nunca duas.
+    ``data_efeito`` é a do primeiro ciclo em apuração. Base assinada depois dela só é aceita
+    com o último ciclo incorporado declarado. ``reducao_metodologica`` sai da base uma única
+    vez e não recebe reajuste.
     """
     datas = (data_base, data_efeito, data_quantidades, data_corte)
     if any(not isinstance(d, date) for d in datas):
         return _indisponivel("Datas da base, efeito, quantidade ou corte ausentes.")
-    if not data_base <= data_efeito <= data_corte or data_quantidades > data_corte:
+    ordem = data_base <= data_corte if ciclo_da_base_declarado else data_base <= data_efeito
+    if not ordem or data_efeito > data_corte or data_quantidades > data_corte:
         return _indisponivel("Referências contratuais fora da ordem temporal.")
     if data_quantidades != data_efeito and sem_movimentos_entre_datas is not True:
         return _indisponivel("Quantidade elegível na data de início do efeito não comprovada.")
@@ -65,22 +71,27 @@ def apurar_vta_por_base_formalizada(*, anterior, data_base, data_efeito,
         memoria = []
         for p in parcelas:
             item = str(p.get("item") or "").strip().upper()
-            if not item or item in vistos:
+            chave = (item, p.get("ciclo"))
+            if not item or chave in vistos:
                 return _indisponivel("Item ausente ou duplicado na base elegível.")
-            vistos.add(item)
+            vistos.add(chave)
             q, old, new = (_decimal(p.get(k)) for k in
                            ("quantidade", "vu_anterior", "vu_novo"))
             if min(q, old, new) < 0:
                 return _indisponivel("Quantidade ou preço negativo.")
             antes, depois = _moeda(q * old), _moeda(q * new)
-            memoria.append({"item": item, "valor_anterior": antes,
+            memoria.append({"item": item, **({"ciclo": p["ciclo"]} if p.get("ciclo") else {}), "valor_anterior": antes,
                             "valor_novo": depois, "impacto": depois-antes})
         impacto = sum((p["impacto"] for p in memoria), Decimal(0))
-        total = _moeda(base + impacto + movimentos)
+        ajuste = _moeda(reducao_metodologica)
+        if ajuste < 0:
+            return _indisponivel("A redução metodológica não pode aumentar o valor contratual.")
+        total = _moeda(base - ajuste + impacto + movimentos)
         if total < 0:
             return _indisponivel("Composição resulta em valor contratual negativo.")
         return {"disponivel": True, "valor": total, "motivo": "",
                 "base": base, "impacto": impacto, "movimentos": movimentos,
+                **({"ajuste": ajuste} if ajuste else {}),
                 "parcelas": memoria}
     except (InvalidOperation, ValueError, TypeError, AttributeError):
         return _indisponivel("Valor, quantidade ou parcela inválida ou ausente.")
