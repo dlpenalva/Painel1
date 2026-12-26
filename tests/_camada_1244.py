@@ -29,14 +29,19 @@ _G6 = (f'=IF(AND(LEFT(STATUS_RESULTADOS,8)="VALIDADO",{_M}$CH$5<>"OFICIAL"),'
        f'IF({_M}$CH$5="PRELIMINAR","CONFERIR","BASE INSUFICIENTE"),')
 
 
+# 12.26: VTA oficial com retroativo de Itens pendente não é apuração validada.
+_G6_1226 = (f'=IF(AND({_M}$B$318,LEFT(STATUS_RESULTADOS,8)="VALIDADO",{_M}$CH$5="OFICIAL"),'
+            '"PENDENTE DE CONFIRMAÇÃO",')
+
+
 def com_continuidade(celula, formula):
     """Forma 12.43 -> forma 12.44, exata."""
     if celula == "C13":
         inicio = f"={_M}$CH$22&("
         assert formula.startswith(inicio)
-        return f"{inicio}{_M}$CN$28&({formula[len(inicio):]})"
+        return f"={_M}$B$323&({inicio[1:]}{_M}$CN$28&({formula[len(inicio):]}))"  # 12.26: pendência do retroativo
     if celula == "G6":
-        return f"{_G6}{formula[1:]})"
+        return f"{_G6_1226}{_G6[1:]}{formula[1:]}))"
     if celula in QUADRO_1244:
         return f"=IF({_M}$CN$27=TRUE,{QUADRO_1244[celula]},{formula[1:]})"
     return formula

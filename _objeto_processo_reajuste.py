@@ -858,32 +858,24 @@ def _montar_memoria_por_ciclo(
     consumidos_falha_completude = (
         consumidos_falha_completude or ajustes_invalidos
     )
-    # 12.44: o consumo já está ao último preço formalizado; o retroativo reúne todos os
-    # ciclos em apuração. Coletas anteriores à 12.25 seguem a regra com que foram geradas.
-    from _continuidade_1244 import antes_do_efeito, retroativo_ao_vu_formalizado
-    for nome in _CICLOS_AJUSTE if leitura.get("continuidade_1244") else ():
-        bloco, fator = ciclos[nome]["retroativo"]["consumidos"], ciclos[nome]["fator_acumulado"]
-        novo, antes = _fator_da_apuracao(nome, por_ciclo), antes_do_efeito(leitura, nome)
-        if (ajustes_execucao.get(nome) or {}).get("status") == "AJUSTE APLICADO":
-            # Efeito posterior ao corte: nada devido. Dedução com só parte do consumo anterior ao
-            # efeito: o Excel também pede cálculo manual.
-            if antes.get("tudo"):
-                bloco["retroativo"] = 0.0
-            elif antes:
-                consumidos_falha_completude = True
-            continue
-        if antes.get("contradiz"):
-            consumidos_falha_completude = True
-            continue
-        if not bloco["evidencias"] or not fator or not novo or (abs(fator / novo - 1) < 1e-9 and not antes):
-            continue
-        base, atualizado = bloco["base_original"], bloco["valor_atualizado"]
-        bloco["retroativo"] = (round((base - antes.get("base", 0.0)) * (fator - fator / novo), 2)
-                               if antes or abs(atualizado - base * fator) <= .01 * bloco["evidencias"]
-                               else round(atualizado - atualizado / novo, 2))
-        comprovado = retroativo_ao_vu_formalizado(leitura, nome, novo)
-        if comprovado is not None:
-            bloco["retroativo"] = comprovado
+    # Retroativo devido: só os reajustes em apuração, sobre o último preço formalizado. A
+    # diferença entre valor atualizado e original reapresentaria reajustes já concedidos.
+    retroativo_itens = None
+    if (leitura.get("controle") or {}).get("modo") not in ("pc", "principal"):
+        from _retroativo_itens import avaliar as avaliar_retroativo_itens, conferir_com_planilha
+        retroativo_itens = conferir_com_planilha(avaliar_retroativo_itens(
+            leitura, ciclos, ajustes_execucao, falha=consumidos_falha_completude), leitura.get("consolidacao_1245"))
+        for nome, registro in ciclos.items():
+            bloco = registro["retroativo"]["consumidos"]
+            if bloco["evidencias"] and nome != "C0":
+                bloco["retroativo"] = retroativo_itens["por_ciclo"].get(nome)
+    elif leitura.get("continuidade_1244"):
+        # Financeiro e PCs: consumo residual só serve de comparação, pela mesma fórmula da planilha.
+        from _reconciliacao_xls_python import _retro_itens_homologado
+        for nome, valor in (_retro_itens_homologado(
+                leitura, {}, [{**registro, "ciclo": c} for c, registro in ciclos.items()]) or {}).items():
+            if (ajustes_execucao.get(nome) or {}).get("status") != "AJUSTE APLICADO":
+                ciclos[nome]["retroativo"]["consumidos"]["retroativo"] = valor
 
     fotos_escolhidas: dict[tuple[str, str], dict[str, Any]] = {}
     for foto in (leitura.get("execucao_saldo") or {}).get("fotografias_ciclo") or []:
@@ -1355,6 +1347,7 @@ def _montar_memoria_por_ciclo(
         }),
         "ajustes_execucao_por_ciclo": ajustes_execucao,
         "ajustes_execucao_resumo": ajustes_resumo,
+        **({"retroativo_itens": retroativo_itens} if retroativo_itens else {}),
         **({"bloqueio_economico_vta": list(auditoria_c4.get("motivos") or [])
            or ["VTA bloqueado pela trava de segurança."]}
            if auditoria_c4.get("bloqueado") else {}),
@@ -1531,6 +1524,12 @@ def _aplicar_ajustes_execucao_consumidos(
     for nome in _CICLOS_AJUSTE:
         bloco = ciclos[nome]["retroativo"]["consumidos"]
         fator_novo = _fator_novo_do_ciclo(nome, por_ciclo_param)
+        regra_1245 = (leitura.get("consolidacao_1245") or {}).get("aceita_regra")
+        if regra_1245 and fator_novo is None and _f_none(
+                (por_ciclo_param.get(nome) or {}).get("percentual_reajuste")) == 0:
+            # Ciclo sem índice próprio alcançado por reajuste anterior em apuração (itens_Consumidos!AD).
+            anterior = _fator_da_apuracao(nome, por_ciclo_param)
+            fator_novo = anterior if anterior and anterior != 1 else None
         if fator_novo and leitura.get("continuidade_1244"):
             # Vários ciclos em apuração sobre o último preço formalizado (itens_Consumidos!AD).
             fator_novo = _fator_da_apuracao(nome, por_ciclo_param) or fator_novo

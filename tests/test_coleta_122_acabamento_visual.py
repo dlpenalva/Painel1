@@ -626,7 +626,8 @@ def test_controle_1211_preserva_aviso_e_campos_principais():
                     if str(f.sqref) == alvo for r in f.rules]
         assert regras(novo) == regras(antigo)
     assert novo["D5"].value == "HISTÓRICO DO VALOR CONTRATUAL (OPCIONAL)"
-    assert novo["A20"].value is None  # 12.43: linha vazia entre as duas tabelas
+    # 12.43: linha vazia entre as duas tabelas; 12.26: rótulo que só aparece quando as casas do preço importam.
+    assert novo["A20"].value.startswith("=IF(MEMORIA_RESULTADOS!$B$321,") and novo["A20"].value.endswith(',"")')
     assert novo["A21"].value == antigo["D5"].value
     assert {"D5:H5", "G7:H7", "G8:H8", "G9:H9", "A42:H50",
             # 12.44: a ajuda D10:H12 deu lugar a ajuda, pergunta, resposta e orientação.

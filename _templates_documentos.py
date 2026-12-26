@@ -34,6 +34,7 @@ from _sumario_executivo import (
     NAO_HOUVE_PEDIDO,
     NAO_INFORMADO,
     formatar_moeda as _formatar_moeda_base,
+    formatar_preco_unitario,
     montar_dados_sumario_executivo,
     texto_percentual_fator,
     _num_ou_none,
@@ -50,6 +51,7 @@ from _reajuste_utils import (
 )
 from _sanitizacao_documental import remover_emojis_leve
 from _metodo_apuracao import normalizar_metodo
+from _retroativo_itens import MENSAGEM_AUSENTE, RETROATIVO_PENDENTE, com_divergencia
 
 # ---------------------------------------------------------------------------
 # Constantes
@@ -820,6 +822,8 @@ def _extrair_dados(leitura_ou_objeto: dict, identificacao: dict | None) -> dict:
         "retroativo_consumidos": _retroativo_consumidos_publicavel(
             dados, objeto_proc
         ),
+        "retroativo_itens": com_divergencia(
+            _avaliacao_retroativo_itens(objeto_proc), dados.get("campos_nao_confiaveis")),
         "campos_nao_confiaveis": list(dados.get("campos_nao_confiaveis") or ()),
         "metodo_pc": metodo_pc,
         "data_corte": (
@@ -939,9 +943,8 @@ def _consumidos_disponivel(objeto_proc: dict) -> bool:
 def _retroativo_consumidos_canonico(objeto_proc: dict) -> float | None:
     """Retroativo do metodo Itens Consumidos, da cadeia canonica do metodo.
 
-    Fonte do VALOR: `objeto["memoria_por_ciclo"]["ciclos"][*]["retroativo"]
-    ["consumidos"]["retroativo"]` — o mesmo bloco que a glosa de execucao
-    atualiza. Nao ha recalculo aqui.
+    Fonte do VALOR: `objeto["memoria_por_ciclo"]["retroativo_itens"]`, a avaliação de
+    `_retroativo_itens`. Nao ha recalculo aqui.
 
     A disponibilidade de cada ciclo e dada por `evidencias`, nunca pelo valor:
     zero COM evidencia e zero apurado; sem evidencia nao ha base. Financeiro e
@@ -949,25 +952,19 @@ def _retroativo_consumidos_canonico(objeto_proc: dict) -> float | None:
 
     O chamador so deve invocar esta funcao apos `_consumidos_disponivel`.
     """
-    ciclos = ((objeto_proc or {}).get("memoria_por_ciclo") or {}).get("ciclos")
-    total: float | None = None
-    for registro in ciclos or []:
-        bloco = ((registro or {}).get("retroativo") or {}).get("consumidos") or {}
-        if not bloco.get("evidencias"):
-            continue
-        valor = _num_ou_none(bloco.get("retroativo"))
-        if valor is None:
-            continue
-        total = round((total or 0.0) + valor, 2)
-    return total
+    # Sem avaliação não há valor: a soma por ciclo reapresentaria reajustes já concedidos.
+    return _num_ou_none(_avaliacao_retroativo_itens(objeto_proc).get("valor"))
+
+
+def _avaliacao_retroativo_itens(objeto_proc: dict) -> dict:
+    """Situação do retroativo de Itens (ver _retroativo_itens); {} em dados sem a avaliação."""
+    return ((objeto_proc or {}).get("memoria_por_ciclo") or {}).get("retroativo_itens") or {}
 
 
 def _retroativo_consumidos_publicavel(
     dados_sumario: dict, objeto_proc: dict
 ) -> float | None:
     """Valor de Consumidos apenas quando a cadeia o considera publicavel."""
-    if not _consumidos_disponivel(objeto_proc):
-        return None
     if _retroativo_nao_confiavel(dados_sumario, "d"):
         return None
     return _retroativo_consumidos_canonico(objeto_proc)
@@ -977,6 +974,8 @@ ROTULO_RETROATIVO_ITENS = "Retroativo apurado sobre o consumo declarado"
 
 
 def _retroativo_total(dados: dict) -> float | None:
+    if dados.get("metodo") == "d":
+        return None  # Itens: dado residual de Financeiro ou PC não é fonte do retroativo
     fin = dados.get("financeiro") or {}
     t_fin = fin.get("delta_total_financeiro")
     if t_fin is not None:
@@ -1353,7 +1352,7 @@ def montar_historico_vu_documental(dados: dict) -> dict:
         linha = [str(reg.get("item") or "")]
         for c in ciclos:
             valor = vus.get(c)
-            linha.append(formatar_moeda(valor) if valor is not None else "")
+            linha.append(formatar_preco_unitario(valor) if valor is not None else "")
         linhas.append(linha)
     return {"disponivel": True, "cabecalhos": cabecalhos, "linhas": linhas,
             "ciclo_final": hvu.get("ultimo_ciclo")}
@@ -2529,7 +2528,8 @@ def _quadro_pagamento_pendente_docx(doc: Document, dados: dict) -> None:
     comp = dados["pagamento_pendente_documental"]
     for r in comp["linhas"]:
         _titulo_quadro(doc, f"Ciclo {r['ciclo']} — consumo e pagamento")
-        linhas = [[rotulo, formatar_moeda(-r[chave] if chave == "glosa" else r[chave])]
+        linhas = [[rotulo, RETROATIVO_PENDENTE if chave == "retroativo" and r[chave] is None
+                   else formatar_moeda(-r[chave] if chave == "glosa" else r[chave])]
                   for chave, rotulo in CAMPOS_PAGAMENTO_PENDENTE_DOCUMENTAL]
         destaques = {i for i,(chave, _) in enumerate(CAMPOS_PAGAMENTO_PENDENTE_DOCUMENTAL)
                      if chave in ("principal_pendente", "retroativo_potencial_apurado")}
@@ -2586,6 +2586,11 @@ def _ta_secao2_consumidos(doc: Document, dados: dict) -> None:
             "corresponde a ")
         _adicionar_run(p, formatar_moeda(retro), negrito=True)
         _adicionar_run(p, ".")
+    elif (dados.get("retroativo_itens") or {}).get("mensagem"):
+        # Há consumo, mas não há prova suficiente do valor: nunca dizer que não há consumo.
+        _adicionar_run(p, dados["retroativo_itens"]["mensagem"])
+    elif dados.get("retroativo_itens") is None and dados.get("ciclos"):
+        _adicionar_run(p, MENSAGEM_AUSENTE)
     else:
         _adicionar_run(p,
             "Não há, nesta análise, consumo declarado que permita apurar "
@@ -3522,6 +3527,7 @@ def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
     else:
         pago = _ds_total_presente(dados, "valor_pago")
         devido = _ds_total_presente(dados, "valor_atualizado")
+        # Itens: o valor segue a preencher; com pendência, a ressalva é expressa.
         retro = _retroativo_total(dados)
         rotulo_pago = "Valor pago no período analisado"
         rotulo_retro = "Retroativo a pagar"
@@ -3550,7 +3556,8 @@ def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
         [
             rotulo_retro,
             formatar_moeda(retro) if retro is not None
-            else PREENCHER_TAG.format("Valor retroativo a pagar"),
+            else (dados.get("retroativo_itens") or {}).get("mensagem")
+            or PREENCHER_TAG.format("Valor retroativo a pagar"),
         ],
     ]
     # VTA-POT-1: a parcela potencial entra ANTES do total, identificada como

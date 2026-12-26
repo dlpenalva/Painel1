@@ -5433,7 +5433,9 @@ def render_resultado_consolidado(resultado, diagnostico):
                     cols = st.columns(2)
                     for i, (rotulo, valor, potencial) in enumerate(campos):
                         with cols[i % 2]:
-                            _celula_resultado(rotulo, _moeda_resultado(valor), potencial=potencial,
+                            texto = ("Pendente de confirmação" if valor is None and rotulo == "Retroativo sobre valor pago"
+                                     else _moeda_resultado(valor))
+                            _celula_resultado(rotulo, texto, potencial=potencial,
                                               deducao=isinstance(valor, (int, float)) and valor < 0)
                     st.markdown('<div class="resultado-divisor"></div>', unsafe_allow_html=True)
                 if previa.get("potencial_negativo_pendente_decisao"):
@@ -5921,6 +5923,10 @@ def _render_acao_documento_upload(chave, documento, resultado):
                     use_container_width=True,
                     key="upload_docs_despacho_saneador",
                 )
+            except ValueError as recusa:
+                # O gerador recusou: o botão não pode dizer "Disponível", e o motivo precisa aparecer.
+                _render_pendencia_documento(chave, {**documento, "rotulo": "Indisponível nesta Coleta"})
+                st.caption(f"{recusa} Se a Coleta for de versão anterior, gere a atual, preencha e reenvie.")
             except Exception:
                 _render_pendencia_documento(chave, documento)
         else:
@@ -6390,7 +6396,8 @@ def _retroativo_por_ciclo_para_validacao_contratada(resultado, consolidado):
                 "retroativo_potencial_negativo": bloco.get("delta_potencial_negativo"),
                 "quantidade_potencial": bloco.get("quantidade"),
             }
-    else:
+    elif (consolidado.get("metodo") or {}).get("codigo") != "consumidos":
+        # Itens: não há retroativo reconhecido por ciclo; a tabela financeira só traz zeros.
         df_fin_ciclo = resultado.get("df_financeiro_por_ciclo")
         if isinstance(df_fin_ciclo, pd.DataFrame):
             for _, row in df_fin_ciclo.iterrows():

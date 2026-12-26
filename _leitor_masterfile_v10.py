@@ -290,6 +290,22 @@ def _normalizar_modo(valor_bruto: str) -> str:
 # Leitores especificos v10
 # ---------------------------------------------------------------------------
 
+def _marcar_vu_informados(historico: dict[str, Any], wb_formulas) -> None:
+    """Marca preço digitado sobre a fórmula de historico_VU: informado, não comprovado."""
+    if ABA_HISTORICO_VU not in wb_formulas.sheetnames:
+        return
+    ws = wb_formulas[ABA_HISTORICO_VU]
+    mapa = _mapear_colunas_por_cabecalho(ws)
+    for reg in historico.get("itens") or []:
+        valores = {f"VU_C{i}": ws.cell(reg["linha"], mapa[f"vu_c{i}"]).value
+                   for i in range(5) if mapa.get(f"vu_c{i}")}
+        digitados = {c: v for c, v in valores.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}
+        if digitados:
+            reg["vu_informados"] = list(digitados)
+            # Vale o digitado, mesmo que a adaptação de Coleta anterior o tenha arredondado na leitura.
+            reg["vu_ciclos"].update(digitados)
+
+
 def _ler_historico_vu(wb) -> dict[str, Any]:
     """Le a aba historico_VU por cabecalho."""
     resultado: dict[str, Any] = {"itens": [], "alertas": [], "ok": False}
@@ -345,6 +361,7 @@ def _ler_historico_vu(wb) -> dict[str, Any]:
 
         resultado["itens"].append({
             "item":            item,
+            "linha":           r,
             "descricao":       ws.cell(r, col_desc).value   if col_desc  else None,
             "vu_original":     vu_orig,
             "vu_ciclos":       vu_ciclos,
@@ -659,7 +676,12 @@ def _ler_itens_consumidos_v10(wb) -> dict[str, Any]:
                 "qtd":   ws.cell(r, qtd_col).value   if qtd_col   else None,
                 "valor": ws.cell(r, valor_col).value if valor_col else None,
             }
+        # Consumo anterior ao efeito (AQ:AT), como digitado: vazio não é zero.
+        antes = {f"C{i}": ws.cell(r, c).value for i in range(1, 5)
+                 if (c := _col(mapa, f"QTD_CONS_C{i}_ANTES_DO_EFEITO"))}
+        antes = {c: v for c, v in antes.items() if v not in (None, "")}
         resultado["itens"].append({
+            **({"antes_do_efeito": antes} if antes else {}),
             "item":           item,
             "qtd_contratada": ws.cell(r, col_qtd_c).value if col_qtd_c else None,
             "vu_original":    ws.cell(r, col_vu).value    if col_vu    else None,
@@ -4322,6 +4344,8 @@ def ler_masterfile_v10(
     }
 
     res["historico_vu"] = _ler_historico_vu(wb)
+    if contexto is not None:
+        _marcar_vu_informados(res["historico_vu"], contexto.workbook_formulas)
     for alerta in res["historico_vu"].get("alertas", []):
         res["avisos"].append(f"historico_VU: {alerta}")
 
@@ -4343,6 +4367,8 @@ def ler_masterfile_v10(
     res["alertas_economicos"] = alertas_incremental(wb, res["previa_vta_formalizado"])
     from _continuidade_1244 import ler_continuidade
     res["continuidade_1244"] = ler_continuidade(wb)
+    from _consolidacao_1245 import ler_consolidacao
+    res["consolidacao_1245"] = ler_consolidacao(wb)
     from _conferencia_vta_financeiro import ler_conferencia_financeira
     res["conferencia_vta_financeiro"] = ler_conferencia_financeira(wb)
     # R2 (12.37): fotografias demonstrativas dos três métodos, separadas do VTA oficial.

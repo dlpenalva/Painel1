@@ -32,12 +32,14 @@ def opcao(metodologia, base, diferenca, vta_a):
 K_APLICAR, K_MANTER = (opcao(x, 13860, 384, 14080) for x in (APLICAR, MANTER))
 
 V="Último VTA formalizado"
+# 12.26: a regra das casas do preço, com documento, só é usada nos cenários em que ela altera o retroativo.
+REGRA_DUAS_CASAS={('CONTROLE','B20'):"Arredondar em 2 casas",('CONTROLE','G20'):"Cláusula 8.3 (sintética)"}
 ITENS="Itens Consumidos"
 def base(n,g8,g15=None):
     ab={1:(900,450),2:(600,300),3:(400,200),4:(200,100)}; pos={2:(450,220),3:(250,120),4:(150,60)}
     d={('CONTROLE','B1'):ITENS,('CONTROLE','B2'):f'C{n}',('CONTROLE','G7'):'Sim',('CONTROLE','G8'):g8,('CONTROLE','G9'):'Apostila sintética 1',
      ('CONTROLE','G11'):'Não',('CONTROLE','G14'):D(2022+n,6,1),('CONTROLE','G15'):g15 or f'C{n-1}',('CONTROLE','G16'):'Sim',('CONTROLE','G17'):V,
-     ('CONTROLE','G18'):None,('CONTROLE','G19'):None,('CONTROLE','B18'):None,('itens_Consumidos','E2'):None,('itens_Consumidos','E3'):None,('itens_Consumidos','Z5'):None,('itens_Consumidos','AA5'):None,
+     ('CONTROLE','G18'):None,('CONTROLE','G19'):None,('CONTROLE','B18'):None,**REGRA_DUAS_CASAS,('itens_Consumidos','E2'):None,('itens_Consumidos','E3'):None,('itens_Consumidos','Z5'):None,('itens_Consumidos','AA5'):None,
      ('CICLO_EM_EXECUCAO','D5'):D(2023+n,12,31),('CICLO_EM_EXECUCAO','D6'):None}
     for i,(item,q,vu) in enumerate((("I1",1000,10),("I2",500,4))):
         r=2+i
@@ -117,7 +119,11 @@ CEN={
  "N_sinal_oposto":(3,13000,{**ab(1,2)},PR,13220,"SINAL_OPOSTO"),
 }
 
-RETRO={"A_c1_c2":100.10,"B_c1c2_c3":84.08,"K_aplicado":84.08,"K_mantido":84.08,"I_preco_formalizado":84.02,"E_c3_c4":23.78,"F_c3c4_conjunto":110.88+54.28,"G_c3_precluso_conjunto":132+132+59.17,"C_c1_precluso":round(1820*(1.092-1.05),2),"D_c2_precluso":round(1820*(1.144-1.10),2),"J_consumo_zero":0}
+# Pela regra comprovada (duas casas), consumo x diferença entre os preços do quadro acima:
+# C3: 150 x 0,46 + 80 x 0,18 = 83,40 (com BQ de 11,54, C3 = 12,00: mesma diferença). C4: 50 x 0,36 + 40 x 0,15 = 24,00.
+# C3 e C4 juntos: 200 x 0,46 + 100 x 0,18 = 110,00 e 50 x 0,82 + 40 x 0,33 = 54,20. C3 precluso: 132 + 132 e 50 x 0,90
+# + 40 x 0,36 = 59,40. C1 precluso: 150 x 0,42 + 80 x 0,17 = 76,60. C2 precluso: 150 x 0,44 + 80 x 0,18 = 80,40.
+RETRO={"A_c1_c2":100.10,"B_c1c2_c3":83.40,"K_aplicado":83.40,"K_mantido":83.40,"I_preco_formalizado":83.40,"E_c3_c4":24.00,"F_c3c4_conjunto":110+54.20,"G_c3_precluso_conjunto":132+132+59.40,"C_c1_precluso":76.60,"D_c2_precluso":80.40,"J_consumo_zero":0}
 
 
 # Financeiro e PCs: o que foi pago está ao preço formalizado de C2 (11,55 e 4,62).
@@ -682,7 +688,8 @@ def test_ciclo_sem_reajuste_devido_so_zera_o_retroativo_no_metodo_itens(coleta):
     """Em Financeiro e PCs, D11:D14 com zero criaria diferença entre métodos em MEMORIA_RESULTADOS!F16."""
     for j in range(1, 5):
         formula = coleta["MEMORIA_RESULTADOS"][f"D{10 + j}"].value
-        assert formula.startswith(f'=IF(OR(AND(CONTROLE!$G$17="Último VTA formalizado",$B$4="Itens",parametros!$A${j + 2}="Sim",')
+        # 12.26: em Itens vale a memória da consolidação; a fórmula anterior segue para os outros métodos.
+        assert formula.startswith(f'=IF($B$4="Itens",{"BCDE"[j - 1]}$314,IF(OR(AND(CONTROLE!$G$17="Último VTA formalizado",$B$4="Itens",parametros!$A${j + 2}="Sim",')
         assert f'$B$4="Itens",N(itens_Consumidos!$AD${j + 2})=1' in coleta["RESULTADOS_DETALHE"]["H14"].value
 
 

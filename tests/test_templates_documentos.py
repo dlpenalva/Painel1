@@ -1606,7 +1606,9 @@ def test_apostila_consumidos_zero_conhecido_nao_vira_ausencia():
     item = deepcopy(_ITEM)
     item["consumos"] = dict(item["consumos"])
     item["consumos"]["C1"] = {"qtd": 1000, "valor": 100_000.0}
-    leitura = _leitura_consumidos_canonica(itens=[item])
+    # Zero comprovado = ciclo sem reajuste (0%). Com 8%, valor igual à base seria contradição.
+    leitura = _leitura_consumidos_canonica(
+        itens=[item], fatores={"C0": 1.0, "C1": 1.0}, percentuais={"C1": 0.0})
     dados = _extrair_dados(leitura, None)
     assert dados["retroativo_consumidos"] == 0.0
     texto = _item_23(gerar_termo_apostila(leitura, campos_manuais=CAMPOS_TERMO))
@@ -1620,7 +1622,7 @@ def test_apostila_consumidos_indisponivel_usa_redacao_fail_safe():
     dados = _extrair_dados(leitura, None)
     assert dados["retroativo_consumidos"] is None
     texto = _item_23(gerar_termo_apostila(leitura, campos_manuais=CAMPOS_TERMO))
-    assert "Não há, nesta análise, consumo declarado" in texto
+    assert "indisponível por falta de base" in texto
     assert "R$ 0,00" not in texto
 
 
@@ -1882,7 +1884,9 @@ def test_consumidos_glosa_invalida_nao_publica_retroativo():
 
     texto = _texto_docx(gerar_termo_apostila(leitura, campos_manuais=CAMPOS_TERMO))
     assert "R$ 8.000,00" not in texto
-    assert "Não há, nesta análise, consumo declarado" in texto
+    # Há consumo declarado: o texto diz que falta confirmar, nunca que não há consumo.
+    assert "pendente de confirmação" in texto
+    assert "Não há, nesta análise, consumo declarado" not in texto
 
 
 # ------------------------------------------------- 6. falha de completude
@@ -1910,7 +1914,9 @@ def test_consumidos_completude_insuficiente_nao_publica_retroativo():
     assert dados["retroativo_consumidos"] is None
     texto = _texto_docx(gerar_termo_apostila(leitura, campos_manuais=CAMPOS_TERMO))
     assert "R$ 8.000,00" not in texto
-    assert "Não há, nesta análise, consumo declarado" in texto
+    # Há consumo declarado: o texto diz que falta confirmar, nunca que não há consumo.
+    assert "pendente de confirmação" in texto
+    assert "Não há, nesta análise, consumo declarado" not in texto
 
 
 # ------------------------------------------------ 7. divergencia relevante
@@ -1937,7 +1943,9 @@ def test_consumidos_divergencia_relevante_nao_publica_retroativo():
     texto = _texto_docx(gerar_termo_apostila(leitura, campos_manuais=CAMPOS_TERMO))
     assert "R$ 8.000,00" not in texto
     assert "R$ 7.000,00" not in texto
-    assert "Não há, nesta análise, consumo declarado" in texto
+    # Há consumo declarado: o texto diz que falta confirmar, nunca que não há consumo.
+    assert "pendente de confirmação" in texto
+    assert "Não há, nesta análise, consumo declarado" not in texto
 
 
 # ------------------------------- 10-12. equivalencia das formas de entrada

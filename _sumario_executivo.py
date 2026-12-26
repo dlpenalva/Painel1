@@ -34,6 +34,7 @@ from _reajuste_utils import (
     tem_precisao_superior_a_oficial,
     tem_sem_pedido,
 )
+from _retroativo_itens import RETROATIVO_PENDENTE
 from _reconciliacao_xls_python import campos_nao_confiaveis_para_documentos
 
 NAO_INFORMADO = "Não informado"
@@ -141,6 +142,12 @@ def montar_dados_sumario_executivo(
     pendencia_experimental = _dados_pagamento_pendente_experimental(memoria_ciclo, campos_nc)
     from _validacao_pagamento_pendente import obter_composicao_documental_pendente
     pendencia_documental = None if (a3n_bloqueado or bloqueio_economico) else obter_composicao_documental_pendente(objeto, campos_nc)
+    from _retroativo_itens import com_divergencia, sem_retroativo_nao_validado
+    avaliacao_itens = com_divergencia(memoria_ciclo.get("retroativo_itens"), campos_nc)
+    if (avaliacao_itens or {}).get("mensagem"):
+        sintese["retroativo_pendencia"] = avaliacao_itens["mensagem"]
+    pendencia_experimental = sem_retroativo_nao_validado(pendencia_experimental, avaliacao_itens)
+    pendencia_documental = sem_retroativo_nao_validado(pendencia_documental, avaliacao_itens)
     if pendencia_documental:
         pendencia_experimental = None
         # Não propagar totais Financeiro/PC de abas residuais para este método.
@@ -1148,6 +1155,15 @@ def formatar_moeda(valor: Any) -> str:
     return f"{'-' if numero < 0 else ''}R$ {texto}"
 
 
+def formatar_preco_unitario(valor: Any) -> str:
+    """Preço unitário com as casas informadas (no mínimo duas); R$ 0,389 não vira R$ 0,39."""
+    numero = _num_ou_none(valor)
+    if numero is None:
+        return NAO_INFORMADO
+    inteiro, _, fracao = f"{numero:,.8f}".partition(".")
+    return f"R$ {inteiro.replace(',', '.')},{fracao.rstrip('0').ljust(2, '0')}"
+
+
 def formatar_percentual(valor: Any, casas: int = 4) -> str:
     """Percentual a partir do decimal canonico (0.0745 -> '7,4500%')."""
     numero = _num_ou_none(valor)
@@ -1371,7 +1387,8 @@ def _bloco_pagamento_pendente_documental(historia, dados, estilos) -> None:
                 negativos.add((len(linhas), 1))
             if chave in ("principal_pendente", "retroativo_potencial_apurado"):
                 destaque.add(len(linhas))
-            linhas.append([rotulo, formatar_moeda(valor)])
+            linhas.append([rotulo, RETROATIVO_PENDENTE if chave == "retroativo" and valor is None
+                           else formatar_moeda(valor)])
         historia.append(_tabela(linhas, [largura*.68, largura*.32], estilos,
                                alinhamentos_direita={1}, celulas_negativas=negativos,
                                linhas_destaque=destaque))
@@ -1434,7 +1451,8 @@ def _bloco_pagamento_pendente_experimental(historia, dados, estilos) -> None:
                 valor = -valor
             if valor is not None and valor < 0:
                 reducoes.add((len(linhas), 1))
-            linhas.append([rotulo, formatar_moeda(valor)])
+            linhas.append([rotulo, RETROATIVO_PENDENTE if chave == "retroativo" and valor is None
+                           else formatar_moeda(valor)])
         historia.append(_tabela(
             linhas, [largura * .65, largura * .35], estilos,
             alinhamentos_direita={1}, celulas_negativas=reducoes,
@@ -1672,9 +1690,12 @@ def _bloco_sintese(historia, dados, estilos) -> None:
         linhas.append(["Valor total atualizado (VTA)" + ressalva_vta, vta_txt])
     linhas += [
         ["Variação acumulada", variacao_txt],
-        ["Retroativo total", formatar_moeda(sintese.get("retroativo_total"))],
+        ["Retroativo total", "Pendente de confirmação" if sintese.get("retroativo_pendencia")
+         else formatar_moeda(sintese.get("retroativo_total"))],
     ]
     historia.append(_tabela(linhas, [largura * 0.34, largura * 0.66], estilos))
+    if sintese.get("retroativo_pendencia"):
+        historia.append(_paragrafo(sintese["retroativo_pendencia"], estilos["normal"]))
     if detalhar_vta:
         # O VTA aparece UMA unica vez: como total do quadro que o compoe.
         historia.append(_paragrafo(
@@ -1943,7 +1964,7 @@ def _bloco_itens(historia, dados, estilos) -> None:
         for n, ciclo in enumerate(ciclos_tabela):
             vu = vus.get(ciclo)
             if vu is not None:
-                celulas.append(formatar_moeda(vu))
+                celulas.append(formatar_preco_unitario(vu))
             elif primeiro_vu is None or n < primeiro_vu:
                 celulas.append("—")           # item ainda nao existia
             else:

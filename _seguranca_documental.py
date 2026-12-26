@@ -124,6 +124,11 @@ def _pendencia_do_vta(resultado: Mapping[str, Any], consolidado: Mapping[str, An
     if "VTA_FINAL" in (resultado.get("campos_nao_confiaveis_documentos") or []):
         return "O VTA diverge entre a Coleta e a apuração."
 
+    # O preço usado no VTA contraria a regra do contrato comprovada para o retroativo.
+    if _mapa(resultado.get("retroativo_itens")).get("vta_com_outra_regra"):
+        from _retroativo_itens import MOTIVO_VTA_OUTRA_REGRA
+        return MOTIVO_VTA_OUTRA_REGRA.format(regra=resultado["retroativo_itens"]["regra"])
+
     # 4. Suficiência demonstrada especificamente para o VTA.
     matriz = _mapa(_mapa(_mapa(resultado.get("suficiencia_resultados")).get("resultados")).get("vta"))
     motivos_matriz = {str(m) for m in matriz.get("motivos") or [] if m}
@@ -187,12 +192,20 @@ def situacao_vta(resultado: Mapping[str, Any] | None) -> dict[str, Any]:
         faltam = [_mapa(_mapa(suficiencia.get("resultados")).get(c)).get("rotulo") or c
                   for c in suficiencia.get("indispensaveis_bloqueados") or []]
         return {**saida, "motivo": MENSAGEM_REQUISITO + (f" Falta: {', '.join(faltam)}." if faltam else "")}
+    # O VTA correto não comprova o retroativo: no método Itens ele tem validação própria.
+    from _retroativo_itens import pendencia_para_formalizar
+    pendencia = pendencia_para_formalizar(resultado)
+    if pendencia:
+        return {**saida, "motivo": pendencia, "retroativo_pendente": True}
     return {**saida, "formaliza": True, "motivo": ""}
 
 
 def status_do_painel(resultado: Mapping[str, Any] | None, status: str) -> str:
     """Painel e VTA dizem o mesmo: sem VTA oficial, nunca VALIDADO (igual a RESULTADOS!G6)."""
-    situacao = situacao_vta(resultado)["situacao"]
+    decisao = situacao_vta(resultado)
+    situacao = decisao["situacao"]
+    if decisao.get("retroativo_pendente") and str(status or "").startswith("VALIDADO"):
+        return "PENDENTE DE CONFIRMAÇÃO"  # o VTA é oficial, mas a apuração ainda não está validada
     if situacao in (None, VTA_OFICIAL) or not str(status or "").startswith("VALIDADO"):
         return status
     return "CONFERIR" if situacao == VTA_PRELIMINAR else "BASE INSUFICIENTE"

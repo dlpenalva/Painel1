@@ -1,0 +1,548 @@
+"""Retroativo do método Itens Consumidos: valor devido e validação própria.
+
+Um VTA correto não comprova o retroativo. O devido é só o reajuste em apuração sobre o
+consumo sujeito a ele, medido contra o último preço formalizado:
+
+    devido no ciclo = consumo a partir do efeito × (preço do ciclo − preço formalizado)
+
+O preço formalizado é o do ciclo sem os reajustes em apuração (F ÷ A), e não o preço
+original. Ciclo fora da apuração não gera retroativo. O consumo anterior ao efeito só
+recebe os reajustes em apuração dos ciclos anteriores, se houver.
+
+Preço do ciclo é o preço unitário de faturamento. O valor por ele é comparado com o valor pelo
+fator sem arredondar: se divergem, o retroativo fica pendente (ver ``_conferir_precisao``).
+
+Ciclo "Não" não quer dizer precluso. Com percentual 0, ele não tem índice próprio, mas o consumo
+nele recebe os reajustes anteriores em apuração. Com outro percentual, ou sem percentual, falta
+informação e o valor fica pendente. O preço comprovado do instrumento (itens_Remanesc!BQ) substitui o
+calculado como preço formalizado.
+
+Esta é a única fonte do retroativo de Itens em Python; a planilha a confere, e não a substitui.
+Nada é presumido: sem prova suficiente o valor fica pendente e a formalização, bloqueada.
+A planilha antiga não é usada como prova, porque sua fórmula ignora o consumo anterior ao
+efeito e, com ciclos conjuntos, mede só o percentual do próprio ciclo.
+"""
+from __future__ import annotations
+
+from collections.abc import Mapping
+from datetime import date, datetime
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation
+from typing import Any
+
+VALIDADO = "VALIDADO"
+ZERO = "ZERO_COMPROVADO"
+PENDENTE = "PENDENTE"
+INDISPONIVEL = "INDISPONIVEL"
+PUBLICAVEIS = (VALIDADO, ZERO)
+RETROATIVO_PENDENTE = "Pendente de confirmação"
+
+COLUNA_ANTES = {1: "AQ", 2: "AR", 3: "AS", 4: "AT"}
+_CENTAVO = Decimal("0.01")
+REGRAS_PRECO = {
+    **{f"Arredondar em {n} casas": ("ARREDONDAR", n) for n in (2, 3, 4)},
+    **{f"Cortar em {n} casas": ("CORTAR", n) for n in (2, 3, 4)},
+    "Sem arredondar": ("EXATO", None)}
+_DUAS_CASAS, _CORTE = ("ARREDONDAR", 2), ("CORTAR", 2)
+REGRA_DO_VTA = "Arredondar em 2 casas"  # preços de historico_VU, usados no VTA
+MOTIVO_VTA_OUTRA_REGRA = (
+    "A regra do contrato para o preço ({regra}) foi aplicada ao retroativo, mas o VTA ainda usa preços arredondados em duas "
+    "casas. O VTA permanece preliminar e a formalização, bloqueada, até ser apurado pela mesma regra.")
+_SIM = {"sim", "s", "true", "1", "yes"}
+
+ORIENTACAO = "Complete ou corrija a Coleta, recalcule no Excel, salve e reenvie."
+ORIENTACAO_REGRA = (
+    "Informe em CONTROLE!B20 a regra do contrato para as casas do preço e em CONTROLE!G20 a cláusula ou o documento "
+    "que a comprova. Até lá, o retroativo permanece pendente e Termo, minuta e DOU, bloqueados.")
+ORIENTACAO_PRECISAO = (
+    "Solicite à área gestora a regra do contrato para as casas decimais do preço (arredondamento ou corte) e junte a "
+    "comprovação ao processo. Esta versão da Coleta não registra essa regra; digitar o preço na planilha não a comprova. "
+    "Até lá, o retroativo permanece pendente e Termo, minuta e DOU, bloqueados.")
+MOTIVO_CONSUMO = ("{c}: o consumo do ciclo não foi informado. Informe as quantidades consumidas; se não "
+                  "houve consumo, digite 0.")
+MOTIVO_EFEITO = "{c}: falta a data de início do efeito financeiro ou do ciclo."
+MOTIVO_EFEITO_DIVERGENTE = ("{c}: a data de início do efeito em parametros é diferente da data com que a Coleta foi gerada. "
+                            "Gere a Coleta com a data correta em vez de alterá-la na planilha.")
+MOTIVO_ANTES = ("{c}: o efeito financeiro começa em {ef}, depois do início do ciclo ({ini}). Informe em "
+                "itens_Consumidos!{col} a quantidade de cada item consumida antes do efeito (0 se não houve).")
+MOTIVO_ANTES_INVALIDO = ("{c}: a quantidade anterior ao efeito, em itens_Consumidos!{col}, deve ser um número "
+                         "entre 0 e o consumo do item no ciclo.")
+MOTIVO_ANTES_SEM_CABIMENTO = ("{c}: há consumo anterior ao efeito em itens_Consumidos!{col}, mas o efeito já "
+                              "vigorava no início do ciclo. Confira as datas ou apague essas quantidades.")
+MOTIVO_ANTERIOR = ("{c}: o efeito de {a}, também em apuração, começa depois do início de {c}. Os dados não "
+                   "separam o consumo sujeito a cada reajuste.")
+MOTIVO_POSTERIOR = ("{c}: o ciclo não está na apuração, mas tem percentual de {pct} e é posterior a reajuste ainda em "
+                    "apuração. Informe se {c} já foi formalizado e sobre qual preço unitário; se foi precluso, o "
+                    "percentual é 0; se também está em análise, marque Sim.")
+MOTIVO_SITUACAO = ("{c}: o ciclo é posterior a reajuste em apuração e está sem percentual. Informe em parametros o "
+                   "percentual do ciclo (0 quando precluso ou sem reajuste).")
+MOTIVO_REGRA_SEM_DOCUMENTO = ("{c}: a regra das casas do preço foi escolhida em CONTROLE!B20, mas falta em CONTROLE!G20 a "
+                              "cláusula ou o documento que a comprova.")
+MOTIVO_DIGITADO = ("{c}: há preço digitado em historico_VU diferente do obtido pela regra do contrato ({regra}). Confira "
+                   "o preço com o documento.")
+MOTIVO_APOS_VIGENTE = ("{c}: há consumo em ciclo posterior ao vigente (C{v}). Confira o ciclo em CONTROLE!B2, a data de corte "
+                       "e as quantidades.")
+MOTIVO_FATOR = "{c}: falta o percentual ou o fator do ciclo."
+MOTIVO_DEDUCAO = ("{c}: a dedução ou o valor pago informado não permite separar a parcela sujeita ao reajuste, "
+                  "porque há outro reajuste em apuração antes dele ou consumo anterior ao efeito.")
+MOTIVO_AJUSTE = "Há dedução, valor pago ou consumo a revisar em itens_Consumidos."
+MOTIVO_ITEM = "{c}: o item {item} está sem preço original ou com quantidade inválida."
+MOTIVO_PRECO = ("{c}: o preço de {item} em historico_VU não corresponde ao preço original com os reajustes "
+                "acumulados. O retroativo desse item precisa de apuração própria.")
+MOTIVO_PRECISAO = (
+    "{c}: a precisão do preço unitário reajustado não está comprovada e altera o valor. Sem arredondar o preço, o "
+    "retroativo do ciclo é {fator}; pelos preços a duas casas, {preco}{informado}. Diferença de até {dif}. Maior efeito "
+    "no item {item}: preço de {vu_fator} ou {vu}.")
+MOTIVO_PRECISAO_DEDUCAO = " Há também dedução ou valor pago informado, que os dados não separam por item."
+MOTIVO_REGRA_DEDUCAO = ("{c}: há dedução ou valor pago informado e os dados não a separam por item. Sem isso, a regra das "
+                        "casas do preço não pode ser aplicada. Informe a dedução por item em documento próprio.")
+MOTIVO_SEM_CICLO = "A Coleta não indica nenhum ciclo em apuração."
+MOTIVO_SEM_CONSUMO = "Não há itens com consumo legível em itens_Consumidos."
+MOTIVO_DIVERGENTE = "O retroativo gravado na planilha não corresponde aos dados informados na Coleta."
+MENSAGEM_AUSENTE = ("O retroativo do método Itens não foi validado nesta apuração. Processe novamente a Coleta "
+                    "em Upload e Apuração.")
+
+
+def _num(valor: Any) -> Decimal | None:
+    if isinstance(valor, bool) or valor in (None, ""):
+        return None
+    if not isinstance(valor, (int, float, Decimal)):
+        return None
+    try:
+        numero = Decimal(str(valor))
+    except InvalidOperation:
+        return None
+    return numero if numero.is_finite() else None
+
+
+def _data(valor: Any) -> date | None:
+    if isinstance(valor, datetime):
+        return valor.date()
+    if isinstance(valor, date):
+        return valor
+    try:
+        return date.fromisoformat(str(valor)[:10]) if valor else None
+    except ValueError:
+        return None
+
+
+def _centavos(valor: Decimal) -> Decimal:
+    return valor.quantize(_CENTAVO, ROUND_HALF_UP)
+
+
+def _reais(valor, casas=2) -> str:
+    """R$ com pelo menos duas casas, sem zeros à direita além delas."""
+    numero = Decimal(str(valor)).quantize(Decimal(1).scaleb(-casas), ROUND_HALF_UP)
+    texto = f"{abs(numero):,.{min(casas, _casas(numero)) if numero else 2}f}"
+    return ("-" if numero < 0 else "") + "R$ " + texto.replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _br(d: date) -> str:
+    return d.strftime("%d/%m/%Y")
+
+
+MOTIVO_VAZIOS = ("{c}: há itens sem consumo informado ({itens}). Preencha a quantidade em itens_Consumidos; "
+                 "se não houve consumo, digite 0.")
+MOTIVO_EFEITO_ANTES = ("{c}: o efeito financeiro ({ef}) é anterior ao início do ciclo ({ini}) e o consumo do ciclo "
+                       "anterior não é zero comprovado; falta separar a parcela dele sujeita ao reajuste.")
+
+
+class _Pendencia(Exception):
+    """Falta de prova; ``precisao`` quando o motivo é a precisão do preço."""
+
+    def __init__(self, motivo: str, precisao: bool = False):
+        super().__init__(motivo)
+        self.precisao = precisao
+
+
+def ler_regra(texto: Any) -> tuple[str, int | None] | None:
+    """("ARREDONDAR"|"CORTAR", casas), ("EXATO", None) ou None quando não informada."""
+    if texto in REGRAS_PRECO:
+        return REGRAS_PRECO[texto]
+    return None
+
+
+def _pela_regra(valor: Decimal, regra) -> Decimal:
+    modo, casas = regra
+    if modo == "EXATO":
+        return valor
+    # Igual à planilha: a 10ª casa absorve o resíduo binário do fator (55,49999999999999 é 55,50).
+    valor = valor.quantize(Decimal("1e-10"), ROUND_HALF_UP)
+    return valor.quantize(Decimal(1).scaleb(-casas), ROUND_DOWN if modo == "CORTAR" else ROUND_HALF_UP)
+
+
+def _ciclos(leitura: Mapping[str, Any], ciclos: Mapping[str, Any]) -> dict[int, dict[str, Any]]:
+    por_ciclo = (leitura.get("parametros_v10") or {}).get("por_ciclo") or {}
+    saida = {0: dict(sim=False, pct=Decimal(0), fator=Decimal(1), ini=None, ef=None)}
+    for n in range(1, 5):
+        reg = por_ciclo.get(f"C{n}") or {}
+        saida[n] = dict(
+            sim=str(reg.get("computar_nesta_apuracao") or "").strip().lower() in _SIM,
+            pct=_num(reg.get("percentual_reajuste")),
+            fator=_num((ciclos.get(f"C{n}") or {}).get("fator_acumulado")),
+            ini=_data(reg.get("data_inicio")),
+            # Sem recorrer a outra fonte: quando as datas da Coleta divergem, o leitor omite esta.
+            ef=_data(reg.get("inicio_efeito_financeiro")),
+            contestada=reg.get("inicio_efeito_financeiro") is None
+            and reg.get("inicio_efeito_financeiro_parametros") is not None)
+    return saida
+
+
+def _em_apuracao(cic: Mapping[int, dict[str, Any]], ate: int) -> Decimal:
+    """A: produto dos reajustes em apuração até o ciclo."""
+    fator = Decimal(1)
+    for n in range(1, ate + 1):
+        if cic[n]["sim"] and cic[n]["pct"] is not None:
+            fator *= 1 + cic[n]["pct"]
+    return fator
+
+
+def _antes_do_efeito(n, dados, linhas, corte) -> list[Decimal]:
+    """Quantidade de cada linha consumida antes do efeito do próprio ciclo."""
+    ini, ef, nome = dados["ini"], dados["ef"], f"C{n}"
+    if not dados["pct"]:
+        return [Decimal(0)] * len(linhas)  # sem reajuste próprio, o efeito não muda o preço
+    if ef is None or ini is None:
+        raise _Pendencia((MOTIVO_EFEITO_DIVERGENTE if dados.get("contestada") else MOTIVO_EFEITO).format(c=nome))
+    if corte and ef > corte:
+        return [q for _, _, q, _ in linhas]
+    brutos = [a for *_, a in linhas]
+    if ef <= ini:
+        if any(_num(a) for a in brutos):
+            raise _Pendencia(MOTIVO_ANTES_SEM_CABIMENTO.format(c=nome, col=COLUNA_ANTES[n]))
+        return [Decimal(0)] * len(linhas)
+    saida = []
+    for _, _, q, bruto in linhas:
+        a = _num(bruto)
+        if not q and bruto in (None, ""):
+            a = Decimal(0)
+        elif bruto in (None, ""):
+            raise _Pendencia(MOTIVO_ANTES.format(c=nome, ef=_br(ef), ini=_br(ini), col=COLUNA_ANTES[n]))
+        if a is None or not 0 <= a <= q:
+            raise _Pendencia(MOTIVO_ANTES_INVALIDO.format(c=nome, col=COLUNA_ANTES[n]))
+        saida.append(a)
+    return saida
+
+
+def _casas(valor: Decimal) -> int:
+    return max(2, -valor.normalize().as_tuple().exponent)
+
+
+def _preco_coerente(reg, cic, vu0, k, exato=None) -> bool:
+    """O preço do histórico é o reajustado, a menos da última casa, sem acumular folga por ciclo.
+
+    Aceita o cálculo direto (preço original × fator) ou o encadeado (preço anterior × percentual).
+    """
+    vus = reg.get("vu_ciclos") or {}
+    vu = _num(vus.get(f"VU_C{k}"))
+    if vu is None or not cic[k]["fator"]:
+        return vu is not None
+    casas = _casas(vu) if f"VU_C{k}" in (reg.get("vu_informados") or ()) else 2
+    unidade = Decimal(1).scaleb(-casas)
+    if abs(vu - (vu0 * cic[k]["fator"] if exato is None else exato)) < unidade:
+        return True
+    if exato is not None:
+        return False  # preço comprovado (BQ): a cadeia parte dele, e não do preço original
+    anterior = _num(vus.get(f"VU_C{k - 1}")) if k else None
+    return (anterior is not None and cic[k]["pct"] is not None and _preco_coerente(reg, cic, vu0, k - 1)
+            and abs(vu - anterior * (1 + cic[k]["pct"])) < unidade)
+
+
+def _precos_do_ciclo(reg, cic, vu0, k, fator, item, n, bq=None) -> tuple[Decimal, Decimal, Decimal, bool]:
+    """(sem arredondar, a duas casas, informado, lido do histórico). k None: fora do histórico.
+
+    ``bq``: (preço comprovado, reajuste em apuração até k). Substitui preço original × fator.
+    """
+    exato = vu0 * fator if bq is None else bq[0] * bq[1]
+    vu = _num((reg.get("vu_ciclos") or {}).get(f"VU_C{k}")) if k is not None else None
+    if vu is None:
+        duas = exato if k == 0 or (bq and bq[1] == 1) else _pela_regra(exato, _DUAS_CASAS)
+        return exato, duas, duas, k == 0
+    if not _preco_coerente(reg, cic, vu0, k, exato if bq else None):
+        raise _Pendencia(MOTIVO_PRECO.format(c=f"C{n}", item=item))
+    informado = k and f"VU_C{k}" in (reg.get("vu_informados") or ())
+    return exato, (_pela_regra(exato, _DUAS_CASAS) if informado else vu), vu, True
+
+
+def _conferir_precisao(n, cic, linhas, antes, precos, contrato) -> dict[str, Any]:
+    """Exige que a precisão do preço unitário seja indiferente para o retroativo do ciclo.
+
+    Compara, item a item, o valor sem arredondar o preço com o valor pelos preços a duas casas e,
+    se houver, pelo preço digitado em historico_VU, que é só informado. Quando divergem, prevalece a
+    regra do contrato com o documento que a comprova (CONTROLE!B20 e G20, Coleta 12.26); sem ela,
+    nenhum dos critérios é escolhido.
+    """
+    regra, documento, bqs = contrato["regra"], contrato["documento"], contrato["bq"]
+    primeiro = next(k for k in range(1, n + 1) if cic[k]["sim"] and cic[k]["pct"])
+    intercalado = any(not cic[k]["sim"] and cic[k]["pct"] for k in range(primeiro, n + 1))
+    f_atual = cic[n]["fator"]
+    f_base = f_atual / _em_apuracao(cic, n)
+    f_anterior = f_base * _em_apuracao(cic, n - 1)
+    a_atual, a_anterior = _em_apuracao(cic, n), _em_apuracao(cic, n - 1)
+    totais, efeitos, conferido, maior = [Decimal(0)] * 4, [Decimal(0)] * 4, True, None
+    depois = previo = pela_regra = digitado = Decimal(0)
+    for (item, vu0, q, _), pre in zip(linhas, antes):
+        if not q:
+            continue
+        reg = precos.get(str(item)) or {}
+        bq = bqs.get(str(item))
+        comprovado = lambda fator: None if bq is None else (bq, fator)
+        atual = _precos_do_ciclo(reg, cic, vu0, n, f_atual, item, n, comprovado(a_atual))
+        base = _precos_do_ciclo(reg, cic, vu0, None if intercalado else primeiro - 1, f_base, item, n,
+                                comprovado(Decimal(1)))
+        anterior = (_precos_do_ciclo(reg, cic, vu0, n - 1, f_anterior, item, n, comprovado(a_anterior))
+                    if pre else base)
+        depois += (q - pre) * (atual[0] - base[0])
+        previo += pre * (anterior[0] - base[0])
+
+        def precos_pela(criterio):
+            # Preço original ou comprovado é o do contrato: não se arredonda de novo.
+            r_base = base[0] if bq is not None or round(f_base, 10) == 1 else _pela_regra(base[0], criterio)
+            return (_pela_regra(atual[0], criterio), r_base,
+                    r_base if a_anterior == 1 else _pela_regra(anterior[0], criterio))
+
+        parcela = lambda p, b, a: (q - pre) * (p - b) + pre * (a - b)
+        if regra:
+            r_atual, r_base, r_anterior = precos_pela(regra)
+            pela_regra += parcela(r_atual, r_base, r_anterior)
+            if any(x[2] != x[1] and abs(x[2] - r) >= Decimal("1e-9")
+                   for x, r in ((atual, r_atual), (base, r_base), (anterior, r_anterior))):
+                digitado += 1
+        conferido = conferido and atual[3] and base[3] and anterior[3]
+        valores = [(q - pre) * (atual[i] - base[i]) + pre * (anterior[i] - base[i]) for i in range(3)]
+        # O corte é o critério que mais se afasta: sendo indiferente, 3 e 4 casas também são.
+        valores.append(parcela(*precos_pela(_CORTE)))
+        for i, valor in enumerate(valores):
+            totais[i] += valor
+            efeitos[i] += abs(valor - valores[0])  # desvios opostos entre itens não se compensam
+        efeito = max(abs(v - valores[0]) for v in valores)
+        if maior is None or efeito > maior[0]:
+            maior = (efeito, item, atual)
+    fator, duas, informado, corte = map(_centavos, totais)
+    if max(efeitos) < _CENTAVO:
+        return dict(pelo_fator=float(fator), pelo_preco=float(duas), conferido=conferido,
+                    devido=_centavos(depois) + _centavos(previo))
+    if regra and documento:
+        if digitado:
+            raise _Pendencia(MOTIVO_DIGITADO.format(c=f"C{n}", regra=contrato["texto"]))
+        return dict(pelo_fator=float(fator), pelo_preco=float(duas), conferido=conferido, devido=_centavos(pela_regra),
+                    regra=contrato["texto"], documento=documento)
+    if regra:
+        raise _Pendencia(MOTIVO_REGRA_SEM_DOCUMENTO.format(c=f"C{n}"))
+    texto = (f"; pelo preço digitado em historico_VU, {_reais(informado)} (informado, sem comprovação documental)"
+             if informado != duas else "")
+    valores = (fator, duas, informado)
+    if max(valores) == min(valores):
+        valores += (corte,)
+    if corte != duas:
+        texto = f"; com o preço cortado em duas casas, {_reais(corte)}{texto}"
+    raise _Pendencia(MOTIVO_PRECISAO.format(
+        c=f"C{n}", fator=_reais(fator), preco=_reais(duas), informado=texto, dif=_reais(max(valores) - min(valores)),
+        item=maior[1], vu_fator=_reais(maior[2][0], 6), vu=_reais(maior[2][1], 6)), precisao=True)
+
+
+def _devido_no_ciclo(n, cic, linhas, corte, bloco, ajuste, precos, zero_informado, contrato, vazios=(),
+                     consumo_anterior=False) -> tuple[Decimal, dict[str, Any]]:
+    nome, dados = f"C{n}", cic[n]
+    acumulado = _em_apuracao(cic, n)
+    com_consumo = any(q for _, _, q, _ in linhas)
+    if not dados["sim"]:
+        if acumulado == 1 or (not com_consumo and (
+                n > contrato["vigente"] or linhas and not vazios and not dados["pct"])):
+            return Decimal(0), {}
+        if dados["pct"] is None:
+            raise _Pendencia(MOTIVO_SITUACAO.format(c=nome))
+        if dados["pct"]:
+            pct = f"{dados['pct'] * 100:.2f}%".replace(".", ",")
+            raise _Pendencia(MOTIVO_POSTERIOR.format(c=nome, pct=pct))
+        # Percentual 0: sem índice próprio, mas alcançado pelos reajustes anteriores em apuração.
+    if dados["pct"] is None or not dados["fator"]:
+        raise _Pendencia(MOTIVO_FATOR.format(c=nome))
+    if acumulado == 1:
+        return Decimal(0), {}  # nenhum reajuste devido (precluso): não depende do consumo
+    if not dados["sim"] and com_consumo and contrato["vigente"] and n > contrato["vigente"]:
+        raise _Pendencia(MOTIVO_APOS_VIGENTE.format(c=nome, v=contrato["vigente"]))
+    anteriores = _em_apuracao(cic, n - 1)
+    ajustado = (ajuste or {}).get("status") == "AJUSTE APLICADO"
+    if ajustado and dados["pct"] and corte and dados["ef"] and dados["ef"] > corte and anteriores == 1:
+        return Decimal(0), {}  # nenhum reajuste vigora até a data de corte
+    if not linhas and not ajustado:
+        if zero_informado == nome or (corte and dados["ef"] and dados["ef"] > corte and anteriores == 1):
+            return Decimal(0), {}
+        raise _Pendencia(MOTIVO_CONSUMO.format(c=nome))
+    if vazios and not (corte and dados["ef"] and dados["ef"] > corte and anteriores == 1):
+        lista = ", ".join(map(str, vazios[:5])) + (f" e mais {len(vazios) - 5}" if len(vazios) > 5 else "")
+        raise _Pendencia(MOTIVO_VAZIOS.format(c=nome, itens=lista))
+    if dados["pct"] and dados["ef"] and dados["ini"] and dados["ef"] < dados["ini"] and consumo_anterior:
+        raise _Pendencia(MOTIVO_EFEITO_ANTES.format(c=nome, ef=_br(dados["ef"]), ini=_br(dados["ini"])))
+    antes = _antes_do_efeito(n, dados, linhas, corte)
+    if not com_consumo and not ajustado:
+        return Decimal(0), {}
+    for k in range(1, n):
+        if cic[k]["sim"] and cic[k]["pct"]:
+            if cic[k]["ef"] is None or dados["ini"] is None:
+                motivo = MOTIVO_EFEITO_DIVERGENTE if cic[k].get("contestada") else MOTIVO_EFEITO
+                raise _Pendencia(motivo.format(c=f"C{k}" if cic[k]["ef"] is None else nome))
+            if cic[k]["ef"] > dados["ini"]:
+                raise _Pendencia(MOTIVO_ANTERIOR.format(c=nome, a=f"C{k}"))
+    if ajustado:
+        if anteriores == 1 and not any(antes):
+            try:
+                detalhe = _conferir_precisao(n, cic, linhas, antes, precos, contrato)
+            except _Pendencia as pendencia:
+                if pendencia.precisao:
+                    raise _Pendencia(f"{pendencia}{MOTIVO_PRECISAO_DEDUCAO}", precisao=True) from None
+                raise
+            if "regra" in detalhe and contrato["regra"][0] != "EXATO":
+                # O valor pago não diz em quais itens está a dedução: a regra não é aplicável item a item.
+                raise _Pendencia(MOTIVO_REGRA_DEDUCAO.format(c=nome))
+            detalhe.pop("devido")
+            return _num(bloco.get("retroativo")) or Decimal(0), detalhe
+        if anteriores == 1 and antes == [q for _, _, q, _ in linhas]:
+            return Decimal(0), {}
+        raise _Pendencia(MOTIVO_DEDUCAO.format(c=nome))
+    detalhe = _conferir_precisao(n, cic, linhas, antes, precos, contrato)
+    return detalhe.pop("devido"), detalhe
+
+
+def _qtd(item, n):
+    return ((item.get("consumos") or {}).get(f"C{n}") or {}).get("qtd")
+
+
+def _linhas_do_ciclo(leitura, n) -> list[tuple[Any, Decimal, Decimal, Any]]:
+    """(item, preço original, quantidade, anterior ao efeito) das linhas com quantidade informada."""
+    nome, linhas = f"C{n}", []
+    for item in (leitura.get("itens_consumidos_v10") or {}).get("itens") or []:
+        bruto = _qtd(item, n)
+        antes = (item.get("antes_do_efeito") or {}).get(nome)
+        if bruto in (None, ""):
+            if _num(antes):
+                raise _Pendencia(MOTIVO_ANTES_INVALIDO.format(c=nome, col=COLUNA_ANTES[n]))
+            continue
+        q, vu = _num(bruto), _num(item.get("vu_original"))
+        if q is None or q < 0 or vu is None:
+            raise _Pendencia(MOTIVO_ITEM.format(c=nome, item=item.get("item")))
+        linhas.append((item.get("item"), vu, q, antes))
+    return linhas
+
+
+def _contrato(leitura) -> dict[str, Any]:
+    """Regra das casas do preço, documento que a comprova, preços comprovados (BQ) e ciclo vigente."""
+    dados = leitura.get("consolidacao_1245") or {}
+    vigente = str((leitura.get("controle") or {}).get("ciclo_vigente") or "").strip().upper()
+    regra = ler_regra(dados.get("regra"))
+    return dict(regra=regra, texto=dados.get("regra") if regra else None,
+                documento=str(dados.get("documento") or "").strip() or None,
+                bq={k: v for k, v in ((str(i), _num(x)) for i, x in (dados.get("vu_formalizado") or {}).items()) if v},
+                vigente=int(vigente[1]) if vigente[:1] == "C" and vigente[1:].isdigit() else 0)
+
+
+def avaliar(leitura: Mapping[str, Any], ciclos: Mapping[str, Any], ajustes: Mapping[str, Any],
+            falha: bool = False) -> dict[str, Any]:
+    """Situação, valor e parcelas do retroativo. ``valor`` é None quando não publicável."""
+    cic, por_ciclo, motivos, precisao = _ciclos(leitura, ciclos), {}, [], {}
+    so_precisao = True
+    itens = (leitura.get("itens_consumidos_v10") or {}).get("itens") or []
+    corte = _data((leitura.get("controle") or {}).get("data_corte"))
+    precos = {str(i.get("item")): i
+              for i in (leitura.get("historico_vu") or {}).get("itens") or []}
+    contrato = _contrato(leitura)
+    zero = (leitura.get("previa_vta_formalizado") or {}).get("ciclo_consumo_zero")
+    if not any(cic[n]["sim"] for n in range(1, 5)):
+        return _saida(INDISPONIVEL, [MOTIVO_SEM_CICLO])
+    if not itens and not zero:
+        return _saida(INDISPONIVEL, [MOTIVO_SEM_CONSUMO])
+    for n in range(1, 5):
+        nome = f"C{n}"
+        try:
+            devido, detalhe = _devido_no_ciclo(
+                n, cic, _linhas_do_ciclo(leitura, n) if _em_apuracao(cic, n) != 1 else [], corte,
+                ((ciclos.get(nome) or {}).get("retroativo") or {}).get("consumidos") or {},
+                ajustes.get(nome), precos, zero, contrato,
+                vazios=[i.get("item") for i in itens if _qtd(i, n) in (None, "")],
+                consumo_anterior=any(_num(_qtd(i, n - 1)) != 0 for i in itens))  # vazio não é zero
+        except _Pendencia as pendencia:
+            por_ciclo[nome] = None
+            motivos.append(str(pendencia))
+            so_precisao = so_precisao and pendencia.precisao
+            continue
+        por_ciclo[nome] = float(devido)
+        if detalhe:
+            precisao[nome] = detalhe
+    if falha:
+        motivos.append(MOTIVO_AJUSTE)
+    if motivos:
+        saida = _saida(PENDENTE, motivos, por_ciclo)
+        if so_precisao and not falha:
+            nova = (leitura.get("consolidacao_1245") or {}).get("aceita_regra")
+            saida["mensagem"] = saida["mensagem"].replace(ORIENTACAO, ORIENTACAO_REGRA if nova else ORIENTACAO_PRECISAO)
+        return saida
+    total = round(sum(por_ciclo.values()), 2)
+    return {**_saida(VALIDADO if any(por_ciclo.values()) else ZERO, [], por_ciclo, total),
+            "conferido_por_precos": all(p["conferido"] for p in precisao.values()),
+            "precisao": precisao, **_regra_aplicada(precisao)}
+
+
+def _regra_aplicada(precisao) -> dict[str, Any]:
+    regra = next((p["regra"] for p in precisao.values() if p.get("regra")), None)
+    if not regra:
+        return {}
+    documento = next(p["documento"] for p in precisao.values() if p.get("regra"))
+    return {"regra": regra, "documento_da_regra": documento, "vta_com_outra_regra": regra != REGRA_DO_VTA}
+
+
+def conferir_com_planilha(avaliacao, consolidacao) -> dict[str, Any] | None:
+    """Coleta 12.26: pendência registrada na planilha retira a validação feita em Python, e o motivo aparece."""
+    if not avaliacao or avaliacao.get("situacao") not in PUBLICAVEIS:
+        return avaliacao
+    pendentes = [t for t in ((consolidacao or {}).get("pendencias") or {}).values() if t]
+    return _saida(PENDENTE, pendentes, avaliacao.get("por_ciclo")) if pendentes else avaliacao
+
+
+def sem_retroativo_nao_validado(composicao, avaliacao):
+    """Cópia da composição de pagamento pendente sem o retroativo que a avaliação não validou.
+
+    O valor por ciclo dessas tabelas vem da planilha; exibi-lo com a apuração pendente daria
+    aparência de validação.
+    """
+    if not composicao or not avaliacao or avaliacao.get("situacao") in PUBLICAVEIS:
+        return composicao
+    return {**composicao, "retroativo_sobre_pago_novas_modalidades": None,
+            "linhas": [{**linha, **({"retroativo": None} if "retroativo" in linha else {})} for linha in composicao.get("linhas") or []]}
+
+
+def _saida(situacao, motivos, por_ciclo=None, valor=None) -> dict[str, Any]:
+    return {"situacao": situacao, "valor": valor, "por_ciclo": por_ciclo or {}, "motivos": motivos,
+            "mensagem": mensagem(situacao, motivos)}
+
+
+def mensagem(situacao: str, motivos: list[str]) -> str:
+    if situacao in PUBLICAVEIS:
+        return ""
+    cabeca = ("O retroativo do método Itens está pendente de confirmação." if situacao == PENDENTE else
+              "O retroativo do método Itens está indisponível por falta de base.")
+    return " ".join([cabeca, *motivos, ORIENTACAO])
+
+
+def com_divergencia(avaliacao: Mapping[str, Any] | None, campos_nao_confiaveis) -> dict[str, Any] | None:
+    """Divergência entre a planilha e os dados informados retira a validação."""
+    if not avaliacao:
+        return None
+    campos = set(campos_nao_confiaveis or ())
+    if avaliacao.get("situacao") in PUBLICAVEIS and campos & {"RETRO_ITENS", "RETRO_OFICIAL"}:
+        return _saida(PENDENTE, [MOTIVO_DIVERGENTE], avaliacao.get("por_ciclo"))
+    return dict(avaliacao)
+
+
+def pendencia_para_formalizar(resultado: Mapping[str, Any] | None) -> str | None:
+    """Motivo que impede Termo, minuta e DOU; None quando o retroativo pode ser publicado.
+
+    Só alcança o método Itens. Avaliação ausente não autoriza.
+    """
+    resultado = resultado if isinstance(resultado, Mapping) else {}
+    metodo = (((resultado.get("resultado_consolidado") or {}).get("metodo") or {}).get("codigo"))
+    avaliacao = resultado.get("retroativo_itens")
+    if metodo in ("financeiro", "pc") or (metodo != "consumidos" and not avaliacao):
+        return None
+    if (avaliacao or {}).get("situacao") in PUBLICAVEIS:
+        return None
+    return (avaliacao or {}).get("mensagem") or MENSAGEM_AUSENTE

@@ -126,8 +126,13 @@ def test_f1_formulas_e_dropdown_na_coleta_gerada(coleta_branca, template):
         # 12.44: AD parte do ultimo preco formalizado (fator de todos os ciclos em
         # apuracao), nos dois modos: retroativo = tudo o que e devido e nao foi pago.
         d, e = f"parametros!$D{linha + 9}", f"parametros!$E{linha + 9}"
+        # 12.26: em Itens, ciclo "Não" com percentual 0 é alcançado pelo reajuste anterior em apuração.
+        a, pct = f"parametros!$A${linha}", f"parametros!$E${linha}"
+        fora = '""' if linha == 2 else (
+            f'IF(AND(MEMORIA_RESULTADOS!$B$4="Itens",{a}<>"Sim",ISNUMBER({pct}),N({pct})=0,'
+            f'N(parametros!$E${linha + 9})<>1),parametros!$E${linha + 9},"")')
         assert ws_g[f"AD{linha}"].value == (
-            f'=IF(AND(ISNUMBER({d}),ISNUMBER({e})),{e},"")')
+            f'=IF(AND(ISNUMBER({d}),ISNUMBER({e})),{e},{fora})')
         ab_t, ac_t, ag_t = (ws_t[f"{c}{linha}"].value for c in ("AB", "AC", "AG"))
         # R7 (12.37): a Coleta gerada aplica a migracao de rotulos de deducao
         # (aceita os rotulos novos e os anteriores); a expectativa e a mesma

@@ -2334,6 +2334,10 @@ def obter_coleta_oficial_bytes() -> bytes:
     instalar_continuidade(wb)
     from _layout_controle_1243 import separar_orientador
     separar_orientador(wb)
+    # 12.45 / Coleta 12.26: retroativo de Itens igual ao de _retroativo_itens. Depois do deslocamento do
+    # Orientador, porque os dois campos condicionais ocupam a linha que ele libera.
+    from _consolidacao_1245 import instalar as instalar_consolidacao
+    instalar_consolidacao(wb)
     if wb.sheetnames != ABAS_COLETA_GERADA:
         raise ValueError("Ordem das abas da Coleta gerada inesperada.")
 

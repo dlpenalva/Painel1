@@ -144,7 +144,13 @@ def test_t_excel_real_recalcula_e_reabre_sem_reparo():
 
 def _leitura_consumidos(itens, modo="d", ciclo_vigente="C1", fatores=None):
     fatores = fatores or {"C0": 1.0, "C1": 1.05}
-    por_ciclo = {c: {"fator_acumulado": f} for c, f in fatores.items()}
+    por_ciclo, anterior = {}, 1.0
+    for c, f in fatores.items():
+        inicio = f"{2023 + int(c[1])}-01-01"
+        por_ciclo[c] = {"fator_acumulado": f, "percentual_reajuste": f / anterior - 1,
+                        "computar_nesta_apuracao": "Nao" if c == "C0" else "Sim",
+                        "data_inicio": inicio, "inicio_efeito_financeiro": inicio}
+        anterior = f
     for c in ("C0", "C1", "C2", "C3", "C4"):
         por_ciclo.setdefault(c, {"fator_acumulado": None})
     return {

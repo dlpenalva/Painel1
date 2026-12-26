@@ -113,12 +113,12 @@ def test_versoes_publicas_e_politica_preparada() -> None:
     # Cl8us 12.38 / Coleta 12.19: conferência econômica, referências temporais e terminologia.
     # Cl8us 12.43 / Coleta 12.24: precisão das quantidades, alertas e três situações do VTA.
     # Cl8us 12.44 / Coleta 12.25: continuidade a partir do último VTA formalizado.
-    assert CL8US_VERSION == "12.44"
-    assert COLETA_VERSION == "12.25"
+    assert CL8US_VERSION == "12.45"
+    assert COLETA_VERSION == "12.26"
     assert COLETA_VERSOES_ACEITAS == (
         "11.0", "11.1", "11.2", "11.3", "11.4", "11.5", "11.6", "11.7", "11.8", "11.9",
         "12.0", "12.1", "12.2", "12.3", "12.4", "12.5", "12.6", "12.7", "12.8", "12.9", "12.10", "12.11", "12.12", "12.13", "12.14", "12.15", "12.16", "12.17", "12.18", "12.19",
-        "12.20", "12.22", "12.23", "12.24", "12.25",
+        "12.20", "12.22", "12.23", "12.24", "12.25", "12.26",
     )
     assert CL8US_VERSION != COLETA_VERSION
     assert COLETA_COMPATIBILIDADE_ANTERIORES == 2
@@ -142,8 +142,8 @@ def test_sidebar_exibe_as_duas_versoes_da_fonte_unica(monkeypatch) -> None:
 
     assert legendas == [
         "Última atualização publicada em 30/09/2026 12:00",
-        "Cl8us 12.44",
-        "Modelo de Coleta 12.25",
+        "Cl8us 12.45",
+        "Modelo de Coleta 12.26",
     ]
     assert containers == ["cl8us_version_sidebar"]
 
@@ -257,11 +257,11 @@ def test_coleta_1221_bloqueia_processamento_e_orienta_nova_coleta() -> None:
 
     leitura = ler_masterfile_v10(conteudo)
     assert leitura["ok"] is False
-    assert "Gere uma nova Coleta 12.25" in leitura["erro"]
+    assert "Gere uma nova Coleta 12.26" in leitura["erro"]
     diagnostico = ler_coleta_reajuste(conteudo)
     assert diagnostico["valido"] is False
     assert diagnostico["pendencias"] == [leitura["erro"]]
-    with pytest.raises(ValueError, match=r"Coleta 12\.21.*Gere uma nova Coleta 12\.25"):
+    with pytest.raises(ValueError, match=r"Coleta 12\.21.*Gere uma nova Coleta 12\.26"):
         processar_coleta_oficial_runtime(conteudo)
 
 

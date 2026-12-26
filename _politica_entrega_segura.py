@@ -381,7 +381,7 @@ def avaliar_entrega_segura(
     )
     subtotal_retroativo = round(
         sum(r.get("retroativo") or 0.0 for r in retro_ciclos), 2
-    ) if retro_ciclos else None
+    ) if retro_ciclos and all(r.get("retroativo") is not None for r in retro_ciclos) else None
 
     residuais = [
         (por_memoria.get(ciclo) or {}).get("residuais") or {}

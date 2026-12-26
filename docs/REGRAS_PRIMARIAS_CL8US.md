@@ -686,6 +686,55 @@ e acusava como divergência o próprio consumo do ciclo vigente. É preciso info
 ciclo vigente, o consumo do ciclo e a posição física no corte. Provada a posição, ela é também o
 remanescente oficial (`B35:D35`).
 
+**Retroativo do método Itens (correção emergencial, 26/12/2026).** Um VTA correto não comprova que o
+retroativo está correto; ele tem validação própria (`_retroativo_itens.py`). O devido é o consumo a partir
+do efeito × (preço do ciclo − último preço formalizado). O preço formalizado é o do ciclo sem os reajustes
+em apuração, nunca o preço original. Ciclo fora da apuração não gera retroativo. Consumo anterior ao efeito
+(`itens_Consumidos!AQ:AT`) só recebe o reajuste em apuração dos ciclos anteriores, se houver. Ciclos em
+apuração conjunta se encadeiam sem sobreposição. Situações: validado, zero comprovado, pendente e
+indisponível; só as duas primeiras formalizam. Sem retroativo publicável, Termo, minuta e DOU ficam
+bloqueados, o VTA oficial continua exibido e o Saneador traz a ressalva. Vazio não vira zero e o texto
+nunca diz que não há consumo quando há. `MEMORIA_RESULTADOS!D11:D14` da Coleta 12.24 não serve de prova:
+não desconta o consumo anterior ao efeito e, em ciclos conjuntos, mede só o percentual do próprio ciclo.
+
+Precisão do preço unitário (decisão de 26/12/2026). O retroativo segue o preço unitário de faturamento,
+com a regra de casas do contrato. São operações distintas: índice (duas casas oficiais), fator acumulado
+(sem arredondar), preço anterior, preço novo e total em reais (ao centavo). O valor sem arredondar o preço
+é comparado, item a item, com o valor pelos preços a duas casas. Se coincidem, nada se pede. Se divergem, o
+retroativo fica pendente, com os dois valores e a diferença. Exemplo: 1.000.000 × R$ 0,37 a 5% dá
+R$ 18.500,00 sem arredondar e R$ 20.000,00 pelo preço de R$ 0,39. Arredondar (0,39) e cortar (0,38) são
+regras diferentes; nenhuma é presumida. Preço digitado em `historico_VU` é **informado**, não comprovado:
+aparece na mensagem e não resolve a divergência. A Coleta 12.24 não tem campo que ateste a regra
+(`CONTROLE!G8:G9` identificam o último VTA, não a precisão do preço).
+
+**Consolidação do retroativo de Itens (Cl8us 12.45 / Coleta 12.26).** `_retroativo_itens.py` é a única fonte em
+Python; `MEMORIA_RESULTADOS!D11:D14` aplica a mesma regra, por `_consolidacao_1245.py`, e os dois são
+comparados ao centavo. Pendência em qualquer dos lados impede o valor. A repetição da fórmula antiga em
+`_reconciliacao_xls_python.py` serve só para provar a integridade de Coletas até a 12.25; nunca é publicada.
+
+1. *Preço formalizado.* `itens_Remanesc!BQ`, quando informado no modo "Último VTA formalizado"; senão, preço
+   original × reajustes já formalizados.
+2. *Ciclo "Não" não é sinônimo de precluso.* Só importa quando há reajuste anterior ainda em apuração. Com
+   percentual 0 (precluso ou sem reajuste), o consumo do ciclo recebe os reajustes anteriores em apuração, sem
+   índice próprio e sem marcar "Sim". Exemplo: R$ 100,00, C1 de 10% em apuração, C2 precluso, 70 un. pagas a
+   R$ 100,00 em C2: R$ 700,00, devidos por C1. Se C1 já foi formalizado e pago a R$ 110,00, zero. Com outro
+   percentual, falta saber se o ciclo foi formalizado e sobre qual preço; sem percentual, falta o percentual.
+   Consumo não informado também é pendência, e não zero.
+3. *Ciclos conjuntos.* O consumo anterior ao efeito do segundo ciclo recebe o reajuste do primeiro.
+4. *Casas do preço.* Só quando a diferença, item a item e sem compensação, chega a um centavo aparecem dois
+   campos: `CONTROLE!B20` (arredondar ou cortar em 2, 3 ou 4 casas, ou sem arredondar) e `G20` (cláusula ou
+   documento). A regra sem documento não vale. O preço de cada ciclo é calculado direto do preço formalizado,
+   como em `historico_VU`. O preço comprovado em BQ não é arredondado de novo.
+5. *Limite conhecido.* O VTA usa preços a duas casas. Se a regra comprovada for outra e alterar o retroativo, o
+   VTA fica preliminar e a formalização, bloqueada, até ser apurado pela mesma regra.
+6. *Situações separadas.* A pendência do retroativo não muda a classificação do VTA (`CH5`), mas o painel
+   (`RESULTADOS!G6` e Web) mostra PENDENTE DE CONFIRMAÇÃO, `RESULTADOS!C13` diz o que falta e Termo, minuta e
+   DOU ficam bloqueados. O Saneador segue disponível para análise, com a ressalva ou com o valor validado.
+
+Efeito de reajuste anterior iniciado dentro de um ciclo posterior continua pendente: a Coleta não separa esse consumo.
+
+Testes: `tests/test_retroativo_itens_1244.py` e `tests/test_consolidacao_1245.py`.
+
 **Consumo zero no ciclo vigente (decisão de 24/12/2026).** Só nesta modalidade. Consumo
 comprovadamente zero dá retroativo zero e não impede, por si só, o VTA oficial. O saldo elegível
 continua a ser atualizado. `MEMORIA_RESULTADOS!CH8` e `_consumo_zero` decidem separadamente e

@@ -265,6 +265,9 @@ def montar_resultado_consolidado(
     from _validacao_pagamento_pendente import obter_composicao_documental_pendente
     comp_pendente = obter_composicao_documental_pendente(
         resultado.get("objeto_processo") or {}, campos_pendente)
+    from _retroativo_itens import sem_retroativo_nao_validado
+    previa = sem_retroativo_nao_validado(previa, resultado.get("retroativo_itens"))
+    comp_pendente = sem_retroativo_nao_validado(comp_pendente, resultado.get("retroativo_itens"))
     if comp_pendente and not resultado.get("formalizacao_bloqueada") and not resultado.get("bloqueios_formalizacao"):
         previa = None
     else:
@@ -399,6 +402,8 @@ def montar_resultado_consolidado(
         retroativo_potencial=_numero(comp_itens.get("retroativo_potencial"))
         potencial_comum=retroativo_potencial
         subtotal_reconhecido=_numero(comp_itens.get("retroativo_sobre_pago_novas_modalidades"))
+        if (resultado.get("retroativo_itens") or {}).get("situacao") in ("PENDENTE", "INDISPONIVEL"):
+            subtotal_reconhecido=None  # o ajuste não prova a parcela que a avaliação recusou
     medidas_potencial=metodo_pc or pend_fin or pend_itens
     if not metodo_pc:
         potencial_positivo = _numero(retroativo_potencial)

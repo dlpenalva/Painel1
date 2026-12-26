@@ -1,0 +1,166 @@
+"""Cl8us 12.45 / Coleta 12.26 — retroativo de Itens único em Excel, Python, Web e documentos.
+
+Dados sintéticos; valores esperados calculados à mão, um item, reajustes anuais, corte em 31/12/2026 (C3).
+"""
+from __future__ import annotations
+
+import io
+import re
+from datetime import datetime as D
+
+import pytest
+from docx import Document
+from openpyxl import load_workbook
+
+from test_continuidade_1244 import _calcular, _dados, eq, nativo, IN, O, PR
+
+E2, E3, E4 = ({("parametros", c): 0} for c in ("E3", "E4", "E5"))
+C1, C2, C3 = ("parametros", "A3"), ("parametros", "A4"), ("parametros", "A5")
+B20, G20, BQ = ("CONTROLE", "B20"), ("CONTROLE", "G20"), ("itens_Remanesc", "BQ2")
+DOC = {G20: "Cláusula 8.3 (sintética)"}
+
+
+def caso(g8, abertas, consumo, **alt):
+    """VU 100 e três ciclos. ``abertas``: remanescente na abertura de cada ciclo."""
+    n, g8, d = eq(3, g8, (), {})
+    d.update({("itens_Remanesc", f"{'EGI'[k - 1]}2"): q for k, q in abertas.items()})
+    d.update({("itens_Consumidos", f"{'EGIK'[k]}2"): q for k, q in consumo.items()})
+    fim = abertas[3] - (consumo.get(3) or 0)
+    d.update({("CICLO_EM_EXECUCAO", "C13"): fim})
+    # Campos que algum cenário altera: nenhum herda o anterior.
+    d.update({B20: None, G20: None, BQ: None, C1: "Nao", ("itens_Consumidos", "AR2"): None,
+              ("itens_Consumidos", "AS2"): None, ("itens_Remanesc", "BJ2"): None})
+    d.update({("CONTROLE", k): v for k, v in alt.items()})
+    return n, g8, d
+
+
+def com(base, *trocas):
+    n, g8, d = base
+    for t in trocas:
+        d = {**d, **t}
+    return n, g8, d
+
+
+# Ciclo precluso intermediário. VU 100 / 110 / 110 / 121. C1: 0; C2: 70 un.; C3: 30 un.
+# C1 em apuração: 70 x 10 = 700 (devido por C1, durante C2) e 30 x 21 = 630. VTA: 100.000 + 800 x 10 + 730 x 11.
+PRECLUSO = com(caso(100000, {1: 800, 2: 800, 3: 730}, {1: 0, 2: 70, 3: 30}, G15="Nenhum"), E3, {C1: "Sim"})
+# C1 já formalizado e pago a R$ 110,00: nada por C1; só C3, 30 x 11 = 330. VTA: 108.000 + 730 x 11.
+FORMALIZADO = com(caso(108000, {3: 730}, {2: 70, 3: 30}, G15="C2"), E3)
+# C2 e C3 em apuração, com efeito de C3 em abril; 40 das 100 un. de C3 antes dele.
+# C2: 150 x 11 = 1.650. C3: 60 x 23,10 + 40 x 11 (só o reajuste de C2) = 1.826. Total 3.476.
+CONJUNTO = com(caso(108000, {2: 650, 3: 500}, {2: 150, 3: 100}, G15="C1"),
+               {C2: "Sim", ("parametros", "H5"): D(2026, 4, 1), ("itens_Consumidos", "AS2"): 40, ("itens_Remanesc", "BJ2"): 460})
+# Só C3, 10%, 1.000 un. a R$ 10,06 -> 11,066: exato 1.006; a duas casas 1.010; corte em duas casas 1.000.
+_VU = {("itens_Remanesc", "C2"): 10.06, ("itens_Consumidos", "C2"): 10.06, ("itens_Remanesc", "B2"): 5000,
+       ("itens_Consumidos", "B2"): 5000}
+PRECISAO = com(caso(50300, {3: 4000}, {3: 1000}, G15="C2"), E2, E3, _VU)
+# nome: (cenário, rótulo do VTA, códigos de pendência, retroativo, pede a regra)
+CASOS = {
+    "precluso_alcancado_por_c1": (PRECLUSO, O, {}, 1330, False),
+    "precluso_c1_formalizado": (FORMALIZADO, O, {}, 330, False),
+    "precluso_sem_consumo_informado": (com(PRECLUSO, {("itens_Consumidos", "I2"): None}), None, {2: "CONSUMO"}, None, False),
+    "fora_da_apuracao_com_percentual": (com(PRECLUSO, {("parametros", "E4"): .05}), None, {2: "POSTERIOR", 3: "PRECO"}, None, False),
+    "conjunto_efeitos_diferentes": (CONJUNTO, None, {}, 3476, False),
+    "conjunto_sem_consumo_anterior": (com(CONJUNTO, {("itens_Consumidos", "AS2"): None}), None, {3: "ANTES"}, None, False),
+    "precisao_sem_regra": (PRECISAO, O, {3: "PRECISAO"}, None, True),
+    "precisao_sem_documento": (com(PRECISAO, {B20: "Arredondar em 2 casas"}), O, {3: "DOCUMENTO"}, None, True),
+    "precisao_duas_casas": (com(PRECISAO, {B20: "Arredondar em 2 casas"}, DOC), O, {}, 1010, True),
+    "precisao_corte": (com(PRECISAO, {B20: "Cortar em 2 casas"}, DOC), PR, {}, 1000, True),
+    "precisao_tres_casas": (com(PRECISAO, {B20: "Arredondar em 3 casas"}, DOC), PR, {}, 1006, True),
+    # VU 0,389 (três casas, original): 0,4279 -> 0,42. (0,42 - 0,389) x 1.000 = 31,00, e não 40,00.
+    "corte_preserva_preco_original": (com(PRECISAO, {("itens_Remanesc", "C2"): .389, ("itens_Consumidos", "C2"): .389,
+        ("CONTROLE", "G8"): 1945, ("CONTROLE", "G15"): "Nenhum", B20: "Cortar em 2 casas"}, DOC), None, {}, 31, True),
+    # 10,01 x 1,0989 = 10,999989: arredondar é indiferente, cortar não. 500 x (10,99 - 10,01) = 490,00.
+    "corte_quase_exato": (com(PRECISAO, {("itens_Remanesc", "C2"): 10.01, ("itens_Consumidos", "C2"): 10.01,
+        ("CONTROLE", "G8"): 50050, ("parametros", "E5"): .0989, ("itens_Consumidos", "K2"): 500,
+        ("CICLO_EM_EXECUCAO", "C13"): 3500, B20: "Cortar em 2 casas"}, DOC), PR, {}, 490, True),
+    # Preço comprovado de C2 a 122,00: C3 = 134,20; 100 x 12,20.
+    "preco_comprovado": (com(caso(115800, {3: 500}, {3: 100}, G15="C2"), {BQ: 122}), O, {}, 1220, False),
+}
+
+
+def dados_da_coleta(efeito_em_abril):
+    """A data do efeito vem da geração: alterá-la só na planilha é divergência, e não informação."""
+    dados = _dados(3)
+    if efeito_em_abril:
+        dados["ciclos"][2].update(financeiro_inicio=D(2026, 4, 1).date(), data_pedido=D(2026, 4, 1).date())
+    return dados
+
+
+def conferir(nome, arquivo):
+    """None quando planilha, Python e documentos dizem o mesmo; senão, o que foi lido."""
+    from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
+    from _seguranca_documental import rotulo_situacao_vta, situacao_vta
+    from _templates_documentos import gerar_despacho_saneador, gerar_termo_apostila
+    _, rotulo, codigos, valor, pede = CASOS[nome]
+    wb = load_workbook(io.BytesIO(arquivo), data_only=True)
+    m, s, d, c = (wb[a] for a in ("MEMORIA_RESULTADOS", "RESULTADOS", "RESULTADOS_DETALHE", "CONTROLE"))
+    r, _ = processar_coleta_oficial_runtime(arquivo)
+    a, sit = r["retroativo_itens"], situacao_vta(r)
+    xls = m["D15"].value if m["D15"].value not in ("", None) else None
+    lidos = {j: m[f"{x}312"].value for j, x in enumerate("BCDE", 1) if m[f"{x}312"].value}
+    doc = Document(io.BytesIO(gerar_despacho_saneador(r)))
+    saneador = " | ".join(l.cells[1].text for t in doc.tables for l in t.rows if "etroativo" in l.cells[0].text)
+    try:
+        gerar_termo_apostila(r)
+        termo = True
+    except ValueError:
+        termo = False
+    reais = None if valor is None else f"{valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    ok = (lidos == codigos and xls == valor and a["valor"] == valor and bool(c["A20"].value) is pede
+          and (rotulo is None or rotulo == s["B8"].value) and s["B8"].value == rotulo_situacao_vta(r)
+          and d["H14"].value == ("VALIDADO" if valor is not None else d["H14"].value) and (valor is not None or d["H14"].value != "VALIDADO")
+          and ((reais in saneador) if reais else "pendente de confirmação" in saneador)
+          and termo == (valor is not None and s["B8"].value == O) == sit["formaliza"]
+          and (valor is not None or "etroativo pendente" in s["C13"].value))
+    return None if ok else (
+        nome, lidos, xls, a["situacao"], a["valor"], a["mensagem"][:260], s["B8"].value, rotulo_situacao_vta(r),
+        d["H14"].value, s["G6"].value, c["A20"].value, saneador[:90], termo, sit["motivo"][:200], str(s["C13"].value)[:200])
+
+
+@nativo
+@pytest.mark.parametrize("parte", ["regular", "conjunto"])
+def test_excel_python_e_documentos_coincidem(tmp_path, parte):
+    from _coleta_oficial import gerar_coleta_oficial_preenchida
+    from tests._excel_com import excel_privado
+    casos = {k: v[0] for k, v in CASOS.items() if k.startswith("conjunto") is (parte == "conjunto")}
+    origem = tmp_path / "origem.xlsx"
+    origem.write_bytes(gerar_coleta_oficial_preenchida(dados_da_coleta(parte == "conjunto")))
+    with excel_privado() as sessao:
+        _calcular(sessao.app, origem, tmp_path, casos)
+    erros = [e for k in casos if (e := conferir(k, (tmp_path / f"{k}.xlsx").read_bytes()))]
+    assert not erros, "\n\n".join(map(str, erros))
+
+
+@pytest.fixture(scope="module")
+def coleta():
+    from _coleta_oficial import gerar_coleta_oficial_preenchida
+    return load_workbook(io.BytesIO(gerar_coleta_oficial_preenchida(_dados(3))))
+
+
+def test_campos_condicionais_editaveis_e_vazios(coleta):
+    c = coleta["CONTROLE"]
+    assert c["B16"].value == "12.26" and c["A21"].value.startswith("ORIENTADOR")
+    for cel in ("B20", "G20"):
+        assert c[cel].value is None and not c[cel].protection.locked
+    for cel in ("A20", "D20"):
+        assert c[cel].value.startswith("=IF(MEMORIA_RESULTADOS!$B$321,") and c[cel].protection.locked
+    lista = next(v for v in c.data_validations.dataValidation if "B20" in v.sqref)
+    assert len(lista.formula1) <= 255 and "Sem arredondar" in lista.formula1
+
+
+def test_formulas_novas_respeitam_os_limites_do_excel(coleta):
+    for aba in coleta.worksheets:
+        for linha in aba.iter_rows():
+            for cel in linha:
+                if isinstance(cel.value, str) and cel.value.startswith("="):
+                    assert len(cel.value) <= 8192, cel.coordinate
+                    if aba.title == "MEMORIA_RESULTADOS" and cel.row > 300:
+                        assert cel.value.count("(") == cel.value.count(")")
+                        assert all(len(t) <= 255 for t in re.findall(r'"([^"]*)"', cel.value)), cel.coordinate
+
+
+def test_outros_metodos_mantem_a_formula_anterior(coleta):
+    m = coleta["MEMORIA_RESULTADOS"]
+    for j, c in enumerate("BCDE", 11):
+        assert m[f"D{j}"].value.startswith(f'=IF($B$4="Itens",{c}$314,IF(')

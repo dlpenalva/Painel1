@@ -24,7 +24,8 @@ def leitura(pago=90000, tipo=OPCOES_PENDENCIA[0], glosa=None, taxa=.08, ajuste=T
         "parametros_v10": {"por_ciclo": {
             "C0": {"fator_acumulado": 1.0},
             "C1": {"fator_acumulado": 1 + taxa, "percentual_reajuste": taxa,
-                   "computar_nesta_apuracao": "Sim"},
+                   "computar_nesta_apuracao": "Sim",
+                   "data_inicio": "2024-01-01", "inicio_efeito_financeiro": "2024-01-01"},
         }},
         "itens_consumidos_v10": bloco,
     }
