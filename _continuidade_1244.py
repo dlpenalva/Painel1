@@ -1,6 +1,6 @@
 """Continuidade econômica dos reajustes formalizados — Cl8us 12.44 / Coleta 12.25.
 
-Novo VTA = último VTA formalizado - ajuste histórico AUTORIZADO
+Novo VTA = último VTA formalizado - redução metodológica AUTORIZADA
          + impacto exclusivo dos reajustes em apuração + movimentos não incorporados.
 
 MEMORIA_RESULTADOS!CN guarda as conclusões do Excel; ``avaliar`` refaz cada uma a partir
@@ -29,7 +29,7 @@ PERGUNTA = ("O último VTA formalizado inclui reajuste sobre parcelas executadas
 BOX = {
     "NAO": "Prossiga com o preenchimento do reajuste atual. As informações anteriores serão "
            "verificadas conforme os dados disponíveis.",
-    "SIM": "Para apurar o ajuste histórico, informe os quantitativos remanescentes dos ciclos "
+    "SIM": "Para apurar a diferença metodológica, informe os quantitativos remanescentes dos ciclos "
            "afetados e os demais dados necessários à recomposição.",
     "NAO_SEI": "Consulte a última apostila e sua memória de cálculo. Verifique se o reajuste foi "
                "aplicado sobre o valor integral do contrato, inclusive sobre parcelas executadas "
@@ -38,13 +38,15 @@ BOX = {
 }
 DISPENSADA = "Pergunta dispensada: não há reajuste anterior formalizado na base informada."
 FORA_DO_MODO = "Responda somente quando usar o último VTA formalizado (linha 17)."
+SEM_INSTRUMENTO = "Informe em G9 o instrumento que fixou o último VTA formalizado."
+APURADA = "Diferença metodológica apurada"
 CONFIRMADO = "A recomposição dos ciclos anteriores confirma o último VTA formalizado."
 INSUFICIENTES = (
-    "INFORMAÇÕES INSUFICIENTES PARA APURAR O AJUSTE HISTÓRICO. Foi indicada a aplicação de reajuste "
+    "INFORMAÇÕES INSUFICIENTES PARA APURAR A DIFERENÇA METODOLÓGICA. Foi indicada a aplicação de reajuste "
     "sobre parcelas anteriormente executadas. O último VTA formalizado, isoladamente, não permite "
     "quantificar a diferença. Complemente as informações dos ciclos afetados.")
 
-# Condições do ajuste histórico; não são novas classificações do VTA.
+# Condições da adequação metodológica; não são novas classificações do VTA.
 ESTADOS_OK = ("NAO_APLICAVEL", "CONFERIDO", "ARREDONDAMENTO", "SEM_INDICIO", "AUTORIZADO")
 QUANTIFICADOS = ("PROPOSTO", "CONTRADICAO", "AUTORIZADO")
 MOTIVOS = {
@@ -52,13 +54,14 @@ MOTIVOS = {
                     "executadas antes das datas de efeito.",
     "INSUFICIENTE": INSUFICIENTES,
     "INDICIO": "O último VTA formalizado coincide com o valor integral do contrato multiplicado pelo reajuste "
-               "acumulado. É indício, não prova, de reajuste sobre parcelas já executadas. Informe os "
-               "remanescentes dos ciclos já reajustados em itens_Remanesc para confirmar ou afastar.",
+               "acumulado. É indício, não prova, de reajuste sobre parcelas já executadas. Informe em itens_Remanesc "
+               "as quantidades na data de cada efeito. Se nada havia sido executado, repita as quantidades "
+               "integrais, com datas e execução coerentes: célula vazia não vale zero.",
     "NAO_SEI": "A metodologia do último reajuste formalizado não foi identificada. Consulte a última apostila ou "
                "informe os remanescentes dos ciclos já reajustados em itens_Remanesc.",
-    "PROPOSTO": "Há ajuste histórico proposto e ainda não autorizado. Ele não foi deduzido do VTA. Para deduzir, "
+    "PROPOSTO": "Há redução proposta por diferença metodológica, ainda não autorizada e não deduzida do VTA. Para deduzir, "
                 "registre em CONTROLE B18 o valor autorizado e em B19 o documento da autorização.",
-    "CONTRADICAO": "O ajuste histórico foi calculado, mas as datas dos remanescentes ou os pagamentos dos ciclos "
+    "CONTRADICAO": "A diferença metodológica foi calculada, mas as datas dos remanescentes ou os pagamentos dos ciclos "
                    "anteriores não confirmam as quantidades. Resolva a diferença antes da autorização.",
     "SINAL_OPOSTO": "A recomposição dos ciclos anteriores supera o último VTA formalizado. A diferença não é "
                     "aumento autorizado do contrato. Confira remanescentes, preços e aditivos.",
@@ -74,7 +77,12 @@ MOTIVOS = {
     "REVISAR": "As conferências de continuidade dos reajustes não coincidem entre o Excel e o Cl8us.",
 }
 ROTULO_VARIACAO = "Variação líquida sobre o último VTA formalizado"
-_ULTIMO = "Último valor contratual formalizado"
+_ANTERIOR = "VTA formalizado pela metodologia anterior"
+_RECOMPOSTO = "VTA recomposto pela metodologia atual"
+_REDUCAO = "Redução decorrente da adequação metodológica"
+_IMPACTO = "Impacto exclusivo do reajuste em apuração"
+# Linguagem visual única em CONTROLE, RESULTADOS, Web e Saneador; só aparece quando há diferença.
+CORES = {"anterior": "FFF2CC", "atual": "DDEBF7", "diferenca": "FCE4D6", "oficial": "E2F0D9", "pendencia": "FCE8E6"}
 _M, _P, _IR, _C = "MEMORIA_RESULTADOS!", "parametros!", "itens_Remanesc!", "CONTROLE!"
 _IDS = "itens_Remanesc!$A$2:$A$200"
 _N = f'COUNTIF({_IDS},"<>")'
@@ -190,7 +198,8 @@ def formulas_memoria() -> dict[int, tuple[str, str]]:
              f'ROUND($B$20+{soma}+SUMPRODUCT({incluidos},{_faixa("aditivos", "L")}),2),""),"")')
     f[16] = ("Diferença do último VTA para o recomposto",
              f'=IF(ISNUMBER($CN$15),ROUND({_C}$G$8-$CN$15,2),"")')
-    f[17] = ("Maior efeito do arredondamento do preço (meio centavo por unidade)",
+    # Só limite aritmético, para explicar; nunca libera o VTA (decisão de 26/12/2026).
+    f[17] = ("Limite aritmético do arredondamento do preço (meio centavo por unidade)",
              "=ROUND(0.005*MAX(0," + ",".join(
                  f'IF(AND({_anterior(j)}),SUM({_faixa("itens_Remanesc", ABERTURA[j - 1])}),0)' for j in (1, 2, 3))
              + "),2)")
@@ -210,14 +219,17 @@ def formulas_memoria() -> dict[int, tuple[str, str]]:
              "=IFERROR(OR(" + ",".join(f"AND({_anterior(j)},$CN${9 + j}<>TRUE)" for j in (1, 2, 3))
              + f',IF($B$4="Financeiro",OR({pagos}),FALSE)),TRUE)')
     autorizado = f'AND(ISNUMBER({_C}$B$18),ABS(N({_C}$B$18)-$CN$16)<=0.005,TRIM({_C}$B$19)<>"")'
-    f[20] = ("Condição do ajuste histórico",
+    # Contrato inteiro elegível é legítimo, desde que datas e execução registrada confirmem.
+    sem_prova = 'AND($CN$18=TRUE,OR($CN$19<>FALSE,$CN$41<>FALSE))'
+    f[20] = ("Condição da adequação metodológica",
              '=IFERROR(IF($CN$13<>TRUE,"NAO_APLICAVEL",IF($CN$14="","SEM_RESPOSTA",IF(ISNUMBER($CN$16),'
-             'IF(ABS($CN$16)<=0.005,"CONFERIDO",IF(AND(ABS($CN$16)<=$CN$17,$CN$14<>"SIM"),"ARREDONDAMENTO",'
+             f'IF(ABS($CN$16)<=0.005,IF({sem_prova},"INDICIO","CONFERIDO"),'
+             f'IF(ABS(ROUND({_C}$G$8-$CN$39,2))<=0.005,IF({sem_prova},"INDICIO","ARREDONDAMENTO"),'
              'IF($CN$16<0,"SINAL_OPOSTO",IF($CN$19<>FALSE,"CONTRADICAO",'
              f'IF({autorizado},"AUTORIZADO","PROPOSTO"))))),'
              'IF($CN$14="SIM","INSUFICIENTE",IF($CN$18=TRUE,"INDICIO",'
              'IF($CN$14="NAO","SEM_INDICIO","NAO_SEI")))))),"REVISAR")')
-    f[21] = ("Ajuste histórico autorizado e deduzido", '=IF($CN$20="AUTORIZADO",$CN$16,0)')
+    f[21] = ("Redução metodológica autorizada e deduzida", '=IF($CN$20="AUTORIZADO",$CN$16,0)')
     fora = _aditivos_base(False)
     f[22] = ("Aditivos ainda não incluídos no último VTA",
              f'=IFERROR(ROUND(SUMPRODUCT({fora},{_faixa("aditivos", "L")}),2),0)')
@@ -234,15 +246,23 @@ def formulas_memoria() -> dict[int, tuple[str, str]]:
     f[26] = ("Situação da continuidade",
              f'=IF({_C}$G$17<>"{MODO}","INATIVO",IF($AT$4<>"OK","INDISPONIVEL",IFERROR(IF($CN$34>0,"PRECO",'
              f'IF($CN$25<>FALSE,"CICLOS",IF($CN$24<>"",$CN$24,IF(OR({prontos}),"OK",$CN$20)))),"REVISAR")))')
-    f[27] = ("Mostrar o ajuste na composição",
+    f[27] = ("Mostrar a adequação metodológica na composição",
              '=AND($AT$4="OK",OR(' + ",".join(f'$CN$20="{e}"' for e in QUANTIFICADOS) + "))")
     motivos = '""'
     for codigo, texto in MOTIVOS.items():
         motivos = f'IF($CN$26="{codigo}",{_t(texto + " ")},{motivos})'
     ativo = '$CN$26<>"INATIVO"'
     f[28] = ("Aviso em RESULTADOS",
-             f'={motivos}&IF(AND({ativo},$CN$20="ARREDONDAMENTO"),"Diferença de arredondamento de "&'
-             f'{_moeda("ABS($CN$16)")}&" em relação à recomposição; não altera o VTA. ","")'
+             f'={motivos}&IF(AND({ativo},$CN$20="ARREDONDAMENTO"),"Diferença de "&{_moeda("ABS($CN$16)")}&'
+             '" demonstrada: os preços anteriores, sem arredondamento a centavos, reproduzem o último VTA. ","")'
+             f'&IF(AND({ativo},$CN$43=TRUE,N($W$51)<>0),"Pagamentos e consumo coincidem ao preço formalizado; a '
+             f'diferença de "&{_moeda("ABS($W$51)")}&" vem só do arredondamento dos novos preços a centavos. ","")'
+             f'&IF(AND({ativo},OR($CN$27=TRUE,$CN$20="SINAL_OPOSTO"),ABS(N($CN$16))<=$CN$17),"A diferença é '
+             f'compatível com o limite de arredondamento ("&{_moeda("$CN$17")}&"), mas não está demonstrada. '
+             'Confira a precisão dos preços do instrumento (itens_Remanesc BQ). ","")'
+             f'&IF(AND({ativo},$CN$27=TRUE,ABS(N($CN$40))>0.005),"Sem arredondar os preços a centavos, o VTA '
+             f'recomposto seria "&{_moeda("$CN$39")}&", com efeito de "&{_moeda("ABS($CN$40)")}&" na diferença '
+             f'metodológica. "&{_t("Confirme no instrumento a precisão dos preços antes de autorizar. ")},"")'
              f'&IF(AND({ativo},N($CN$30)>0),"VU anterior formalizado diferente do calculado em "&$CN$30&'
              f'" item(ns): maior diferença unitária de R$ "&ROUND($CN$31,8)&" e efeito de "&{_moeda("$CN$32")}'
              f'&" sobre as quantidades elegíveis. Origem: "&{_C}$G$9&". ","")'
@@ -251,16 +271,18 @@ def formulas_memoria() -> dict[int, tuple[str, str]]:
              'declarado em CONTROLE G15. ","")')
     colunas = "&".join(f'IF(AND({_anterior(j)})," C{j} (coluna {ABERTURA[j - 1]})","")' for j in (1, 2, 3))
     f[29] = ("Orientação em CONTROLE",
-             f'=IF({_C}$G$17<>"{MODO}","{FORA_DO_MODO}",IF($CN$13<>TRUE,"{DISPENSADA}",'
+             f'=IF({_C}$G$17<>"{MODO}","{FORA_DO_MODO}",IF(TRIM({_C}$G$9)="","{SEM_INSTRUMENTO}",'
+             f'IF($CN$13<>TRUE,"{DISPENSADA}",'
              f'IF($CN$14="",{_t(BOX[""])},'
-             f'IF(OR($CN$20="PROPOSTO",$CN$20="CONTRADICAO"),"Ajuste histórico proposto: "&{_moeda("$CN$16")}&". "&'
-             'IF($CN$20="PROPOSTO","Não foi deduzido. Se autorizado, registre o valor em B18 e o documento em B19.",'
+             f'IF(OR($CN$20="PROPOSTO",$CN$20="CONTRADICAO"),"{APURADA}: "&{_moeda("$CN$16")}&". {_RECOMPOSTO}: "&'
+             f'{_moeda("$CN$15")}&". "&'
+             'IF($CN$20="PROPOSTO","Não foi deduzida. Se autorizada, registre o valor em B18 e o documento em B19.",'
              '"Confira datas e pagamentos dos ciclos anteriores antes da autorização."),'
-             'IF($CN$20="AUTORIZADO","Ajuste histórico autorizado e deduzido uma única vez: "'
+             f'IF($CN$20="AUTORIZADO","{_REDUCAO}, autorizada e deduzida uma única vez: "'
              f'&{_moeda("$CN$16")}&".",IF($CN$20="CONFERIDO","{CONFIRMADO}",'
              f'IF($CN$14="SIM",{_t(BOX["SIM"])},IF($CN$14="NAO",{_t(BOX["NAO"])},{_t(BOX["NAO_SEI"])}))'
              '&IF(OR($CN$20="INSUFICIENTE",$CN$20="INDICIO",$CN$20="NAO_SEI"),'
-             f'" Em itens_Remanesc:"&{colunas}&".","")))))))')
+             f'" Em itens_Remanesc:"&{colunas}&".",""))))))))')
     dif = _faixa("itens_Remanesc", COL_DIF)
     f[30] = ("Itens com VU formalizado diferente do calculado", f"=SUMPRODUCT(ISNUMBER({dif})*({dif}<>0))")
     f[31] = ("Maior diferença unitária", f"=MAX(0,MAX({dif}),-MIN({dif}))")
@@ -273,12 +295,39 @@ def formulas_memoria() -> dict[int, tuple[str, str]]:
              f'=SUMPRODUCT(({vu}<>"")*(1-ISNUMBER({vu})))+COUNTIF({vu},"<=0")+IF(N($CN$2)<2,COUNT({vu}),0)')
     # Parcelas do quadro de RESULTADOS: a aba executiva só espelha, nunca calcula.
     f[35] = ("Último valor formalizado", f"=ROUND(N({_C}$G$8),2)")
-    f[36] = ("Ajuste com sinal na composição", "=-N($CN$16)")
-    f[37] = ("Valor contratual após o ajuste", "=ROUND($CN$35+$CN$36,2)")
-    f[38] = ("Nota da variação líquida",
-             '=IF(AND($CN$27=TRUE,ISNUMBER(VTA_FINAL)),"Variação líquida sobre o último valor formalizado: "&'
-             f'IF(VTA_FINAL<$CN$35,"-","")&{_moeda("ABS(VTA_FINAL-$CN$35)")}&"."&IF($CN$20="AUTORIZADO",""," Com o ajuste autorizado, o VTA passaria a "&'
-             f'{_moeda("VTA_FINAL+$CN$36")}&"."),"")')
+    f[36] = ("Redução metodológica, em módulo", "=N($CN$16)")
+    f[37] = (_RECOMPOSTO, "=ROUND($CN$35-$CN$36,2)")
+    f[38] = ("Nota da linha final do quadro",
+             '=IF(AND($CN$27=TRUE,ISNUMBER(VTA_FINAL)),IF($CN$20="AUTORIZADO",'
+             '"Variação líquida sobre o último valor formalizado: "&'
+             f'IF(VTA_FINAL<$CN$35,"-","")&{_moeda("ABS(VTA_FINAL-$CN$35)")}&".",'
+             '"Previsão, se a redução for autorizada. Não use em documentos de formalização."),"")')
+    f[39] = ("Valor recomposto sem arredondar os preços", '=IF(ISNUMBER($CN$15),ROUND($B$20+SUM($CQ$2:$CQ$200)'
+             f'+SUMPRODUCT({incluidos},{_faixa("aditivos", "L")}),2),"")')
+    f[40] = ("Efeito do critério de arredondamento na recomposição", '=IF(ISNUMBER($CN$39),ROUND($CN$15-$CN$39,2),"")')
+
+    def executado(j):
+        return (f'IF($B$4="Itens",SUM({_faixa("itens_Consumidos", "EGI"[j])}),IF($B$4="PCs",'
+                f'SUMIFS(itens_PC!$D$2:$D$5001,itens_PC!$C$2:$C$5001,"C{j}"),'
+                f'SUMIFS(financeiro!$C$2:$C$73,financeiro!$B$2:$B$73,"c{j}")))')
+    f[41] = ("Execução registrada antes de reajuste já formalizado", "=IFERROR(OR(" + ",".join(
+        f'AND(OR({",".join(f"AND({_anterior(m)})" for m in range(j + 1, 4))}),{executado(j)}>0)' for j in (0, 1, 2)) + "),TRUE)")
+    f[42] = ("VTA após a adequação metodológica",
+             '=IF(AND($CN$27=TRUE,ISNUMBER(VTA_FINAL)),ROUND(VTA_FINAL-IF($CN$20="AUTORIZADO",0,$CN$16),2),"")')
+    # Prova, não tolerância: ao preço formalizado, pagamento e consumo físico têm de coincidir ao centavo,
+    # nenhum item pode ter posição maior que a elegível, e a diferença restante tem de ser exatamente a dos preços novos.
+    bk, pos = _faixa("itens_Remanesc", "BK"), 'INDIRECT("CICLO_EM_EXECUCAO!C13:C211")'
+    antes = f'CHOOSE($CN$2,{",".join(_faixa("historico_VU", c) for c in PRECOS[:4])})'
+    novos = f'CHOOSE($T$20,{",".join(_faixa("historico_VU", c) for c in PRECOS[1:])})'
+    consumo = lambda vu: f"(SUMPRODUCT({bk},{vu})-SUMPRODUCT({pos},{vu}))"
+    pago = lambda col: (f'SUMIFS(financeiro!${col}$2:${col}$73,financeiro!$B$2:$B$73,"c"&$T$20,financeiro!$A$2:$A$73,'
+                        f'">="&INDEX({_P}$H$2:$H$6,$T$20+1),financeiro!$A$2:$A$73,"<="&INDIRECT("CICLO_EM_EXECUCAO!$D$5"))')
+    f[43] = ("Diferença entre pago e consumo demonstrada como arredondamento dos preços novos",
+             f'=IFERROR(AND($BF$8="INCREMENTAL",$AT$4="OK",$B$4="Financeiro",ISNUMBER($W$51),'
+             f'SUMPRODUCT(ISNUMBER({pos})*ISNUMBER({bk})*({pos}>{bk}))=0,ROUND({pago("C")}-{consumo(antes)},2)=0,'
+             f'ROUND($W$51-({pago("E")}-{consumo(novos)}),2)=0),FALSE)')
+    f[44] = ("Nota da redução proposta", '=IF($CN$27=TRUE,"Ainda não deduzida. '
+             f'{_RECOMPOSTO}: "&{_moeda("$CN$15")}&". Para deduzir, preencha CONTROLE B18 e B19.","")')
     return f
 
 
@@ -286,6 +335,19 @@ def _qualificar(formula, r):
     """Leva a fórmula de historico_VU para outra aba, qualificando só as referências locais."""
     formula = re.sub(rf"(?<![!:$A-Z])\$A{r}(?!\d)", f"historico_VU!$A{r}", formula)
     return re.sub(r"(?<![!:$A-Z])\$L\$", "historico_VU!$L$", formula)
+
+
+def _recomposto_sem_arredondar(r):
+    """Impacto dos reajustes anteriores do item com o preço cheio (VU original x fator acumulado)."""
+    ir, h = f"{_IR}$", "historico_VU!$"
+    original = f"N(posicao_contratual!$Y{r})=0"  # item novo nasce em outra base: usa o preço da Coleta
+    termos = []
+    for j in (1, 2, 3):
+        novo = (f"IF(AND({original},NOT(AND(ISNUMBER({ir}{COL_VU}{r}),$CN$2={j + 1}))),"
+                f"N({ir}C{r})*{h}L${j + 2},N({h}{PRECOS[j]}{r}))")
+        antes = f"IF({original},N({ir}C{r})*{h}L${j + 1},N({h}{PRECOS[j - 1]}{r}))"
+        termos.append(f"IF(AND({_anterior(j)}),N({ir}{ABERTURA[j - 1]}{r})*({novo}-{antes}),0)")
+    return f'=IF(OR(N($CN$2)<2,{ir}A{r}=""),"",IFERROR({"+".join(termos)},""))'
 
 
 def _instalar_precos(wb):
@@ -310,6 +372,7 @@ def _instalar_precos(wb):
         acrescimos = (f'SUMIFS({_faixa("aditivos", "N")},{_faixa("aditivos", "A")},{_IR}$A{r},'
                       f'{_faixa("aditivos", "N")},">0")')
         dif = f"{_IR}${COL_DIF}{r}"
+        m[f"CQ{r}"] = _recomposto_sem_arredondar(r)
         m[f"CP{r}"] = f'=IF(ISNUMBER({dif}),ROUND(ABS({dif})*(N({_IR}$B{r})+{acrescimos}),2),"")'
 
 
@@ -345,6 +408,7 @@ def _campos_de_entrada(wb):
             cel = c[f"{col}{linha}"]
             cel.border = Border(left=lateral if col == "D" else None, right=lateral if col == "H" else None,
                                 bottom=borda if linha == 11 else None)
+    c["D9"] = "Instrumento de referência (obrigatório ao usar o último VTA)"
     c["D11"].font = Font(name="Calibri", size=11, color=azul)
     c["D11"].alignment = Alignment(wrap_text=True, vertical="center", indent=1)
     c["G11"].fill = c["H11"].fill = PatternFill("solid", fgColor="FFF4D6")
@@ -361,6 +425,18 @@ def _campos_de_entrada(wb):
     inicio = lambda texto: f'LEFT($D$12,20)="{texto[:20]}"'
     dispensa = f"{inicio(DISPENSADA)},{inicio(FORA_DO_MODO)}"
     c.conditional_formatting.add("G11:H11", FormulaRule(formula=[f"OR({dispensa})"], fill=fundo("EEEEEE")))
+    quantificada = f"OR({inicio(APURADA)},{inicio(_REDUCAO)})"
+    c.conditional_formatting.add("D12:H12", FormulaRule(
+        formula=[quantificada], fill=fundo(CORES["diferenca"]), font=Font(color="5C4400", bold=True), stopIfTrue=True))
+    c.conditional_formatting.add("D12:H12", FormulaRule(
+        formula=[f'OR({inicio(SEM_INSTRUMENTO)},{inicio(INSUFICIENTES)},ISNUMBER(SEARCH("Em itens_Remanesc:",$D$12)))'],
+        fill=fundo(CORES["pendencia"]), font=Font(color="7A1F1F"), stopIfTrue=True))
+    forte = Side(style="thin", color="C9971C")
+    c.conditional_formatting.add("D8:H8", FormulaRule(
+        formula=[quantificada], fill=fundo(CORES["anterior"]), font=Font(bold=True, color="5C4400"),
+        border=Border(top=forte, bottom=forte)))
+    c.conditional_formatting.add("D9:H9", FormulaRule(
+        formula=[f'AND($G$17="{MODO}",$G$7="Sim",TRIM($G$9)="")'], fill=fundo(CORES["pendencia"])))
     c.conditional_formatting.add("D12:H12", FormulaRule(
         formula=[f'NOT(OR({dispensa},{inicio(CONFIRMADO)},AND({inicio(BOX["NAO"])},'
                  'ISERROR(SEARCH("Em itens_Remanesc:",$D$12)))))'],
@@ -368,8 +444,8 @@ def _campos_de_entrada(wb):
 
     # Autorização: só aparece no fluxo excepcional.
     mostrar = f'OR({_M}$CN$20="PROPOSTO",{_M}$CN$20="AUTORIZADO",$B$18<>"",$B$19<>"")'
-    c["A18"] = f'=IF({mostrar},"Ajuste histórico autorizado (R$)","")'
-    c["A19"] = f'=IF({mostrar},"Documento que autorizou o ajuste","")'
+    c["A18"] = f'=IF({mostrar},"Redução metodológica autorizada (R$)","")'
+    c["A19"] = f'=IF({mostrar},"Documento que autorizou a redução","")'
     for linha in (18, 19):
         c[f"A{linha}"].font = Font(name="Calibri", size=10, bold=True, color=azul)
         c[f"B{linha}"].font = Font(name="Calibri", size=10)
@@ -378,11 +454,11 @@ def _campos_de_entrada(wb):
             c[f"{col}{linha}"].alignment = Alignment(wrap_text=True, vertical="center")
     c["B18"].number_format, c["B19"].number_format = '"R$" #,##0.00', "@"
     c.conditional_formatting.add("A18:B19", FormulaRule(
-        formula=['$A$18<>""'], fill=fundo(ambar), border=Border(bottom=borda, top=borda, left=borda, right=borda)))
+        formula=['$A$18<>""'], fill=fundo(CORES["diferenca"]), border=Border(bottom=borda, top=borda, left=borda, right=borda)))
     dv = DataValidation(type="decimal", operator="greaterThan", formula1="0", allow_blank=True,
                         showErrorMessage=True, showInputMessage=True)
     dv.promptTitle = "Somente com autorização"
-    dv.prompt = ("Repita o valor do ajuste proposto somente depois de autorizado pela instância competente. "
+    dv.prompt = ("Repita o valor da redução proposta somente depois de autorizada pela instância competente. "
                  "O Cl8us calcula e registra; não decide.")
     dv.errorTitle, dv.error = "Valor inválido", "Informe um valor positivo ou deixe em branco."
     c.add_data_validation(dv)
@@ -405,7 +481,7 @@ def _campos_de_entrada(wb):
                         showErrorMessage=True, showInputMessage=True, errorStyle="stop")
     dv.promptTitle = "VU anterior formalizado"
     dv.prompt = ("Só se o preço do instrumento (CONTROLE G9) for diferente do calculado: preço vigente antes do "
-                 "primeiro ciclo em apuração. Não informe preço estimado.")
+                 "primeiro ciclo em apuração. Digite todas as casas decimais do instrumento. Não informe preço estimado.")
     dv.errorTitle, dv.error = "Preço inválido", "Informe um preço positivo ou deixe em branco."
     ir.add_data_validation(dv)
     dv.add(f"{COL_VU}2:{COL_VU}200")
@@ -429,7 +505,8 @@ def _campos_de_entrada(wb):
 
 
 def _composicao(wb):
-    """RESULTADOS 17-22: com ajuste histórico, a composição ganha as parcelas próprias."""
+    """RESULTADOS 17-22: com diferença metodológica, a composição ganha as parcelas próprias."""
+    from copy import copy
     from openpyxl.formatting.rule import FormulaRule
     from openpyxl.styles import Font, PatternFill
 
@@ -437,26 +514,29 @@ def _composicao(wb):
     for cel, antigo, novo in (
             ("B83", "ROUND(CONTROLE!$G$8,2)", f"ROUND(CONTROLE!$G$8-{_M}$CN$21,2)"),
             ("A83", '"Último VTA formalizado"',
-             f'IF({_M}$CN$21<>0,"Último VTA formalizado, após ajuste autorizado","Último VTA formalizado")'),
+             f'IF({_M}$CN$21<>0,"Último VTA formalizado, após adequação metodológica","Último VTA formalizado")'),
             ("B84", "ROUND(SUM(itens_Remanesc!$BL$2:$BL$200),2)",
              f"ROUND(SUM(itens_Remanesc!$BL$2:$BL$200)+N({_M}$CN$5),2)")):
         if str(d[cel].value).count(antigo) != 1:
             raise ValueError(f"RESULTADOS_DETALHE!{cel} fora do formato esperado.")
         d[cel].value = d[cel].value.replace(antigo, novo)
     x, ok = f"{_M}$CN$27=TRUE", f'{_M}$CN$20="AUTORIZADO"'
+    so_impacto = '"Somente os reajustes desta apuração. Não incide sobre a diferença metodológica."'
+    movimentos, nota_g19 = '"(+/-) Alterações contratuais não incorporadas"', '"Valor líquido informado em CONTROLE G19."'
+    impacto, det = f'"(+) {_IMPACTO}"', "RESULTADOS_DETALHE!$B$"
+    # Autorizada: a redução sai da base. Só proposta: resultado atual e, depois, a projeção.
     linhas = {
-        17: (f'"{_ULTIMO}"', f"{_M}$CN$35", '"Instrumento: "&CONTROLE!$G$9&"."'),
-        18: (f'IF({ok},"(-) Ajuste decorrente da metodologia anterior","Ajuste histórico proposto (não deduzido)")',
-             f"{_M}$CN$36", f'IF({ok},"Autorizado em: "&CONTROLE!$B$19&". Deduzido uma única vez.",'
-             '"Proposta para análise. Só é deduzida depois de autorizada e registrada em CONTROLE B18 e B19.")'),
-        19: (f'IF({ok},"(=) Valor contratual após ajuste","Valor contratual após ajuste, se autorizado")',
-             f"{_M}$CN$37", '"Valor recomposto dos reajustes anteriores, em base comparável."'),
-        20: ('"(+) Impacto dos reajustes em apuração"', "RESULTADOS_DETALHE!$B$84",
-             '"Somente os reajustes desta apuração. Não incide sobre a diferença histórica."'),
-        21: ('"(+/-) Alterações contratuais não incorporadas"', "RESULTADOS_DETALHE!$B$85",
-             '"Valor líquido informado em CONTROLE G19."'),
-        22: (f'IF({_M}$CH$5="OFICIAL","(=) VTA Oficial",IF({ok},"(=) VTA preliminar, não validado",'
-             '"(=) VTA preliminar, sem o ajuste proposto"))', "VTA_FINAL", f"{_M}$CN$38"),
+        17: (f'"{_ANTERIOR}"', f"{_M}$CN$35", '"Instrumento: "&CONTROLE!$G$9&"."'),
+        18: (f'IF({ok},"(-) {_REDUCAO}",{impacto})', f"IF({ok},{_M}$CN$36,{det}84)",
+             f'IF({ok},"Autorizada em: "&CONTROLE!$B$19&". Deduzida uma única vez.",{so_impacto})'),
+        19: (f'IF({ok},"(=) {_RECOMPOSTO}",{movimentos})', f"IF({ok},{_M}$CN$37,{det}85)",
+             f'IF({ok},"Reajustes anteriores recompostos, em base comparável.",{nota_g19})'),
+        20: (f'IF({ok},{impacto},"(=) VTA preliminar, antes da adequação metodológica")',
+             f"IF({ok},{det}84,VTA_FINAL)", f'IF({ok},{so_impacto},"Resultado atual, sem a redução proposta.")'),
+        21: (f'IF({ok},{movimentos},"(-) Redução proposta por diferença metodológica")',
+             f"IF({ok},{det}85,{_M}$CN$36)", f"IF({ok},{nota_g19},{_M}$CN$44)"),
+        22: (f'IF({ok},IF({_M}$CH$5="OFICIAL","(=) VTA Oficial","(=) VTA preliminar, não validado"),'
+             '"(=) VTA projetado após adequação metodológica (preliminar)")', f"{_M}$CN$42", f"{_M}$CN$38"),
     }
     for r, textos in linhas.items():
         for col, novo in zip("BCD", textos):
@@ -465,10 +545,19 @@ def _composicao(wb):
             antigo = antigo[1:] if isinstance(antigo, str) and antigo.startswith("=") else f'"{antigo or ""}"'
             cel.value = f"=IF({x},{novo},{antigo})"
     prioridade = 1 + max((g.priority or 0 for cf in s.conditional_formatting for g in cf.rules), default=0)
-    for i, (faixa, cor, letra, negrito) in enumerate((
-            ("B18:G19", "FFE9A8", "5C4400", True), ("B20:G20", "FFFFFF", "163A48", False),
-            ("B22:G22", "DCE8F0", "163A48", True))):
-        regra = FormulaRule(formula=[f'$B$17="{_ULTIMO}"'], fill=PatternFill("solid", fgColor=cor, bgColor=cor),
+    s["D20"].alignment = copy(s["D19"].alignment)
+    quadro, ok_aqui, proposta = f'$B$17="{_ANTERIOR}"', 'LEFT($B$18,11)="(-) Redução"', 'LEFT($B$21,11)="(-) Redução"'
+    for i, (faixa, condicao, cor, letra, negrito) in enumerate((
+            ("B17:C17", quadro, CORES["anterior"], "5C4400", True),
+            ("B18:C18", ok_aqui, CORES["diferenca"], "5C4400", True),
+            ("B19:C19", ok_aqui, CORES["atual"], "163A48", True),
+            ("B21:C21", proposta, CORES["diferenca"], "5C4400", True),
+            ("B22:C22", f"AND({quadro},{proposta})", CORES["atual"], "163A48", True),
+            ("B22:C22", f'AND({quadro},$B$22="(=) VTA Oficial")', CORES["oficial"], "163A48", True),
+            ("B20:G20", f"AND({quadro},{ok_aqui})", "FFFFFF", "163A48", False),
+            ("B20:G20", quadro, "FFFFFF", "163A48", True),
+            ("B22:G22", quadro, "F3F7FA", "163A48", True))):
+        regra = FormulaRule(formula=[condicao], fill=PatternFill("solid", fgColor=cor, bgColor=cor),
                             font=Font(color=letra, bold=negrito))
         regra.priority = prioridade + i
         s.conditional_formatting.add(faixa, regra)
@@ -476,6 +565,9 @@ def _composicao(wb):
     if s["B113"].value != "Impacto sobre o último VTA formalizado":
         raise ValueError("RESULTADOS!B113 fora do formato esperado.")
     s["B113"] = ROTULO_VARIACAO
+
+
+PAINEL_ANTERIOR = f'=IF(STATUS_RESULTADOS="",{_M}$AG$2,STATUS_RESULTADOS)'
 
 
 def _situacao_do_painel(wb) -> None:
@@ -493,19 +585,32 @@ def _situacao_do_painel(wb) -> None:
         f'LEFT({_M}$W$52,23)="VALORES CORRESPONDENTES")))'))
     livre = ",".join(f'{_M}$CN$26="{e}"' for e in ("OK", "INATIVO", "INDISPONIVEL"))
     cel.value = cel.value.replace('"VALIDADO"', f'IF(OR({livre}),"VALIDADO","CONFERIR")')
+    # B3 alimenta a classificação (CH5) e não pode consultá-la. O painel visível consulta: VTA
+    # preliminar ou indisponível nunca aparece como VALIDADO, qualquer que seja o motivo.
+    rs = wb["RESULTADOS"]
+    if rs["G6"].value != PAINEL_ANTERIOR or rs["B27"].value != "Composição do VTA":
+        raise ValueError("RESULTADOS!G6 ou B27 fora do formato esperado.")
+    rs["G6"] = (f'=IF(AND(LEFT(STATUS_RESULTADOS,8)="VALIDADO",{_M}$CH$5<>"OFICIAL"),'
+                f'IF({_M}$CH$5="PRELIMINAR","CONFERIR","BASE INSUFICIENTE"),{PAINEL_ANTERIOR[1:]})')
+    rs["B27"] = "Soma das parcelas do VTA"  # confere a conta, não a situação do VTA
+
+
+def _quebra_de_impressao(wb) -> None:
+    """Composição (linha 15) e evolução por ciclo (linha 36) começam em página própria, sem dividir quadros."""
+    from openpyxl.worksheet.pagebreak import Break
+    quebras = wb["RESULTADOS"].row_breaks
+    for linha in sorted({14, 35} - {b.id for b in quebras.brk}):  # o Excel ignora quebra fora de ordem
+        quebras.append(Break(id=linha))
 
 
 def _arredondamento_de_precos(wb) -> None:
-    """W52, só com o último VTA: pagar o percentual sobre o total e reajustar cada VU a duas casas
-    difere em até R$ 0,005 por unidade consumida no ciclo. Acima disso continua divergência."""
+    """W52: só a diferença DEMONSTRADA como arredondamento (CN43) deixa de ser divergência."""
     cel = wb["MEMORIA_RESULTADOS"]["W52"]
     fim = '"REVISE — DECOMPOSICOES DO VTA DIVERGENTES"'
     if str(cel.value).count(fim) != 1:
         raise ValueError("MEMORIA_RESULTADOS!W52 fora do formato esperado.")
-    cel.value = cel.value.replace(fim, (
-        'IF(AND($BF$8="INCREMENTAL",$AT$4="OK",ABS(N($W$51))<=ROUND(0.005*MAX(0,'
-        'SUM(itens_Remanesc!$BK$2:$BK$200)-SUM(INDIRECT("CICLO_EM_EXECUCAO!C13:C211"))),2)),'
-        f'"VALORES CORRESPONDENTES, SALVO ARREDONDAMENTO DOS PRECOS UNITARIOS",{fim})'))
+    cel.value = cel.value.replace(
+        fim, f'IF($CN$43=TRUE,"VALORES CORRESPONDENTES, SALVO ARREDONDAMENTO DOS PRECOS UNITARIOS",{fim})')
 
 
 def _retroativo_itens(wb) -> None:
@@ -530,13 +635,13 @@ def _retroativo_itens(wb) -> None:
 def instalar(wb) -> None:
     from openpyxl.styles import Protection
     m = wb["MEMORIA_RESULTADOS"]
-    novas = ("CM", "CN", "CO", "CP")
+    novas = ("CM", "CN", "CO", "CP", "CQ")
     if any(m[f"{c}{r}"].value is not None for c in novas for r in range(1, 201)):
         raise ValueError("Memória da continuidade já ocupada.")
     for linha, (rotulo, formula) in formulas_memoria().items():
         m[f"CM{linha}"], m[f"CN{linha}"] = rotulo, formula
         m[f"CN{linha}"].protection = Protection(locked=True)
-    m["CO1"], m["CP1"] = "VU_ANTERIOR_CALCULADO", "VU_EFEITO_MAXIMO"
+    m["CO1"], m["CP1"], m["CQ1"] = "VU_ANTERIOR_CALCULADO", "VU_EFEITO_MAXIMO", "RECOMPOSTO_SEM_ARREDONDAR"
     for c in novas:
         m.column_dimensions[c].hidden = True
     _campos_de_entrada(wb)
@@ -545,6 +650,7 @@ def instalar(wb) -> None:
     _retroativo_itens(wb)
     _arredondamento_de_precos(wb)
     _situacao_do_painel(wb)
+    _quebra_de_impressao(wb)
     oficial = 'OR($CH$6="INATIVO",$CH$6="OK")'
     if m["CH5"].value.count(oficial) != 1:
         raise ValueError("MEMORIA_RESULTADOS!CH5 fora do formato esperado.")
@@ -659,7 +765,7 @@ def _impacto(parcelas):
 
 
 def ajuste_historico(wb, n, corte) -> dict:
-    """Condição do ajuste histórico, refeita das entradas (sem ler MEMORIA_RESULTADOS!CN)."""
+    """Condição da adequação metodológica, refeita das entradas (sem ler MEMORIA_RESULTADOS!CN)."""
     c, p, ir, m = (wb[x] for x in ("CONTROLE", "parametros", "itens_Remanesc", "MEMORIA_RESULTADOS"))
     k0 = primeiro_ciclo(wb, n)
     afetados = [j for j in range(1, k0) if _pct(p, j)]
@@ -688,11 +794,14 @@ def ajuste_historico(wb, n, corte) -> dict:
     if quantidades_ok and all(por_ciclo) and m["T48"].value == 0:
         r["recomposto"] = _c(original + _soma(_impacto(x) for x in por_ciclo) + _soma(a["valor"] for a in incluidos))
         r["diferenca"] = dif = _c(base - r["recomposto"])
-        maior = max(_soma(_num(ir.cell(l, 2 * j + 3).value) for l, _ in itens) for j in afetados)
+        cheio = _c(original + _soma(_sem_arredondar(wb, j, k0) for j in afetados) + _soma(a["valor"] for a in incluidos))
+        r["sem_arredondar"] = cheio
+        # Contrato inteiro elegível é legítimo só com datas e execução registrada coerentes.
+        sem_prova = inteiro and (_contradicao(wb, k0, afetados, corte) or _executado_antes(wb, afetados))
         if abs(dif) <= MEIO:
-            estado = "CONFERIDO"
-        elif abs(dif) <= _c(maior * MEIO) and resposta != "SIM":
-            estado = "ARREDONDAMENTO"
+            estado = "INDICIO" if sem_prova else "CONFERIDO"
+        elif abs(base - cheio) <= MEIO:
+            estado = "INDICIO" if sem_prova else "ARREDONDAMENTO"
         elif dif < 0:
             estado = "SINAL_OPOSTO"
         elif _contradicao(wb, k0, afetados, corte):
@@ -709,6 +818,36 @@ def ajuste_historico(wb, n, corte) -> dict:
     else:
         estado = "SEM_INDICIO" if resposta == "NAO" else "NAO_SEI"
     return {**r, "estado": estado}
+
+
+def _sem_arredondar(wb, j, k0) -> Decimal:
+    """Impacto de Cj com o preço cheio; item novo ou VU formalizado usam o preço da Coleta."""
+    ir, h, p, pc = (wb[x] for x in ("itens_Remanesc", "historico_VU", "parametros", "posicao_contratual"))
+    total = Decimal(0)
+    for r, _ in _itens(wb):
+        q, vu = _num(ir.cell(r, 2 * j + 3).value) or Decimal(0), _num(ir.cell(r, 3).value) or Decimal(0)
+        original = not _num(pc[f"Y{r}"].value)
+        formalizado = _num(ir[f"{COL_VU}{r}"].value) is not None and k0 == j + 1
+        cheio = lambda k: vu * (_num(p.cell(k + 2, 6).value) or Decimal(0))
+        da_coleta = lambda k: _num(h.cell(r, k + 3).value) or Decimal(0)
+        total += q * ((cheio(j) if original and not formalizado else da_coleta(j))
+                      - (cheio(j - 1) if original else da_coleta(j - 1)))
+    return total
+
+
+def _executado_antes(wb, afetados) -> bool:
+    """Há execução registrada em ciclo anterior a algum reajuste já formalizado?"""
+    metodo = wb["MEMORIA_RESULTADOS"]["B4"].value
+    for j in range(max(afetados)):
+        if metodo == "Itens":
+            valores = (wb["itens_Consumidos"].cell(r, 5 + 2 * j).value for r in range(2, 201))
+        else:
+            aba, col, fim = ("itens_PC", 3, 5001) if metodo == "PCs" else ("financeiro", 2, 73)
+            valores = (v for c, v in ((x[col - 1], x[3 if metodo == "PCs" else 2]) for x in wb[aba].iter_rows(
+                min_row=2, max_row=fim, max_col=4, values_only=True)) if str(c or "").upper() == f"C{j}")
+        if _soma(_num(v) for v in valores) > 0:
+            return True
+    return False
 
 
 def _contrato_inteiro_reajustado(wb, k0, base, original, incluidos, itens) -> bool:
@@ -811,15 +950,31 @@ def avaliar(wb, *, n, corte, quantidades_n, ajuste) -> dict:
 
 
 def ajuste_para_resultado(ajuste) -> dict | None:
-    """Forma pública do ajuste (Web e documentos); None quando não há o que mostrar."""
+    """Forma pública da adequação metodológica (Web e documentos); None quando não há o que mostrar."""
     if ajuste["estado"] in ("NAO_APLICAVEL", "SEM_INDICIO", "CONFERIDO"):
         return None
     f = lambda v: None if v is None else float(v)
     return dict(estado=ajuste["estado"], quantificado=ajuste["estado"] in QUANTIFICADOS,
                 autorizado=ajuste["estado"] == "AUTORIZADO", ciclos=ajuste["ciclos"],
                 recomposto=f(ajuste["recomposto"]), diferenca=f(ajuste["diferenca"]),
+                sem_arredondar=f(ajuste.get("sem_arredondar")),
                 valor_deduzido=f(ajuste["autorizado"]), documento=ajuste["documento"],
                 sobre_valor_integral=ajuste["integral"], motivo=MOTIVOS.get(ajuste["estado"], ""))
+
+
+def demonstracao(ajuste, *, base, impacto, movimentos, valor, oficial) -> list[tuple[str, float, str]]:
+    """Linhas (rótulo, valor, papel) iguais na Web e no Saneador; o papel escolhe a cor em CORES."""
+    linhas = [(_ANTERIOR, base, "anterior"), (_RECOMPOSTO, ajuste["recomposto"], "atual"),
+              (APURADA, ajuste["diferenca"], "diferenca"), (_IMPACTO, impacto, "")]
+    if round(movimentos or 0, 2):
+        linhas.append(("Alterações contratuais não incorporadas", movimentos, ""))
+    if ajuste["autorizado"]:
+        final = ("Novo VTA oficial, com a redução autorizada" if oficial
+                 else "Novo VTA preliminar, com a redução autorizada")
+        return linhas + [(final, valor, "oficial" if oficial else "")]
+    return linhas + [("VTA preliminar, antes da adequação metodológica", valor, ""),
+                     ("VTA projetado após adequação metodológica (preliminar)",
+                      float(_c(_num(valor) - _num(ajuste["diferenca"]))), "atual")]
 
 
 def alertas(wb) -> list[str]:

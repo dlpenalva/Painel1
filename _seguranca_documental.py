@@ -190,6 +190,14 @@ def situacao_vta(resultado: Mapping[str, Any] | None) -> dict[str, Any]:
     return {**saida, "formaliza": True, "motivo": ""}
 
 
+def status_do_painel(resultado: Mapping[str, Any] | None, status: str) -> str:
+    """Painel e VTA dizem o mesmo: sem VTA oficial, nunca VALIDADO (igual a RESULTADOS!G6)."""
+    situacao = situacao_vta(resultado)["situacao"]
+    if situacao in (None, VTA_OFICIAL) or not str(status or "").startswith("VALIDADO"):
+        return status
+    return "CONFERIR" if situacao == VTA_PRELIMINAR else "BASE INSUFICIENTE"
+
+
 def rotulo_situacao_vta(resultado: Mapping[str, Any] | None) -> str:
     """Nome da situação, igual ao de RESULTADOS!B8."""
     from _conferencia_fiscal_1243 import (

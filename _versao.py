@@ -181,7 +181,7 @@ from pathlib import Path
 # explicada, e financeiro orientado por linha (M:P opcional so se destaca quando usado).
 # 12.44 / Coleta 12.25: continuidade a partir do ultimo VTA formalizado (ultimo ciclo
 # incorporado, varios ciclos em apuracao, preco unitario formalizado, aditivos ja incluidos)
-# e ajuste excepcional da metodologia anterior, deduzido uma unica vez e so com autorizacao.
+# e adequacao metodologica excepcional: reducao deduzida uma unica vez e so com autorizacao.
 CL8US_VERSION = "12.44"
 COLETA_VERSION = "12.25"
 # Modelos de Coleta da familia 11.x aceitos SEM adaptacao: o 11.1 so acrescentou

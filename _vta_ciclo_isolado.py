@@ -85,7 +85,7 @@ def apurar_vta_por_base_formalizada(*, anterior, data_base, data_efeito,
         impacto = sum((p["impacto"] for p in memoria), Decimal(0))
         ajuste = _moeda(ajuste_autorizado)
         if ajuste < 0:
-            return _indisponivel("Ajuste histórico não pode aumentar o valor contratual.")
+            return _indisponivel("A redução metodológica não pode aumentar o valor contratual.")
         total = _moeda(base - ajuste + impacto + movimentos)
         if total < 0:
             return _indisponivel("Composição resulta em valor contratual negativo.")

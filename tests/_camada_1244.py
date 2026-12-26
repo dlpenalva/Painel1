@@ -4,28 +4,34 @@ from __future__ import annotations
 
 _M = "MEMORIA_RESULTADOS!"
 _OK = _M + '$CN$20="AUTORIZADO"'
+_DET = "RESULTADOS_DETALHE!$B$"
+_IMPACTO = '"(+) Impacto exclusivo do reajuste em apuração"'
+_SO_IMPACTO = '"Somente os reajustes desta apuração. Não incide sobre a diferença metodológica."'
+_MOVIMENTOS, _G19 = '"(+/-) Alterações contratuais não incorporadas"', '"Valor líquido informado em CONTROLE G19."'
 QUADRO_1244 = {
-    "B17": '"Último valor contratual formalizado"',
+    "B17": '"VTA formalizado pela metodologia anterior"',
     "C17": _M + "$CN$35",
     "D17": '"Instrumento: "&CONTROLE!$G$9&"."',
-    "B18": f'IF({_OK},"(-) Ajuste decorrente da metodologia anterior","Ajuste histórico proposto (não deduzido)")',
-    "C18": _M + "$CN$36",
-    "D18": f'IF({_OK},"Autorizado em: "&CONTROLE!$B$19&". Deduzido uma única vez.","Proposta para análise. Só é '
-           'deduzida depois de autorizada e registrada em CONTROLE B18 e B19.")',
-    "B19": f'IF({_OK},"(=) Valor contratual após ajuste","Valor contratual após ajuste, se autorizado")',
-    "C19": _M + "$CN$37",
-    "D19": '"Valor recomposto dos reajustes anteriores, em base comparável."',
-    "B20": '"(+) Impacto dos reajustes em apuração"',
-    "C20": "RESULTADOS_DETALHE!$B$84",
-    "D20": '"Somente os reajustes desta apuração. Não incide sobre a diferença histórica."',
-    "B21": '"(+/-) Alterações contratuais não incorporadas"',
-    "C21": "RESULTADOS_DETALHE!$B$85",
-    "D21": '"Valor líquido informado em CONTROLE G19."',
-    "B22": f'IF({_M}$CH$5="OFICIAL","(=) VTA Oficial",IF({_OK},"(=) VTA preliminar, não validado",'
-           '"(=) VTA preliminar, sem o ajuste proposto"))',
-    "C22": "VTA_FINAL",
+    "B18": f'IF({_OK},"(-) Redução decorrente da adequação metodológica",{_IMPACTO})',
+    "C18": f"IF({_OK},{_M}$CN$36,{_DET}84)",
+    "D18": f'IF({_OK},"Autorizada em: "&CONTROLE!$B$19&". Deduzida uma única vez.",{_SO_IMPACTO})',
+    "B19": f'IF({_OK},"(=) VTA recomposto pela metodologia atual",{_MOVIMENTOS})',
+    "C19": f"IF({_OK},{_M}$CN$37,{_DET}85)",
+    "D19": f'IF({_OK},"Reajustes anteriores recompostos, em base comparável.",{_G19})',
+    "B20": f'IF({_OK},{_IMPACTO},"(=) VTA preliminar, antes da adequação metodológica")',
+    "C20": f"IF({_OK},{_DET}84,VTA_FINAL)",
+    "D20": f'IF({_OK},{_SO_IMPACTO},"Resultado atual, sem a redução proposta.")',
+    "B21": f'IF({_OK},{_MOVIMENTOS},"(-) Redução proposta por diferença metodológica")',
+    "C21": f"IF({_OK},{_DET}85,{_M}$CN$36)",
+    "D21": f"IF({_OK},{_G19},{_M}$CN$44)",
+    "B22": f'IF({_OK},IF({_M}$CH$5="OFICIAL","(=) VTA Oficial","(=) VTA preliminar, não validado"),'
+           '"(=) VTA projetado após adequação metodológica (preliminar)")',
+    "C22": _M + "$CN$42",
     "D22": _M + "$CN$38",
 }
+# Painel: sem VTA oficial, "VALIDADO" nunca é exibido (G6 consulta a classificação CH5).
+_G6 = (f'=IF(AND(LEFT(STATUS_RESULTADOS,8)="VALIDADO",{_M}$CH$5<>"OFICIAL"),'
+       f'IF({_M}$CH$5="PRELIMINAR","CONFERIR","BASE INSUFICIENTE"),')
 
 
 def com_continuidade(celula, formula):
@@ -34,6 +40,8 @@ def com_continuidade(celula, formula):
         inicio = f"={_M}$CH$22&("
         assert formula.startswith(inicio)
         return f"{inicio}{_M}$CN$28&({formula[len(inicio):]})"
+    if celula == "G6":
+        return f"{_G6}{formula[1:]})"
     if celula in QUADRO_1244:
         return f"=IF({_M}$CN$27=TRUE,{QUADRO_1244[celula]},{formula[1:]})"
     return formula
@@ -57,9 +65,8 @@ def historico_vu(coluna, linha, formula):
 
 
 _FIM_W52 = '"REVISE — DECOMPOSICOES DO VTA DIVERGENTES"'
-_RAMO_W52 = ('IF(AND($BF$8="INCREMENTAL",$AT$4="OK",ABS(N($W$51))<=ROUND(0.005*MAX(0,'
-             'SUM(itens_Remanesc!$BK$2:$BK$200)-SUM(INDIRECT("CICLO_EM_EXECUCAO!C13:C211"))),2)),'
-             f'"VALORES CORRESPONDENTES, SALVO ARREDONDAMENTO DOS PRECOS UNITARIOS",{_FIM_W52})')
+_RAMO_W52 = ('IF($CN$43=TRUE,"VALORES CORRESPONDENTES, SALVO ARREDONDAMENTO DOS PRECOS UNITARIOS",'
+             f'{_FIM_W52})')
 
 
 # Ramo da 12.43 (_mesma_base_1243) que esta prova diferencial ainda não descrevia.

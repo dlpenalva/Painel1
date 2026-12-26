@@ -100,13 +100,13 @@ _QTD = "itens_Remanesc!$B$2:$B$200"
 _G8, _G19 = "N(CONTROLE!$G$8)", "N(CONTROLE!$G$19)"
 
 
-def _teto() -> tuple[str, str]:
+def _teto() -> str:
     """(contrato inteiro ao maior preço anterior ao ciclo em apuração; folga do arredondamento).
 
     A base formalizada não pode superar todas as quantidades, inclusive as acrescidas, ao
     preço mais alto que já vigorou. Abaixo do teto nada fica provado: é só complementar.
-    A folga é o maior efeito do arredondamento do preço: meio centavo por unidade.
-    12.44: só contam ciclos anteriores ao primeiro em apuração. Reajuste formalizado pelo
+    12.44: sem folga presumida por unidade. O teto usa as formas demonstráveis de reajustar o
+    contrato inteiro: preços a centavos, percentual oficial e fator cheio. Só contam ciclos anteriores ao primeiro em apuração. Reajuste formalizado pelo
     percentual acumulado oficial (duas casas) sobre o contrato inteiro também é preço anterior.
     """
     acrescimos = f'SUMIFS(aditivos!$N$2:$N$200,aditivos!$A$2:$A$200,{_IDS},aditivos!$N$2:$N$200,">0")'
@@ -117,8 +117,8 @@ def _teto() -> tuple[str, str]:
     vu = "itens_Remanesc!$C$2:$C$200"
     oficial = (f'ROUND((SUMPRODUCT({_QTD},{vu})+SUMPRODUCT(--({_IDS}<>""),{acrescimos},{vu}))'
                '*ROUND(N(INDEX(parametros!$F$2:$F$6,$CN$2)),4),2)')
-    return (f"MAX({ciclos},{oficial})",
-            f'ROUND(0.005*(SUM({_QTD})+SUMPRODUCT(--({_IDS}<>""),{acrescimos})),2)')
+    cheio = oficial.replace("ROUND(N(INDEX(parametros!$F$2:$F$6,$CN$2)),4)", "N(INDEX(parametros!$F$2:$F$6,$CN$2))")
+    return f"MAX({ciclos},{oficial},{cheio})"
 
 
 def _aditivo_ja_na_base() -> str:
@@ -132,7 +132,7 @@ def _aditivo_ja_na_base() -> str:
 
 def formula_alerta_duplicidade() -> str:
     """MEMORIA_RESULTADOS!CH22: risco e valor que seria contado duas vezes (PD-5)."""
-    # 12.44: o ajuste autorizado sai da base; o risco é o impacto do reajuste, não a variação líquida.
+    # 12.44: a redução autorizada sai da base; o risco é o impacto do reajuste, não a variação líquida.
     impacto = f"ABS(ROUND(N($AT$2)-{_G8}+N($CN$21)-{_G19},2))"
     moeda = lambda x: f'"R$ "&TEXT({x},"#.##0,00")'
     return (f'IF(CONTROLE!$G$17<>"{MODO}","",'
@@ -174,14 +174,14 @@ def formula_conferencia() -> str:
     posicao, sem_pc, sem_valor = _partes_consumo_zero()
     diverge = (f'IF($B$4="Itens",$CH$7<>TRUE,IF($B$4="PCs",AND({sem_pc},NOT({posicao})),'
                f'IF($B$4="Financeiro",AND({sem_valor},NOT({posicao})),FALSE)))')
-    teto, folga = _teto()
-    acima = (f'IF(SUMPRODUCT(--({_IDS}<>""),1-ISNUMBER({_QTD}))=0,ROUND({_G8}-{teto}-{folga},2)>0,FALSE)')
+    teto = _teto()
+    acima = (f'IF(SUMPRODUCT(--({_IDS}<>""),1-ISNUMBER({_QTD}))=0,ROUND({_G8}-{teto},2)>0,FALSE)')
     return (f'=IF(CONTROLE!$G$17<>"{MODO}","{INATIVO}",IF($AT$4<>"OK","{INDISPONIVEL}",IFERROR('
             f'IF(ROUND({na_base}-N(CONTROLE!$G$8)-{acrescimo},2)>0,"{BASE}",'
             f'IF({acima},"{DUPLICIDADE}",IF({_aditivo_ja_na_base()},"{ADITIVO}",'
             f'IF(AND($B$4<>"Itens",ROUND(IF($B$4="PCs",{pcs_ciclo},{pago})-{elegivel}-{acrescimo},2)>0),"{EXECUCAO}",'
             f'IF({diverge},"{SALDO}",'
-            f'IF({completo},IF(ABS({referencia}-$AT$2)>0.005+N($CN$33),'
+            f'IF({completo},IF(ABS({referencia}-$AT$2)>0.005,'
             f'IF(ABS({referencia}-{_G8}-{_G19})<=0.005,"{DUPLICIDADE}","{HISTORICO}"),"{OK}"),"{OK}")))))),"{REVISAR}")))')
 
 
@@ -352,8 +352,10 @@ def _acima_do_teto(wb, n, base, *, oficial=False) -> bool:
     if fator is not None:
         original = sum((q * (_num(ir.cell(r, 3).value) or Decimal(0)) for r, q in total.items()), Decimal(0))
         teto = max(teto, (original * fator.quantize(Decimal("0.0001"), ROUND_HALF_UP)
-                          ).quantize(Decimal("0.01"), ROUND_HALF_UP))
-    folga = (sum(total.values(), Decimal(0)) * TOLERANCIA).quantize(Decimal("0.01"), ROUND_HALF_UP)
+                          ).quantize(Decimal("0.01"), ROUND_HALF_UP),
+                   (original * fator).quantize(Decimal("0.01"), ROUND_HALF_UP))
+    # Coletas anteriores à 12.25 seguem com a folga com que foram geradas.
+    folga = Decimal(0) if oficial else (sum(total.values(), Decimal(0)) * TOLERANCIA).quantize(Decimal("0.01"), ROUND_HALF_UP)
     return (Decimal(base) - teto - folga).quantize(Decimal("0.01"), ROUND_HALF_UP) > 0
 
 
@@ -444,9 +446,7 @@ def conferir_incremental(wb, *, n, valor, base, movimentos, parcelas, efeito, co
             conclusao = SALDO
         else:
             historico = _historico(wb, n, movimentos)
-            # Preço formalizado diferente do calculado explica, no máximo, CN33.
-            preco = (_num(m["CN33"].value) or Decimal(0)) if continuidade else Decimal(0)
-            if historico is not None and abs(historico - Decimal(valor)) > TOLERANCIA + preco:
+            if historico is not None and abs(historico - Decimal(valor)) > TOLERANCIA:
                 ja_na_base = abs(historico - Decimal(base) - Decimal(movimentos)) <= TOLERANCIA
                 conclusao = DUPLICIDADE if ja_na_base else HISTORICO
     zero = _consumo_zero(wb, n, parcelas, corte, saldo)

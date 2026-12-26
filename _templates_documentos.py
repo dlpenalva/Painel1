@@ -33,7 +33,7 @@ from docx.text.paragraph import Paragraph
 from _sumario_executivo import (
     NAO_HOUVE_PEDIDO,
     NAO_INFORMADO,
-    formatar_moeda,
+    formatar_moeda as _formatar_moeda_base,
     montar_dados_sumario_executivo,
     texto_percentual_fator,
     _num_ou_none,
@@ -54,6 +54,12 @@ from _metodo_apuracao import normalizar_metodo
 # ---------------------------------------------------------------------------
 # Constantes
 # ---------------------------------------------------------------------------
+
+def formatar_moeda(valor: Any) -> str:
+    """Valor negativo com o sinal antes da moeda: −R$ 384,00."""
+    texto = _formatar_moeda_base(valor)
+    return f"−{texto[1:]}" if texto.startswith("-") else texto
+
 
 PREENCHER_TAG = "[PREENCHER: {}]"
 # Despacho Saneador: pendencias e adequacao orcamentaria (modelo aprovado).
@@ -238,7 +244,7 @@ def _dados_continuidade(dados_op: dict) -> dict:
     ciclos = [c for c in previa.get("ciclos_apurados") or []
               if _num_ou_none((pct.get(c) or {}).get("percentual_reajuste")) != 0]
     return {"ajuste": previa["ajuste_historico"], "base": previa.get("base"), "ciclos": ciclos,
-            "movimentos": previa.get("movimentos"), "valor": previa.get("valor")}
+            "movimentos": previa.get("movimentos"), "impacto": previa.get("impacto"), "valor": previa.get("valor")}
 
 
 def _texto_reajustes_dos_ciclos(ciclos: list[str]) -> str:
@@ -252,7 +258,7 @@ def _texto_reajustes_dos_ciclos(ciclos: list[str]) -> str:
 
 
 def _paragrafos_ajuste_termo(dados: dict) -> list[str]:
-    """Subitens 3.X do Termo: só com ajuste histórico validado e VTA oficial."""
+    """Subitens 3.X do Termo: só com redução metodológica autorizada e VTA oficial."""
     cont = dados.get("continuidade_vta") or {}
     ajuste = cont.get("ajuste") or {}
     vta = _num_ou_none(dados.get("vta"))
@@ -280,7 +286,7 @@ def _paragrafos_ajuste_termo(dados: dict) -> list[str]:
         metodologia,
         f"{origem}, procede-se à redução de {formatar_moeda(ajuste['valor_deduzido'])} no valor global do "
         f"contrato, conforme memória de cálculo{autorizacao}.",
-        f"Em razão do ajuste mencionado no item anterior{ligacao}{_texto_reajustes_dos_ciclos(cont['ciclos'])}"
+        f"Em razão da redução mencionada no item anterior{ligacao}{_texto_reajustes_dos_ciclos(cont['ciclos'])}"
         f"{outros}, o valor total atualizado do contrato passa de {formatar_moeda(cont['base'])} "
         f"para {formatar_moeda(vta)}.",
     ]
@@ -625,7 +631,7 @@ def _adicionar_tabela(
             negativo = False
             try:
                 val_num = float(
-                    str(celula_texto).replace("R$ ", "").replace(".", "").replace(",", ".")
+                    str(celula_texto).replace("−", "-").replace("R$ ", "").replace(".", "").replace(",", ".")
                 )
                 negativo = val_num < 0
             except (ValueError, AttributeError):
@@ -1224,6 +1230,13 @@ def _paragrafo_parcela_potencial(doc: Document, dados: dict) -> None:
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
     _adicionar_run(p, texto)
+
+
+def _parcela_com_sinal(rotulo: str, valor: float | None) -> tuple[str, float | None]:
+    """A redução traz o sinal no rótulo e o valor em módulo, sem dupla indicação."""
+    if rotulo.startswith("Redução") and valor is not None and valor < 0:
+        return f"(−) {rotulo}", -valor
+    return rotulo, valor
 
 
 def _composicao_didatica_vta(dados: dict) -> list[tuple[str, float | None]]:
@@ -2600,7 +2613,7 @@ def _ta_secao3_composicao_vta(doc: Document, dados: dict) -> None:
             "formalizado, que já contempla os reajustes anteriores, e acrescenta o "
             "impacto do reajuste sobre as quantidades elegíveis na data de início "
             "dos efeitos e as alterações contratuais ainda não incorporadas, quando houver."
-            + (" O ajuste decorrente da metodologia anterior é deduzido uma única vez."
+            + (" A redução decorrente da adequação metodológica é deduzida uma única vez."
                if _paragrafos_ajuste_termo(dados) else ""))
     else:
         _adicionar_run(p,
@@ -2634,6 +2647,7 @@ def _ta_secao3_composicao_vta(doc: Document, dados: dict) -> None:
                 # Nome documental do Termo: caixa baixa, sem sufixo em caixa alta.
                 rotulo = ROTULO_POTENCIAL_TERMO
                 destaque_potencial.add(i)
+            rotulo, valor = _parcela_com_sinal(rotulo, valor)
             linhas.append([
                 _LETRAS[i] if i < len(_LETRAS) else str(i + 1),
                 rotulo,
@@ -2643,8 +2657,10 @@ def _ta_secao3_composicao_vta(doc: Document, dados: dict) -> None:
     # O rotulo do Total cita as referencias das parcelas efetivamente presentes
     # acima, sem quantidade fixa; o valor do Total nao muda.
     refs_parcelas = [linha[0] for linha in linhas]
+    # Parcela em módulo com "(−)" no rótulo é subtraída: Total (A − B + C).
+    soma = "".join((" − " if linha[1].startswith("(−)") else " + ") + linha[0] for linha in linhas)[3:]
     linhas.append([
-        f"Total ({' + '.join(refs_parcelas)})" if refs_parcelas else "Total",
+        f"Total ({soma})" if refs_parcelas else "Total",
         "Valor Total Atualizado do Contrato",
         valor_total,
     ])
@@ -3562,7 +3578,7 @@ def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
 
 
 def _ds_ajuste_historico(doc: Document, dados: dict) -> None:
-    """Seção condicional do Saneador: ajuste decorrente da metodologia anterior.
+    """Seção condicional do Saneador: adequação metodológica do valor contratual.
 
     Só existe no fluxo excepcional. A causa é descrita apenas quando declarada ou
     comprovada pela conta; sem quantificação, a seção informa só a pendência.
@@ -3581,7 +3597,7 @@ def _ds_ajuste_historico(doc: Document, dados: dict) -> None:
         _adicionar_run(p, texto)
 
     doc.add_paragraph()
-    _titulo_secao(doc, "AJUSTE DECORRENTE DA METODOLOGIA ANTERIOR")
+    _titulo_secao(doc, "ADEQUAÇÃO METODOLÓGICA DO VALOR CONTRATUAL")
     if ajuste.get("quantificado"):
         if ajuste.get("sobre_valor_integral"):
             paragrafo("A metodologia anteriormente adotada aplicou o percentual acumulado de reajuste sobre o "
@@ -3595,19 +3611,31 @@ def _ds_ajuste_historico(doc: Document, dados: dict) -> None:
                   "remanescentes de cada ciclo.")
         paragrafo("A recomposição dos valores resultou na diferença demonstrada abaixo, conforme memória de cálculo.")
         autorizado = bool(ajuste.get("autorizado"))
-        linhas = [["Último valor contratual formalizado", formatar_moeda(cont.get("base"))],
-                  ["Valor recomposto pela metodologia atual", formatar_moeda(ajuste.get("recomposto"))],
-                  ["Ajuste validado, deduzido uma única vez" if autorizado
-                   else "Ajuste histórico proposto, ainda não deduzido", formatar_moeda(ajuste.get("diferenca"))]]
-        _ds_titulo_quadro(doc, "Quadro 2-A - Recomposição do valor formalizado")
-        _adicionar_tabela(doc, ["Resultado", "Valor"], linhas, linhas_destaque={2})
+        from _continuidade_1244 import CORES, demonstracao
+        linhas = demonstracao(ajuste, base=cont.get("base"), impacto=cont.get("impacto"),
+                              movimentos=cont.get("movimentos"), valor=cont.get("valor"),
+                              oficial=_num_ou_none(dados.get("vta")) is not None)
+        _ds_titulo_quadro(doc, "Quadro 2-A - Adequação metodológica e efeito no Valor Total Atualizado")
+        tabela = _adicionar_tabela(doc, ["Resultado", "Valor"], [[r, formatar_moeda(v)] for r, v, _ in linhas])
+        for linha, (_, _, papel) in zip(tabela.rows[1:], linhas):
+            if papel:
+                _sombrear_linha(linha, CORES[papel])
+        cheio = _num_ou_none(ajuste.get("sem_arredondar"))
+        if cheio is not None and abs(round(cheio - ajuste["recomposto"], 2)) > 0.005:
+            paragrafo(f"Com os preços anteriores sem arredondamento a centavos, o VTA recomposto seria "
+                      f"{formatar_moeda(cheio)}. A precisão dos preços deve ser confirmada no instrumento.")
+        if autorizado:
+            paragrafo("A redução autorizada é deduzida uma única vez e não recebe reajuste.")
+        else:
+            paragrafo("A redução proposta ainda não foi deduzida. O VTA projetado é preliminar e não autoriza "
+                      "a formalização.")
         paragrafo("A diferença identificada refere-se à composição do valor global do contrato e, por si só, não "
                   "caracteriza pagamento indevido à contratada. Os valores retroativos são apurados sobre as "
                   "parcelas efetivamente executadas e elegíveis, consideradas as diferenças entre os valores "
                   "devidos e os pagos. A execução futura observará os preços unitários reajustados e os "
-                  "quantitativos efetivamente consumidos.", "EFEITOS FINANCEIROS DO AJUSTE — ")
+                  "quantitativos efetivamente consumidos.", "EFEITOS FINANCEIROS DA ADEQUAÇÃO METODOLÓGICA — ")
         if autorizado:
-            paragrafo(f"{ajuste.get('documento')}.", "Autorização do ajuste: ")
+            paragrafo(f"{ajuste.get('documento')}.", "Autorização da redução: ")
     if not ajuste.get("autorizado"):
         paragrafo(str(ajuste.get("motivo") or ""), "PENDÊNCIA TÉCNICA: ")
 
@@ -4303,7 +4331,7 @@ def _ds_par6_quadro3(doc: Document, dados: dict, cm: dict) -> None:
         doc.add_paragraph()
         return
     linhas: list[list[str]] = []
-    for desc, valor in _composicao_didatica_vta(dados):
+    for desc, valor in (_parcela_com_sinal(*x) for x in _composicao_didatica_vta(dados)):
         linhas.append([desc, formatar_moeda(valor) if valor is not None else ""])
     linhas.append(["Valor total do contrato estimado", _vta_texto_doc(dados)])
     _adicionar_tabela(doc, cabecalho, linhas)
@@ -4326,7 +4354,7 @@ def _ds_par7_composicao(doc: Document, dados: dict) -> None:
         return
     componentes = _composicao_didatica_vta(dados)
     linhas = [[desc, formatar_moeda(valor) if valor is not None else ""]
-              for desc, valor in componentes]
+              for desc, valor in (_parcela_com_sinal(*x) for x in componentes)]
     linhas.append(["Valor Total Atualizado Estimado do Contrato",
                    _vta_texto_doc(dados)])
     _adicionar_tabela(doc, cabecalho, linhas)

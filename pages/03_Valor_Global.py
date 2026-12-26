@@ -5147,9 +5147,11 @@ def _render_conferencias_candidata_1214(resultado):
         with st.expander("Composição pelo último VTA formalizado" if previa_vta.get("modo_integrado") else "Composição pelo último VTA — prévia", expanded=True):
             st.caption(("Base formalizada, impacto do reajuste e movimentos ainda não incorporados." if previa_vta.get("homologada") else previa_vta.get("divergencia") or "Cálculo ainda não conferido; documentos de formalização bloqueados.") if previa_vta.get("modo_integrado") else "Referência comparativa legada. Não substitui o VTA.")
             if previa_vta.get("disponivel"):
-                st.metric("Último VTA formalizado", moeda(previa_vta["base"]))
+                st.metric("VTA formalizado pela metodologia anterior"
+                          if (previa_vta.get("ajuste_historico") or {}).get("quantificado")
+                          else "Último VTA formalizado", moeda(previa_vta["base"]))
                 if previa_vta.get("ajuste"):
-                    st.metric("Ajuste decorrente da metodologia anterior (deduzido)", moeda(previa_vta["ajuste"]))
+                    st.metric("Redução decorrente da adequação metodológica (deduzida)", moeda(previa_vta["ajuste"]))
                 st.metric("Impacto econômico do ciclo", moeda(previa_vta["impacto"]))
                 st.metric("Novo VTA incremental" if previa_vta.get("modo_integrado") else "Novo VTA — prévia", moeda(previa_vta["valor"]))
                 st.metric("Movimentos líquidos não incorporados", moeda(previa_vta["movimentos"]))
@@ -5446,7 +5448,8 @@ def render_resultado_consolidado(resultado, diagnostico):
     # Bloqueio deixou de ser status DA APURACAO e passou a ser lido do eixo
     # separado de FORMALIZACAO — por isso `status_em_conferencia` nao olha mais
     # para o status principal.
-    status = consolidado.get("status_confiabilidade") or "PENDENTE DE CONFIRMAÇÃO"
+    from _seguranca_documental import status_do_painel
+    status = status_do_painel(resultado, consolidado.get("status_confiabilidade") or "PENDENTE DE CONFIRMAÇÃO")
     formalizacao = consolidado.get("formalizacao") or {}
     status_em_conferencia = bool(formalizacao.get("bloqueada"))
     status_exibicao = status
@@ -5728,14 +5731,17 @@ def render_resultado_consolidado(resultado, diagnostico):
     if composicao.get("exibivel") and composicao.get("linhas"):
         rotulos_origem = {"posicao_fisica": "quantitativo restante"}
         linhas_ui = []
+        from _templates_documentos import _parcela_com_sinal
         for linha in composicao["linhas"]:
             fonte = linha.get("fonte") or "—"
+            # Redução com o sinal no rótulo e o valor em módulo, como no Termo e no Saneador.
+            parcela, atualizado = _parcela_com_sinal(linha.get("descricao") or "—", linha.get("valor_atualizado"))
             linhas_ui.append({
-                "Parcela": linha.get("descricao") or "—",
+                "Parcela": parcela,
                 "Ciclo ou marco": linha.get("ciclo") or linha.get("marco") or "—",
                 "Base": _moeda_resultado(linha.get("valor_base")),
                 "Fator": _fator_resultado(linha.get("fator_acumulado")),
-                "Valor atualizado": _moeda_resultado(linha.get("valor_atualizado")),
+                "Valor atualizado": _moeda_resultado(atualizado),
                 "Origem": rotulos_origem.get(fonte, fonte),
             })
         st.dataframe(pd.DataFrame(linhas_ui), hide_index=True, use_container_width=True)
@@ -5790,18 +5796,23 @@ def render_resultado_consolidado(resultado, diagnostico):
 
 
 def _render_ajuste_historico(resultado):
-    """Fluxo excepcional (12.44): só aparece quando a recomposição foi quantificada."""
+    """Adequação metodológica (12.44): só aparece quando a diferença foi quantificada."""
+    from _continuidade_1244 import CORES, demonstracao
+    from _seguranca_documental import situacao_vta as _situacao, VTA_OFICIAL as _OFICIAL
     ajuste = resultado.get("ajuste_historico") or {}
-    if not ajuste.get("quantificado"):
+    previa = resultado.get("previa_vta_formalizado") or {}
+    if not ajuste.get("quantificado") or not previa.get("disponivel"):
         return
-    autorizado = ajuste.get("autorizado")
-    st.markdown("**Ajuste decorrente da metodologia anterior**" if autorizado else "**Ajuste histórico proposto**")
-    st.dataframe(pd.DataFrame([
-        {"Parcela": "Último valor contratual formalizado", "Valor": _moeda_resultado(resultado.get("valor_formalizado_anterior"))},
-        {"Parcela": "Valor recomposto pela metodologia atual", "Valor": _moeda_resultado(ajuste.get("recomposto"))},
-        {"Parcela": "Ajuste validado, deduzido uma única vez" if autorizado
-         else "Ajuste proposto, ainda não deduzido", "Valor": _moeda_resultado(ajuste.get("diferenca"))},
-    ]), hide_index=True, use_container_width=True)
+    linhas = demonstracao(ajuste, base=previa["base"], impacto=previa["impacto"], movimentos=previa["movimentos"],
+                          valor=previa["valor"], oficial=_situacao(resultado)["situacao"] == _OFICIAL)
+    st.markdown("**Adequação metodológica**")
+    quadro = pd.DataFrame([{"Parcela": r, "Valor": _moeda_resultado(v)} for r, v, _ in linhas])
+    cores = [f"background-color: #{CORES[p]}; color: #1F2A33; font-weight: 600" if p else "" for *_, p in linhas]
+    st.dataframe(quadro.style.apply(lambda linha: [cores[linha.name]] * len(linha), axis=1),
+                 hide_index=True, use_container_width=True)
+    st.caption("Redução autorizada e deduzida uma única vez." if ajuste.get("autorizado") else
+               "Redução proposta, ainda não autorizada nem deduzida. O VTA projetado é preliminar e não libera "
+               "documentos de formalização.")
 
 
 def _render_pendencia_documento(chave, documento):

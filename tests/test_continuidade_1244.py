@@ -1,5 +1,5 @@
-"""Cl8us 12.44 / Coleta 12.25 — continuidade a partir do último VTA formalizado e ajuste
-excepcional da metodologia anterior. Dados sintéticos; valores calculados à mão.
+"""Cl8us 12.44 / Coleta 12.25 — continuidade a partir do último VTA formalizado e
+adequação metodológica excepcional. Dados sintéticos; valores calculados à mão.
 
 Contrato: I1 = 1.000 x R$ 10,00 e I2 = 500 x R$ 4,00 (R$ 12.000,00). Remanescentes na data de
 cada efeito: C1 900/450, C2 600/300, C3 400/200, C4 200/100. Reajustes: 10%, 5%, 4% e 3%.
@@ -51,6 +51,7 @@ C=lambda **k:{('CONTROLE',a):v for a,v in k.items()}
 P=lambda **k:{('parametros',a):v for a,v in k.items()}
 O,PR,IN="VTA OFICIAL VALIDADO","VTA PRELIMINAR — NÃO VALIDADO","VTA INDISPONÍVEL — BASE INSUFICIENTE"
 # nome:(n, base, alterações, rótulo, valor, situação CN26)
+INTEIRO={('itens_Remanesc',f'{c}{r}'):q for c in "EG" for r,q in ((2,1000),(3,500))}
 CEN={
  "A_c1_c2":(2,13080,{},O,13476,"OK"),
  "B_c1c2_c3":(3,13476,{},O,13696,"OK"),
@@ -80,6 +81,14 @@ CEN={
  "K_datas_nao_provadas":(3,13860,{**C(G11="Sim",B18=384,B19="Doc"),**ab(1,2),('parametros','I3'):D(2024,2,1)},PR,14080,"CONTRADICAO"),
  "L_c4_apos_ajuste":(4,13696,{**ab(1,2,3)},O,13783,"OK"),
  "L_c4_valor_antigo_nao_repete":(4,13696,{**ab(1,2,3),**C(B18=384,B19="Despacho sintético 7")},O,13783,"OK"),
+ # Nada executado antes dos efeitos: com as quantidades integrais, o reajuste integral é legítimo...
+ "B_integral_comprovado":(3,13860,INTEIRO,O,14080,"OK"),
+ # ...mas não com execução registrada em C0, nem (N_indicio) com as quantidades em branco.
+ "N_integral_com_execucao":(3,13860,{**INTEIRO,('itens_Consumidos','E2'):50},PR,14080,"INDICIO"),
+ # C3 a 12,012 e 4,8048: 13.476 + 400 x 0,462 + 200 x 0,1848 = 13.697,76, em vez de 13.696,00.
+ "Q_arredondamento_demonstrado":(4,13697.76,ab(1,2,3),O,13784.76,"OK"),
+ # R$ 1,00 cabe no limite de meio centavo por unidade (R$ 6,75), mas nada o demonstra.
+ "Q_arredondamento_so_compativel":(4,13697,ab(1,2,3),PR,13784,"PROPOSTO"),
  "M_nao_sei_suficiente":(3,13476,{**C(G11="Não sei"),**ab(1,2)},O,13696,"OK"),
  "N_sim_insuficiente":(3,13860,C(G11="Sim"),PR,14080,"INSUFICIENTE"),
  "N_indicio":(3,13860,{},PR,14080,"INDICIO"),
@@ -120,8 +129,10 @@ CEN_METODOS = {f"{sigla}_{nome}": (n, g8, {**alt, **pago(metodo, **anos)}, rot, 
                    ("c3_proposto", 3, 13860, {**C(G11="Sim"), **ab(1, 2)}, dict(a2026=2102.10), PR, 14080, "PROPOSTO"),
                    ("c3_autorizado", 3, 13860, AUT, dict(a2026=2102.10), O, 13696, "OK"),
                    ("c3c4", 4, 13476, CONJ, dict(a2026=2772, a2027=762.30), O, 13783, "OK"))}
-# Pago x posição física: R$ 0,68 é só o arredondamento dos preços (limite 230 x 0,005 = 1,15);
-# R$ 10,00 a mais no pagamento já não é, e o VTA continua preliminar.
+# Pago x posição física: 2.102,10 = consumo ao preço formalizado; os R$ 0,68 restantes são, ao centavo,
+# o arredondamento dos preços novos. Um pagamento R$ 0,40 maior (dentro de meio centavo por unidade)
+# ou R$ 10,00 maior não tem essa prova, e o VTA continua preliminar.
+CEN_METODOS["FIN_pago_centavos"] = (3, 13476, pago(FIN, a2026=2102.50), PR, 13696, "OK")
 CEN_METODOS["FIN_pago_diverge"] = (3, 13476, pago(FIN, a2026=2112.10), PR, 13696, "OK")
 RETRO.update({f"{s}_{k}": v for s in ("FIN", "PC") for k, v in dict(
     c3=84.08, c3_proposto=84.08, c3_autorizado=84.08, c3c4=110.88 + 54.28).items()})
@@ -223,7 +234,7 @@ def test_retroativo_de_itens_parte_do_ultimo_preco_formalizado(coleta):
 
 def test_painel_nao_diz_validado_com_ressalva_e_alerta_mede_o_impacto(coleta):
     assert coleta["RESULTADOS_DETALHE"]["B3"].value.count('"VALIDADO","CONFERIR")') == 1
-    # Ajuste deduzido não reduz o valor em risco de duplicidade (PD-5).
+    # A redução deduzida não diminui o valor em risco de duplicidade (PD-5).
     assert "+N($CN$21)-" in coleta["MEMORIA_RESULTADOS"]["CH22"].value
 
 
@@ -243,7 +254,7 @@ def test_fator_da_apuracao_nao_repete_reajuste_formalizado():
 def _doc(**ajuste):
     base_ = dict(estado="AUTORIZADO", autorizado=True, quantificado=True, ciclos=["C1", "C2"], recomposto=13476.0,
                  diferenca=384.0, valor_deduzido=384.0, documento="Despacho 7", sobre_valor_integral=True, motivo="")
-    return {"vta": 13696.0, "continuidade_vta": {"ajuste": {**base_, **ajuste}, "base": 13860.0, "ciclos": ["C3"],
+    return {"vta": 13696.0, "continuidade_vta": {"ajuste": {**base_, **ajuste}, "base": 13860.0, "ciclos": ["C3"], "impacto": 220.0,
                                                  "movimentos": 0.0, "valor": 13696.0}}
 
 
@@ -251,7 +262,7 @@ def test_termo_traz_os_subitens_so_com_ajuste_validado():
     from _templates_documentos import _paragrafos_ajuste_termo as f
     t = f(_doc())
     assert len(t) == 3 and "(C0)" in t[0] and "redução de R$ 384,00" in t[1] and "Despacho 7" in t[1]
-    assert t[2] == ("Em razão do ajuste mencionado no item anterior e do reajuste referente ao terceiro ciclo contratual "
+    assert t[2] == ("Em razão da redução mencionada no item anterior e do reajuste referente ao terceiro ciclo contratual "
                     "(C3), o valor total atualizado do contrato passa de R$ 13.860,00 para R$ 13.696,00.")
     assert "indevido" not in " ".join(t) and "arredondamento" not in " ".join(t)
     assert f(_doc(autorizado=False, estado="PROPOSTO")) == []
@@ -270,9 +281,9 @@ def test_termo_nao_afirma_causa_nem_c0_sem_comprovacao_e_flexiona_o_plural():
 
 
 @pytest.mark.parametrize("ajuste,presentes,ausentes", [
-    ({}, ("Ajuste validado", "Autorização do ajuste", "não caracteriza pagamento indevido"), ("PENDÊNCIA",)),
-    (dict(estado="PROPOSTO", autorizado=False, motivo="Falta autorizar."), ("Ajuste histórico proposto", "Falta autorizar."),
-     ("Ajuste validado", "Autorização do ajuste")),
+    ({}, ("Diferença metodológica apurada", "Autorização da redução", "13.696,00", "Novo VTA oficial", "não caracteriza pagamento indevido"), ("PENDÊNCIA",)),
+    (dict(estado="PROPOSTO", autorizado=False, motivo="Falta autorizar."), ("ainda não foi deduzida", "VTA projetado após adequação metodológica (preliminar)", "Falta autorizar."),
+     ("Novo VTA oficial", "Autorização da redução")),
     (dict(estado="INSUFICIENTE", autorizado=False, quantificado=False, motivo="Faltam dados."), ("Faltam dados.",),
      ("Quadro 2-A", "EFEITOS FINANCEIROS")),
     (dict(sobre_valor_integral=False), ("não está comprovada",), ("aplicou o percentual acumulado",)),
@@ -307,3 +318,43 @@ def test_ajuste_autorizado_entra_uma_unica_vez_com_sinal_negativo():
     assert [x["valor_atualizado"] for x in linhas] == [13860.0, -384.0, 220.0, 0.0]
     assert sum(x["valor_atualizado"] for x in linhas) == 13696.0
     assert len(f({}, {**previa, "ajuste": 0}, vta)["linhas"]) == 3
+
+
+def test_quadro_antes_e_depois_da_autorizacao():
+    from _continuidade_1244 import demonstracao as f
+    a = dict(recomposto=13476.0, diferenca=384.0, autorizado=False)
+    antes = f(a, base=13860.0, impacto=220.0, movimentos=0.0, valor=14080.0, oficial=False)
+    assert [v for _, v, _ in antes] == [13860.0, 13476.0, 384.0, 220.0, 14080.0, 13696.0]
+    assert all("preliminar" in r for r, _, _ in antes[-2:]) and "oficial" not in [p for *_, p in antes]
+    depois = f({**a, "autorizado": True}, base=13860.0, impacto=220.0, movimentos=0.0, valor=13696.0, oficial=True)
+    assert depois[-1] == ("Novo VTA oficial, com a redução autorizada", 13696.0, "oficial")
+    preliminar = f({**a, "autorizado": True}, base=13860.0, impacto=220.0, movimentos=0.0, valor=13696.0, oficial=False)
+    assert preliminar[-1][2] == ""  # o verde é só do VTA oficial
+
+
+def test_painel_segue_a_classificacao_do_vta(monkeypatch):
+    import _seguranca_documental as s
+    for situacao, esperado in ((s.VTA_OFICIAL, "VALIDADO"), (s.VTA_PRELIMINAR, "CONFERIR"),
+                               (s.VTA_INDISPONIVEL, "BASE INSUFICIENTE")):
+        monkeypatch.setattr(s, "situacao_vta", lambda r, x=situacao: {"situacao": x})
+        assert s.status_do_painel({}, "VALIDADO") == esperado and s.status_do_painel({}, "REVISE") == "REVISE"
+
+
+def test_terminologia_e_sinal_unico():
+    import inspect
+    import re
+    import _continuidade_1244 as ct
+    from _templates_documentos import _parcela_com_sinal, formatar_moeda
+    textos = [x for _, f in ct.formulas_memoria().values() for x in str(f).split('"')[1::2]]
+    textos += [*ct.MOTIVOS.values(), *ct.BOX.values(), ct.PERGUNTA]
+    assert not [t for t in textos if re.search(r"\b[Aa]justes?\b", t)]
+    assert not re.search(r"[Aa]juste (hist|valid|propo|autor|decorr)", inspect.getsource(ct))
+    assert formatar_moeda(-384) == "−R$ 384,00" and formatar_moeda(-0.001) == "R$ 0,00"
+    assert _parcela_com_sinal(ct._REDUCAO, -384.0) == (f"(−) {ct._REDUCAO}", 384.0)
+
+
+def test_instrumento_quebra_e_painel_na_coleta(coleta):
+    c, r = coleta["CONTROLE"], coleta["RESULTADOS"]
+    assert "obrigatório ao usar o último VTA" in c["D9"].value and 'CONTROLE!$G$9<>""' in coleta["MEMORIA_RESULTADOS"]["AT2"].value
+    assert [b.id for b in r.row_breaks.brk] == [14, 35] and r["B27"].value == "Soma das parcelas do VTA"
+    assert '$CH$5<>"OFICIAL"' in r["G6"].value

@@ -709,7 +709,7 @@ Testes: `tests/test_incremental_homologado_1243.py` e `tests/test_integracao_vta
 
 Autorização expressa de 25/12/2026. A fórmula continua única:
 
-`Novo VTA = último VTA formalizado − ajuste histórico autorizado + impacto dos ciclos em apuração + movimentos não incorporados`
+`Novo VTA = último VTA formalizado − redução metodológica autorizada + impacto dos ciclos em apuração + movimentos não incorporados`
 
 | Entrada | Regra |
 |---|---|
@@ -719,31 +719,47 @@ Autorização expressa de 25/12/2026. A fórmula continua única:
 | `itens_Remanesc!BQ` | preço anterior do instrumento, opcional. Quando informado, é a base do novo reajuste; a diferença para o preço calculado é mostrada, não tolerada em silêncio |
 | `aditivos!Q` | `Sim` quando o aditivo já está no último VTA. Aditivo pendente com G19 zerado, ou aditivo incluído com diferença de preço não informada, deixa o VTA preliminar |
 
-**Ajuste decorrente da metodologia anterior (fluxo excepcional).** Quando identificada divergência
-decorrente da metodologia utilizada em reajustes anteriormente formalizados, o sistema deverá preservar
-o registro do valor contratual anterior, demonstrar a recomposição econômica e identificar separadamente
-o ajuste necessário à apuração do novo VTA. O ajuste deverá integrar a composição do novo valor
-contratual uma única vez, após validação da sua origem, quantificação e autorização, sem incidência de
-novo reajuste sobre o excesso identificado. Enquanto houver insuficiência de informações, risco de
-duplicidade ou ausência de validação do ajuste, o resultado permanecerá preliminar ou indisponível,
-conforme o caso.
+**Adequação metodológica (fluxo excepcional).** Quando a metodologia de reajustes já formalizados
+divergir da atual, o sistema preserva o valor contratual anterior, demonstra a recomposição e identifica
+em separado a diferença metodológica apurada. A redução integra o novo VTA uma única vez, depois de
+validadas a origem, a quantificação e a autorização, sem novo reajuste sobre o excesso. Enquanto houver
+insuficiência, risco de duplicidade ou falta de autorização, o resultado é preliminar ou indisponível.
 
 - A resposta em `CONTROLE!G11` é declaração auxiliar: `Sim` não autoriza redução e `Não` não afasta
-  diferença demonstrada pela conta. Base igual ao contrato inteiro reajustado é indício, não prova.
-- O ajuste só é deduzido quando `CONTROLE!B18` repete ao centavo a diferença calculada e
+  diferença demonstrada pela conta.
+- **Contrato inteiro reajustado (decisão de 26/12/2026).** Base igual ao contrato inteiro × fator é indício e
+  deixa o VTA preliminar. O indício só cai com prova: quantidades na data de cada efeito que reproduzam a
+  base, datas comprovadas e nenhuma execução registrada antes do último reajuste. Vazio não vale zero.
+- A redução só é deduzida quando `CONTROLE!B18` repete ao centavo a diferença calculada e
   `CONTROLE!B19` identifica o documento que autoriza. Um valor antigo não se aplica à apuração seguinte.
+- Antes da autorização, RESULTADOS, Web e Saneador mostram o VTA preliminar e, em separado, o VTA
+  projetado após a adequação, também preliminar. Não é uma quarta classificação e não libera documentos.
 - Recomposição acima do valor formalizado (sinal oposto) não é aumento autorizado.
 - Datas de saldo não comprovadas ou pagamentos incompatíveis com a execução impedem a dedução.
+- `CONTROLE!G9` (instrumento) é obrigatório ao usar o último VTA: sem ele, o VTA fica indisponível.
+
+**Painel.** `RESULTADOS!G6` e o selo da Web consultam a classificação do VTA: sem VTA oficial, nunca
+mostram `VALIDADO`. `RESULTADOS_DETALHE!B3` continua como conclusão técnica que alimenta a classificação.
 
 **Retroativo por itens.** Com o último VTA formalizado, o consumo já está ao último preço formalizado:
 o retroativo mede só os ciclos em apuração (`base × (F − F/E)`, E = acumulado da apuração). Vale igual
 no Excel (`itens_Consumidos!AD`), no Python, na conferência XLS × Python e nos documentos.
 
-**Arredondamento de preços.** Pagar o percentual sobre o total e reajustar cada preço a duas casas difere
-em até R$ 0,005 por unidade consumida no ciclo. Nesse limite, e só com o último VTA formalizado, a
-diferença entre as posições fica demonstrada em RESULTADOS sem impedir a validação; acima dele, impede.
+**Arredondamento de preços (decisão de 26/12/2026).** Não há tolerância por unidade que libere o VTA.
+A diferença só é explicada por arredondamento quando demonstrada:
 
-Memória: `MEMORIA_RESULTADOS!CM:CP`. O Python refaz a conta em `_continuidade_1244.py` e precisa
+| Situação | Tratamento |
+|---|---|
+| Demonstrada | base igual, ao centavo, à recomposição com preços sem arredondamento; ou pagamento igual, ao centavo, ao consumo físico ao preço formalizado, restando exatamente o arredondamento dos preços novos |
+| Só compatível com o limite de meio centavo por unidade | aviso com o valor; VTA preliminar |
+| Sem origem demonstrada | divergência; VTA preliminar ou indisponível |
+
+Nenhum item pode ter posição física maior que a quantidade elegível, para que um não compense outro. A
+recomposição usa preços a centavos (regra homologada) e mostra, quando diferente, o valor sem
+arredondamento: o instrumento antigo pode ter usado preços com mais casas. `itens_Remanesc!BQ` guarda o
+último preço formalizado com todas as casas digitadas; preços de ciclos anteriores a ele são reconstruídos.
+
+Memória: `MEMORIA_RESULTADOS!CM:CQ`. O Python refaz a conta em `_continuidade_1244.py` e precisa
 coincidir com o Excel. Testes: `tests/test_continuidade_1244.py`.
 
 **Cobertura do gate LibreOffice (12.43): 516 → 674 casos.** A RP-13 acrescentou dois testes em cada

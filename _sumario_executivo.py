@@ -1143,8 +1143,9 @@ def formatar_moeda(valor: Any) -> str:
     numero = _num_ou_none(valor)
     if numero is None:
         return NAO_INFORMADO
-    texto = f"{numero:,.2f}".replace(",", "\x00").replace(".", ",").replace("\x00", ".")
-    return f"R$ {texto}"
+    numero = round(numero, 2)
+    texto = f"{abs(numero):,.2f}".replace(",", "\x00").replace(".", ",").replace("\x00", ".")
+    return f"{'-' if numero < 0 else ''}R$ {texto}"
 
 
 def formatar_percentual(valor: Any, casas: int = 4) -> str:
