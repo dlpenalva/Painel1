@@ -1,13 +1,13 @@
 {
  "resumo": {
   "arquivos": 128,
-  "ocorrencias": 1084,
+  "ocorrencias": 1086,
   "por_classificacao": {
    "A": 94,
    "B": 87,
    "C": 23,
    "D": 139,
-   "E": 741
+   "E": 743
   },
   "arquivos_que_tocam_a_aba_executiva": [
    "tests/_camada_1244.py",
@@ -6131,7 +6131,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 288,
+   "linha": 326,
    "teste": "_calcular",
    "referencia": "(\"RESULTADOS\", \"B8\"), (\"RESULTADOS\", \"B9\"), (\"MEMORIA_RESULTADOS\", \"CN26\"), (\"RESULTADOS_DETALHE\", \"D22\"),",
    "coordenadas": [
@@ -6156,12 +6156,18 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 289,
+   "linha": 327,
    "teste": "_calcular",
    "referencia": "(\"RESULTADOS\", \"G6\"), (\"MEMORIA_RESULTADOS\", \"CN51\"),",
    "coordenadas": [
     "B8",
     "B9",
+    "C16",
+    "C17",
+    "C18",
+    "C19",
+    "C20",
+    "C22",
     "CN26",
     "CN51",
     "D22",
@@ -6181,10 +6187,16 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 290,
+   "linha": 328,
    "teste": "_calcular",
-   "referencia": "*((\"itens_Consumidos\", x) for x in (\"H2\", \"J2\", \"L2\", \"P2\", \"Y5\")), (\"MEMORIA_RESULTADOS\", \"D33\")))",
+   "referencia": "*((\"itens_Consumidos\", x) for x in (\"H2\", \"J2\", \"L2\", \"P2\", \"Y5\")), (\"MEMORIA_RESULTADOS\", \"D33\"),",
    "coordenadas": [
+    "C16",
+    "C17",
+    "C18",
+    "C19",
+    "C20",
+    "C22",
     "CN51",
     "D33",
     "G6",
@@ -6202,7 +6214,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 355,
+   "linha": 395,
    "teste": "test_retroativo_de_itens_parte_do_ultimo_preco_formalizado",
    "referencia": "assert \"parametros!$D15\" not in coleta[\"MEMORIA_RESULTADOS\"][\"D14\"].value",
    "coordenadas": [
@@ -6218,7 +6230,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 361,
+   "linha": 401,
    "teste": "test_painel_nao_diz_validado_com_ressalva_e_alerta_mede_o_impacto",
    "referencia": "assert \"+N($CN$21)-\" in coleta[\"MEMORIA_RESULTADOS\"][\"CH22\"].value",
    "coordenadas": [
@@ -6232,7 +6244,33 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 484,
+   "linha": 501,
+   "teste": "test_retroativo_e_consumo_atualizado_respeitam_o_inicio_do_efeito",
+   "referencia": "m, d = coleta[\"MEMORIA_RESULTADOS\"], coleta[\"RESULTADOS_DETALHE\"]",
+   "coordenadas": [],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_continuidade_1244.py",
+   "linha": 514,
+   "teste": "test_leitura_do_consumo_anterior_ao_efeito_soma_item_repetido",
+   "referencia": "ic, m = wb.create_sheet(\"itens_Consumidos\"), wb.create_sheet(\"MEMORIA_RESULTADOS\")",
+   "coordenadas": [
+    "I1"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_continuidade_1244.py",
+   "linha": 600,
    "teste": "test_instrumento_quebra_e_painel_na_coleta",
    "referencia": "c, r = coleta[\"CONTROLE\"], coleta[\"RESULTADOS\"]",
    "coordenadas": [
@@ -6248,7 +6286,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 485,
+   "linha": 601,
    "teste": "test_instrumento_quebra_e_painel_na_coleta",
    "referencia": "assert \"obrigatório ao usar o último VTA\" in c[\"D9\"].value and 'CONTROLE!$G$9<>\"\"' in coleta[\"MEMORIA_RESULTADOS\"][\"AT2\"].value",
    "coordenadas": [
@@ -6265,7 +6303,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 497,
+   "linha": 613,
    "teste": "test_conferencia_cruzada_e_independente_e_nao_circular",
    "referencia": "# itens_Consumidos!$AT é a coluna do consumo anterior ao efeito, não o VTA de MEMORIA_RESULTADOS!AT2.",
    "coordenadas": [
@@ -6279,7 +6317,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 498,
+   "linha": 614,
    "teste": "test_conferencia_cruzada_e_independente_e_nao_circular",
    "referencia": "assert \"MEMORIA_RESULTADOS!\" not in reconstrucao",
    "coordenadas": [
@@ -6293,7 +6331,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 508,
+   "linha": 624,
    "teste": "test_painel_da_conferencia_e_escolha_da_metodologia",
    "referencia": "c, r = coleta[\"CONTROLE\"], coleta[\"RESULTADOS\"]",
    "coordenadas": [
@@ -6310,7 +6348,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 511,
+   "linha": 627,
    "teste": "test_painel_da_conferencia_e_escolha_da_metodologia",
    "referencia": "assert r[\"B13\"].value == \"=MEMORIA_RESULTADOS!$CN$62\"",
    "coordenadas": [
@@ -6327,7 +6365,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 555,
+   "linha": 671,
    "teste": "test_ciclo_sem_reajuste_devido_so_zera_o_retroativo_no_metodo_itens",
    "referencia": "\"\"\"Em Financeiro e PCs, D11:D14 com zero criaria diferença entre métodos em MEMORIA_RESULTADOS!F16.\"\"\"",
    "coordenadas": [
@@ -6343,7 +6381,7 @@
   },
   {
    "arquivo": "tests/test_continuidade_1244.py",
-   "linha": 557,
+   "linha": 673,
    "teste": "test_ciclo_sem_reajuste_devido_so_zera_o_retroativo_no_metodo_itens",
    "referencia": "formula = coleta[\"MEMORIA_RESULTADOS\"][f\"D{10 + j}\"].value",
    "coordenadas": [
@@ -7935,9 +7973,12 @@
    "teste": "test_celulas_executivas_alteradas_tem_forma_exata",
    "referencia": "assert all(\"MEMORIA_RESULTADOS!BQ29\" in fg[c] for c in quadro)",
    "coordenadas": [
+    "B13",
+    "B16",
     "B8",
     "BQ29",
-    "C14"
+    "C14",
+    "D16"
    ],
    "aba": "MEMORIA_RESULTADOS",
    "classificacao": "E",
@@ -7947,7 +7988,7 @@
   },
   {
    "arquivo": "tests/test_estabilizacao_pr217.py",
-   "linha": 147,
+   "linha": 153,
    "teste": "test_celulas_executivas_alteradas_tem_forma_exata",
    "referencia": "formula_esperada_1233(\"RESULTADOS\", celula, formula)",
    "coordenadas": [
@@ -7963,7 +8004,7 @@
   },
   {
    "arquivo": "tests/test_estabilizacao_pr217.py",
-   "linha": 148,
+   "linha": 154,
    "teste": "test_celulas_executivas_alteradas_tem_forma_exata",
    "referencia": "if celula in CELULAS_RESULTADOS_1214 or (\"RESULTADOS\", celula) in TRAVAS_1233",
    "coordenadas": [
@@ -7979,7 +8020,7 @@
   },
   {
    "arquivo": "tests/test_estabilizacao_pr217.py",
-   "linha": 160,
+   "linha": 166,
    "teste": "test_celulas_executivas_alteradas_tem_forma_exata",
    "referencia": "esperado = ('=IF(AND(MEMORIA_RESULTADOS!$CB$6<>\"\",NOT(ISNUMBER(F9))),'",
    "coordenadas": [
@@ -7994,7 +8035,7 @@
   },
   {
    "arquivo": "tests/test_estabilizacao_pr217.py",
-   "linha": 161,
+   "linha": 167,
    "teste": "test_celulas_executivas_alteradas_tem_forma_exata",
    "referencia": "'MEMORIA_RESULTADOS!$CB$6,' + esperado[1:] + ')')",
    "coordenadas": [
@@ -8008,7 +8049,7 @@
   },
   {
    "arquivo": "tests/test_estabilizacao_pr217.py",
-   "linha": 266,
+   "linha": 274,
    "teste": "test_ramos_novos_sem_prova_devolvem_vazio_no_xls",
    "referencia": "mem = load_workbook(io.BytesIO(coleta_bytes))[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [
@@ -9390,7 +9431,7 @@
   },
   {
    "arquivo": "tests/test_incremental_homologado_1243.py",
-   "linha": 101,
+   "linha": 102,
    "teste": "_itens",
    "referencia": "w = _wb(ch6, MEMORIA_RESULTADOS__B4=\"Itens\", MEMORIA_RESULTADOS__CH8=ch8, CICLO_EM_EXECUCAO__D6=d6)",
    "coordenadas": [
@@ -9408,7 +9449,7 @@
   },
   {
    "arquivo": "tests/test_incremental_homologado_1243.py",
-   "linha": 140,
+   "linha": 141,
    "teste": "test_remanescente_do_modelo_usa_a_posicao_so_quando_provada",
    "referencia": "m = w[\"MEMORIA_RESULTADOS\"]",
    "coordenadas": [
@@ -9424,7 +9465,7 @@
   },
   {
    "arquivo": "tests/test_incremental_homologado_1243.py",
-   "linha": 145,
+   "linha": 146,
    "teste": "test_remanescente_do_modelo_usa_a_posicao_so_quando_provada",
    "referencia": "assert h24.startswith('=IF(AND(MEMORIA_RESULTADOS!$CH$6=\"OK\",MEMORIA_RESULTADOS!$B$4=\"Itens\"),\"VALIDADO\",')",
    "coordenadas": [
@@ -9438,7 +9479,7 @@
   },
   {
    "arquivo": "tests/test_incremental_homologado_1243.py",
-   "linha": 153,
+   "linha": 154,
    "teste": "<modulo>",
    "referencia": "_ZERO_PCS = dict(MEMORIA_RESULTADOS__B4=\"PCs\", cobertura_temporal__B15=_CORTE)",
    "coordenadas": [],
@@ -9450,7 +9491,7 @@
   },
   {
    "arquivo": "tests/test_incremental_homologado_1243.py",
-   "linha": 169,
+   "linha": 170,
    "teste": "test_consumo_zero_so_com_prova_expressa",
    "referencia": "r = ler_previa_base_formalizada(_wb(**dict(dados, MEMORIA_RESULTADOS__CH8=zero)))",
    "coordenadas": [
@@ -9464,7 +9505,7 @@
   },
   {
    "arquivo": "tests/test_incremental_homologado_1243.py",
-   "linha": 171,
+   "linha": 172,
    "teste": "test_consumo_zero_so_com_prova_expressa",
    "referencia": "r = ler_previa_base_formalizada(_wb(**dict(dados, MEMORIA_RESULTADOS__CH8=not zero)))",
    "coordenadas": [
@@ -9478,7 +9519,7 @@
   },
   {
    "arquivo": "tests/test_incremental_homologado_1243.py",
-   "linha": 179,
+   "linha": 180,
    "teste": "test_sem_consumo_no_ciclo_a_posicao_tem_de_ser_a_elegivel",
    "referencia": "dados = dict(dados, MEMORIA_RESULTADOS__CH8=False, CICLO_EM_EXECUCAO__D5=d5,",
    "coordenadas": [],
@@ -9490,7 +9531,7 @@
   },
   {
    "arquivo": "tests/test_incremental_homologado_1243.py",
-   "linha": 198,
+   "linha": 199,
    "teste": "test_modelo_so_zera_o_retroativo_com_consumo_zero_comprovado",
    "referencia": "m, d = w[\"MEMORIA_RESULTADOS\"], w[\"RESULTADOS_DETALHE\"]",
    "coordenadas": [
@@ -9504,7 +9545,7 @@
   },
   {
    "arquivo": "tests/test_incremental_homologado_1243.py",
-   "linha": 206,
+   "linha": 211,
    "teste": "test_modelo_so_zera_o_retroativo_com_consumo_zero_comprovado",
    "referencia": "assert d[f\"B{16 + n}\"].value.startswith(\"=IF(AND(MEMORIA_RESULTADOS!$CH$8=TRUE,\")",
    "coordenadas": [

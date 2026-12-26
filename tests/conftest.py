@@ -18,6 +18,19 @@ if str(ROOT) not in sys.path:
 
 
 @pytest.fixture(autouse=True)
+def _espaco_inseparavel_lido_como_espaco(monkeypatch):
+    """12.44: nos documentos, "R$" usa espaço inseparável (U+00A0) antes do valor.
+
+    Os testes comparam o texto como o leitor o vê. A presença do espaço inseparável é
+    verificada no XML por test_continuidade_1244.py::test_leiaute_dos_documentos.
+    """
+    from docx.text.paragraph import Paragraph
+    original = Paragraph.text
+    monkeypatch.setattr(Paragraph, "text", property(
+        lambda self: original.fget(self).replace("R$\u00a0", "R$ "), original.fset))
+
+
+@pytest.fixture(autouse=True)
 def _ist_offline_por_padrao(monkeypatch):
     import _indice_utils
 

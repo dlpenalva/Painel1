@@ -134,7 +134,13 @@ def test_celulas_executivas_alteradas_tem_forma_exata(coleta_bytes):
     from tests._extensoes_coleta_1214 import B8_1243, C14_1243, QUADRO_1243 as quadro, situacao_1243
     assert all("MEMORIA_RESULTADOS!BQ29" in fg[c] for c in quadro)
     assert template["B8"].value == "VTA OFICIAL" and fg["B8"] == B8_1243 and fg["C14"] == C14_1243
-    assert set(ft) | set(novos) | quadro | {"B8", "C14"} == set(fg)
+    # 12.44: B13 só espelha a conferência cruzada; B16:D16 trocam o cabeçalho quando há Resultados A e B.
+    from tests._camada_1244 import NOVAS_1244, titulo_do_quadro
+    assert NOVAS_1244 == {"B13": fg["B13"]}
+    cabecalho = {c: template[c].value for c in ("B16", "C16", "D16")}
+    for celula, texto in cabecalho.items():
+        assert fg[celula] == titulo_do_quadro(celula, texto), celula
+    assert set(ft) | set(novos) | quadro | {"B8", "C14", *NOVAS_1244, *cabecalho} == set(fg)
     for celula, esperado in novos.items():
         assert fg[celula] == esperado, celula
     situacoes = {f"E{67 + k}": formula_situacao_referencia(k) for k in range(1, 5)}
@@ -176,7 +182,9 @@ def test_conferencias_da_candidata_em_funcao_propria_chamada_uma_vez():
         'resultado.get("previa_vta_formalizado")',
     ):
         assert corpo.count(marcador) == 1
-        assert PAGINA.count(marcador) == 1
+        # 12.44: a composição e a conferência cruzada têm funções próprias e leem a mesma chave.
+        assert PAGINA.count(marcador) == (3 if "previa_vta" in marcador else 1)
+    assert PAGINA.count("def _render_conferencia_cruzada(resultado):") == 1
     # Nenhum dos quatro cards de resumo é repetido nas conferências.
     for card in ('"Índice"', '"Ciclos analisados"', '"Retroativo reconhecido"', '"Percentual acumulado"'):
         assert card not in corpo

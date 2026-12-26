@@ -58,7 +58,9 @@ def test_mensagens_so_em_validacoes_existentes(gerada):
     assert _dv(gerada["financeiro"], "C2:C73").type is None
     assert {_dv(gerada["financeiro"], f"{c}2:{c}73").type for c in "MOP"} == {"decimal"}
     assert {str(d.sqref) for d in gerada["aditivos"].data_validations.dataValidation} == {
-        "A2:A200", "D2:D200", "E2:E200", "G2:G200", "H2:H200 M2:M200"}
+        "A2:A200", "D2:D200", "E2:E200", "G2:G200", "H2:H200 M2:M200",
+        "Q2:Q200"}  # 12.44: aditivo já incluído no último VTA (Sim/Não)
+    assert _dv(gerada["aditivos"], "Q2:Q200").type == "list"
 
 
 def test_sem_comentarios_e_idempotente(gerada):

@@ -20,6 +20,7 @@ CICLOS_G15 = ("Nenhum", "C1", "C2", "C3", "C4")
 RESPOSTAS = {"Sim": "SIM", "Não": "NAO", "Não sei": "NAO_SEI"}
 ABERTURA = "EGIK"              # itens_Remanesc: remanescente na abertura de C1 a C4
 PRECOS = "CDEFG"               # historico_VU: VU de C0 a C4
+ANTES_DO_EFEITO = {1: "AQ", 2: "AR", 3: "AS", 4: "AT"}  # itens_Consumidos: consumo anterior ao efeito
 IMPACTOS = ("AU", "AV", "AW")  # MEMORIA_RESULTADOS: impacto por item de C1 a C3
 COL_VU, COL_DIF = "BQ", "BR"   # itens_Remanesc: VU anterior formalizado; diferença (oculta)
 COL_INCORPORADO = "Q"          # aditivos: já incluído no último VTA formalizado?
@@ -542,6 +543,9 @@ def _campos_de_entrada(wb):
     ir.conditional_formatting.add(f"{COL_VU}2:{COL_VU}200", FormulaRule(
         formula=[f"AND(ISNUMBER(${COL_DIF}2),${COL_DIF}2<>0)"], fill=fundo("FFD98A"),
         font=Font(bold=True, color="5C4400")))
+    # O destaque dos novos itens (A2:AC200) segue como a última regra da aba, sem prioridade repetida.
+    regras = {str(cf.sqref): cf.rules for cf in ir.conditional_formatting}
+    regras["A2:AC200"][0].priority = 1 + max(g.priority or 0 for grupo in regras.values() for g in grupo)
 
     # aditivos: demonstração expressa da incorporação, que a data sozinha não prova.
     q = COL_INCORPORADO
@@ -676,6 +680,7 @@ def _retroativo_itens(wb) -> None:
     em apuração, C3 x C4. Usar só o fator de C4 suporia pago o preço de C3. O impacto no VTA
     continua por ciclo, só com a diferença de preço daquele ciclo.
     """
+    from openpyxl.styles import Protection
     ic, m = wb["itens_Consumidos"], wb["MEMORIA_RESULTADOS"]
     for r in range(2, 7):
         esperado = f'=IF(ISNUMBER(parametros!$D{r + 9}),parametros!$D{r + 9},"")'
@@ -699,8 +704,53 @@ def _retroativo_itens(wb) -> None:
         # é zero comprovado e não depende de informar o consumo.
         nada_devido = (f'AND({_C}$G$17="{MODO}",$B$4="Itens",{_P}$A${j + 2}="Sim",N(itens_Consumidos!$AD${j + 2})=1,'
                        f'COUNTIF(itens_Consumidos!$AG$2:$AG$6,"REVISAR*")=0,itens_Consumidos!$AG${j + 2}<>"AJUSTE APLICADO")')
-        m[f"D{10 + j}"] = (f'=IF({nada_devido},0,IF({com_bq},ROUND(SUMPRODUCT({qtd},{antes})*(itens_Consumidos!$AD${j + 2}-1),2),'
-                           f'{formula[1:]}))')
+        # O consumo anterior ao início do efeito está no VTA ao preço antigo e não gera retroativo.
+        pre, original = _faixa("itens_Consumidos", ANTES_DO_EFEITO[j]), _faixa("itens_Consumidos", "C")
+        todo = f"SUMPRODUCT({consumo},{original})"
+        if formula.count(todo) != 1:
+            raise ValueError("Consumo do retroativo de Itens fora do formato esperado.")
+        # CN70:CN73: 0 = nada informado; 2 = parte do consumo é anterior ao efeito (AQ:AT); 3 = efeito
+        # posterior à data de corte, e nada do ciclo está sob o preço novo.
+        m[f"CM{69 + j}"] = f"CONSUMO_ANTES_DO_EFEITO_C{j}"
+        m[f"CN{69 + j}"] = (
+            f'=IF(OR($BI${16 + j}=3,AND({_C}$G$17="{MODO}",$B$4="Itens",{_P}$A${j + 2}="Sim",ISNUMBER({_C}$B$3),'
+            f'N({_P}$H${j + 2})>N({_C}$B$3))),3,IF(AND(OR({_C}$G$17="{MODO}",$BI${16 + j}=2),SUM({pre})>0),2,0))')
+        m[f"CN{69 + j}"].protection = Protection(locked=True)
+        modo = f"$CN${69 + j}"
+        formula = formula.replace(todo, f"({todo}-IF({modo}=2,SUMPRODUCT({pre},{original}),0))")
+        qtd_pre = f'SUMIFS({pre},{_faixa("itens_Consumidos", "A")},{_IDS})'
+        futuro = f'AND($B$4="Itens",{modo}=3,COUNTIF({consumo},">0")>0,COUNTIF(itens_Consumidos!$AG$2:$AG$6,"REVISAR*")=0)'
+        # Dedução sobre consumo de duas naturezas não é atribuível, e quantidade anterior maior que a do
+        # ciclo é contradição: nos dois casos o retroativo exige cálculo manual.
+        indefinido = (f'AND($B$4="Itens",{modo}=2,OR(itens_Consumidos!$AG${j + 2}="AJUSTE APLICADO",'
+                      f'SUMPRODUCT(--({pre}>{consumo}))>0))')
+        m[f"D{10 + j}"] = (f'=IF(OR({nada_devido},{futuro}),0,IF({indefinido},"",IF({com_bq},ROUND(SUMPRODUCT({qtd}-{qtd_pre},{antes})'
+                           f'*(itens_Consumidos!$AD${j + 2}-1),2),{formula[1:]})))')
+
+
+def _consumo_atualizado_no_detalhe(wb) -> None:
+    """RESULTADOS_DETALHE!C16:C20 e C22, em Itens: consumo aos preços aplicáveis a cada ciclo.
+
+    B é o consumo ao preço original e D, só o reajuste em apuração. B + D ignorava os reajustes já
+    concedidos. O valor vem de itens_Consumidos, que observa preclusão, BQ e início do efeito.
+    Financeiro e PCs partem do valor pago, já ao preço da época: neles B + D está correto.
+    """
+    d = wb["RESULTADOS_DETALHE"]
+    for i, (q, v) in enumerate(zip("EGIKM", "FHJLN")):
+        r = 16 + i
+        if d[f"C{r}"].value != f'=IF(OR(B{r}="",D{r}=""),"",ROUND(B{r}+D{r},2))':
+            raise ValueError(f"RESULTADOS_DETALHE!C{r} fora do formato esperado.")
+        qtd, valor = _faixa("itens_Consumidos", q), _faixa("itens_Consumidos", v)
+        # Consumo sem preço não vale zero: o total do ciclo fica vazio.
+        itens = (f'IF(B{r}="","",IF(COUNT({valor})<COUNTIFS({_faixa("itens_Consumidos", "A")},"<>",{qtd},">0"),"",'
+                 f'ROUND(SUM({valor}),2)))')
+        d[f"C{r}"] = f'=IF($B$5="Itens",{itens},{d[f"C{r}"].value[1:]})'
+    if d["C22"].value != '=IF(OR(B22="",D22=""),"",ROUND(B22+D22,2))' or "Reajuste incorporado" not in d["D15"].value:
+        raise ValueError("RESULTADOS_DETALHE!C22 ou D15 fora do formato esperado.")
+    d["C22"] = ('=IF($B$5="Itens",IF(OR(B22="",COUNT(C16:C20)<COUNT(B16:B20)),"",ROUND(SUM(C16:C20),2)),'
+                f'{d["C22"].value[1:]})')
+    # Em Itens a coluna deixa de ser C menos B: é o retroativo dos reajustes em apuração.
+    d["D15"] = f'=IF($B$5="Itens","Retroativo do ciclo",{d["D15"].value[1:]})'
 
 
 def _precluso_sem_consumo(wb) -> None:
@@ -740,10 +790,13 @@ def _consumo_ao_preco_formalizado(wb) -> None:
     for j, (q, valor, antes) in enumerate((("G", "H", "AQ"), ("I", "J", "AR"), ("K", "L", "AS"), ("M", "N", "AT")), 1):
         ativo = f"AND({comprovado},N({_M}$CN$2)<={j + 1}"
         for r in range(2, 201):
-            cel, a = ic[f"{valor}{r}"], f"N({antes}{r})"
+            tudo = f"{_M}$CN${69 + j}=3"
+            cel, a = ic[f"{valor}{r}"], f"IF({tudo},N({q}{r}),N({antes}{r}))"
+            # Consumo anterior ao efeito também pede o preço anterior, mesmo sem BQ.
+            ativo_valor = (f'AND({_C}$G$17="{MODO}",OR(N({_M}$CN$30)>0,N({antes}{r})>0,{tudo}),N({_M}$CN$2)<={j + 1}')
             if not str(cel.value).startswith("=IF("):
                 raise ValueError(f"itens_Consumidos!{cel.coordinate} fora do formato esperado.")
-            cel.value = (f'=IF({ativo}),IF(OR(A{r}="",{q}{r}="",C{r}=""),"",IFERROR(IF(OR({a}<0,{a}>{q}{r}),"",ROUND('
+            cel.value = (f'=IF({ativo_valor}),IF(OR(A{r}="",{q}{r}="",C{r}=""),"",IFERROR(IF(OR({a}<0,{a}>{q}{r}),"",ROUND('
                          f'{parcela(f"({q}{r}-{a})", r, PRECOS[j])}+{parcela(a, r, PRECOS[j - 1])},2)),"")),{cel.value[1:]})')
         col, cel = f"${q}$2:${q}$200", ic[f"Y{j + 2}"]
         if f"COUNT({col})=0" not in str(cel.value):
@@ -776,6 +829,7 @@ def instalar(wb) -> None:
     _retroativo_itens(wb)
     _consumo_ao_preco_formalizado(wb)
     _precluso_sem_consumo(wb)
+    _consumo_atualizado_no_detalhe(wb)
     _arredondamento_de_precos(wb)
     _situacao_do_painel(wb)
     _quebra_de_impressao(wb)
@@ -1125,7 +1179,38 @@ def ler_continuidade(wb) -> dict | None:
         coluna = lambda k: {str(h.cell(r, 1).value): h.cell(r, k + 3).value for r in range(2, 201)
                             if _num(h.cell(r, k + 3).value) is not None}
         precos, vigentes = coluna(int(k0) - 1), coluna(n)
-    return {"primeiro_ciclo": int(k0 or 0), "vu_formalizado": precos, "vu_vigente": vigentes}
+    return {"primeiro_ciclo": int(k0 or 0), "vu_formalizado": precos, "vu_vigente": vigentes,
+            "antes_do_efeito": _antes_do_efeito(wb)}
+
+
+def _antes_do_efeito(wb) -> dict[str, dict[str, Any]]:
+    """Consumo anterior ao início do efeito, por ciclo, como em MEMORIA_RESULTADOS!CN70:CN73.
+
+    ``base`` ao VU original e ``qtd`` por item somam as linhas, porque o item pode se repetir.
+    """
+    ic, m, saida = wb["itens_Consumidos"], wb["MEMORIA_RESULTADOS"], {}
+    for j, coluna in ANTES_DO_EFEITO.items():
+        modo = _num(m[f"CN{69 + j}"].value)
+        if modo not in (2, 3):
+            continue
+        consumo = "GIKM"[j - 1]
+        coluna = consumo if modo == 3 else coluna
+        qtds, base, contradiz = {}, Decimal(0), False
+        for r in range(2, 201):
+            item, q = ic[f"A{r}"].value, _num(ic[f"{coluna}{r}"].value)
+            if item in (None, "") or not q:
+                continue
+            qtds[str(item)] = qtds.get(str(item), Decimal(0)) + q
+            base += q * (_num(ic[f"C{r}"].value) or 0)
+            contradiz = contradiz or q > (_num(ic[f"{consumo}{r}"].value) or 0)
+        if qtds:
+            saida[f"C{j}"] = {"qtd": qtds, "base": float(base), "contradiz": contradiz, "tudo": modo == 3}
+    return saida
+
+
+def antes_do_efeito(leitura, ciclo) -> dict[str, Any]:
+    """Vazio quando não há consumo anterior ao efeito, e nas Coletas anteriores à 12.25."""
+    return ((leitura.get("continuidade_1244") or {}).get("antes_do_efeito") or {}).get(ciclo) or {}
 
 
 def saldo_ao_vu_vigente(leitura, saldos) -> float | None:
@@ -1137,8 +1222,12 @@ def saldo_ao_vu_vigente(leitura, saldos) -> float | None:
     return float(_c(_soma(q * vu for q, vu in parcelas)))
 
 
-def consumo_ao_vu_formalizado(leitura, ciclo) -> Decimal | None:
-    """Consumo do ciclo ao último VU formalizado (itens_Consumidos!Y); None sem VU diferente."""
+def consumo_ao_vu_formalizado(leitura, ciclo, so_com_efeito=False) -> Decimal | None:
+    """Consumo do ciclo ao último VU formalizado (itens_Consumidos!Y); None sem VU diferente.
+
+    ``so_com_efeito`` retira o consumo anterior ao início do efeito, que não gera retroativo.
+    """
+    antes = antes_do_efeito(leitura, ciclo).get("qtd") or {} if so_com_efeito else {}
     dados = leitura.get("continuidade_1244") or {}
     precos = dados.get("vu_formalizado") or {}
     if not precos or int(ciclo[1]) < dados["primeiro_ciclo"] - 1:
@@ -1151,7 +1240,7 @@ def consumo_ao_vu_formalizado(leitura, ciclo) -> Decimal | None:
             if preco is None:
                 return None
             base += qtd * preco
-    return base
+    return base - _soma(q * (_num(precos.get(item)) or 0) for item, q in antes.items())
 
 
 def retroativo_ao_vu_formalizado(leitura, ciclo, fator_da_apuracao) -> float | None:
@@ -1159,7 +1248,7 @@ def retroativo_ao_vu_formalizado(leitura, ciclo, fator_da_apuracao) -> float | N
     dados = leitura.get("continuidade_1244") or {}
     if not fator_da_apuracao or int(ciclo[1]) < (dados.get("primeiro_ciclo") or 0):
         return None
-    base = consumo_ao_vu_formalizado(leitura, ciclo)
+    base = consumo_ao_vu_formalizado(leitura, ciclo, so_com_efeito=True)
     return None if base is None else float(_c(base * (Decimal(str(fator_da_apuracao)) - 1)))
 
 

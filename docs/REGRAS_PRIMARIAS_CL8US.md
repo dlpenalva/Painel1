@@ -762,6 +762,17 @@ preço de C3; os R$ 30,49 restantes são o C3 devido sobre o mesmo consumo.
 é o consumo ao VU do instrumento. Vale igual no Excel (`itens_Consumidos!AD`, `MEMORIA_RESULTADOS!D11:D14`),
 no Python e nos documentos. Coletas anteriores à 12.25 seguem a regra com que foram geradas.
 
+O consumo anterior ao início do efeito (`itens_Consumidos!AQ:AT`) não gera retroativo, como já não gerava
+impacto no VTA. Exemplo: 100 un. consumidas em C3, 40 antes do efeito, preço de R$ 121,00 para R$ 133,10:
+retroativo de 60 × 12,10 = R$ 726,00, e não R$ 1.210,00. Efeito posterior ao corte: retroativo zero. Dedução
+com parte do consumo anterior ao efeito, ou quantidade anterior maior que a do ciclo: cálculo manual.
+
+**Consumo atualizado e Saneador, em Itens.** `RESULTADOS_DETALHE!C16:C20` e `C22` são o consumo aos preços
+aplicáveis a cada ciclo (preclusão, BQ e início do efeito); a coluna D é o retroativo do ciclo, não C − B.
+Financeiro e PCs mantêm pago + diferença. O Saneador mostra o mesmo retroativo do Termo, identificado como
+"Retroativo apurado sobre o consumo declarado": o consumo não prova o pagamento, e por isso o valor pago e o
+devido continuam a preencher.
+
 **Arredondamento de preços (decisão de 26/12/2026).** Não há tolerância por unidade que libere o VTA.
 A diferença só é explicada por arredondamento quando demonstrada:
 

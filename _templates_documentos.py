@@ -569,6 +569,39 @@ def _configurar_documento() -> Document:
     return doc
 
 
+LARGURA_REF, LARGURA_REF_TOTAL = Cm(1.3), Cm(3.4)  # a segunda, quando há "Total (A − B + C)"
+
+
+def _acabamento_de_leiaute(doc: Document) -> None:
+    """Últimos cuidados de leitura do Termo e do Saneador, sem mudar texto nem identidade visual.
+
+    "R$" nunca se separa do valor; a coluna "Ref.", de uma letra, cede largura às demais; e o
+    parágrafo que segue um quadro não fica colado nele.
+    """
+    for texto in doc.element.body.iter(qn("w:t")):
+        if texto.text and "R$ " in texto.text:
+            texto.text = texto.text.replace("R$ ", "R$\u00a0")
+    util = doc.sections[0].page_width - doc.sections[0].left_margin - doc.sections[0].right_margin
+    for tabela in doc.tables:
+        if tabela.rows[0].cells[0].text.strip() == "Ref.":
+            demais = len(tabela.columns) - 1
+            total = any(c.text.strip().startswith("Total") for c in tabela.columns[0].cells)
+            ref = LARGURA_REF_TOTAL if total else LARGURA_REF
+            livre = util - ref
+            # Quadro de três colunas: a descrição recebe a maior parte.
+            larguras = [ref] + ([int(livre * .66), int(livre * .34)] if demais == 2 else [int(livre / demais)] * demais)
+            tabela.autofit = False
+            for coluna, largura in zip(tabela.columns, larguras):
+                coluna.width = largura
+                for celula in coluna.cells:
+                    celula.width = largura
+        seguinte = tabela._tbl.getnext()
+        if seguinte is not None and seguinte.tag == qn("w:p"):
+            paragrafo = Paragraph(seguinte, doc)
+            if paragrafo.text.strip() and not paragrafo.paragraph_format.space_before:
+                paragrafo.paragraph_format.space_before = Pt(8)
+
+
 def _adicionar_id_apuracao_rodape(doc: Document, dados: dict) -> None:
     """Registra a rastreabilidade sem interferir no corpo juridico do documento.
 
@@ -938,6 +971,9 @@ def _retroativo_consumidos_publicavel(
     if _retroativo_nao_confiavel(dados_sumario, "d"):
         return None
     return _retroativo_consumidos_canonico(objeto_proc)
+
+
+ROTULO_RETROATIVO_ITENS = "Retroativo apurado sobre o consumo declarado"
 
 
 def _retroativo_total(dados: dict) -> float | None:
@@ -1425,6 +1461,7 @@ def _renderizar_termo_apostila(
     _ta_assinaturas(doc, campos_manuais)
     _ta_anexo1_valores_unitarios(doc, dados)
     _adicionar_id_apuracao_rodape(doc, dados)
+    _acabamento_de_leiaute(doc)
 
     buf = BytesIO()
     doc.save(buf)
@@ -3039,6 +3076,7 @@ def gerar_despacho_saneador(
     _ds_secao6_pendencias(doc, dados, campos_manuais)
     _ds_secao7_conclusao(doc, dados, campos_manuais)
     _adicionar_id_apuracao_rodape(doc, dados)
+    _acabamento_de_leiaute(doc)
 
     buf = BytesIO()
     doc.save(buf)
@@ -3487,6 +3525,12 @@ def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
         retro = _retroativo_total(dados)
         rotulo_pago = "Valor pago no período analisado"
         rotulo_retro = "Retroativo a pagar"
+        if dados.get("metodo") == "d" and not dados.get("_modo_branco"):
+            # Itens: mesma fonte do Termo (2.3). O consumo não prova pagamento; por isso o valor
+            # é identificado como apurado, e não como devido. Sem apuração válida, segue a preencher.
+            retro = _ta_retroativo_do_metodo(dados)
+            if retro is not None:
+                rotulo_retro = ROTULO_RETROATIVO_ITENS
     vta = _vta_texto_doc(dados)
     rotulo_vta_doc = "Valor Total Atualizado do Contrato"
     if dados.get("vta") is None and dados.get("vta_previa") is not None:

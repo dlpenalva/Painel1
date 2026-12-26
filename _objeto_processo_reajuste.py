@@ -860,16 +860,26 @@ def _montar_memoria_por_ciclo(
     )
     # 12.44: o consumo já está ao último preço formalizado; o retroativo reúne todos os
     # ciclos em apuração. Coletas anteriores à 12.25 seguem a regra com que foram geradas.
-    from _continuidade_1244 import retroativo_ao_vu_formalizado
+    from _continuidade_1244 import antes_do_efeito, retroativo_ao_vu_formalizado
     for nome in _CICLOS_AJUSTE if leitura.get("continuidade_1244") else ():
         bloco, fator = ciclos[nome]["retroativo"]["consumidos"], ciclos[nome]["fator_acumulado"]
-        novo = _fator_da_apuracao(nome, por_ciclo)
-        if (not bloco["evidencias"] or not fator or not novo or abs(fator / novo - 1) < 1e-9
-                or (ajustes_execucao.get(nome) or {}).get("status") == "AJUSTE APLICADO"):
+        novo, antes = _fator_da_apuracao(nome, por_ciclo), antes_do_efeito(leitura, nome)
+        if (ajustes_execucao.get(nome) or {}).get("status") == "AJUSTE APLICADO":
+            # Efeito posterior ao corte: nada devido. Dedução com só parte do consumo anterior ao
+            # efeito: o Excel também pede cálculo manual.
+            if antes.get("tudo"):
+                bloco["retroativo"] = 0.0
+            elif antes:
+                consumidos_falha_completude = True
+            continue
+        if antes.get("contradiz"):
+            consumidos_falha_completude = True
+            continue
+        if not bloco["evidencias"] or not fator or not novo or (abs(fator / novo - 1) < 1e-9 and not antes):
             continue
         base, atualizado = bloco["base_original"], bloco["valor_atualizado"]
-        bloco["retroativo"] = (round(base * (fator - fator / novo), 2)
-                               if abs(atualizado - base * fator) <= .01 * bloco["evidencias"]
+        bloco["retroativo"] = (round((base - antes.get("base", 0.0)) * (fator - fator / novo), 2)
+                               if antes or abs(atualizado - base * fator) <= .01 * bloco["evidencias"]
                                else round(atualizado - atualizado / novo, 2))
         comprovado = retroativo_ao_vu_formalizado(leitura, nome, novo)
         if comprovado is not None:

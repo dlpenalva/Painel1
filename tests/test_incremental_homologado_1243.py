@@ -81,7 +81,8 @@ def test_coleta_anterior_sem_a_conferencia_continua_em_homologacao():
 def test_formula_cabe_no_excel_e_nao_exige_historico():
     f = formula_conferencia()
     assert len(f) < 8192 and f.isprintable() and f.count("(") == f.count(")")
-    assert f.endswith(')<=0.005,"DUPLICIDADE","HISTORICO"),"OK"),"OK")))))),"REVISAR")))')
+    # 12.44: o histórico só impede o VTA quando a conferência cruzada demonstra divergência (CN51).
+    assert f.endswith(')<=0.005,"DUPLICIDADE",IF($CN$51="DIVERGÊNCIA IDENTIFICADA","HISTORICO","OK")),"OK")))))),"REVISAR")))')
 
 
 def test_termo_mostra_so_parcelas_que_somam_o_vta():
@@ -201,7 +202,11 @@ def test_modelo_so_zera_o_retroativo_com_consumo_zero_comprovado():
     assert f.startswith('=IFERROR(AND(CONTROLE!$G$17="Último VTA formalizado",') and f.endswith(",FALSE)")
     for n in range(1, 5):
         for coluna, metodo in zip("BCD", ("Financeiro", "PCs", "Itens")):
-            assert m[f"{coluna}{10 + n}"].value.startswith(
-                f'=IF(AND($CH$8=TRUE,$B$4="{metodo}",$T$20={n}),0,IF(')
+            formula, trava = m[f"{coluna}{10 + n}"].value, f'IF(AND($CH$8=TRUE,$B$4="{metodo}",$T$20={n}),0,IF('
+            if metodo == "Itens":  # 12.44: ciclo sem reajuste devido, efeito e BQ vêm antes; a trava segue por dentro
+                assert formula.startswith('=IF(OR(AND(CONTROLE!$G$17="Último VTA formalizado",$B$4="Itens",')
+                assert formula.count(trava) == 1
+            else:
+                assert formula.startswith("=" + trava)
         assert d[f"B{16 + n}"].value.startswith("=IF(AND(MEMORIA_RESULTADOS!$CH$8=TRUE,")
     assert "IF(AND($T$57=0,$CH$8<>TRUE),1," in m["T58"].value

@@ -44,6 +44,7 @@ def base(n,g8,g15=None):
         d.update({('itens_Remanesc',f'A{r}'):item,('itens_Remanesc',f'B{r}'):q,('itens_Remanesc',f'C{r}'):vu,('itens_Remanesc',f'BQ{r}'):None,('itens_Remanesc',f'BJ{r}'):None,
           ('itens_Consumidos',f'A{r}'):item,('itens_Consumidos',f'B{r}'):q,('itens_Consumidos',f'C{r}'):vu,
           ('CICLO_EM_EXECUCAO',f'C{13+i}'):pos[n][i]})
+        d.update({('itens_Consumidos',f'{c}{r}'):None for c in ("AQ","AR","AS","AT")})
         for k,c in enumerate("EGIK",1): d[('itens_Remanesc',f'{c}{r}')]=ab[k][i] if k==n else None
         for k,c in enumerate("GIKM",1): d[('itens_Consumidos',f'{c}{r}')]=ab[n][i]-pos[n][i] if k==n else None
     for c in "ABDEHQ": d[('aditivos',f'{c}2')]=None
@@ -149,6 +150,17 @@ CEN_METODOS = {f"{sigla}_{nome}": (n, g8, {**alt, **pago(metodo, **anos)}, rot, 
                    ("c3_proposto", 3, 13860, {**C(G11="Sim"), **ab(1, 2)}, dict(a2026=2102.10), PR, 14080, "PROPOSTO"),
                    ("c3_aplicado", 3, 13860, AUT, dict(a2026=2102.10), O, 13696, "OK"),
                    ("c3c4", 4, 13476, CONJ, dict(a2026=2772, a2027=762.30), O, 13783, "OK"))}
+# Ciclos preclusos marcados em apuração: nada devido neles, nem retroativo. C3 precluso: C4 a 11,90 e 4,76
+# (3% sobre 11,55 e 4,62); 13.476 + 200 x 0,35 + 100 x 0,14 = 13.560; retroativo 762,30 x 3% = 22,87.
+# C2 e C3 preclusos: C4 a 11,33 e 4,53; 13.080 + 200 x 0,33 + 100 x 0,13 = 13.159; 726 x 3% = 21,78.
+_C3_PRECLUSO = {**P(A5="Sim", E5=0), **C(G15="C2"), **ab(3)}
+_C2C3_PRECLUSOS = {**P(A4="Sim", E4=0, A5="Sim", E5=0), **C(G15="C1"), **ab(2, 3)}
+for _s, _m in (("FIN", FIN), ("PC", PCS)):
+    CEN_METODOS[f"{_s}_c3_precluso_em_apuracao"] = (
+        4, 13476, {**_C3_PRECLUSO, **pago(_m, a2026=2772, a2027=762.30)}, O, 13560, "OK")
+    CEN_METODOS[f"{_s}_c2c3_preclusos_em_apuracao"] = (
+        4, 13080, {**_C2C3_PRECLUSOS, **pago(_m, a2025=2640, a2026=2640, a2027=726)}, O, 13159, "OK")
+    RETRO.update({f"{_s}_c3_precluso_em_apuracao": 22.87, f"{_s}_c2c3_preclusos_em_apuracao": 21.78})
 # Pago x posição física: 2.102,10 = consumo ao preço formalizado; os R$ 0,68 restantes são, ao centavo,
 # o arredondamento dos preços novos. Um pagamento R$ 0,40 maior (dentro de meio centavo por unidade)
 # ou R$ 10,00 maior não tem essa prova, e o VTA continua preliminar.
@@ -248,6 +260,31 @@ CEN_REGRA1["R_c3_preco_comprovado_com_deducao"] = (
 # Totais auxiliares: H, J, L (C1 a C3) e P (total); Y5 (base do valor pago em C3); D33 (saldo de 400 un.).
 AUXILIARES = {"R_c3_historico_completo": (16500, 18150, 13310, 67960, 12100, 53240),
               "R_c3_preco_comprovado": (16500, 18300, 13420, 68220, 12200, 53680)}
+# RESULTADOS_DETALHE C16:C20 e C22: consumo aos preços de cada ciclo (Itens) ou pago + retroativo.
+DETALHE = {
+    "R_c3_historico_completo": (20000, 16500, 18150, 13310, "", 67960),
+    "R_c3_preco_comprovado": (20000, 16500, 18300, 13420, "", 68220),
+    # Preclusos: C2 e C3 seguem a R$ 105,00, sem reajuste próprio.
+    "P_c4_historico_completo": (20000, 15750, 15750, 21000, 10920, 83420),
+    "FIN_c3c4": ("", "", "", 2882.88, 816.58, 3699.46),
+}
+# Efeito de C3 em abril: das 100 un. de C3, 40 foram consumidas antes dele. VTA: 115.150 + 460 x 12,10 = 120.716;
+# retroativo só de 60 un. = 726; consumo = 60 x 133,10 + 40 x 121 = 12.826.
+_EFEITO_PARCIAL = {("parametros", "H5"): D(2026, 4, 1), ("itens_Consumidos", "AS2"): 40, ("itens_Remanesc", "BJ2"): 460}
+CEN_REGRA1["R_c3_efeito_parcial"] = (
+    *(lambda x: (x[0], x[1], {**x[2], **_EFEITO_PARCIAL}))(eq(3, 115150, (3,), {})),
+    O, 120716, "OK", "CONFERÊNCIA INDISPONÍVEL", 726)
+# Efeito depois do corte: VTA indisponível, sem retroativo, e consumo ao preço de C2 (100 x 121).
+CEN_REGRA1["R_c3_efeito_apos_o_corte"] = (
+    *(lambda x: (x[0], x[1], {**x[2], ("parametros", "H5"): D(2027, 2, 1)}))(eq(3, 115150, (3,), {})),
+    IN, None, "INDISPONIVEL", None, 0)
+DETALHE["R_c3_efeito_apos_o_corte"] = ("", "", "", 12100, "", 12100)
+# Com preço comprovado de R$ 122,00 em C2: 115.800 + 460 x 12,20 = 121.412 e 60 x 12,20 = 732.
+CEN_REGRA1["R_c3_efeito_parcial_preco_comprovado"] = (
+    *(lambda x: (x[0], x[1], {**x[2], **_EFEITO_PARCIAL, **_COM_BQ}))(eq(3, 115800, (3,), {})),
+    O, 121412, "OK", "CONFERÊNCIA INDISPONÍVEL", 732)
+DETALHE["R_c3_efeito_parcial"] = ("", "", "", 12826, "", 12826)
+DETALHE["R_c3_efeito_parcial_preco_comprovado"] = ("", "", "", 12932, "", 12932)
 # Mesmo aditivo sem valor em G19: a dúvida é do cálculo principal, e o VTA não é oficial.
 CEN_REGRA1["R_c3_aditivo_pendente_no_calculo"] = (
     *(lambda x: (x[0], x[1], {**x[2], **_ADT_C2}))(eq(3, 115150, (1, 2, 3), G19=0)),
@@ -275,9 +312,10 @@ def _calcular(app, origem, destino, casos):
     pasta = com_abrir(app, origem)
     com_metodo(app, "CalculateFullRebuild")
     app.Calculation = -4135  # manual: recalcula uma vez por cenário
-    corte, lidos = pasta.Worksheets("parametros").Range("I3").Value2, {}
+    # Datas que algum cenário altera voltam ao valor da Coleta: nenhum cenário herda o anterior.
+    padrao, lidos = {("parametros", c): pasta.Worksheets("parametros").Range(c).Value2 for c in ("I3", "H5")}, {}
     for nome, (n, g8, alteracoes, *_) in casos.items():
-        for (aba, cel), v in {**base(n, g8), ("parametros", "I3"): corte, **alteracoes}.items():
+        for (aba, cel), v in {**base(n, g8), **padrao, **alteracoes}.items():
             w = pasta.Worksheets(aba)
             if w.ProtectContents and w.Range(cel).Locked:
                 assert (aba, cel) == ("CONTROLE", "B2"), f"{aba}!{cel} deveria ser editável"
@@ -287,7 +325,8 @@ def _calcular(app, origem, destino, casos):
         lidos[nome] = tuple(pasta.Worksheets(aba).Range(cel).Value2 for aba, cel in (
             ("RESULTADOS", "B8"), ("RESULTADOS", "B9"), ("MEMORIA_RESULTADOS", "CN26"), ("RESULTADOS_DETALHE", "D22"),
             ("RESULTADOS", "G6"), ("MEMORIA_RESULTADOS", "CN51"),
-            *(("itens_Consumidos", x) for x in ("H2", "J2", "L2", "P2", "Y5")), ("MEMORIA_RESULTADOS", "D33")))
+            *(("itens_Consumidos", x) for x in ("H2", "J2", "L2", "P2", "Y5")), ("MEMORIA_RESULTADOS", "D33"),
+            *(("RESULTADOS_DETALHE", x) for x in ("C16", "C17", "C18", "C19", "C20", "C22"))))
         pasta.SaveCopyAs(str((destino / f"{nome}.xlsx").resolve()))
     com_metodo(pasta, "Close", False)
     return lidos
@@ -317,7 +356,8 @@ def test_excel_e_python_coincidem(tmp_path, n, parte):
               and (b9 == "—" and py is None if valor is None else abs(b9 - valor) < .005 and abs(py - valor) < .005)
               and situacao_vta(r)["formaliza"] is (rotulo == O) and (painel == "VALIDADO") is (rotulo == O)
               and (not conferencia or conferencia[0] is None or cruzada == conferencia[0] == r["previa_vta_formalizado"]["conferencia_cruzada"]["estado"])
-              and (nome not in AUXILIARES or tuple(auxiliares) == AUXILIARES[nome])
+              and (nome not in AUXILIARES or tuple(auxiliares[:6]) == AUXILIARES[nome])
+              and (nome not in DETALHE or [x or "" for x in auxiliares[6:]] == pytest.approx(list(DETALHE[nome])))
               and (nome not in RETRO or abs(retro - RETRO[nome]) < .006))
         if not ok:
             falhas.append((nome, b8, b9, cn26, retro, painel, rotulo_situacao_vta(r), py))
@@ -430,6 +470,82 @@ def test_saneador_sem_ajuste_nao_ganha_secao():
     for dados in ({}, {"continuidade_vta": {}}, _doc(estado="ARREDONDAMENTO")):
         _ds_ajuste_historico(doc, dados)
     assert len(doc.element.body) == antes
+
+
+# ------------------------------------------------------------------ retroativo e leiaute (homologação)
+def _texto_do_quadro2(dados):
+    from docx import Document
+    from _templates_documentos import _ds_secao3_resultado
+    doc = Document()
+    _ds_secao3_resultado(doc, dados, {})
+    return {linha.cells[0].text: linha.cells[1].text for t in doc.tables for linha in t.rows}
+
+
+def test_saneador_de_itens_usa_o_retroativo_do_termo_sem_dizer_que_e_devido():
+    rotulo = "Retroativo apurado sobre o consumo declarado"
+    q = _texto_do_quadro2({"metodo": "d", "retroativo_consumidos": 1210.0, "vta": 121200.0})
+    assert q[rotulo] == "R$ 1.210,00" and "Retroativo a pagar" not in q
+    # Valor pago não é presumido a partir do consumo; zero apurado é zero, e ausência continua ausência.
+    assert q["Valor pago no período analisado"].startswith("[PREENCHER")
+    assert _texto_do_quadro2({"metodo": "d", "retroativo_consumidos": 0.0})[rotulo] == "R$ 0,00"
+    for dados in ({"metodo": "d", "retroativo_consumidos": None},
+                  {"metodo": "d", "retroativo_consumidos": 1210.0, "_modo_branco": True}):
+        assert _texto_do_quadro2(dados)["Retroativo a pagar"].startswith("[PREENCHER")
+    # Financeiro continua com a própria fonte e o próprio rótulo.
+    fin = _texto_do_quadro2({"metodo": "principal", "financeiro": {"delta_total_financeiro": 84.08},
+                             "retroativo_consumidos": 1210.0})
+    assert fin["Retroativo a pagar"] == "R$ 84,08" and rotulo not in fin
+
+
+def test_retroativo_e_consumo_atualizado_respeitam_o_inicio_do_efeito(coleta):
+    m, d = coleta["MEMORIA_RESULTADOS"], coleta["RESULTADOS_DETALHE"]
+    for j, antes in enumerate(("AQ", "AR", "AS", "AT"), 1):
+        assert m[f"CN{69 + j}"].value.count(f"itens_Consumidos!${antes}$2:${antes}$200") == 1
+        assert f"SUMPRODUCT(itens_Consumidos!${antes}$2:${antes}$200,itens_Consumidos!$C$2:$C$200)" in m[f"D{10 + j}"].value
+    for r in range(16, 21):  # Financeiro e PCs mantêm base + diferença
+        assert d[f"C{r}"].value.startswith('=IF($B$5="Itens",')
+        assert d[f"C{r}"].value.endswith(f'IF(OR(B{r}="",D{r}=""),"",ROUND(B{r}+D{r},2)))')
+
+
+def test_leitura_do_consumo_anterior_ao_efeito_soma_item_repetido():
+    from openpyxl import Workbook
+    from _continuidade_1244 import _antes_do_efeito, antes_do_efeito, consumo_ao_vu_formalizado
+    wb = Workbook()
+    ic, m = wb.create_sheet("itens_Consumidos"), wb.create_sheet("MEMORIA_RESULTADOS")
+    for r, (q, antes) in enumerate(((100, 40), (20, 5)), 2):  # mesmo item em duas linhas
+        ic[f"A{r}"], ic[f"C{r}"], ic[f"K{r}"], ic[f"AS{r}"] = "I1", 100, q, antes
+    assert _antes_do_efeito(wb) == {}
+    m["CN72"] = 2
+    lido = _antes_do_efeito(wb)["C3"]
+    assert lido == {"qtd": {"I1": 45}, "base": 4500.0, "contradiz": False, "tudo": False}
+    leitura = {"continuidade_1244": {"primeiro_ciclo": 3, "vu_formalizado": {"I1": 122}, "antes_do_efeito": {"C3": lido}},
+               "itens_consumidos_v10": {"itens": [{"item": "I1", "consumos": {"C3": {"qtd": q}}} for q in (100, 20)]}}
+    assert consumo_ao_vu_formalizado(leitura, "C3") == 120 * 122
+    assert consumo_ao_vu_formalizado(leitura, "C3", so_com_efeito=True) == 75 * 122
+    assert antes_do_efeito({}, "C3") == {}
+    ic["AS3"] = 21  # mais que as 20 un. da linha
+    assert _antes_do_efeito(wb)["C3"]["contradiz"] is True
+    m["CN72"] = 3   # efeito posterior ao corte: todo o consumo
+    assert _antes_do_efeito(wb)["C3"] == {"qtd": {"I1": 120}, "base": 12000.0, "contradiz": False, "tudo": True}
+
+
+def test_leiaute_dos_documentos():
+    from docx import Document
+    from docx.oxml.ns import qn
+    from docx.shared import Cm
+    from _templates_documentos import _acabamento_de_leiaute, _adicionar_tabela
+    doc = Document()
+    doc.add_paragraph("Passa de R$ 13.860,00 para R$ 13.696,00.")
+    tabela = _adicionar_tabela(doc, ["Ref.", "Descrição", "Valor"], [["A", "Último VTA", "R$ 13.860,00"]])
+    seguinte = doc.add_paragraph("Texto após o quadro.")
+    _acabamento_de_leiaute(doc)
+    xml = [t.text for t in doc.element.body.iter(qn("w:t"))]
+    assert "Passa de R$\u00a013.860,00 para R$\u00a013.696,00." in xml and "R$\u00a013.860,00" in xml
+    ref, descricao, valor = (c.width for c in tabela.rows[1].cells)
+    composicao = _adicionar_tabela(doc, ["Ref.", "Descrição", "Valor"], [["Total (A − B + C)", "VTA", "R$ 1,00"]])
+    _acabamento_de_leiaute(doc)
+    assert Cm(3) < composicao.rows[1].cells[0].width < Cm(4)
+    assert ref < Cm(1.5) < valor < descricao and seguinte.paragraph_format.space_before.pt == 8
 
 
 # ------------------------------------------------------------------ composição
@@ -555,7 +671,7 @@ def test_ciclo_sem_reajuste_devido_so_zera_o_retroativo_no_metodo_itens(coleta):
     """Em Financeiro e PCs, D11:D14 com zero criaria diferença entre métodos em MEMORIA_RESULTADOS!F16."""
     for j in range(1, 5):
         formula = coleta["MEMORIA_RESULTADOS"][f"D{10 + j}"].value
-        assert formula.startswith(f'=IF(AND(CONTROLE!$G$17="Último VTA formalizado",$B$4="Itens",parametros!$A${j + 2}="Sim",')
+        assert formula.startswith(f'=IF(OR(AND(CONTROLE!$G$17="Último VTA formalizado",$B$4="Itens",parametros!$A${j + 2}="Sim",')
         assert f'$B$4="Itens",N(itens_Consumidos!$AD${j + 2})=1' in coleta["RESULTADOS_DETALHE"]["H14"].value
 
 

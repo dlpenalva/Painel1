@@ -62,12 +62,16 @@ def historico_vu(coluna, linha, formula):
 def sem_preco_comprovado(celula, formula):
     """itens_Consumidos H/J/L/N e Y: retira o ramo do preço comprovado (BQ), exigindo a condição exata.
 
-    O ramo só liga com o último VTA, BQ divergente e o ciclo da célula a partir do último formalizado."""
+    O ramo só liga com o último VTA, BQ divergente (em H/J/L/N, também com consumo anterior ao efeito
+    informado ou efeito posterior ao corte) e o ciclo da célula a partir do último formalizado."""
     j = int(celula[1:]) - 2 if celula[0] == "Y" else "HJLN".index(celula[0]) + 1
     if j < 1:
         return formula
     q = "GIKM"[j - 1]
-    cond = (f'=IF(AND(CONTROLE!$G$17="Último VTA formalizado",N({_M}$CN$30)>0,N({_M}$CN$2)<={j + 1}'
+    difere = f"N({_M}$CN$30)>0"
+    if celula[0] != "Y":
+        difere = f"OR({difere},N({('AQ', 'AR', 'AS', 'AT')[j - 1]}{celula[1:]})>0,{_M}$CN${69 + j}=3)"
+    cond = (f'=IF(AND(CONTROLE!$G$17="Último VTA formalizado",{difere},N({_M}$CN$2)<={j + 1}'
             + (f",COUNT(${q}$2:${q}$200)>0)," if celula[0] == "Y" else "),"))
     assert formula.startswith(cond) and formula.endswith(")"), formula[:200]
     marca = f'"")),IF({_M}$BI${16 + j}>0,' if celula[0] != "Y" else f'"")),IF(COUNT(${q}$2:${q}$200)=0,'

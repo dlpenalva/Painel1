@@ -87,7 +87,7 @@ def _retro_itens_homologado(leitura, memoria, ciclos) -> dict[str, float] | None
     except ImportError:
         return None
     por_ciclo = (leitura.get("parametros_v10") or {}).get("por_ciclo") or {}
-    from _continuidade_1244 import retroativo_ao_vu_formalizado
+    from _continuidade_1244 import antes_do_efeito, retroativo_ao_vu_formalizado
     continuidade = leitura.get("continuidade_1244")
     saida: dict[str, float] = {}
     for c in ciclos:
@@ -103,6 +103,7 @@ def _retro_itens_homologado(leitura, memoria, ciclos) -> dict[str, float] | None
         base = _num(bloco.get("base_original"))
         if base is None or fator is None:
             return None
+        base -= antes_do_efeito(leitura, nome).get("base", 0.0)  # zero nas Coletas anteriores à 12.25
         if not novo:
             continue  # ciclo fora da apuração: o XLS também deixa vazio
         comprovado = retroativo_ao_vu_formalizado(leitura, nome, novo) if continuidade else None
