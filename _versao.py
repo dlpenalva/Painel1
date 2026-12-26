@@ -179,7 +179,10 @@ from pathlib import Path
 # confirmacao condicional das deducoes, inicio/abertura/corte em qualquer dia e CONTROLE em dois blocos (Orientador na linha 21);
 # quadro da conferencia entre consumo e financeiro em RESULTADOS e na Web, com a diferenca
 # explicada, e financeiro orientado por linha (M:P opcional so se destaca quando usado).
-CL8US_VERSION = "12.43"
+# 12.44 (correcao emergencial, so documentos; Coleta segue 12.24): o retroativo do metodo Itens
+# considera apenas os reajustes em apuracao, sobre o ultimo preco formalizado e o consumo a partir
+# do efeito; sem prova suficiente, Termo, minuta e DOU ficam bloqueados e o VTA segue exibido.
+CL8US_VERSION = "12.44"
 COLETA_VERSION = "12.24"
 # Modelos de Coleta da familia 11.x aceitos SEM adaptacao: o 11.1 so acrescentou
 # um quadro informativo na RESULTADOS/MEMORIA_RESULTADOS (formulas); a Coleta 11.0
@@ -242,7 +245,7 @@ COLETA_VERSOES_SEM_RESULTADOS_DETALHE = ("11.0", "11.1")
 COLETA_COMPATIBILIDADE_ANTERIORES = 2
 
 # Quando o Git esta disponivel, este valor nunca prevalece sobre o commit real.
-ATUALIZADO_EM_FALLBACK = "22/12/2026 12:00"
+ATUALIZADO_EM_FALLBACK = "26/12/2026 16:55"
 
 
 def _data_ultimo_commit() -> str | None:

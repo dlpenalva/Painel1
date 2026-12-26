@@ -858,6 +858,17 @@ def _montar_memoria_por_ciclo(
     consumidos_falha_completude = (
         consumidos_falha_completude or ajustes_invalidos
     )
+    # Retroativo devido: só os reajustes em apuração, sobre o último preço formalizado. A
+    # diferença entre valor atualizado e original reapresentaria reajustes já concedidos.
+    retroativo_itens = None
+    if (leitura.get("controle") or {}).get("modo") not in ("pc", "principal"):
+        from _retroativo_itens import avaliar as avaliar_retroativo_itens
+        retroativo_itens = avaliar_retroativo_itens(
+            leitura, ciclos, ajustes_execucao, falha=consumidos_falha_completude)
+        for nome, registro in ciclos.items():
+            bloco = registro["retroativo"]["consumidos"]
+            if bloco["evidencias"] and nome != "C0":
+                bloco["retroativo"] = retroativo_itens["por_ciclo"].get(nome)
 
     fotos_escolhidas: dict[tuple[str, str], dict[str, Any]] = {}
     for foto in (leitura.get("execucao_saldo") or {}).get("fotografias_ciclo") or []:
@@ -1324,6 +1335,7 @@ def _montar_memoria_por_ciclo(
         }),
         "ajustes_execucao_por_ciclo": ajustes_execucao,
         "ajustes_execucao_resumo": ajustes_resumo,
+        **({"retroativo_itens": retroativo_itens} if retroativo_itens else {}),
         **({"bloqueio_economico_vta": list(auditoria_c4.get("motivos") or [])
            or ["VTA bloqueado pela trava de segurança."]}
            if auditoria_c4.get("bloqueado") else {}),

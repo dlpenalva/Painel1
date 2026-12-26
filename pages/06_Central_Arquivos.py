@@ -271,7 +271,8 @@ def render_documento(documento: dict[str, str], estrutura_valida: bool) -> None:
     # atual. O DOU sem apuração continua disponível com campos a preencher.
     formalizacao = documento.get("formalizacao")
     resultado = st.session_state.get("resultado_valor_global")
-    bloqueado = bool(formalizacao and resultado) and not situacao_vta(resultado)["formaliza"]
+    situacao = situacao_vta(resultado)
+    bloqueado = bool(formalizacao and resultado) and not situacao["formaliza"]
     if formalizacao and arquivo and (resultado or formalizacao != "dou"):
         if not documento_formalizacao_liberado(resultado, formalizacao):
             arquivo = None
@@ -290,7 +291,7 @@ def render_documento(documento: dict[str, str], estrutura_valida: bool) -> None:
             )
         elif bloqueado:
             st.button(
-                "Bloqueado: VTA não validado",
+                "Bloqueado: retroativo pendente" if situacao.get("retroativo_pendente") else "Bloqueado: VTA não validado",
                 key=f"central_formalizacao_{documento['session_key']}",
                 disabled=True,
                 use_container_width=True,

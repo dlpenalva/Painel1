@@ -6310,7 +6310,8 @@ def _retroativo_por_ciclo_para_validacao_contratada(resultado, consolidado):
                 "retroativo_potencial_negativo": bloco.get("delta_potencial_negativo"),
                 "quantidade_potencial": bloco.get("quantidade"),
             }
-    else:
+    elif (consolidado.get("metodo") or {}).get("codigo") != "consumidos":
+        # Itens: não há retroativo reconhecido por ciclo; a tabela financeira só traz zeros.
         df_fin_ciclo = resultado.get("df_financeiro_por_ciclo")
         if isinstance(df_fin_ciclo, pd.DataFrame):
             for _, row in df_fin_ciclo.iterrows():

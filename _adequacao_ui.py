@@ -227,6 +227,12 @@ def extrair_contexto_valores(res):
     incompleto=bool(isinstance(consolidado,dict) and consolidado.get("retroativo_reconhecido_incompleto"))
     if incompleto:
         valor_represado=parse_moeda_br(consolidado.get("retroativo_reconhecido_subtotal_comprovado"))
+    if isinstance(consolidado, dict) and (consolidado.get("metodo") or {}).get("codigo") == "consumidos":
+        # Itens: só o retroativo validado (ou zero comprovado) entra; o resto é "não determinado".
+        from _retroativo_itens import PUBLICAVEIS
+        avaliacao = res.get("retroativo_itens") or {}
+        incompleto = avaliacao.get("situacao") not in PUBLICAVEIS
+        valor_represado = 0.0 if incompleto else parse_moeda_br(avaliacao.get("valor"))
     variacao = parse_moeda_br(res.get("variacao_acumulada", res.get("fator_acumulado", 1) - 1 if res.get("fator_acumulado") else 0))
     indice = texto_seguro(res.get("indice", ""), "não informado")
     quantidade_ciclos = texto_seguro(res.get("quantidade_ciclos", ""), "[campo a preencher]")

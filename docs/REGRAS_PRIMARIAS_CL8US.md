@@ -686,6 +686,18 @@ e acusava como divergência o próprio consumo do ciclo vigente. É preciso info
 ciclo vigente, o consumo do ciclo e a posição física no corte. Provada a posição, ela é também o
 remanescente oficial (`B35:D35`).
 
+**Retroativo do método Itens (correção emergencial, 26/12/2026).** Um VTA correto não comprova que o
+retroativo está correto; ele tem validação própria (`_retroativo_itens.py`). O devido é o consumo a partir
+do efeito × (preço do ciclo − último preço formalizado). O preço formalizado é o do ciclo sem os reajustes
+em apuração, nunca o preço original. Ciclo fora da apuração não gera retroativo. Consumo anterior ao efeito
+(`itens_Consumidos!AQ:AT`) só recebe o reajuste em apuração dos ciclos anteriores, se houver. Ciclos em
+apuração conjunta se encadeiam sem sobreposição. Situações: validado, zero comprovado, pendente e
+indisponível; só as duas primeiras formalizam. Sem retroativo publicável, Termo, minuta e DOU ficam
+bloqueados, o VTA oficial continua exibido e o Saneador traz a ressalva. Vazio não vira zero e o texto
+nunca diz que não há consumo quando há. `MEMORIA_RESULTADOS!D11:D14` da Coleta 12.24 não serve de prova:
+não desconta o consumo anterior ao efeito e, em ciclos conjuntos, mede só o percentual do próprio ciclo.
+Testes: `tests/test_retroativo_itens_1244.py`.
+
 **Consumo zero no ciclo vigente (decisão de 24/12/2026).** Só nesta modalidade. Consumo
 comprovadamente zero dá retroativo zero e não impede, por si só, o VTA oficial. O saldo elegível
 continua a ser atualizado. `MEMORIA_RESULTADOS!CH8` e `_consumo_zero` decidem separadamente e

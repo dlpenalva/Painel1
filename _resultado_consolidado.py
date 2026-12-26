@@ -399,6 +399,8 @@ def montar_resultado_consolidado(
         retroativo_potencial=_numero(comp_itens.get("retroativo_potencial"))
         potencial_comum=retroativo_potencial
         subtotal_reconhecido=_numero(comp_itens.get("retroativo_sobre_pago_novas_modalidades"))
+        if (resultado.get("retroativo_itens") or {}).get("situacao") in ("PENDENTE", "INDISPONIVEL"):
+            subtotal_reconhecido=None  # o ajuste não prova a parcela que a avaliação recusou
     medidas_potencial=metodo_pc or pend_fin or pend_itens
     if not metodo_pc:
         potencial_positivo = _numero(retroativo_potencial)

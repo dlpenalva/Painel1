@@ -1,0 +1,330 @@
+"""Correção emergencial: retroativo do método Itens no Termo, na minuta e na trava documental.
+
+Defeito: o Termo somava (valor atualizado − valor original) de todos os ciclos com consumo e
+reapresentava reajustes já concedidos (R$ 143.125,00 em vez de R$ 625,00), com VTA correto.
+Os dados são sintéticos e os valores são lidos do DOCX gerado.
+"""
+from __future__ import annotations
+
+import ast
+import io
+from copy import deepcopy
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from docx import Document
+from openpyxl import Workbook
+
+import _retroativo_itens as ri
+from _leitor_masterfile_v10 import _ler_itens_consumidos_v10
+from _objeto_processo_reajuste import CHAVE_OBJETO_PROCESSO, montar_objeto_processo_reajuste
+from _seguranca_documental import (
+    DOCUMENTOS_FORMALIZACAO, VtaNaoOficialError, aplicar_trava_documental, documento_formalizacao_liberado,
+    situacao_vta, vta_para_exibicao,
+)
+from _templates_documentos import _renderizar_termo_apostila, gerar_despacho_saneador, gerar_termo_apostila
+from test_seguranca_documental_1243 import VALIDADA, _dou, _minuta, _resultado
+
+ROOT = Path(__file__).resolve().parents[1]
+CORTE = "2027-12-31"
+
+
+def _leitura(percentuais, consumo, *, em_apuracao, vu=100.0, antes=None, efeitos=None, ajustes=None, corte=CORTE,
+             precos=True):
+    """percentuais e consumo: {"C1": ...}; consumo ausente = célula vazia."""
+    por_ciclo, fator, vus = {}, Decimal(1), {"VU_C0": vu}
+    for n in range(5):
+        c, inicio = f"C{n}", f"{2023 + n}-01-01"
+        pct = percentuais.get(c)
+        fator *= 1 + Decimal(str(pct or 0))
+        por_ciclo[c] = dict(percentual_reajuste=0 if n == 0 else pct,
+                            fator_acumulado=float(fator) if n == 0 or pct is not None else None,
+                            computar_nesta_apuracao="Sim" if c in em_apuracao else "Nao", data_inicio=inicio,
+                            inicio_efeito_financeiro=(efeitos or {}).get(c, inicio if n else None))
+        if n and pct is not None:
+            vus[f"VU_{c}"] = round(float(Decimal(str(vu)) * fator), 2)
+    consumos = {f"C{n}": dict(qtd=consumo.get(f"C{n}"), valor=None) for n in range(5)}
+    item = dict(item="I1", qtd_contratada=100000, vu_original=vu, consumos=consumos, **(
+        {"antes_do_efeito": antes} if antes else {}))
+    leitura = dict(
+        ok=True, controle=dict(modo="d", ciclo_vigente=max(em_apuracao, default="C1"), data_corte=corte),
+        parametros_v10=dict(por_ciclo=por_ciclo),
+        itens_consumidos_v10=dict(itens=[item], **({"ajustes_execucao": ajustes} if ajustes else {})),
+        historico_vu=dict(itens=[dict(item="I1", vu_original=vu, vu_ciclos=vus)] if precos else []),
+        status_resultados=dict(vta="CALCULADO"))
+    leitura[CHAVE_OBJETO_PROCESSO] = montar_objeto_processo_reajuste(leitura)
+    return leitura
+
+
+def _avaliacao(leitura):
+    return leitura[CHAVE_OBJETO_PROCESSO]["memoria_por_ciclo"]["retroativo_itens"]
+
+
+def _paragrafo(docx, inicio):
+    return next(p.text for p in Document(io.BytesIO(docx)).paragraphs if p.text.startswith(inicio))
+
+
+def _termo_23(leitura):
+    return _paragrafo(_renderizar_termo_apostila(leitura), "2.3.")
+
+
+FORMALIZADO = dict(percentuais={"C1": .25, "C2": 0, "C3": 0, "C4": .05},
+                   consumo={"C0": 800, "C1": 2000, "C2": 2000, "C3": 1600, "C4": 100}, em_apuracao={"C4"})
+
+
+def test_caso_1_reajuste_formalizado_nao_volta_no_termo():
+    leitura = _leitura(**FORMALIZADO)
+    assert _termo_23(leitura) == (
+        "2.3. O retroativo resultante da atualização do consumo declarado corresponde a R$ 625,00.")
+    texto = "\n".join(p.text for p in Document(io.BytesIO(_renderizar_termo_apostila(leitura))).paragraphs)
+    assert "143.125" not in texto
+    avaliacao = _avaliacao(leitura)
+    assert (avaliacao["situacao"], avaliacao["valor"]) == (ri.VALIDADO, 625.0)
+    assert avaliacao["por_ciclo"] == {"C1": 0, "C2": 0, "C3": 0, "C4": 625.0} and avaliacao["conferido_por_precos"]
+    # A base do VTA não muda: só o retroativo deixa de reapresentar reajustes concedidos.
+    ciclos = leitura[CHAVE_OBJETO_PROCESSO]["memoria_por_ciclo"]["ciclos"]
+    blocos = [c["retroativo"]["consumidos"] for c in ciclos]
+    assert [b["valor_atualizado"] for b in blocos] == [80000, 250000, 250000, 200000, 13125]
+    assert [b["retroativo"] for b in blocos] == [0, 0, 0, 0, 625]
+
+
+def test_caso_2_primeiro_reajuste_sem_consumo_anterior_ao_efeito():
+    leitura = _leitura({"C1": .1}, {"C0": 50, "C1": 100}, em_apuracao={"C1"})
+    assert "R$ 1.000,00" in _termo_23(leitura)
+    # Coleta real do repositório, do upload ao DOCX: mesmo valor publicado antes da correção.
+    resultado = _resultado(VALIDADA)
+    assert resultado["retroativo_itens"]["situacao"] == ri.VALIDADO
+    assert "corresponde a R$ 51,20." in _paragrafo(gerar_termo_apostila(resultado), "2.3.")
+
+
+ANTES = dict(percentuais={"C1": .1, "C2": .1, "C3": .1}, consumo={"C0": 200, "C1": 150, "C2": 150, "C3": 100},
+             em_apuracao={"C3"}, efeitos={"C3": "2026-04-01"})
+
+
+def test_caso_3_consumo_anterior_ao_efeito():
+    assert "R$ 726,00" in _termo_23(_leitura(**ANTES, antes={"C3": 40}))  # 60 × (133,10 − 121,00)
+    sem_prova = _leitura(**ANTES)
+    assert _avaliacao(sem_prova)["situacao"] == ri.PENDENTE and _avaliacao(sem_prova)["valor"] is None
+    texto = _termo_23(sem_prova)
+    assert "itens_Consumidos!AS" in texto and "R$" not in texto and "Não há" not in texto
+    # Zero digitado é resposta; vazio não é.
+    assert _avaliacao(_leitura(**ANTES, antes={"C3": 0}))["valor"] == 1210.0
+
+
+@pytest.mark.parametrize("antes", [101, -1, "40"])
+def test_quantidade_anterior_ao_efeito_invalida(antes):
+    assert _avaliacao(_leitura(**ANTES, antes={"C3": antes}))["situacao"] == ri.PENDENTE
+
+
+def test_efeito_no_meio_do_mes_e_efeito_posterior_ao_corte():
+    dados = {**ANTES, "efeitos": {"C3": "2026-01-15"}}
+    assert _avaliacao(_leitura(**dados))["situacao"] == ri.PENDENTE
+    dados = {**ANTES, "efeitos": {"C3": "2026-04-01"}, "corte": "2026-03-31"}
+    assert (_avaliacao(_leitura(**dados))["situacao"], _avaliacao(_leitura(**dados))["valor"]) == (ri.ZERO, 0)
+
+
+CONJUNTO = dict(percentuais={"C1": .1, "C2": .1}, em_apuracao={"C1", "C2"})
+
+
+def test_caso_4_dois_ciclos_em_apuracao_sem_sobreposicao():
+    # C1: 50 × (110 − 100); C2: 100 × (121 − 100). Nada pago dos dois reajustes.
+    leitura = _leitura(consumo={"C0": 10, "C1": 50, "C2": 100}, **CONJUNTO)
+    assert _avaliacao(leitura)["por_ciclo"] == {"C1": 500, "C2": 2100, "C3": 0, "C4": 0}
+    assert "R$ 2.600,00" in _termo_23(leitura)
+    # Antes do efeito de C2, o consumo já deve o reajuste de C1: 40 × (110 − 100) + 60 × (121 − 100).
+    parcial = _leitura(consumo={"C1": 50, "C2": 100}, antes={"C2": 40}, efeitos={"C2": "2025-04-01"}, **CONJUNTO)
+    assert _avaliacao(parcial)["por_ciclo"]["C2"] == 400 + 1260
+    # Efeito de C1 depois do início de C2: os dados não separam as parcelas.
+    sobreposto = _leitura(consumo={"C1": 0, "C2": 100}, efeitos={"C1": "2025-02-01"}, antes={"C1": 0}, **CONJUNTO)
+    assert _avaliacao(sobreposto)["situacao"] == ri.PENDENTE
+
+
+def test_caso_5_ciclo_intermediario_precluso():
+    # C2 precluso (0%): em apuração ou não, só C3 gera retroativo, sobre o preço de C1.
+    for em_apuracao in ({"C3"}, {"C2", "C3"}):
+        leitura = _leitura({"C1": .1, "C2": 0, "C3": .1}, {"C1": 50, "C2": 70, "C3": 100}, em_apuracao=em_apuracao)
+        assert _avaliacao(leitura)["por_ciclo"] == {"C1": 0, "C2": 0, "C3": 1100, "C4": 0}
+        assert "R$ 1.100,00" in _termo_23(leitura)
+    # Precluso entre dois em apuração: o consumo dele deve só o reajuste de C1.
+    leitura = _leitura({"C1": .1, "C2": 0, "C3": .1}, {"C1": 0, "C2": 70, "C3": 0}, em_apuracao={"C1", "C2", "C3"},
+                       efeitos={"C2": None})
+    assert _avaliacao(leitura)["por_ciclo"]["C2"] == 700
+
+
+def test_caso_6_zero_comprovado_e_desconhecido_sao_distintos():
+    zero = _leitura({"C1": .1}, {"C0": 50, "C1": 0}, em_apuracao={"C1"})
+    assert (_avaliacao(zero)["situacao"], _avaliacao(zero)["valor"]) == (ri.ZERO, 0)
+    assert "corresponde a R$ 0,00." in _termo_23(zero)
+    vazio = _leitura({"C1": .1}, {"C0": 50}, em_apuracao={"C1"})
+    assert (_avaliacao(vazio)["situacao"], _avaliacao(vazio)["valor"]) == (ri.PENDENTE, None)
+    texto = _termo_23(vazio)
+    assert "digite 0" in texto and "R$" not in texto
+    # Só preclusos: nada devido, com ou sem consumo informado.
+    assert _avaliacao(_leitura({"C1": 0}, {"C0": 50}, em_apuracao={"C1"}))["situacao"] == ri.ZERO
+
+
+def test_ciclo_posterior_fora_da_apuracao_com_consumo_fica_pendente():
+    leitura = _leitura({"C1": .1, "C2": .1}, {"C1": 50, "C2": 30}, em_apuracao={"C1"})
+    assert _avaliacao(leitura)["situacao"] == ri.PENDENTE
+
+
+def test_preco_do_item_fora_da_cadeia_de_fatores_fica_pendente():
+    """Item incluído com preço já reajustado: aplicar o fator integral reajustaria de novo."""
+    leitura = _leitura(**FORMALIZADO)
+    dados = {k: v for k, v in leitura.items() if k != CHAVE_OBJETO_PROCESSO}
+    dados["historico_vu"]["itens"][0]["vu_ciclos"] = {"VU_C2": 100.0, "VU_C3": 100.0, "VU_C4": 105.0}
+    assert _avaliacao({CHAVE_OBJETO_PROCESSO: montar_objeto_processo_reajuste(dados)})["situacao"] == ri.PENDENTE
+
+
+def test_deducao_no_ciclo_em_apuracao():
+    ajuste = {"C4": dict(ciclo="C4", tipo="Glosa", tipo_bruto="Dedução definitiva", valor_bruto=2500.0,
+                         valor_vazio=False)}
+    assert _avaliacao(_leitura(**FORMALIZADO, ajustes=ajuste))["valor"] == 500.0  # (12.500 − 2.500) × 5%
+    ajuste = {"C2": dict(ajuste["C4"], ciclo="C2", valor_bruto=100.0)}
+    conjunto = _leitura(consumo={"C1": 50, "C2": 100}, ajustes=ajuste, **CONJUNTO)
+    assert _avaliacao(conjunto)["situacao"] == ri.PENDENTE
+
+
+def test_caso_7_financeiro_e_pcs_nao_passam_pela_nova_regra():
+    for modo in ("principal", "pc"):
+        leitura = _leitura(**FORMALIZADO)
+        dados = {k: v for k, v in leitura.items() if k != CHAVE_OBJETO_PROCESSO}
+        dados["controle"]["modo"] = modo
+        memoria = montar_objeto_processo_reajuste(dados)["memoria_por_ciclo"]
+        assert "retroativo_itens" not in memoria
+        # Consumo residual permanece como estava e não serve de fonte a outro método.
+        assert memoria["ciclos"][4]["retroativo"]["consumidos"]["retroativo"] == 3125.0
+    for metodo in ("financeiro", "pc"):
+        assert ri.pendencia_para_formalizar(
+            {"resultado_consolidado": {"metodo": {"codigo": metodo}}, "retroativo_itens": None}) is None
+
+
+def _pendente(avaliacao):
+    resultado = deepcopy(_resultado(VALIDADA))
+    if avaliacao is None:
+        resultado.pop("retroativo_itens")
+    else:
+        resultado["retroativo_itens"] = avaliacao
+    return resultado
+
+
+@pytest.mark.parametrize("avaliacao", [
+    None, ri._saida(ri.PENDENTE, ["C1: consumo a confirmar."]), ri._saida(ri.INDISPONIVEL, [ri.MOTIVO_SEM_CONSUMO]),
+    {"situacao": "DESCONHECIDA"},
+])
+def test_vta_correto_nao_comprova_o_retroativo(avaliacao):
+    """Sem retroativo validado, os três documentos de formalização param e o VTA continua oficial."""
+    resultado = _pendente(avaliacao)
+    situacao = situacao_vta(resultado)
+    assert situacao["oficial"] and not situacao["formaliza"] and situacao["retroativo_pendente"]
+    assert "retroativo" in situacao["motivo"]
+    assert vta_para_exibicao(resultado) == vta_para_exibicao(_resultado(VALIDADA)) == 2602.40
+    aplicar_trava_documental(resultado)
+    assert not any(documento_formalizacao_liberado(resultado, d) for d in DOCUMENTOS_FORMALIZACAO)
+    for gerar in (gerar_termo_apostila, _minuta, _dou):
+        with pytest.raises(VtaNaoOficialError, match="retroativo"):
+            gerar(resultado)
+    assert gerar_despacho_saneador(resultado)  # documento de análise continua disponível
+
+
+def test_adequacao_orcamentaria_nao_publica_zero_fabricado():
+    from _adequacao_ui import extrair_contexto_valores
+    validado = extrair_contexto_valores(_resultado(VALIDADA))
+    assert validado["valor_represado"] == 51.20 and not validado["retroativo_incompleto"]
+    for avaliacao in (None, ri._saida(ri.PENDENTE, ["C1: consumo a confirmar."])):
+        contexto = extrair_contexto_valores(_pendente(avaliacao))
+        assert contexto["valor_represado"] == 0 and contexto["retroativo_incompleto"]
+    pagina = (ROOT / "pages/12_Adequacao_Orcamentaria.py").read_text(encoding="utf-8")
+    assert '"não determinado" if ctx.get("retroativo_incompleto") and not retroativo' in pagina
+
+
+def test_modo_vazio_em_contrato_financeiro_nao_e_travado_pela_regra_de_itens():
+    resultado = {"resultado_consolidado": {"metodo": {"codigo": "financeiro"}},
+                 "retroativo_itens": ri._saida(ri.INDISPONIVEL, [ri.MOTIVO_SEM_CONSUMO])}
+    assert ri.pendencia_para_formalizar(resultado) is None
+
+
+def test_termo_sem_avaliacao_nao_volta_a_soma_antiga():
+    leitura = _leitura(**FORMALIZADO)
+    leitura[CHAVE_OBJETO_PROCESSO]["memoria_por_ciclo"].pop("retroativo_itens")
+    assert "R$" not in _termo_23(leitura) and "não foi validado" in _termo_23(leitura)
+
+
+def _com(leitura, muda):
+    dados = {k: v for k, v in leitura.items() if k != CHAVE_OBJETO_PROCESSO}
+    muda(dados)
+    return _avaliacao({CHAVE_OBJETO_PROCESSO: montar_objeto_processo_reajuste(dados)})
+
+
+def test_item_sem_consumo_informado_nao_vira_zero():
+    def incluir(qtd):
+        def muda(d):
+            novo = deepcopy(d["itens_consumidos_v10"]["itens"][0])
+            novo["item"], novo["consumos"]["C4"]["qtd"] = "I2", qtd
+            d["itens_consumidos_v10"]["itens"].append(novo)
+            d["historico_vu"]["itens"].append(dict(d["historico_vu"]["itens"][0], item="I2"))
+        return muda
+    vazio = _com(_leitura(**FORMALIZADO), incluir(None))
+    assert vazio["situacao"] == ri.PENDENTE and "I2" in vazio["mensagem"] and "digite 0" in vazio["mensagem"]
+    assert _com(_leitura(**FORMALIZADO), incluir(0))["valor"] == 625.0
+
+
+def test_data_de_efeito_contestada_ou_anterior_ao_ciclo_fica_pendente():
+    def conflito(d):
+        d["parametros_v10"]["por_ciclo"]["C4"].update(
+            inicio_efeito_financeiro=None, inicio_efeito_financeiro_parametros="2027-01-01")
+    assert _com(_leitura(**FORMALIZADO), conflito)["situacao"] == ri.PENDENTE
+    assert _avaliacao(_leitura(**FORMALIZADO, efeitos={"C4": "2026-12-01"}))["situacao"] == ri.PENDENTE
+
+
+def test_segunda_conta_so_comprova_quando_a_folga_e_menor_que_o_devido():
+    avaliacao = _avaliacao(_leitura({"C1": .05}, {"C1": 1_000_000}, em_apuracao={"C1"}, vu=0.37))
+    assert avaliacao["valor"] == 18500.0 and not avaliacao["conferido_por_precos"]
+
+
+def test_divergencia_com_a_planilha_retira_a_validacao():
+    valida = ri._saida(ri.VALIDADO, [], {"C1": 10.0}, 10.0)
+    assert ri.com_divergencia(valida, ["RETRO_ITENS"])["situacao"] == ri.PENDENTE
+    assert ri.com_divergencia(valida, ["VTA_FINAL"]) == valida
+
+
+def test_saneador_traz_a_ressalva_e_nunca_o_valor_de_outro_metodo():
+    linhas = lambda leitura: [
+        [c.text for c in linha.cells] for t in Document(io.BytesIO(gerar_despacho_saneador(leitura))).tables
+        for linha in t.rows if linha.cells[0].text == "Retroativo a pagar"]
+    assert "pendente de confirmação" in linhas(_leitura(**ANTES))[0][1]
+    assert "PREENCHER" in linhas(_leitura(**FORMALIZADO))[0][1]
+
+
+def test_minuta_usa_o_retroativo_validado_e_nao_zero():
+    resultado = _resultado(VALIDADA)
+    texto = _paragrafo(_minuta(resultado), "2.1.")
+    esperado = f"{resultado['retroativo_itens']['valor']:.2f}".replace(".", ",")
+    assert f"R$ {esperado}" in texto and "valor pago efetivo" not in texto
+    documento = Document(io.BytesIO(_minuta(resultado)))
+    assert not any("Diferença/retroativo" in c.text for t in documento.tables for c in t.rows[0].cells)
+
+
+def test_comunicado_nao_transforma_ausencia_em_zero():
+    arvore = ast.parse((ROOT / "pages/03_Valor_Global.py").read_text(encoding="utf-8"))
+    funcao = next(n for n in arvore.body if isinstance(n, ast.FunctionDef)
+                  and n.name == "_retroativo_por_ciclo_para_validacao_contratada")
+    import pandas as pd
+    ns = {"pd": pd}
+    exec(compile(ast.Module([funcao], []), "03", "exec"), ns)
+    resultado = {"df_financeiro_por_ciclo": pd.DataFrame([{"Ciclo": "C1", "Delta do ciclo": 0.0}])}
+    assert ns[funcao.name](resultado, {"metodo": {"codigo": "consumidos"}}) == {}
+    assert ns[funcao.name](resultado, {"metodo": {"codigo": "financeiro"}})["C1"]["retroativo_reconhecido"] == 0.0
+
+
+def test_leitor_traz_o_consumo_anterior_ao_efeito_sem_preencher_vazio():
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "itens_Consumidos"
+    ws.append(["ITEM", "QTD_CONTRATADA", "VU_ORIGINAL", "QTD_CONS_C3", "QTD_CONS_C3_ANTES_DO_EFEITO",
+               "QTD_CONS_C4_ANTES_DO_EFEITO"])
+    ws.append(["I1", 100, 10, 50, 0, None])
+    ws.append(["I2", 100, 10, 50, None, None])
+    primeiro, segundo = _ler_itens_consumidos_v10(wb)["itens"]
+    assert primeiro["antes_do_efeito"] == {"C3": 0} and "antes_do_efeito" not in segundo

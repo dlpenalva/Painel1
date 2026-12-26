@@ -187,6 +187,12 @@ def _vta_ou_indisponivel(res):
     return "Indisponível" if valor is None else moeda(valor)
 
 
+def _represado_ou_nao_calculado(res):
+    """Retroativo ausente é "Não calculado", nunca R$ 0,00."""
+    valor = res.get("valor_represado_a_pagar", 0)
+    return "Não calculado" if valor is None else moeda(valor)
+
+
 def df_retroativo_estimado_itens(res):
     if not isinstance(res, dict):
         return pd.DataFrame()
@@ -227,7 +233,7 @@ def indicadores_executivos_relatorio(res):
         ["Valor original", moeda(res.get("valor_original_contrato", 0))],
         ["Valor pago efetivo", moeda(res.get("total_pago_faturado", 0))],
         ["Valor teórico calculado", moeda(res.get("total_devido_reajustado", 0))],
-        ["Valor represado a pagar", moeda(res.get("valor_represado_a_pagar", 0))],
+        ["Valor represado a pagar", _represado_ou_nao_calculado(res)],
         ["Valor executado atualizado por ciclos", moeda(res.get("valor_executado_atualizado", 0))],
         ["Saldo remanescente atualizado", moeda(res.get("remanescente_reajustado", 0))],
         ["Valor total de aditivos/supressões", moeda(res.get("total_aditivos_atualizados", 0))],
@@ -908,7 +914,7 @@ RELATÓRIO EXECUTIVO — VALOR ATUALIZADO DO CONTRATO
 Valor original do contrato: {moeda(res.get('valor_original_contrato', 0))}
 Valor financeiro pago até o mês mais recente: {moeda(res.get('total_pago_faturado', 0))}
 Valor teórico calculado: {moeda(res.get('total_devido_reajustado', 0))}
-Valor represado a pagar: {moeda(res.get('valor_represado_a_pagar', 0))}
+Valor represado a pagar: {_represado_ou_nao_calculado(res)}
 Valor executado total atualizado, considerado até o início do ciclo atual: {moeda(res.get('valor_executado_atualizado', 0))}
 Saldo remanescente atualizado: {moeda(res.get('remanescente_reajustado', 0))}
 Aditivos da análise atual, para controle: {moeda(res.get('total_aditivos_atualizados', 0))}
@@ -1977,11 +1983,16 @@ def gerar_minuta_apostilamento_docx(adm, res):
     valor_pago = _numero_br_relatorio(res.get("total_pago_faturado", 0), 0.0)
     valor_teorico = _numero_br_relatorio(res.get("total_devido_reajustado", 0), 0.0)
     retroativo = _numero_br_relatorio(res.get("valor_represado_a_pagar", res.get("delta_acumulado", 0)), 0.0)
+    metodo_itens = (((res.get("resultado_consolidado") or {}).get("metodo") or {}).get("codigo")) == "consumidos"
     _docx_add_texto(
         document,
+        # Itens: não há pagamento por competência; o retroativo é o validado para o método.
+        "2.1. A apuração considera o consumo itemizado declarado, atualizado pelos reajustes em apuração. O "
+        f"retroativo resultante corresponde a {moeda((res.get('retroativo_itens') or {}).get('valor'))}."
+        if metodo_itens else
         f"2.1. A apuração financeira consolidada indicou valor pago efetivo de {moeda(valor_pago)} e valor teórico calculado de {moeda(valor_teorico)}, resultando em valor retroativo a pagar de {moeda(retroativo)}, conforme Quadro 2."
     )
-    linhas_fin = _linhas_quadro_financeiro(res)
+    linhas_fin = [] if metodo_itens else _linhas_quadro_financeiro(res)
     if linhas_fin:
         document.add_paragraph("Quadro 2 — Apuração financeira por ciclo")
         _docx_tabela_executiva(
@@ -2148,7 +2159,7 @@ elif modo_reduzido:
     col8.metric("Aditivos/supressões registrados", moeda(res.get("total_aditivos_atualizados", 0)))
 else:
     col3, col4 = st.columns(2)
-    col3.metric("Valor represado a pagar", moeda(res.get("valor_represado_a_pagar", 0)))
+    col3.metric("Valor represado a pagar", _represado_ou_nao_calculado(res))
     col4.metric("Aditivos/supressões registrados", moeda(res.get("total_aditivos_atualizados", 0)))
 
     col5, col6 = st.columns(2)

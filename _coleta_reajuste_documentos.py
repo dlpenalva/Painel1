@@ -27,7 +27,7 @@ from _politica_entrega_segura import (
 )
 from _reajuste_utils import cadeia_fatores_oficiais, fechar_percentual_na_unidade
 from _reconciliacao_xls_python import campos_nao_confiaveis_para_documentos
-from _resultado_consolidado import montar_resultado_consolidado
+from _resultado_consolidado import _normalizar_metodo, montar_resultado_consolidado
 from _compatibilidade_valores import aviso_compatibilidade_coleta_125
 from _seguranca_xlsx import (
     ErroSegurancaXlsx,
@@ -920,6 +920,15 @@ def _processar_com_contexto(
     if (travas_a3n.get("travas") or {}).get("A3N") or (travas_a3n.get("cache") or {}).get("BF11") == "BLOQUEADO":
         from _itens_posicao_1214 import CAMPOS_A3N
         campos_nao_confiaveis = sorted(set(campos_nao_confiaveis) | CAMPOS_A3N)
+    from _retroativo_itens import com_divergencia
+    resultado["retroativo_itens"] = com_divergencia(
+        ((leitura.get("objeto_processo") or {}).get("memoria_por_ciclo") or {}).get("retroativo_itens"),
+        campos_nao_confiaveis)
+    if (resultado["retroativo_itens"] or {}).get("mensagem") and _normalizar_metodo(
+            ((leitura["objeto_processo"].get("memoria_por_ciclo") or {}).get("vta") or {}).get("metodo")
+    ) not in ("financeiro", "pc"):
+        # O VTA continua exibido; a pendência do retroativo aparece separada dele.
+        resultado["alertas_economicos"].append(resultado["retroativo_itens"]["mensagem"])
     diagnostico["reconciliacao_xls_python"] = reconciliacao
     diagnostico["auditoria_c4_referencia"] = leitura.get("auditoria_c4_referencia") or {}
     resultado["auditoria_c4_referencia"] = diagnostico["auditoria_c4_referencia"]

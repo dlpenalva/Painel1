@@ -659,7 +659,12 @@ def _ler_itens_consumidos_v10(wb) -> dict[str, Any]:
                 "qtd":   ws.cell(r, qtd_col).value   if qtd_col   else None,
                 "valor": ws.cell(r, valor_col).value if valor_col else None,
             }
+        # Consumo anterior ao efeito (AQ:AT), como digitado: vazio não é zero.
+        antes = {f"C{i}": ws.cell(r, c).value for i in range(1, 5)
+                 if (c := _col(mapa, f"QTD_CONS_C{i}_ANTES_DO_EFEITO"))}
+        antes = {c: v for c, v in antes.items() if v not in (None, "")}
         resultado["itens"].append({
+            **({"antes_do_efeito": antes} if antes else {}),
             "item":           item,
             "qtd_contratada": ws.cell(r, col_qtd_c).value if col_qtd_c else None,
             "vu_original":    ws.cell(r, col_vu).value    if col_vu    else None,

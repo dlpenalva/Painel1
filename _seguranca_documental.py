@@ -187,6 +187,11 @@ def situacao_vta(resultado: Mapping[str, Any] | None) -> dict[str, Any]:
         faltam = [_mapa(_mapa(suficiencia.get("resultados")).get(c)).get("rotulo") or c
                   for c in suficiencia.get("indispensaveis_bloqueados") or []]
         return {**saida, "motivo": MENSAGEM_REQUISITO + (f" Falta: {', '.join(faltam)}." if faltam else "")}
+    # O VTA correto não comprova o retroativo: no método Itens ele tem validação própria.
+    from _retroativo_itens import pendencia_para_formalizar
+    pendencia = pendencia_para_formalizar(resultado)
+    if pendencia:
+        return {**saida, "motivo": pendencia, "retroativo_pendente": True}
     return {**saida, "formaliza": True, "motivo": ""}
 
 
