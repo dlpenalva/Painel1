@@ -326,6 +326,7 @@ PRELIMINARES = {
 def resultados():
     from harness import RUNS, coleta_base, ler, recalcular
     from cenarios import dados_calculadora, mundo, preencher
+    from tests._vta_1243 import com_regra_das_casas
     from _metodo_apuracao import ROTULO_CONSUMIDOS, ROTULO_PC, ROTULO_PRINCIPAL
     rot = (ROTULO_PRINCIPAL, ROTULO_PC, ROTULO_CONSUMIDOS)
     arquivos = {}
@@ -339,6 +340,7 @@ def resultados():
                     w.consumo[("I2", mes)] = quantidade
         wb = coleta_base(dados_calculadora(w))
         preencher(wb, w, rot[idx], rot)
+        com_regra_das_casas(wb, itens=idx == 2)
         if ajuste:
             ajuste(wb, w) if getattr(ajuste, "usa_mundo", False) else ajuste(wb)
         arq = RUNS / f"gate_{cid}.xlsx"
@@ -349,9 +351,9 @@ def resultados():
 
 
 def _esperado(w, idx):
-    from oraculo import vta_fisico_vu_nao_arredondado, vta_hibrido_ciclo_vigente_fisico
+    from oraculo import vta_hibrido_ciclo_vigente_fisico, vta_itens_saldo_derivado
     return (w.vta_reconstrucao_financeiro(), vta_hibrido_ciclo_vigente_fisico(w),
-            vta_fisico_vu_nao_arredondado(w))[idx]
+            vta_itens_saldo_derivado(w))[idx]  # 12.26: regra informada em Itens, "Sem arredondar"
 
 
 def _fechado(r):
@@ -540,9 +542,8 @@ def test_a3_fontes_validas_convergem_sem_bloqueio_a3n(resultados, cid):
     r,w = resultados[cid]
     derivado = cid == "A3_sem_posicao"
     k = w.ciclo_adquirido_na_data(w.corte, limite=w.ciclo_da_data(w.corte))
-    esperado = sum((q2(w.saldo_qtd_corte(i) *
-        (D(str(w.vu0[i]))*w.fator_item(i,k) if derivado else q2(D(str(w.vu0[i]))*w.fator_item(i,k))))
-        for i in w.vu0),D(0))
+    # 12.26: com a regra "Sem arredondar", as duas fontes usam o mesmo preço.
+    esperado = sum((q2(w.saldo_qtd_corte(i) * D(str(w.vu0[i])) * w.fator_item(i, k)) for i in w.vu0), D(0))
     assert r["MEMORIA_RESULTADOS!BB2"] == (0 if derivado else 1)
     assert r["MEMORIA_RESULTADOS!BF11"] == "OK" and not r.get("py.a3n")
     assert _igual(r["MEMORIA_RESULTADOS!D35"],esperado)
@@ -629,7 +630,7 @@ def test_e3_saldo_documental_converge(resultados, cid):
 
 @pytest.mark.parametrize("cid", [c for c in CASOS if c.startswith("E4R_")])
 def test_e4_resolvida_aplica_fator_anterior_antes_do_efeito(resultados, cid):
-    from oraculo import vta_fisico_vu_nao_arredondado
+    from oraculo import vta_itens_saldo_derivado
     r, w = resultados[cid]
     assert r["MEMORIA_RESULTADOS!BF4"] == "OK" and r["MEMORIA_RESULTADOS!BI3"] is True
     riscos = [c.k for c in w.ciclos if c.efeito and c.efeito > c.inicio]
@@ -637,7 +638,7 @@ def test_e4_resolvida_aplica_fator_anterior_antes_do_efeito(resultados, cid):
     for k in riscos:
         ingenuo = _ingenuo(ingenuo, k)
     if any(_antes_do_efeito(w, i, k) for i in w.vu0 for k in riscos):
-        assert not _igual(r["MEMORIA_RESULTADOS!B26"], vta_fisico_vu_nao_arredondado(ingenuo))
+        assert not _igual(r["MEMORIA_RESULTADOS!B26"], vta_itens_saldo_derivado(ingenuo))
 
 
 @pytest.mark.parametrize("cid", ["E7_AD_acr_itens_qtd_original", "E7_AD_sup_itens_qtd_original",
@@ -734,7 +735,8 @@ def test_r11_saldo_comprovado_somente_canonico_e_adequacao_sem_teto_sem_ele(resu
     if cid in ("E1_V3_pc", "E1_V3_fin", "EPE_N_dois_pendentes_pc", "EPE_N_dois_pendentes_fin"):
         assert not isinstance(r["RESULTADOS!F9"], (int, float)), cid
     if cid in ("PE_S9_itens", "E4_PE_S9_itens_sem_antes_c2"):
-        assert r["RESULTADOS!F9"] == r["MEMORIA_RESULTADOS!D35"] == 41017.34, cid
+        # 1.454 un. x 25,47 x 1,06 x 1,045, sem arredondar o preço (regra informada); a duas casas, 41.017,34.
+        assert r["RESULTADOS!F9"] == r["MEMORIA_RESULTADOS!D35"] == 41021.88, cid
     if cid.startswith("E3R_S3_pc_abertura") or cid in ("V2_pc_so_abertura", "PE_S9_pc_abertura"):
         # Prova independente pela quantidade física, sem ler o saldo do motor.
         from oraculo import q2
@@ -800,4 +802,7 @@ def test_rotulo_do_saldo_datado_pelo_horizonte_do_valor(resultados, cid):
         assert not isinstance(r["RESULTADOS!F9"], (int, float)), r["RESULTADOS!F9"]
     if cid == "A3_sem_posicao":
         assert det_b35.date() == w.ciclos[-1].inicio < w.corte, (cid, det_b35)  # B35 intacta
-        assert r["RESULTADOS!F9"] == float(w.saldo_corte()), (cid, r["RESULTADOS!F9"])
+        from oraculo import q2
+        k = w.ciclo_adquirido_na_data(w.corte, limite=w.ciclo_da_data(w.corte))
+        esperado = sum(q2(w.saldo_qtd_corte(i) * D(str(w.vu0[i])) * w.fator_item(i, k)) for i in w.vu0)
+        assert _igual(r["RESULTADOS!F9"], esperado), (cid, r["RESULTADOS!F9"], esperado)

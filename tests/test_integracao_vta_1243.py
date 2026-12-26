@@ -83,6 +83,19 @@ def test_homologacao_bloqueia_documentos_sem_desqualificar_o_vta(monkeypatch):
     assert not situacao_vta(sem_classificacao)["oficial"]
 
 
+@pytest.mark.parametrize("casas, trecho", [
+    ({"vta_sem_regra": True}, "CONTROLE!B20"), ({"vta_com_outra_regra": True, "regra": "Cortar em 2 casas"}, "historico_VU"),
+    ({"vta_sem_regra": True, "preco_anterior_sem_prova": True}, "itens_Remanesc!BQ"),
+    ({"efeito_sem_posicao": True}, "anterior ao efeito")])
+def test_casas_do_preco_limitam_o_vta_sem_depender_do_metodo(monkeypatch, casas, trecho):
+    """Financeiro e PCs não têm avaliação própria do retroativo de Itens: o limite vem da Coleta."""
+    import _sumario_executivo
+    monkeypatch.setattr(_sumario_executivo, "_selo_vta_validado", lambda _: True)
+    assert situacao_vta(_oficial(consolidacao_1245={}))["oficial"]
+    decisao = situacao_vta(_oficial(consolidacao_1245=casas))
+    assert not decisao["oficial"] and not decisao["formaliza"] and trecho in decisao["motivo"]
+
+
 @pytest.mark.parametrize("vta, preliminar, rotulo, exibido", [
     (None, 374.68, PRELIMINAR, 374.68), (None, None, INDISPONIVEL, None), (None, 0.0, PRELIMINAR, 0.0)])
 def test_preliminar_tem_campo_proprio_e_nunca_formaliza(vta, preliminar, rotulo, exibido):

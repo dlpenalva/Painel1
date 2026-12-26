@@ -53,8 +53,11 @@ def test_gate_experimental_preserva_bloqueios_anteriores(sumario_liberado):
     bloquear_saidas_experimentais(c,calcular(leitura(ajuste=False)))
     assert c == antes
     bloquear_saidas_experimentais(c,calcular(leitura()))
-    for k in ("termo_apostila","despacho_saneador","adequacao_orcamentaria"):
+    for k in ("termo_apostila","adequacao_orcamentaria"):
         assert not c["documentos"][k]["habilitado"]
+    # 12.45: o Saneador é documento de análise e segue disponível, com ressalvas.
+    saneador=c["documentos"]["despacho_saneador"]
+    assert saneador["habilitado"] and saneador["rotulo"]=="Disponível com ressalvas"
     assert c["documentos"]["sumario_executivo"]["habilitado"] == sumario_liberado
     assert c["documentos"]["infos_previas"]["habilitado"]
     assert not c["resumo"]["apuracao_integral"]

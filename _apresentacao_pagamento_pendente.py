@@ -34,7 +34,7 @@ def projetar_pagamento_pendente(memoria: dict, campos_nc) -> dict | None:
 
 
 def bloquear_saidas_experimentais(capacidades: dict, memoria: dict, gate: dict | None = None) -> None:
-    """A única saída financeira habilitada nesta fase é a prévia do Sumário.
+    """Nesta fase só saem a prévia do Sumário e o Saneador com ressalvas.
 
     Preserva bloqueios preexistentes, inclusive bloqueio duro do Sumário.
     Módulos independentes não recebem autorização para usar dados experimentais.
@@ -51,6 +51,12 @@ def bloquear_saidas_experimentais(capacidades: dict, memoria: dict, gate: dict |
             if doc.get("habilitado"):
                 doc.update(estado="parcial", rotulo="Prévia experimental",
                            classificacao="PRÉVIA EXPERIMENTAL", motivo=MOTIVO_PREVIA)
+            continue
+        if chave == "despacho_saneador":
+            # Documento de análise (12.45): sai com ressalvas, sem perder bloqueio anterior.
+            if doc.get("habilitado"):
+                doc.update(estado="parcial", rotulo="Disponível com ressalvas",
+                           motivo="Os valores não validados aparecem destacados nas pendências.")
             continue
         if chave in ("avaliacao_aditivos", "infos_previas", "checklist_processual"):
             continue

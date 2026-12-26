@@ -102,6 +102,7 @@ def test_lo_declarar_nao_equivale_a_digitar_a_referencia(tmp_path, nome, idx):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "auditoria_economica"))
     from harness import coleta_base, ler, recalcular
     from cenarios import dados_calculadora, mundo, preencher
+    from tests._vta_1243 import com_regra_das_casas
     from _metodo_apuracao import ROTULO_CONSUMIDOS, ROTULO_PC, ROTULO_PRINCIPAL
     rot = (ROTULO_PRINCIPAL, ROTULO_PC, ROTULO_CONSUMIDOS)
 
@@ -114,6 +115,7 @@ def test_lo_declarar_nao_equivale_a_digitar_a_referencia(tmp_path, nome, idx):
                      if w.ciclo_da_data(m) != vigente}
         wb = coleta_base(dados_calculadora(w))
         preencher(wb, w, rot[idx], rot)
+        com_regra_das_casas(wb, itens=idx == 2)
         return wb
 
     wb = montar()

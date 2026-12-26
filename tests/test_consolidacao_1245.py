@@ -61,6 +61,17 @@ CENTAVO = lambda: com(PRECISAO, {("itens_Remanesc", "C2"): .37, ("itens_Consumid
                                  ("parametros", "E5"): .05, ("itens_Remanesc", "I2"): .26, ("itens_Consumidos", "K2"): .26,
                                  ("CICLO_EM_EXECUCAO", "C13"): 0})
 PRECISAO = com(caso(50300, {3: 4000}, {3: 1000}, G15="C2"), E2, E3, _VU)
+# C2 e C3 em apuração, preço formalizado de R$ 110,00 (121,00 e 133,10). C3: 500 na abertura, consumo de 100.
+# Efeitos na mesma data, 01/04 (460 un.): 40 antes, sem reajuste; 60 x 23,10 = 1.386.
+COINCIDENTES = com(CONJUNTO, {("parametros", "H4"): D(2026, 4, 1), ("parametros", "I4"): D(2025, 1, 1),
+                               # A geração começa C3 doze meses depois do efeito de C2; aqui, as datas são as do contrato.
+                               ("parametros", "C5"): D(2026, 1, 1), ("parametros", "D5"): D(2026, 12, 31)})
+# C2 em 01/04 (460 un.) e C3 em 01/07 (430 un.): 40 x 0 + 30 x 11 + 30 x 23,10 = 1.023.
+_JULHO = {("parametros", "H5"): D(2026, 7, 1), ("itens_Consumidos", "AS2"): 70, ("itens_Remanesc", "BJ2"): 430}
+SUCESSIVOS = com(COINCIDENTES, _JULHO, {("parametros", "I5"): D(2026, 4, 1), ("itens_Remanesc", "I2"): 460})
+# Acréscimo de 25 un.: depois da contagem de 01/04, soma-se; antes dela, não se sabe se já foi contado.
+_ADITIVO = lambda quando: {**{("aditivos", c + "2"): v for c, v in zip("ABDEH", ("I1", quando, "Acrescimo", 25, "Sim"))},
+                           ("CICLO_EM_EXECUCAO", "C13"): 425, ("itens_Remanesc", "BJ2"): 455}
 # nome: (cenário, rótulo do VTA, códigos de pendência, retroativo, pede a regra)
 CASOS = {
     "precluso_alcancado_por_c1": (PRECLUSO, O, {}, 1330, False),
@@ -69,36 +80,55 @@ CASOS = {
     "fora_da_apuracao_com_percentual": (com(PRECLUSO, {("parametros", "E4"): .05}), None, {2: "POSTERIOR", 3: "PRECO"}, None, False),
     "conjunto_efeitos_diferentes": (CONJUNTO, None, {}, 3476, False),
     "conjunto_sem_consumo_anterior": (com(CONJUNTO, {("itens_Consumidos", "AS2"): None}), None, {3: "ANTES"}, None, False),
+    "tardio_mesma_data": (COINCIDENTES, None, {}, 1386, False),
+    "tardio_posicoes_divergentes": (com(COINCIDENTES, {("itens_Remanesc", "BJ2"): 455}), None, {3: "DIVERGENTE"}, None, False),
+    "tardio_datas_diferentes": (SUCESSIVOS, None, {}, 1023, False),
+    "tardio_aditivo_posterior": (com(SUCESSIVOS, _ADITIVO(D(2026, 5, 15))), None, {}, 1023, False),
+    "tardio_aditivo_ambiguo": (com(SUCESSIVOS, _ADITIVO(D(2026, 2, 15)), {("itens_Remanesc", "I2"): 485}), None,
+                               {3: "POSICAO"}, None, False),
+    "tardio_sem_posicao": (com(COINCIDENTES, _JULHO), None, {3: "ANTERIOR"}, None, False),
     "nao_sem_indicacao_de_preclusao": (com(PRECLUSO, {G4: "TEMPESTIVO"}), None, {2: "NEUTRO"}, None, False),
-    "so_saldo_sem_regra": (SO_SALDO(), O, {}, 0, True),
+    "so_saldo_sem_regra": (SO_SALDO(), PR, {}, 0, True),
     "so_saldo_duas_casas": (com(SO_SALDO(), {B20: "Arredondar em 2 casas"}, DOC), O, {}, 0, True),
-    "so_saldo_corte": (com(SO_SALDO(), {B20: "Cortar em 2 casas"}, DOC), PR, {}, 0, True),
+    "so_saldo_corte": (com(SO_SALDO(), {B20: "Cortar em 2 casas"}, DOC), O, {}, 0, True),
     "um_centavo": (CENTAVO(), None, {3: "PRECISAO"}, None, True),
-    "precisao_sem_regra": (PRECISAO, O, {3: "PRECISAO"}, None, True),
-    "precisao_sem_documento": (com(PRECISAO, {B20: "Arredondar em 2 casas"}), O, {3: "DOCUMENTO"}, None, True),
+    "precisao_sem_regra": (PRECISAO, PR, {3: "PRECISAO"}, None, True),
+    "precisao_sem_documento": (com(PRECISAO, {B20: "Arredondar em 2 casas"}), PR, {3: "DOCUMENTO"}, None, True),
     "precisao_duas_casas": (com(PRECISAO, {B20: "Arredondar em 2 casas"}, DOC), O, {}, 1010, True),
-    "precisao_corte": (com(PRECISAO, {B20: "Cortar em 2 casas"}, DOC), PR, {}, 1000, True),
-    "precisao_tres_casas": (com(PRECISAO, {B20: "Arredondar em 3 casas"}, DOC), PR, {}, 1006, True),
+    "precisao_corte": (com(PRECISAO, {B20: "Cortar em 2 casas"}, DOC), O, {}, 1000, True),
+    "precisao_tres_casas": (com(PRECISAO, {B20: "Arredondar em 3 casas"}, DOC), O, {}, 1006, True),
     # VU 0,389 (três casas, original): 0,4279 -> 0,42. (0,42 - 0,389) x 1.000 = 31,00, e não 40,00.
     "corte_preserva_preco_original": (com(PRECISAO, {("itens_Remanesc", "C2"): .389, ("itens_Consumidos", "C2"): .389,
         ("CONTROLE", "G8"): 1945, ("CONTROLE", "G15"): "Nenhum", B20: "Cortar em 2 casas"}, DOC), None, {}, 31, True),
     # 10,01 x 1,0989 = 10,999989: arredondar é indiferente, cortar não. 500 x (10,99 - 10,01) = 490,00.
     "corte_quase_exato": (com(PRECISAO, {("itens_Remanesc", "C2"): 10.01, ("itens_Consumidos", "C2"): 10.01,
         ("CONTROLE", "G8"): 50050, ("parametros", "E5"): .0989, ("itens_Consumidos", "K2"): 500,
-        ("CICLO_EM_EXECUCAO", "C13"): 3500, B20: "Cortar em 2 casas"}, DOC), PR, {}, 490, True),
+        ("CICLO_EM_EXECUCAO", "C13"): 3500, B20: "Cortar em 2 casas"}, DOC), O, {}, 490, True),
     # Preço comprovado de C2 a 122,00: C3 = 134,20; 100 x 12,20.
     "preco_comprovado": (com(caso(115800, {3: 500}, {3: 100}, G15="C2"), {BQ: 122}), O, {}, 1220, False),
 }
 
 
-SEM_REGRA_NO_VTA = ("precisao_sem_regra", "precisao_sem_documento", "so_saldo_sem_regra")
+SEM_REGRA_NO_VTA = ("precisao_sem_regra", "precisao_sem_documento", "so_saldo_sem_regra", "um_centavo")
+# VTA pela regra do contrato: 50.300 + 4.000 (ou 5.000) unidades x diferença do preço.
+VTA = {"so_saldo_duas_casas": 54340, "so_saldo_corte": 54300, "precisao_duas_casas": 54340, "precisao_corte": 54300,
+       "precisao_tres_casas": 54324}
 
 
-def dados_da_coleta(efeito_em_abril):
+def grupo(nome):
+    if nome.startswith("tardio"):
+        return "julho" if CASOS[nome][0][2].get(("parametros", "H5")) == D(2026, 7, 1) else "abril"
+    return "conjunto" if nome.startswith("conjunto") else "regular"
+
+
+def dados_da_coleta(parte):
     """A data do efeito vem da geração: alterá-la só na planilha é divergência, e não informação."""
-    dados = _dados(3)
-    if efeito_em_abril:
-        dados["ciclos"][2].update(financeiro_inicio=D(2026, 4, 1).date(), data_pedido=D(2026, 4, 1).date())
+    dados, c2, c3 = _dados(3), dict(abril=4, julho=4).get(parte), dict(conjunto=4, abril=4, julho=7).get(parte)
+    for ciclo, mes in ((1, c2), (2, c3)):
+        if mes:
+            dados["ciclos"][ciclo]["financeiro_inicio"] = D(2026, mes, 1).date()
+            if ciclo == 2:  # o pedido de C2 em 2026 deslocaria o próprio início de C3
+                dados["ciclos"][ciclo]["data_pedido"] = D(2026, mes, 1).date()
     return dados
 
 
@@ -117,6 +147,8 @@ def conferir(nome, arquivo):
     try:
         doc = Document(io.BytesIO(gerar_despacho_saneador(r)))
         saneador = " | ".join(l.cells[1].text for t in doc.tables for l in t.rows if "etroativo" in l.cells[0].text)
+        if not saneador:  # sem VTA calculável, o retroativo aparece em texto
+            saneador = " | ".join(p.text for p in doc.paragraphs if "etroativo" in p.text)
     except ValueError as recusa:
         # Limite conhecido: a partir do último VTA, sem VTA calculável, o gerador ainda recusa o Saneador.
         assert s["B8"].value.startswith("VTA INDISPONÍVEL") and valor is None, str(recusa)
@@ -128,6 +160,7 @@ def conferir(nome, arquivo):
         termo = False
     reais = None if valor is None else f"{valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
     ok = (lidos == codigos and xls == valor and a["valor"] == valor and bool(c["A20"].value) is pede
+          and (nome not in VTA or s["B9"].value == VTA[nome])
           and (rotulo is None or rotulo == s["B8"].value) and s["B8"].value == rotulo_situacao_vta(r)
           and d["H14"].value == ("VALIDADO" if valor is not None else d["H14"].value) and (valor is not None or d["H14"].value != "VALIDADO")
           and ((reais in saneador) if reais else "pendente de confirmação" in saneador)
@@ -140,13 +173,13 @@ def conferir(nome, arquivo):
 
 
 @nativo
-@pytest.mark.parametrize("parte", ["regular", "conjunto"])
+@pytest.mark.parametrize("parte", ["regular", "conjunto", "abril", "julho"])
 def test_excel_python_e_documentos_coincidem(tmp_path, parte):
     from _coleta_oficial import gerar_coleta_oficial_preenchida
     from tests._excel_com import excel_privado
-    casos = {k: v[0] for k, v in CASOS.items() if k.startswith("conjunto") is (parte == "conjunto")}
+    casos = {k: v[0] for k, v in CASOS.items() if grupo(k) == parte}
     origem = tmp_path / "origem.xlsx"
-    origem.write_bytes(gerar_coleta_oficial_preenchida(dados_da_coleta(parte == "conjunto")))
+    origem.write_bytes(gerar_coleta_oficial_preenchida(dados_da_coleta(parte)))
     with excel_privado() as sessao:
         _calcular(sessao.app, origem, tmp_path, casos)
     erros = [e for k in casos if (e := conferir(k, (tmp_path / f"{k}.xlsx").read_bytes()))]
@@ -220,4 +253,9 @@ def test_saneador_na_web_entrega_o_arquivo_ou_diz_por_que_recusou():
     assert baixar == ["Baixar DOCX"] and not botoes
     leitura[CHAVE_OBJETO_PROCESSO].setdefault("dados_operacionais", {})["saldo_temporal_comum"] = {"ativo": True}
     baixar, botoes, avisos = card(leitura)
-    assert not baixar and botoes == ["Indisponível nesta Coleta"] and "aguardam homologação" in avisos[0]
+    assert baixar == ["Baixar DOCX"] and not botoes and not avisos  # sai com ressalvas
+    # Sem ciclo com percentual e sem valor calculado não há o que analisar: recusa com o motivo.
+    leitura = _leitura({}, {"C0": 50, "C1": 100}, em_apuracao={"C1"})
+    leitura[CHAVE_OBJETO_PROCESSO].setdefault("dados_operacionais", {})["saldo_temporal_comum"] = {"ativo": True}
+    baixar, botoes, avisos = card(leitura)
+    assert not baixar and botoes == ["Indisponível nesta Coleta"] and "nenhum ciclo com percentual" in avisos[0]

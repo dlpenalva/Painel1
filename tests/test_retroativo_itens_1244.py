@@ -44,7 +44,8 @@ def _leitura(percentuais, consumo, *, em_apuracao, vu=100.0, antes=None, efeitos
                             situacao="❌ PRECLUSO" if n and pct == 0 and c not in em_apuracao else "TEMPESTIVO",
                             inicio_efeito_financeiro=(efeitos or {}).get(c, inicio if n else None))
         if n and pct is not None:
-            vus[f"VU_{c}"] = round(float(Decimal(str(vu)) * fator), 2)
+            # Como o ROUND da planilha: 55,495 é 55,50, e não 55,49 do arredondamento binário.
+            vus[f"VU_{c}"] = float((Decimal(str(vu)) * fator).quantize(Decimal("0.01"), "ROUND_HALF_UP"))
     consumos = {f"C{n}": dict(qtd=consumo.get(f"C{n}"), valor=None) for n in range(5)}
     item = dict(item="I1", qtd_contratada=100000, vu_original=vu, consumos=consumos, **(
         {"antes_do_efeito": antes} if antes else {}))
@@ -528,12 +529,13 @@ def _com_regra(regra, documento="Cláusula 8.3 (sintética)", bq=None, **k):
     return _avaliacao(leitura)
 
 
-@pytest.mark.parametrize("regra,valor,vta_diverge", [
-    ("Arredondar em 2 casas", 1010.0, False), ("Cortar em 2 casas", 1000.0, True),
-    ("Arredondar em 3 casas", 1006.0, True), ("Sem arredondar", 1006.0, True)])
-def test_regra_do_contrato_com_documento_resolve_a_precisao(regra, valor, vta_diverge):
+@pytest.mark.parametrize("regra,valor", [
+    ("Arredondar em 2 casas", 1010.0), ("Cortar em 2 casas", 1000.0),
+    ("Arredondar em 3 casas", 1006.0), ("Sem arredondar", 1006.0)])
+def test_regra_do_contrato_com_documento_resolve_a_precisao(regra, valor):
+    # O VTA usa a mesma regra desde historico_VU; a divergência só vem da conferência dos preços da planilha.
     a = _com_regra(regra)
-    assert (a["situacao"], a["valor"], a["vta_com_outra_regra"]) == ("VALIDADO", valor, vta_diverge)
+    assert (a["situacao"], a["valor"]) == ("VALIDADO", valor) and not a.get("vta_com_outra_regra")
     assert _com_regra(regra, documento="  ")["valor"] is None
     assert "CONTROLE!G20" in _com_regra(regra, documento=None)["mensagem"]
 

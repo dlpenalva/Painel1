@@ -5925,6 +5925,8 @@ def _render_acao_documento_upload(chave, documento, resultado):
                 )
             except ValueError as recusa:
                 # O gerador recusou: o botão não pode dizer "Disponível", e o motivo precisa aparecer.
+                # O arquivo de uma apuração anterior não pode continuar na Central.
+                st.session_state.pop("arquivo_despacho_saneador_docx", None)
                 _render_pendencia_documento(chave, {**documento, "rotulo": "Indisponível nesta Coleta"})
                 st.caption(f"{recusa} Se a Coleta for de versão anterior, gere a atual, preencha e reenvie.")
             except Exception:

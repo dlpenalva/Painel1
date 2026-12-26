@@ -729,13 +729,30 @@ comparados ao centavo. Pendência em qualquer dos lados impede o valor. A repeti
    campos: `CONTROLE!B20` (arredondar ou cortar em 2, 3 ou 4 casas, ou sem arredondar) e `G20` (cláusula ou
    documento). A regra sem documento não vale. O preço de cada ciclo é calculado direto do preço formalizado,
    como em `historico_VU`. O preço original e o comprovado em BQ não são arredondados de novo.
-5. *Limite conhecido.* O VTA usa preços a duas casas. No método Itens, sem regra comprovada e com efeito no VTA, a
-   formalização fica bloqueada; se a regra comprovada for outra e alterar o retroativo ou o VTA, o VTA fica preliminar e a formalização, bloqueada, até ser apurado pela mesma regra.
-6. *Situações separadas.* A pendência do retroativo não muda a classificação do VTA (`CH5`), mas o painel
+5. *Um só preço em toda a Coleta.* Com a regra e o documento (B20 e G20), `historico_VU` calcula o preço uma única
+   vez, sem arredondamento intermediário, e retroativo, execução, saldo, VTA, memórias e documentos usam esse preço.
+   A regra atual só vale para os ciclos em apuração: o preço original e o último preço formalizado (BQ) não são
+   arredondados de novo. Se o preço anterior não está comprovado e a regra não é a de duas casas, pede-se o BQ.
+   Exemplo (5.000 un., último VTA de R$ 50.300,00, R$ 10,06 com 10%, 1.000 un. consumidas): duas casas,
+   R$ 54.340,00; três casas, R$ 54.324,00; corte em duas casas, R$ 54.300,00. O retroativo já está nesses valores.
+   Sem a regra, os valores seguem como antes; se ela puder mudar o VTA, nos três métodos, ele é **preliminar**.
+   Em Financeiro e PCs a verificação só alcança quantidades multiplicadas por preço (saldo ou quantidade elegível);
+   o retroativo segue pelo fator sobre o valor pago, e nenhum quantitativo é deduzido de valor em reais.
+6. *Situações separadas.* A pendência do retroativo que não altera o VTA não muda a classificação dele (`CH5`), mas o painel
    (`RESULTADOS!G6` e Web) mostra PENDENTE DE CONFIRMAÇÃO, `RESULTADOS!C13` diz o que falta e Termo, minuta e
    DOU ficam bloqueados. O Saneador segue disponível para análise, com a ressalva ou com o valor validado.
 
-Efeito de reajuste anterior iniciado dentro de um ciclo posterior continua pendente: a Coleta não separa esse consumo.
+7. *Efeito de reajuste anterior iniciado dentro de um ciclo posterior.* O reajuste só alcança o consumo desde o próprio
+   efeito. O consumo anterior vem de informação que a Coleta já tem, nesta ordem: efeitos na mesma data, a coluna
+   "antes do efeito" de `itens_Consumidos` (AQ:AT); datas diferentes, o remanescente do ciclo em `itens_Remanesc`
+   contado na data desse efeito (a data fica em `parametros!I`), comparado com a posição no corte ou com a abertura do
+   ciclo seguinte. Exemplo (R$ 110,00; C2 e C3 de 10%; 500 un. na abertura de C3 e 400 no corte): os dois efeitos em
+   01/04, com 460 un., R$ 1.386,00; C2 em 01/04 (460) e C3 em 01/07 (430), R$ 1.023,00. AQ:AT e `BJ` medem a mesma
+   quantidade: são comparadas, nunca somadas, e a divergência deixa o ciclo pendente. Aditivo posterior à contagem é
+   somado uma vez; aditivo do ciclo até a contagem impede a conta, porque pode já estar nela. Não há rateio nem
+   presunção de consumo uniforme. Faltando a posição, pede-se só ela, com data e local. Se o efeito começa depois do
+   fim do próprio ciclo, a abertura desse ciclo não é a quantidade na data do efeito, e o VTA que dependa dela não é
+   validado; o retroativo tem validação própria.
 
 Testes: `tests/test_retroativo_itens_1244.py` e `tests/test_consolidacao_1245.py`.
 

@@ -917,6 +917,10 @@ def _processar_com_contexto(
     # 12.38: conferência econômica obrigatória (consumo físico x execução
     # financeira), consumida pelo consolidado, pela WEB e pelos documentos.
     resultado["conferencia_economica"] = leitura.get("conferencia_economica") or {}
+    # 12.26: a precisão do preço limita o VTA dos três métodos, também sem a avaliação própria de Itens.
+    from _seguranca_documental import CHAVES_DAS_CASAS
+    resultado["consolidacao_1245"] = {
+        k: v for k, v in (leitura.get("consolidacao_1245") or {}).items() if k in CHAVES_DAS_CASAS}
     resultado["alertas_economicos"] = list(leitura.get("alertas_economicos") or [])
     politica = avaliar_entrega_segura(leitura)
     bloqueios = list(politica.get("bloqueios") or [])

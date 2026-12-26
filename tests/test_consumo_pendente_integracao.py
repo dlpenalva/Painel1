@@ -148,11 +148,12 @@ def test_previa_documental_segrega_parcelas(pago, principal, retro, potencial):
     leitura(taxa=-.05),
 ])
 def test_emissao_formal_bloqueada_sem_homologacao(entrada):
-    from _templates_documentos import gerar_termo_apostila, gerar_despacho_saneador
+    from test_minutas_pagamento_pendente import conferir_saneador_com_ressalvas
+    from _templates_documentos import gerar_termo_apostila
     obj = _objeto_documental(entrada)
-    for gerador in (gerar_termo_apostila, gerar_despacho_saneador):
-        with pytest.raises(ValueError, match="Emissão bloqueada"):
-            gerador(obj)
+    with pytest.raises(ValueError, match="Emissão bloqueada"):
+        gerar_termo_apostila(obj)
+    conferir_saneador_com_ressalvas(obj)
 
 
 def test_previa_invalida_nao_publica_zero():

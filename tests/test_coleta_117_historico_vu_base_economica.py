@@ -95,12 +95,18 @@ def test_aditivos_alerta_nxxx_com_mais_de_uma_inclusao(wb_template):
 
 
 def test_geracao_entrega_o_template_sem_reescrita(wb_template, wb_coleta_117):
-    # 12.44: única diferença admitida, o envoltório exato do VU anterior formalizado.
-    from tests._camada_1244 import historico_vu
-    assert _formulas_historico(wb_coleta_117["historico_VU"]) == {
-        celula: historico_vu(celula[0], int(celula[1:]), formula)
-        for celula, formula in _formulas_historico(wb_template["historico_VU"]).items()
-    }
+    # 12.44: envoltório exato do VU anterior formalizado. 12.26: a mesma fórmula, sem arredondar, fica na
+    # memória e historico_VU aplica a regra das casas uma única vez. Nenhuma outra diferença é admitida.
+    from tests._camada_1244 import historico_vu, preco_na_origem
+    memoria = wb_coleta_117["MEMORIA_RESULTADOS"]
+    obtidas = _formulas_historico(wb_coleta_117["historico_VU"])
+    homologadas = _formulas_historico(wb_template["historico_VU"])
+    assert obtidas.keys() == homologadas.keys()
+    for celula, formula in homologadas.items():
+        coluna, linha = celula[0], int(celula[1:])
+        historico, exata = preco_na_origem(coluna, linha, historico_vu(coluna, linha, formula))
+        assert obtidas[celula] == historico, celula
+        assert memoria[f"{'UVWX'['DEFG'.index(coluna)]}{300 + linha}"].value == exata, celula
 
 
 def test_migracao_runtime_converte_a_forma_11_6_e_e_idempotente():

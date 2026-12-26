@@ -93,6 +93,9 @@ def _fonte_incremental_em_homologacao(homologacao: set[str]) -> bool:
     return MENSAGEM_PREVIA_INTEGRADA in homologacao
 
 
+CHAVES_DAS_CASAS = ("vta_com_outra_regra", "vta_sem_regra", "preco_anterior_sem_prova", "efeito_sem_posicao", "regra")
+
+
 def _pendencia_do_vta(resultado: Mapping[str, Any], consolidado: Mapping[str, Any]) -> str | None:
     """Primeira evidência positiva que falta ao VTA; None quando todas existem."""
     from _sumario_executivo import _selo_vta_validado
@@ -124,10 +127,18 @@ def _pendencia_do_vta(resultado: Mapping[str, Any], consolidado: Mapping[str, An
     if "VTA_FINAL" in (resultado.get("campos_nao_confiaveis_documentos") or []):
         return "O VTA diverge entre a Coleta e a apuração."
 
-    # O preço usado no VTA contraria a regra do contrato comprovada para o retroativo.
-    if _mapa(resultado.get("retroativo_itens")).get("vta_com_outra_regra"):
+    # Casas do preço: sem regra comprovada, ou com preço fora dela, o VTA dos três métodos é preliminar.
+    casas = {**_mapa(resultado.get("retroativo_itens")), **{
+        k: v for k, v in _mapa(resultado.get("consolidacao_1245")).items() if k in CHAVES_DAS_CASAS and v}}
+    if casas.get("vta_com_outra_regra"):
         from _retroativo_itens import MOTIVO_VTA_OUTRA_REGRA
-        return MOTIVO_VTA_OUTRA_REGRA.format(regra=resultado["retroativo_itens"]["regra"])
+        return MOTIVO_VTA_OUTRA_REGRA.format(regra=casas.get("regra"))
+    if casas.get("efeito_sem_posicao"):
+        from _retroativo_itens import MOTIVO_VTA_SEM_POSICAO
+        return MOTIVO_VTA_SEM_POSICAO
+    if casas.get("vta_sem_regra"):
+        from _retroativo_itens import MOTIVO_VTA_PRECO_ANTERIOR, MOTIVO_VTA_SEM_REGRA
+        return MOTIVO_VTA_PRECO_ANTERIOR if casas.get("preco_anterior_sem_prova") else MOTIVO_VTA_SEM_REGRA
 
     # 4. Suficiência demonstrada especificamente para o VTA.
     matriz = _mapa(_mapa(_mapa(resultado.get("suficiencia_resultados")).get("resultados")).get("vta"))

@@ -366,10 +366,10 @@ def _sombrear_linha(row, cor: str) -> None:
         _sombrear_celula(celula, cor)
 
 
-def _configurar_box_discreto(paragrafo) -> None:
+def _configurar_box_discreto(paragrafo, fundo: str = "F2F2F2") -> None:
     ppr = paragrafo._p.get_or_add_pPr()
     shd = OxmlElement("w:shd")
-    shd.set(qn("w:fill"), "F2F2F2")
+    shd.set(qn("w:fill"), fundo)
     ppr.append(shd)
     bordas = OxmlElement("w:pBdr")
     for lado in ("top", "left", "bottom", "right"):
@@ -769,7 +769,7 @@ def _extrair_dados(leitura_ou_objeto: dict, identificacao: dict | None) -> dict:
         "disponivel": True,
         **({"parcelas_candidatas":dados["parcelas_candidatas"]} if dados.get("parcelas_candidatas") else {}),
         **({"composicao_incremental": dados["composicao_incremental"]} if dados.get("composicao_incremental") else {}),
-        **({"pagamento_pendente_experimental": True}
+        **({"pagamento_pendente_experimental": dados["pagamento_pendente_experimental"]}
            if dados.get("pagamento_pendente_experimental") else {}),
         **({"pagamento_pendente_documental": dados["pagamento_pendente_documental"]}
            if dados.get("pagamento_pendente_documental") else {}),
@@ -3063,13 +3063,11 @@ def gerar_despacho_saneador(
         (leitura_ou_objeto or {}).get("fotografias_economicas") or {}
         if isinstance(leitura_ou_objeto, dict) and not modo_modelo_em_branco else {}
     )
-    if dados.get("parcelas_candidatas") and not modo_modelo_em_branco:
-        raise ValueError("Emissão bloqueada: novas parcelas da candidata aguardam homologação documental.")
-    if dados.get("pagamento_pendente_experimental"):
-        raise ValueError(
-            "Emissão bloqueada: pagamento pendente experimental aguarda homologação documental."
-        )
     dados["_modo_branco"] = bool(modo_modelo_em_branco)
+    # Documento de análise: sai com ressalvas; só é recusado sem base para analisar.
+    import _ressalvas_saneador as ressalvas
+    ressalvas.exigir_base(dados)
+    ressalvas.segregar(dados)
     doc = _configurar_documento()
 
     _ds_assunto_enxuto(doc, dados, campos_manuais)
@@ -3501,6 +3499,27 @@ def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
         _texto_ou_marcador(p, memoria_ref, "Referencia da memoria de calculo")
         _adicionar_run(p, ", a apuração apresentou os resultados abaixo.")
 
+    import _ressalvas_saneador as ressalvas
+    if ressalvas.ativa(dados):
+        # Modalidade não homologada: nenhum valor é apresentado como devido, a pagar ou oficial.
+        linhas = [[rotulo, formatar_moeda(valor)] for rotulo, valor in ressalvas.quadro(dados)]
+        _ds_titulo_quadro(doc, "Quadro 2 - Valores calculados, ainda não validados")
+        if linhas:
+            _adicionar_tabela(doc, ["Informação", "Valor não validado"], linhas,
+                              linhas_destaque=set(range(len(linhas))))
+            _ds_paragrafo(doc, "As linhas não se somam. Os valores não autorizam pagamento nem formalização.")
+        retroativo = _ta_retroativo_do_metodo(dados) if dados.get("metodo") == "d" else None
+        if retroativo is not None:
+            # O retroativo de Itens tem validação própria: não depende da modalidade usada no VTA.
+            _ds_paragrafo(doc, f"{ROTULO_RETROATIVO_ITENS}: {formatar_moeda(retroativo)}. Este cálculo foi "
+                          "conferido. O valor não autoriza pagamento enquanto o VTA não for validado.")
+        elif not linhas:
+            _ds_paragrafo(doc, "Os valores ainda não foram calculados. Consulte a seção 6.")
+        _ds_ajuste_historico(doc, dados)
+        _ds_conferencia_cruzada(doc, dados)
+        doc.add_paragraph()
+        return
+
     if dados.get("pagamento_pendente_documental"):
         comp = dados["pagamento_pendente_documental"]
         _ds_titulo_quadro(doc, "Quadro 2 - Composição financeira")
@@ -3896,8 +3915,37 @@ def _ds_vta_pendente(dados: dict) -> bool:
     )
 
 
+def _ds_retroativo_pendente(dados: dict) -> str:
+    """Motivo do retroativo de Itens ainda não validado; vazio quando não há pendência."""
+    if dados.get("_modo_branco") or dados.get("metodo") != "d":
+        return ""
+    return str((dados.get("retroativo_itens") or {}).get("mensagem") or "").strip()
+
+
+def _ds_ha_ressalva(dados: dict) -> bool:
+    """Qualquer resultado sem validação: impede declarar regularidade ou ausência de pendências."""
+    import _ressalvas_saneador as ressalvas
+    conferencia = (dados.get("continuidade_vta") or {}).get("conferencia") or {}
+    return bool(ressalvas.ativa(dados) or _ds_retroativo_pendente(dados) or _ds_vta_pendente(dados)
+                or (dados.get("metodo") == "d" and (dados.get("retroativo_itens") or {}).get("vta_sem_regra"))
+                or _ds_resultados_nao_emitidos(dados)
+                or conferencia.get("estado") == "DIVERGÊNCIA IDENTIFICADA")
+
+
 def _ds_secao6_pendencias(doc: Document, dados: dict, cm: dict) -> None:
+    """Pendências em destaque; a frase de ausência de pendências nunca recebe o destaque."""
     _ds_titulo(doc, 6, "Pendências")
+    inicio = len(doc.paragraphs)
+    _ds_escrever_pendencias(doc, dados, cm)
+    if dados.get("_modo_branco"):
+        return
+    for p in doc.paragraphs[inicio:]:
+        if p.text.strip() and not p.text.startswith(FRASE_SEM_PENDENCIAS):
+            _configurar_box_discreto(p, COR_SHADING_POTENCIAL)
+
+
+def _ds_escrever_pendencias(doc: Document, dados: dict, cm: dict) -> None:
+    import _ressalvas_saneador as ressalvas
     if dados.get("_modo_branco"):
         # Modelo em branco: ainda nao ha analise que permita afirmar que existem
         # ou que nao existem pendencias. Orientacao neutra + campo; a frase
@@ -3916,7 +3964,7 @@ def _ds_secao6_pendencias(doc: Document, dados: dict, cm: dict) -> None:
     # ela nao pode conviver com uma providencia real da area gestora.
     vta_pendente = _ds_vta_pendente(dados)
     nao_emitidos = _ds_resultados_nao_emitidos(dados)
-    omitir_frase_padrao = (ha_providencia or vta_pendente or bool(nao_emitidos)
+    omitir_frase_padrao = (ha_providencia or _ds_ha_ressalva(dados)
                            or bool(dados.get("pagamento_pendente_documental")))
     if dados.get("pagamento_pendente_documental"):
         _adicionar_run(doc.add_paragraph(), "PROVIDÊNCIA DA ÁREA GESTORA: confirmar as parcelas declaradas e sua exigibilidade. O retroativo potencial não constitui reconhecimento de obrigação a pagar.")
@@ -3952,6 +4000,23 @@ def _ds_secao6_pendencias(doc: Document, dados: dict, cm: dict) -> None:
         p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         _adicionar_run(p, "PENDÊNCIA TÉCNICA: ", negrito=True)
         _adicionar_run(p, "O Valor Total Atualizado do Contrato ainda precisa ser apurado e validado.")
+        previa = _num_ou_none(dados.get("vta_previa"))
+        if previa is not None:
+            _adicionar_run(p, f" Valor calculado, ainda não validado: {formatar_moeda(previa)}.")
+
+    for informacao, motivo, providencia in ressalvas.pendencias(dados):
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        _adicionar_run(p, "VALORES NÃO VALIDADOS: ", negrito=True)
+        _adicionar_run(p, f"{informacao}. Motivo: {motivo} Providência: {providencia}")
+
+    retroativo = _ds_retroativo_pendente(dados)
+    ja_dito = " ".join([*pendencias, *(motivo for _, _, motivo in nao_emitidos)])
+    if retroativo and retroativo not in ja_dito:
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        _adicionar_run(p, "RETROATIVO NÃO VALIDADO: ", negrito=True)
+        _adicionar_run(p, retroativo)
 
     # R11 (12.37): cada resultado nao emitido, com o motivo especifico.
     for rotulo, estado, motivo in nao_emitidos:
@@ -4041,6 +4106,7 @@ def _ds_secao7_conclusao(doc: Document, dados: dict, cm: dict) -> None:
     em branco, sem pendencia impeditiva, sem pendencia tecnica listada e sem
     campo documental obrigatorio em aberto.
     """
+    import _ressalvas_saneador as ressalvas
     _ds_titulo(doc, 7, "Conclusão")
     p_marcos = doc.add_paragraph()
     p_marcos.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
@@ -4098,7 +4164,9 @@ def _ds_secao7_conclusao(doc: Document, dados: dict, cm: dict) -> None:
                 remover_emojis_leve(ciclo_referencia.get("ciclo") or "").strip(),
                 "Ciclo de referencia",
             )
-            _adicionar_run(p_marcos, " são reconhecidos a partir de ")
+            retroativo_em_aberto = _ds_retroativo_pendente(dados) or ressalvas.ativa(dados)
+            # Com o retroativo em aberto, o documento registra a data sem afirmar reconhecimento.
+            _adicionar_run(p_marcos, " têm início em " if retroativo_em_aberto else " são reconhecidos a partir de ")
             _texto_ou_marcador(
                 p_marcos,
                 _formatar_competencia(inicio_efeito) or inicio_efeito,
@@ -4151,10 +4219,17 @@ def _ds_secao7_conclusao(doc: Document, dados: dict, cm: dict) -> None:
             "A instrução deverá ser complementada quanto às pendências acima "
             "antes do prosseguimento para formalização.",
         )
+    elif ressalvas.ativa(dados):
+        _adicionar_run(
+            p,
+            "Este documento é de análise. Os valores do Quadro 2 não foram validados e não fundamentam "
+            "aprovação, formalização nem pagamento. Resolvidas as pendências da seção 6, a Coleta deverá "
+            "ser reprocessada.",
+        )
     elif dados.get("pagamento_pendente_documental"):
         _adicionar_run(p, "A geração da minuta não substitui a validação da área gestora e da GCC. Após a conferência das informações e documentos, avaliar o prosseguimento para formalização.")
     elif (_ds_pendencias_tecnicas(dados, cm) or _ds_ha_pendencia_documental(dados, cm)
-          or _ds_vta_pendente(dados)):
+          or _ds_ha_ressalva(dados)):
         _adicionar_run(
             p,
             "Após a complementação e conferência das informações documentais "
