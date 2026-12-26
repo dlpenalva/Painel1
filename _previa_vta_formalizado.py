@@ -429,7 +429,7 @@ def ler_previa_base_formalizada(wb):
         precos_confirmados=abrange,movimentos_confirmados=c["G16"].value=="Sim",
         parcelas=anteriores+parcelas,movimentos_nao_incluidos=movimentos,
         ciclo_da_base_declarado=base_declarada,
-        ajuste_autorizado=ajuste["autorizado"] if ajuste else 0,
+        reducao_metodologica=ajuste["deduzido"] if ajuste else 0,
     )
     if not resultado["disponivel"]:
         return indisponivel(resultado["motivo"])

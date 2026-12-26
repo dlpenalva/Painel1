@@ -535,7 +535,7 @@ def adaptar_coleta_reajuste_para_documentos(
     if incremental and valor_total is not None:
         df_composicao=pd.DataFrame([
             {"Componente":"Último VTA formalizado","Valor":previa["base"]},
-            # 12.44: só a redução autorizada integra a composição, com sinal negativo.
+            # 12.44: só a redução adotada integra a composição, com sinal negativo.
             *([{"Componente":"Redução decorrente da adequação metodológica","Valor":-previa["ajuste"]}]
               if previa.get("ajuste") else []),
             {"Componente":"Impacto elegível do reajuste","Valor":previa["impacto"]},

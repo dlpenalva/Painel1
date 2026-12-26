@@ -121,12 +121,11 @@ def test_f1_formulas_e_dropdown_na_coleta_gerada(coleta_branca, template):
         novo = f'OR({z}="Pago + pendência",{misto})'
         for col in ("Y", "AE", "AF"):
             assert ws_g[f"{col}{linha}"].value == ws_t[f"{col}{linha}"].value
-        # 12.44: com o ultimo VTA formalizado, AD parte do ultimo preco formalizado
-        # (fator so dos ciclos em apuracao); fora desse modo, a formula do template.
+        # 12.44: AD parte do ultimo preco formalizado (fator de todos os ciclos em
+        # apuracao), nos dois modos: retroativo = tudo o que e devido e nao foi pago.
         d, e = f"parametros!$D{linha + 9}", f"parametros!$E{linha + 9}"
         assert ws_g[f"AD{linha}"].value == (
-            f'=IF(CONTROLE!$G$17="Último VTA formalizado",IF(AND(ISNUMBER({d}),ISNUMBER({e})),{e},""),'
-            f'{ws_t[f"AD{linha}"].value[1:]})')
+            f'=IF(AND(ISNUMBER({d}),ISNUMBER({e})),{e},"")')
         ab_t, ac_t, ag_t = (ws_t[f"{c}{linha}"].value for c in ("AB", "AC", "AG"))
         # R7 (12.37): a Coleta gerada aplica a migracao de rotulos de deducao
         # (aceita os rotulos novos e os anteriores); a expectativa e a mesma

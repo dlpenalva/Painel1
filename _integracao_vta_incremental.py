@@ -65,7 +65,7 @@ def montar_composicao_incremental(historica,previa,vta):
     base=dict(historica) if vta.get("decomposicao_historica_comprovada") else {}
     parcelas=[("Último valor formalizado",previa["base"])]
     if previa.get("ajuste"):
-        # 12.44: só a redução autorizada integra a composição, uma única vez.
+        # 12.44: só a redução adotada integra a composição, uma única vez.
         parcelas.append(("Redução decorrente da adequação metodológica",-previa["ajuste"]))
     parcelas+=[("Impacto elegível do reajuste",previa["impacto"]),("Movimentos líquidos não incorporados",previa["movimentos"])]
     linhas=[{"ref":chr(65+i),"descricao":label,"valor_atualizado":valor,"tipo":"incremental"}

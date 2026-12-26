@@ -238,12 +238,13 @@ _ORDINAIS = {"C1": "primeiro", "C2": "segundo", "C3": "terceiro", "C4": "quarto"
 def _dados_continuidade(dados_op: dict) -> dict:
     """Parcelas prontas da modalidade do último VTA formalizado; {} nas demais."""
     previa = dados_op.get("previa_vta_formalizado") or {}
-    if not previa.get("modo_integrado") or not previa.get("ajuste_historico"):
+    ajuste, conferencia = previa.get("ajuste_historico"), previa.get("conferencia_cruzada")
+    if not previa.get("modo_integrado") or not (ajuste or conferencia):
         return {}
     pct = ((dados_op.get("parametros_v10") or {}).get("por_ciclo")) or {}
     ciclos = [c for c in previa.get("ciclos_apurados") or []
               if _num_ou_none((pct.get(c) or {}).get("percentual_reajuste")) != 0]
-    return {"ajuste": previa["ajuste_historico"], "base": previa.get("base"), "ciclos": ciclos,
+    return {"ajuste": ajuste or {}, "conferencia": conferencia or {}, "base": previa.get("base"), "ciclos": ciclos,
             "movimentos": previa.get("movimentos"), "impacto": previa.get("impacto"), "valor": previa.get("valor")}
 
 
@@ -258,11 +259,11 @@ def _texto_reajustes_dos_ciclos(ciclos: list[str]) -> str:
 
 
 def _paragrafos_ajuste_termo(dados: dict) -> list[str]:
-    """Subitens 3.X do Termo: só com redução metodológica autorizada e VTA oficial."""
+    """Subitens 3.X do Termo: só com a adequação metodológica aplicada e VTA oficial."""
     cont = dados.get("continuidade_vta") or {}
     ajuste = cont.get("ajuste") or {}
     vta = _num_ou_none(dados.get("vta"))
-    if dados.get("_modo_branco") or not ajuste.get("autorizado") or vta is None:
+    if dados.get("_modo_branco") or not ajuste.get("aplicado") or vta is None:
         return []
     if ajuste.get("sobre_valor_integral"):
         # C0 só é citado quando o primeiro reajuste recomposto é o do C1.
@@ -278,14 +279,12 @@ def _paragrafos_ajuste_termo(dados: dict) -> list[str]:
             "Os reajustes anteriormente formalizados foram recompostos considerando, em cada ciclo, apenas "
             "as parcelas executadas a partir da respectiva data de efeito e os quantitativos remanescentes.")
         origem = "Em decorrência dessa recomposição"
-    documento = " ".join(str(ajuste.get("documento") or "").split())
-    autorizacao = f" e autorização constante de {documento}" if documento else ""
     outros = " e das alterações contratuais ainda não incorporadas" if round(cont.get("movimentos") or 0, 2) else ""
     ligacao = ", " if outros else " e "
     return [
         metodologia,
         f"{origem}, procede-se à redução de {formatar_moeda(ajuste['valor_deduzido'])} no valor global do "
-        f"contrato, conforme memória de cálculo{autorizacao}.",
+        f"contrato, conforme memória de cálculo.",
         f"Em razão da redução mencionada no item anterior{ligacao}{_texto_reajustes_dos_ciclos(cont['ciclos'])}"
         f"{outros}, o valor total atualizado do contrato passa de {formatar_moeda(cont['base'])} "
         f"para {formatar_moeda(vta)}.",
@@ -351,14 +350,18 @@ def _titulo_quadro(
 COR_SHADING_POTENCIAL = "FFF4CC"
 
 
+def _sombrear_celula(celula, cor: str) -> None:
+    shd = OxmlElement("w:shd")
+    shd.set(qn("w:val"), "clear")
+    shd.set(qn("w:color"), "auto")
+    shd.set(qn("w:fill"), cor)
+    celula._tc.get_or_add_tcPr().append(shd)
+
+
 def _sombrear_linha(row, cor: str) -> None:
     """Aplica sombreamento suave a uma linha de tabela (somente apresentacao)."""
     for celula in row.cells:
-        shd = OxmlElement("w:shd")
-        shd.set(qn("w:val"), "clear")
-        shd.set(qn("w:color"), "auto")
-        shd.set(qn("w:fill"), cor)
-        celula._tc.get_or_add_tcPr().append(shd)
+        _sombrear_celula(celula, cor)
 
 
 def _configurar_box_discreto(paragrafo) -> None:
@@ -3573,71 +3576,114 @@ def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
         p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         _adicionar_run(p, TEXTO_FOTOGRAFIAS_DESPACHO)
     _ds_ajuste_historico(doc, dados)
+    _ds_conferencia_cruzada(doc, dados)
     doc.add_paragraph()
     _adicionar_box_retroativos(doc, dados, saneador=True)
+
+
+def _ds_paragrafo(doc: Document, texto: str, titulo: str = "") -> None:
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    if titulo:
+        _adicionar_run(p, titulo, negrito=True)
+    _adicionar_run(p, texto)
 
 
 def _ds_ajuste_historico(doc: Document, dados: dict) -> None:
     """Seção condicional do Saneador: adequação metodológica do valor contratual.
 
     Só existe no fluxo excepcional. A causa é descrita apenas quando declarada ou
-    comprovada pela conta; sem quantificação, a seção informa só a pendência.
+    comprovada pela conta; sem quantificação, a seção informa só a pendência. A escolha
+    do analista integra a proposta e nunca é apresentada como aprovação.
     """
     cont = dados.get("continuidade_vta") or {}
     ajuste = cont.get("ajuste") or {}
     if dados.get("_modo_branco") or ajuste.get("estado") not in (
-            "PROPOSTO", "AUTORIZADO", "CONTRADICAO", "INSUFICIENTE", "INDICIO", "SINAL_OPOSTO"):
+            "PROPOSTO", "APLICADO", "MANTIDO", "CONTRADICAO", "INSUFICIENTE", "INDICIO", "SINAL_OPOSTO"):
         return
-
-    def paragrafo(texto, titulo=""):
-        p = doc.add_paragraph()
-        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
-        if titulo:
-            _adicionar_run(p, titulo, negrito=True)
-        _adicionar_run(p, texto)
+    aplicado, mantido = bool(ajuste.get("aplicado")), bool(ajuste.get("mantido"))
 
     doc.add_paragraph()
     _titulo_secao(doc, "ADEQUAÇÃO METODOLÓGICA DO VALOR CONTRATUAL")
     if ajuste.get("quantificado"):
         if ajuste.get("sobre_valor_integral"):
-            paragrafo("A metodologia anteriormente adotada aplicou o percentual acumulado de reajuste sobre o "
-                      "valor integral do contrato, alcançando inclusive parcelas executadas antes do início dos "
-                      "efeitos financeiros dos respectivos reajustes.")
+            _ds_paragrafo(doc, "A metodologia anteriormente adotada aplicou o percentual acumulado de reajuste sobre o "
+                          "valor integral do contrato, alcançando inclusive parcelas executadas antes do início dos "
+                          "efeitos financeiros dos respectivos reajustes.")
         else:
-            paragrafo("O último valor formalizado supera a recomposição dos reajustes anteriores. A causa da "
-                      "diferença não está comprovada nesta base e deve ser conferida nos instrumentos.")
-        paragrafo("A metodologia atual preserva os valores das parcelas executadas anteriormente a cada data de "
-                  "efeito e aplica o reajuste exclusivamente sobre a execução elegível e os quantitativos "
-                  "remanescentes de cada ciclo.")
-        paragrafo("A recomposição dos valores resultou na diferença demonstrada abaixo, conforme memória de cálculo.")
-        autorizado = bool(ajuste.get("autorizado"))
-        from _continuidade_1244 import CORES, demonstracao
+            _ds_paragrafo(doc, "O último valor formalizado supera a recomposição dos reajustes anteriores. A causa da "
+                          "diferença não está comprovada nesta base e deve ser conferida nos instrumentos.")
+        _ds_paragrafo(doc, "A metodologia atual preserva os valores das parcelas executadas anteriormente a cada data de "
+                      "efeito e aplica o reajuste exclusivamente sobre a execução elegível e os quantitativos "
+                      "remanescentes de cada ciclo.")
+        _ds_paragrafo(doc, "A recomposição dos valores resultou na diferença demonstrada abaixo, conforme memória de "
+                      "cálculo.")
+        from _continuidade_1244 import CORES, demonstracao, titulos_da_demonstracao
         linhas = demonstracao(ajuste, base=cont.get("base"), impacto=cont.get("impacto"),
                               movimentos=cont.get("movimentos"), valor=cont.get("valor"),
                               oficial=_num_ou_none(dados.get("vta")) is not None)
         _ds_titulo_quadro(doc, "Quadro 2-A - Adequação metodológica e efeito no Valor Total Atualizado")
-        tabela = _adicionar_tabela(doc, ["Resultado", "Valor"], [[r, formatar_moeda(v)] for r, v, _ in linhas])
-        for linha, (_, _, papel) in zip(tabela.rows[1:], linhas):
-            if papel:
+        tabela = _adicionar_tabela(
+            doc, titulos_da_demonstracao(ajuste),
+            [[rotulo, *("Não deduzida" if v is None else formatar_moeda(v) for v in (a, b))]
+             for rotulo, a, b, _ in linhas])
+        adotada = 2 if aplicado else 1 if mantido else None
+        for linha, (*_, papel) in zip(tabela.rows[1:], linhas):
+            if papel == "oficial" and adotada:
+                # Verde só no resultado da metodologia adotada: o outro é comparativo.
+                _sombrear_celula(linha.cells[adotada], CORES[papel])
+            elif papel:
                 _sombrear_linha(linha, CORES[papel])
+            if adotada:
+                for run in linha.cells[adotada].paragraphs[0].runs:
+                    run.bold = True
         cheio = _num_ou_none(ajuste.get("sem_arredondar"))
         if cheio is not None and abs(round(cheio - ajuste["recomposto"], 2)) > 0.005:
-            paragrafo(f"Com os preços anteriores sem arredondamento a centavos, o VTA recomposto seria "
-                      f"{formatar_moeda(cheio)}. A precisão dos preços deve ser confirmada no instrumento.")
-        if autorizado:
-            paragrafo("A redução autorizada é deduzida uma única vez e não recebe reajuste.")
+            _ds_paragrafo(doc, f"Com os preços anteriores sem arredondamento a centavos, o VTA recomposto seria "
+                          f"{formatar_moeda(cheio)}. A precisão dos preços deve ser confirmada no instrumento.")
+        if aplicado or mantido:
+            if aplicado:
+                fundamento = (
+                    "A adequação considera, em cada ciclo, somente as parcelas executadas a partir da data de efeito "
+                    f"e os quantitativos remanescentes. A diferença de {formatar_moeda(ajuste['valor_deduzido'])} é "
+                    "deduzida uma única vez e não recebe reajuste.")
+            else:
+                fundamento = (
+                    f"A diferença metodológica demonstrada, de {formatar_moeda(ajuste['diferenca'])}, foi informada e "
+                    "não foi deduzida: permanece na composição do valor anterior. O reajuste atual incide somente "
+                    "sobre os quantitativos remanescentes elegíveis.")
+            _ds_paragrafo(doc, f"{ajuste.get('metodologia')} {fundamento} A escolha integra a proposta; a aprovação "
+                          "ocorre na tramitação do Termo de Apostila.", "METODOLOGIA ADOTADA PARA A PROPOSTA — ")
         else:
-            paragrafo("A redução proposta ainda não foi deduzida. O VTA projetado é preliminar e não autoriza "
-                      "a formalização.")
-        paragrafo("A diferença identificada refere-se à composição do valor global do contrato e, por si só, não "
-                  "caracteriza pagamento indevido à contratada. Os valores retroativos são apurados sobre as "
-                  "parcelas efetivamente executadas e elegíveis, consideradas as diferenças entre os valores "
-                  "devidos e os pagos. A execução futura observará os preços unitários reajustados e os "
-                  "quantitativos efetivamente consumidos.", "EFEITOS FINANCEIROS DA ADEQUAÇÃO METODOLÓGICA — ")
-        if autorizado:
-            paragrafo(f"{ajuste.get('documento')}.", "Autorização da redução: ")
-    if not ajuste.get("autorizado"):
-        paragrafo(str(ajuste.get("motivo") or ""), "PENDÊNCIA TÉCNICA: ")
+            _ds_paragrafo(doc, "A diferença ainda não foi deduzida. O VTA projetado é preliminar e não permite "
+                          "a formalização.")
+        _ds_paragrafo(doc, "A diferença identificada refere-se à composição do valor global do contrato e, por si só, não "
+                      "caracteriza pagamento indevido à contratada. Os valores retroativos são apurados sobre as "
+                      "parcelas efetivamente executadas e elegíveis, consideradas as diferenças entre os valores "
+                      "devidos e os pagos. A execução futura observará os preços unitários reajustados e os "
+                      "quantitativos efetivamente consumidos.", "EFEITOS FINANCEIROS DA ADEQUAÇÃO METODOLÓGICA — ")
+    if not (aplicado or mantido):
+        _ds_paragrafo(doc, str(ajuste.get("motivo") or ""), "PENDÊNCIA TÉCNICA: ")
+
+
+def _ds_conferencia_cruzada(doc: Document, dados: dict) -> None:
+    """Saneador: resultado da conferência do VTA pelos dois métodos; nunca entra no Termo."""
+    conferencia = (dados.get("continuidade_vta") or {}).get("conferencia") or {}
+    if dados.get("_modo_branco") or not conferencia.get("estado"):
+        return
+    if conferencia["estado"] != "DIVERGÊNCIA IDENTIFICADA":
+        if conferencia.get("mensagem"):
+            _ds_paragrafo(doc, str(conferencia["mensagem"]))
+        return
+    _titulo_secao(doc, "DIVERGÊNCIA NA CONFERÊNCIA DO VTA")
+    # A frase final da Coleta é dita uma única vez, no fecho do parágrafo.
+    explicacao = [str(x) for x in conferencia.get("explicacao") or []
+                  if not str(x).startswith("Enquanto não for esclarecida")]
+    _ds_paragrafo(doc, " ".join([
+        f"O cálculo pelo último VTA formalizado resulta em {formatar_moeda(conferencia.get('ultimo_vta'))} e a "
+        f"reconstrução pelo histórico de execução, em {formatar_moeda(conferencia.get('reconstrucao'))}: diferença de "
+        f"{formatar_moeda(conferencia.get('diferenca'))}.",
+        *explicacao, "Enquanto a divergência não for esclarecida, o VTA não é oficial."]))
 
 
 def _ds_juntar_campos(*valores: tuple[Any, str]) -> str:

@@ -709,7 +709,7 @@ Testes: `tests/test_incremental_homologado_1243.py` e `tests/test_integracao_vta
 
 Autorização expressa de 25/12/2026. A fórmula continua única:
 
-`Novo VTA = último VTA formalizado − redução metodológica autorizada + impacto dos ciclos em apuração + movimentos não incorporados`
+`Novo VTA = último VTA formalizado − redução da adequação metodológica, se adotada + impacto dos ciclos em apuração + movimentos não incorporados`
 
 | Entrada | Regra |
 |---|---|
@@ -722,28 +722,40 @@ Autorização expressa de 25/12/2026. A fórmula continua única:
 **Adequação metodológica (fluxo excepcional).** Quando a metodologia de reajustes já formalizados
 divergir da atual, o sistema preserva o valor contratual anterior, demonstra a recomposição e identifica
 em separado a diferença metodológica apurada. A redução integra o novo VTA uma única vez, depois de
-validadas a origem, a quantificação e a autorização, sem novo reajuste sobre o excesso. Enquanto houver
-insuficiência, risco de duplicidade ou falta de autorização, o resultado é preliminar ou indisponível.
+validadas a origem e a quantificação e de adotada a metodologia, sem novo reajuste sobre o excesso. Enquanto
+houver insuficiência, risco de duplicidade ou falta da escolha, o resultado é preliminar ou indisponível.
 
-- A resposta em `CONTROLE!G11` é declaração auxiliar: `Sim` não autoriza redução e `Não` não afasta
+- A resposta em `CONTROLE!G11` é declaração auxiliar: `Sim` não deduz nada e `Não` não afasta
   diferença demonstrada pela conta.
 - **Contrato inteiro reajustado (decisão de 26/12/2026).** Base igual ao contrato inteiro × fator é indício e
   deixa o VTA preliminar. O indício só cai com prova: quantidades na data de cada efeito que reproduzam a
   base, datas comprovadas e nenhuma execução registrada antes do último reajuste. Vazio não vale zero.
-- A redução só é deduzida quando `CONTROLE!B18` repete ao centavo a diferença calculada e
-  `CONTROLE!B19` identifica o documento que autoriza. Um valor antigo não se aplica à apuração seguinte.
-- Antes da autorização, RESULTADOS, Web e Saneador mostram o VTA preliminar e, em separado, o VTA
-  projetado após a adequação, também preliminar. Não é uma quarta classificação e não libera documentos.
-- Recomposição acima do valor formalizado (sinal oposto) não é aumento autorizado.
+- **Sem autorização prévia (decisão expressa, Prompt 04).** O cálculo não exige repetir o valor da redução,
+  despacho nem documento. Com diferença demonstrada, o analista escolhe em `CONTROLE!B18` a "Metodologia
+  adotada para a proposta de formalização": `Manter o valor anteriormente formalizado.` (Resultado A, sem
+  dedução) ou `Aplicar a adequação metodológica.` (Resultado B). Sem diferença, a pergunta não aparece.
+- O VTA fica preliminar até a escolha. Depois dela, é oficial o resultado da metodologia adotada, desde que
+  as demais conferências estejam validadas. A escolha não afasta inconsistência, duplicidade ou falta de base.
+- RESULTADOS, Web e Saneador mostram os dois resultados com as mesmas parcelas; o Saneador registra a opção
+  e os fundamentos. A aprovação ocorre na tramitação do Termo: a minuta não é instrumento formalizado e
+  nenhum documento afirma aprovação que ainda não existe.
+- Recomposição acima do valor formalizado (sinal oposto) não é aumento do contrato.
 - Datas de saldo não comprovadas ou pagamentos incompatíveis com a execução impedem a dedução.
 - `CONTROLE!G9` (instrumento) é obrigatório ao usar o último VTA: sem ele, o VTA fica indisponível.
 
 **Painel.** `RESULTADOS!G6` e o selo da Web consultam a classificação do VTA: sem VTA oficial, nunca
 mostram `VALIDADO`. `RESULTADOS_DETALHE!B3` continua como conclusão técnica que alimenta a classificação.
 
-**Retroativo por itens.** Com o último VTA formalizado, o consumo já está ao último preço formalizado:
-o retroativo mede só os ciclos em apuração (`base × (F − F/E)`, E = acumulado da apuração). Vale igual
-no Excel (`itens_Consumidos!AD`), no Python, na conferência XLS × Python e nos documentos.
+**Retroativo × impacto no VTA (decisão expressa, Prompt 04).** O retroativo reúne todos os reajustes devidos
+e ainda não pagos; o impacto de cada ciclo no VTA contém só a diferença de preço daquele ciclo. Exemplo: em
+um consumo de C4 pago a R$ 762,30 (preço de C2), com C3 (4%) e C4 (3%) em apuração, o retroativo é
+762,30 × (1,04 × 1,03 − 1) = R$ 54,28. O valor de R$ 23,78 (792,79 × 3%) é só a parcela de C4 e supõe pago o
+preço de C3; os R$ 30,49 restantes são o C3 devido sobre o mesmo consumo.
+
+**Retroativo por itens.** O consumo está ao último preço formalizado, nos dois modos de cálculo
+(`base × (F − F/E)`, E = acumulado da apuração). Com VU formalizado diferente em `itens_Remanesc!BQ`, a base
+é o consumo ao VU do instrumento. Vale igual no Excel (`itens_Consumidos!AD`, `MEMORIA_RESULTADOS!D11:D14`),
+no Python e nos documentos. Coletas anteriores à 12.25 seguem a regra com que foram geradas.
 
 **Arredondamento de preços (decisão de 26/12/2026).** Não há tolerância por unidade que libere o VTA.
 A diferença só é explicada por arredondamento quando demonstrada:
@@ -759,8 +771,30 @@ recomposição usa preços a centavos (regra homologada) e mostra, quando difere
 arredondamento: o instrumento antigo pode ter usado preços com mais casas. `itens_Remanesc!BQ` guarda o
 último preço formalizado com todas as casas digitadas; preços de ciclos anteriores a ele são reconstruídos.
 
-Memória: `MEMORIA_RESULTADOS!CM:CQ`. O Python refaz a conta em `_continuidade_1244.py` e precisa
-coincidir com o Excel. Testes: `tests/test_continuidade_1244.py`.
+**Regra Econômica nº 1 — equivalência (decisão expressa, Prompt 04).** Com bases suficientes, confiáveis e
+equivalentes, o VTA é o mesmo qualquer que seja a quantidade de histórico informada. Histórico adicional não
+muda o resultado, mas o erro que ele revelar é considerado. Histórico nunca é exigido só para conferir.
+Valem a mesma soma: histórico completo e último VTA + ciclos novos; C3 + C4 juntos e C3 seguido de C4.
+Por item: `Q3 (P3 − P2) + Q4 (P4 − P3) = (Q3 − Q4)(P3 − P2) + Q4 (P4 − P2)`.
+
+**Conferência cruzada.** Resultado principal: último VTA + impacto + movimentos. Conferência: execução
+registrada ao preço de cada ciclo + remanescente atualizado + movimentos. A conferência não lê o último VTA,
+o resultado principal nem execução ou saldo obtidos por diferença. Quantidade elegível e preços novos são
+comuns aos dois métodos: erro nesses dados não é revelado por ela.
+
+| Situação | Quando | Efeito |
+|---|---|---|
+| CONFERIDO | os dois métodos coincidem ao centavo, ou a diferença é demonstrada como arredondamento (em Itens, só com quantidades e remanescentes de todas as aberturas iguais ao consumo, item a item) | nenhum |
+| DIVERGÊNCIA IDENTIFICADA | bases completas e comparáveis com resultados diferentes | VTA preliminar; quadro amarelo com valores, causa provável e onde conferir |
+| CONFERÊNCIA INDISPONÍVEL | falta execução de ciclo anterior | não impede o VTA oficial e nunca aparece como CONFERIDO |
+| BASES NÃO COMPARÁVEIS | aditivo considerado em datas diferentes nos dois métodos | não impede; a diferença não é tratada como erro |
+
+São situações da conferência, não classificações do VTA. Diferença metodológica já demonstrada é histórica e
+sai da comparação, com ou sem a adequação. Coincidência de valor é indício, não confirmação da causa. O quadro
+fica em `RESULTADOS!B13:G13`; a Web e o Saneador trazem a explicação e o Termo não a recebe.
+
+Memória: `MEMORIA_RESULTADOS!CM:CS`. O Python refaz a conta em `_continuidade_1244.py` e
+`_conferencia_cruzada_1244.py` e precisa coincidir com o Excel. Testes: `tests/test_continuidade_1244.py`.
 
 **Cobertura do gate LibreOffice (12.43): 516 → 674 casos.** A RP-13 acrescentou dois testes em cada
 um dos 79 cenários: classificação do VTA e exigência de VTA oficial nos documentos (2 × 79 = 158).

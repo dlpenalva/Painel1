@@ -132,7 +132,7 @@ def _aditivo_ja_na_base() -> str:
 
 def formula_alerta_duplicidade() -> str:
     """MEMORIA_RESULTADOS!CH22: risco e valor que seria contado duas vezes (PD-5)."""
-    # 12.44: a redução autorizada sai da base; o risco é o impacto do reajuste, não a variação líquida.
+    # 12.44: a redução adotada sai da base; o risco é o impacto do reajuste, não a variação líquida.
     impacto = f"ABS(ROUND(N($AT$2)-{_G8}+N($CN$21)-{_G19},2))"
     moeda = lambda x: f'"R$ "&TEXT({x},"#.##0,00")'
     return (f'IF(CONTROLE!$G$17<>"{MODO}","",'
@@ -158,17 +158,6 @@ def formula_conferencia() -> str:
     pago = ('SUMIFS(financeiro!$C$2:$C$73,financeiro!$B$2:$B$73,"c"&$T$20,'
             'financeiro!$A$2:$A$73,">="&INDEX(parametros!$H$2:$H$6,$T$20+1),'
             'financeiro!$A$2:$A$73,"<="&CONTROLE!$B$3)')
-    pcs = ",".join(f'OR($T$20<={k},SUMIFS(itens_PC!$D$2:$D$5001,itens_PC!$C$2:$C$5001,"C{k}")>0)' for k in range(4))
-    itens = ",".join(f"OR($T$20<={k},SUM(itens_Consumidos!${c}$2:${c}$200)>0)" for k, c in _COL_CONSUMO.items() if k < 4)
-    abertura = ('ISNUMBER($W$48),$W$46=$T$20,'
-                'INDEX(parametros!$H$2:$H$6,$T$20+1)=INDEX(parametros!$I$2:$I$6,$T$20+1)')
-    completo = (f'IF($T$26<>0,FALSE,IF($B$4="Itens",AND(ISNUMBER($AT$3),{itens}),'
-                f'AND({abertura},IF($B$4="PCs",AND({pcs}),ISNUMBER($BT$3)))))')
-    # AT3 soma a execução do ciclo ao saldo da abertura quando a posição atual não é
-    # usada (caso desta modalidade). W48 é a posição na própria data do efeito; no
-    # Financeiro ela inclui a competência do mês de abertura, por isso W66 (só anteriores).
-    referencia = ('IF($B$4="Itens",$AT$3,IF($B$4="Financeiro",$W$66+$W$53+$W$54,$W$48)'
-                  '+ROUND(N(CONTROLE!$G$19),2))')
     # Sem consumo registrado no ciclo, a posição física informada tem de ser a elegível (RP-13).
     # A data de conferência dos PCs declara o zero, mas não explica a quantidade que falta.
     posicao, sem_pc, sem_valor = _partes_consumo_zero()
@@ -181,8 +170,9 @@ def formula_conferencia() -> str:
             f'IF({acima},"{DUPLICIDADE}",IF({_aditivo_ja_na_base()},"{ADITIVO}",'
             f'IF(AND($B$4<>"Itens",ROUND(IF($B$4="PCs",{pcs_ciclo},{pago})-{elegivel}-{acrescimo},2)>0),"{EXECUCAO}",'
             f'IF({diverge},"{SALDO}",'
-            f'IF({completo},IF(ABS({referencia}-$AT$2)>0.005,'
-            f'IF(ABS({referencia}-{_G8}-{_G19})<=0.005,"{DUPLICIDADE}","{HISTORICO}"),"{OK}"),"{OK}")))))),"{REVISAR}")))')
+            # 12.44: comparação com o histórico em CN46:CN51 (_conferencia_cruzada_1244).
+            f'IF(AND(ISNUMBER($CN$46),$CN$51<>"CONFERIDO"),IF(ABS($CN$46-{_G8}-{_G19})<=0.005,"{DUPLICIDADE}",'
+            f'IF($CN$51="DIVERGÊNCIA IDENTIFICADA","{HISTORICO}","{OK}")),"{OK}")))))),"{REVISAR}")))')
 
 
 def _num(v) -> Decimal | None:
@@ -409,12 +399,14 @@ def conferir_incremental(wb, *, n, valor, base, movimentos, parcelas, efeito, co
     elegivel = sum((_num(p["quantidade"]) * _num(p["vu_anterior"]) for p in parcelas), Decimal(0))
     limite = max(Decimal(0), Decimal(movimentos))
     # 12.44: ``ajuste`` só existe em Coletas com as conferências de continuidade.
-    continuidade, primeiro, na_base = None, n, elegivel
+    continuidade, cruzada, primeiro, na_base = None, None, n, elegivel
     if ajuste is not None:
         import _continuidade_1244 as ct
         primeiro = ct.primeiro_ciclo(wb, n)
         continuidade = ct.avaliar(wb, n=n, corte=corte, ajuste=ajuste,
                                   quantidades_n={p["item"]: p["quantidade"] for p in parcelas})
+        from _conferencia_cruzada_1244 import conferir
+        cruzada = conferir(wb, n=n, corte=corte, valor=valor, movimentos=movimentos, parcelas=parcelas, ajuste=ajuste)
         h = wb["historico_VU"]
         precos = {h.cell(r, 1).value: _num(h.cell(r, primeiro + 2).value) or Decimal(0) for r in range(2, 201)}
         na_base = sum((_num(p["quantidade"]) * precos.get(p["item"], Decimal(0)) for p in parcelas), Decimal(0))
@@ -445,18 +437,22 @@ def conferir_incremental(wb, *, n, valor, base, movimentos, parcelas, efeito, co
               and _ciclo_sem_valor(wb, n, corte) and not _posicao_e_elegivel(wb, parcelas, corte)):
             conclusao = SALDO
         else:
-            historico = _historico(wb, n, movimentos)
-            if historico is not None and abs(historico - Decimal(valor)) > TOLERANCIA:
-                ja_na_base = abs(historico - Decimal(base) - Decimal(movimentos)) <= TOLERANCIA
-                conclusao = DUPLICIDADE if ja_na_base else HISTORICO
+            historico = _num(cruzada["reconstrucao"]) if cruzada else _historico(wb, n, movimentos)
+            if historico is not None and (cruzada["estado"] != "CONFERIDO" if cruzada
+                                          else abs(historico - Decimal(valor)) > TOLERANCIA):
+                if abs(historico - Decimal(base) - Decimal(movimentos)) <= TOLERANCIA:
+                    conclusao = DUPLICIDADE
+                elif not cruzada or cruzada["estado"] == "DIVERGÊNCIA IDENTIFICADA":
+                    conclusao = HISTORICO
     zero = _consumo_zero(wb, n, parcelas, corte, saldo)
-    if gravado != conclusao or (m["CH8"].value is True) is not zero:
+    coincide = cruzada.pop("coincide") if cruzada else True
+    if gravado != conclusao or not coincide or (m["CH8"].value is True) is not zero:
         conclusao = REVISAR
     divergencia = MOTIVOS.get(conclusao)
     if continuidade and conclusao == OK and continuidade["situacao"] != OK:
         conclusao, divergencia = continuidade["situacao"], continuidade["motivo"]
     return {"homologada": conclusao == OK, "divergencia": divergencia,
-            **({"continuidade": continuidade} if continuidade else {}),
+            **({"continuidade": continuidade, "conferencia_cruzada": cruzada} if continuidade else {}),
             **({"saldo_itens": saldo} if saldo else {}),
             **({"ciclo_consumo_zero": f"C{n}"} if zero else {})}
 

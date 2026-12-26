@@ -84,7 +84,8 @@ def _retro_itens_homologado(leitura, memoria, ciclos) -> dict[str, float] | None
     except ImportError:
         return None
     por_ciclo = (leitura.get("parametros_v10") or {}).get("por_ciclo") or {}
-    integrado = (leitura.get("previa_vta_formalizado") or {}).get("modo_integrado")
+    from _continuidade_1244 import retroativo_ao_vu_formalizado
+    continuidade = leitura.get("continuidade_1244")
     saida: dict[str, float] = {}
     for c in ciclos:
         bloco = (c.get("retroativo") or {}).get("consumidos") or {}
@@ -93,7 +94,7 @@ def _retro_itens_homologado(leitura, memoria, ciclos) -> dict[str, float] | None
         nome = c.get("ciclo")
         fator = _num(c.get("fator_acumulado"))
         novo = _fator_novo_do_ciclo(nome, por_ciclo) if nome else None
-        if novo and integrado:
+        if novo and continuidade:
             # 12.44: base no último preço formalizado, como itens_Consumidos!AD.
             novo = _fator_da_apuracao(nome, por_ciclo) or novo
         base = _num(bloco.get("base_original"))
@@ -101,7 +102,8 @@ def _retro_itens_homologado(leitura, memoria, ciclos) -> dict[str, float] | None
             return None
         if not novo:
             continue  # ciclo fora da apuração: o XLS também deixa vazio
-        saida[nome] = round(base * (fator - fator / novo), 2)
+        comprovado = retroativo_ao_vu_formalizado(leitura, nome, novo) if continuidade else None
+        saida[nome] = round(base * (fator - fator / novo), 2) if comprovado is None else comprovado
     return saida or None
 
 

@@ -858,9 +858,10 @@ def _montar_memoria_por_ciclo(
     consumidos_falha_completude = (
         consumidos_falha_completude or ajustes_invalidos
     )
-    # 12.44: o consumo já está ao último preço formalizado; o retroativo é só dos
-    # ciclos em apuração. Sem reajuste anterior formalizado, nada muda.
-    for nome in _CICLOS_AJUSTE:
+    # 12.44: o consumo já está ao último preço formalizado; o retroativo reúne todos os
+    # ciclos em apuração. Coletas anteriores à 12.25 seguem a regra com que foram geradas.
+    from _continuidade_1244 import retroativo_ao_vu_formalizado
+    for nome in _CICLOS_AJUSTE if leitura.get("continuidade_1244") else ():
         bloco, fator = ciclos[nome]["retroativo"]["consumidos"], ciclos[nome]["fator_acumulado"]
         novo = _fator_da_apuracao(nome, por_ciclo)
         if (not bloco["evidencias"] or not fator or not novo or abs(fator / novo - 1) < 1e-9
@@ -870,6 +871,9 @@ def _montar_memoria_por_ciclo(
         bloco["retroativo"] = (round(base * (fator - fator / novo), 2)
                                if abs(atualizado - base * fator) <= .01 * bloco["evidencias"]
                                else round(atualizado - atualizado / novo, 2))
+        comprovado = retroativo_ao_vu_formalizado(leitura, nome, novo)
+        if comprovado is not None:
+            bloco["retroativo"] = comprovado
 
     fotos_escolhidas: dict[tuple[str, str], dict[str, Any]] = {}
     for foto in (leitura.get("execucao_saldo") or {}).get("fotografias_ciclo") or []:
@@ -1512,7 +1516,7 @@ def _aplicar_ajustes_execucao_consumidos(
     for nome in _CICLOS_AJUSTE:
         bloco = ciclos[nome]["retroativo"]["consumidos"]
         fator_novo = _fator_novo_do_ciclo(nome, por_ciclo_param)
-        if fator_novo and (leitura.get("previa_vta_formalizado") or {}).get("modo_integrado"):
+        if fator_novo and leitura.get("continuidade_1244"):
             # Vários ciclos em apuração sobre o último preço formalizado (itens_Consumidos!AD).
             fator_novo = _fator_da_apuracao(nome, por_ciclo_param) or fator_novo
         fator_acumulado = ciclos[nome].get("fator_acumulado")

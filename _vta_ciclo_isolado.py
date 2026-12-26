@@ -35,7 +35,7 @@ def apurar_vta_por_base_formalizada(*, anterior, data_base, data_efeito,
                                    escopo_confirmado, precos_confirmados,
                                    movimentos_confirmados, parcelas,
                                    movimentos_nao_incluidos, sem_movimentos_entre_datas=False,
-                                   ciclo_da_base_declarado=False, ajuste_autorizado=0):
+                                   ciclo_da_base_declarado=False, reducao_metodologica=0):
     """Composição incremental por parcelas elegíveis, sem duplicar retroativo.
 
     Cada parcela contém item, quantidade, vu_anterior e vu_novo na data
@@ -45,7 +45,7 @@ def apurar_vta_por_base_formalizada(*, anterior, data_base, data_efeito,
     Não inferir quantidades em uma data diferente da evidência disponível.
     O mesmo item pode ter uma parcela por ciclo em apuração (``ciclo``), nunca duas.
     ``data_efeito`` é a do primeiro ciclo em apuração. Base assinada depois dela só é aceita
-    com o último ciclo incorporado declarado. ``ajuste_autorizado`` sai da base uma única
+    com o último ciclo incorporado declarado. ``reducao_metodologica`` sai da base uma única
     vez e não recebe reajuste.
     """
     datas = (data_base, data_efeito, data_quantidades, data_corte)
@@ -83,7 +83,7 @@ def apurar_vta_por_base_formalizada(*, anterior, data_base, data_efeito,
             memoria.append({"item": item, **({"ciclo": p["ciclo"]} if p.get("ciclo") else {}), "valor_anterior": antes,
                             "valor_novo": depois, "impacto": depois-antes})
         impacto = sum((p["impacto"] for p in memoria), Decimal(0))
-        ajuste = _moeda(ajuste_autorizado)
+        ajuste = _moeda(reducao_metodologica)
         if ajuste < 0:
             return _indisponivel("A redução metodológica não pode aumentar o valor contratual.")
         total = _moeda(base - ajuste + impacto + movimentos)

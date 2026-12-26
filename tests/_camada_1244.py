@@ -3,31 +3,17 @@ acrescentou às fórmulas homologadas de RESULTADOS. A fórmula anterior segue i
 from __future__ import annotations
 
 _M = "MEMORIA_RESULTADOS!"
-_OK = _M + '$CN$20="AUTORIZADO"'
 _DET = "RESULTADOS_DETALHE!$B$"
-_IMPACTO = '"(+) Impacto exclusivo do reajuste em apuração"'
-_SO_IMPACTO = '"Somente os reajustes desta apuração. Não incide sobre a diferença metodológica."'
-_MOVIMENTOS, _G19 = '"(+/-) Alterações contratuais não incorporadas"', '"Valor líquido informado em CONTROLE G19."'
+# Resultados A e B lado a lado, com as mesmas parcelas.
 QUADRO_1244 = {
-    "B17": '"VTA formalizado pela metodologia anterior"',
-    "C17": _M + "$CN$35",
-    "D17": '"Instrumento: "&CONTROLE!$G$9&"."',
-    "B18": f'IF({_OK},"(-) Redução decorrente da adequação metodológica",{_IMPACTO})',
-    "C18": f"IF({_OK},{_M}$CN$36,{_DET}84)",
-    "D18": f'IF({_OK},"Autorizada em: "&CONTROLE!$B$19&". Deduzida uma única vez.",{_SO_IMPACTO})',
-    "B19": f'IF({_OK},"(=) VTA recomposto pela metodologia atual",{_MOVIMENTOS})',
-    "C19": f"IF({_OK},{_M}$CN$37,{_DET}85)",
-    "D19": f'IF({_OK},"Reajustes anteriores recompostos, em base comparável.",{_G19})',
-    "B20": f'IF({_OK},{_IMPACTO},"(=) VTA preliminar, antes da adequação metodológica")',
-    "C20": f"IF({_OK},{_DET}84,VTA_FINAL)",
-    "D20": f'IF({_OK},{_SO_IMPACTO},"Resultado atual, sem a redução proposta.")',
-    "B21": f'IF({_OK},{_MOVIMENTOS},"(-) Redução proposta por diferença metodológica")',
-    "C21": f"IF({_OK},{_DET}85,{_M}$CN$36)",
-    "D21": f"IF({_OK},{_G19},{_M}$CN$44)",
-    "B22": f'IF({_OK},IF({_M}$CH$5="OFICIAL","(=) VTA Oficial","(=) VTA preliminar, não validado"),'
-           '"(=) VTA projetado após adequação metodológica (preliminar)")',
-    "C22": _M + "$CN$42",
-    "D22": _M + "$CN$38",
+    "B16": '"Parcela"', "C16": _M + "$CN$38", "D16": _M + "$CN$44",
+    "B17": '"Último VTA formalizado"', "C17": _M + "$CN$35", "D17": _M + "$CN$35",
+    "B18": '"(-) Diferença metodológica demonstrada"', "C18": '"Não deduzida"', "D18": _M + "$CN$36",
+    "B19": '"(=) VTA anterior (em B, recomposto)"', "C19": _M + "$CN$35", "D19": _M + "$CN$37",
+    "B20": '"(+) Impacto exclusivo do reajuste em apuração"', "C20": _DET + "84", "D20": _DET + "84",
+    "B21": '"(+/-) Alterações contratuais não incorporadas"', "C21": _DET + "85", "D21": _DET + "85",
+    "B22": f'IF({_M}$CH$5="OFICIAL","(=) VTA projetado: oficial o da metodologia adotada","(=) VTA projetado (preliminar)")',
+    "C22": _M + "$CN$45", "D22": _M + "$CN$42",
 }
 # Painel: sem VTA oficial, "VALIDADO" nunca é exibido (G6 consulta a classificação CH5).
 _G6 = (f'=IF(AND(LEFT(STATUS_RESULTADOS,8)="VALIDADO",{_M}$CH$5<>"OFICIAL"),'
