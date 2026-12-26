@@ -719,14 +719,18 @@ comparados ao centavo. Pendência em qualquer dos lados impede o valor. A repeti
    índice próprio e sem marcar "Sim". Exemplo: R$ 100,00, C1 de 10% em apuração, C2 precluso, 70 un. pagas a
    R$ 100,00 em C2: R$ 700,00, devidos por C1. Se C1 já foi formalizado e pago a R$ 110,00, zero. Com outro
    percentual, falta saber se o ciclo foi formalizado e sobre qual preço; sem percentual, falta o percentual.
-   Consumo não informado também é pendência, e não zero.
+   Consumo não informado também é pendência, e não zero. O percentual 0 só é aceito com a indicação PRECLUSO em
+   `parametros!G`, datas contínuas e fatores coerentes desde o primeiro reajuste em apuração; ciclo marcado "Sim" e
+   descrito como formalizado é indício de duplicidade.
 3. *Ciclos conjuntos.* O consumo anterior ao efeito do segundo ciclo recebe o reajuste do primeiro.
-4. *Casas do preço.* Só quando a diferença, item a item e sem compensação, chega a um centavo aparecem dois
+4. *Casas do preço.* Comparam-se o valor sem arredondar, a duas casas e cortado em duas casas. Só quando a
+   diferença, item a item e sem compensação, chega a um centavo, ou muda o centavo devido por item ou por parcela
+   (antes e depois do efeito), ou muda o saldo que compõe o VTA mesmo sem retroativo, aparecem dois
    campos: `CONTROLE!B20` (arredondar ou cortar em 2, 3 ou 4 casas, ou sem arredondar) e `G20` (cláusula ou
    documento). A regra sem documento não vale. O preço de cada ciclo é calculado direto do preço formalizado,
-   como em `historico_VU`. O preço comprovado em BQ não é arredondado de novo.
-5. *Limite conhecido.* O VTA usa preços a duas casas. Se a regra comprovada for outra e alterar o retroativo, o
-   VTA fica preliminar e a formalização, bloqueada, até ser apurado pela mesma regra.
+   como em `historico_VU`. O preço original e o comprovado em BQ não são arredondados de novo.
+5. *Limite conhecido.* O VTA usa preços a duas casas. No método Itens, sem regra comprovada e com efeito no VTA, a
+   formalização fica bloqueada; se a regra comprovada for outra e alterar o retroativo ou o VTA, o VTA fica preliminar e a formalização, bloqueada, até ser apurado pela mesma regra.
 6. *Situações separadas.* A pendência do retroativo não muda a classificação do VTA (`CH5`), mas o painel
    (`RESULTADOS!G6` e Web) mostra PENDENTE DE CONFIRMAÇÃO, `RESULTADOS!C13` diz o que falta e Termo, minuta e
    DOU ficam bloqueados. O Saneador segue disponível para análise, com a ressalva ou com o valor validado.

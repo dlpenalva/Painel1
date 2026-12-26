@@ -41,6 +41,7 @@ def _leitura(percentuais, consumo, *, em_apuracao, vu=100.0, antes=None, efeitos
         por_ciclo[c] = dict(percentual_reajuste=0 if n == 0 else pct,
                             fator_acumulado=float(fator) if n == 0 or pct is not None else None,
                             computar_nesta_apuracao="Sim" if c in em_apuracao else "Nao", data_inicio=inicio,
+                            situacao="❌ PRECLUSO" if n and pct == 0 and c not in em_apuracao else "TEMPESTIVO",
                             inicio_efeito_financeiro=(efeitos or {}).get(c, inicio if n else None))
         if n and pct is not None:
             vus[f"VU_{c}"] = round(float(Decimal(str(vu)) * fator), 2)
@@ -460,6 +461,63 @@ def test_nao_nao_significa_precluso():
         assert a["valor"] is None and trecho in a["mensagem"]
     a = _avaliacao(_leitura(**{**PRECLUSO, "consumo": {"C0": 100, "C1": 0, "C3": 0}}))
     assert a["valor"] is None and "C2: o consumo do ciclo não foi informado" in a["mensagem"]
+
+
+def _precluso(qtd=70, qtd_c3=0, c1=None, c3=None, **c2):
+    leitura = _leitura(**{**PRECLUSO, "consumo": {"C0": 0, "C1": 0, "C2": qtd, "C3": qtd_c3}})
+    def mudar(d):
+        for ciclo, dados in (("C1", c1), ("C2", c2), ("C3", c3)):
+            d["parametros_v10"]["por_ciclo"][ciclo].update(dados or {})
+    return _com(leitura, mudar)
+
+
+@pytest.mark.parametrize("dados, trecho", [
+    ({"situacao": ""}, "PRECLUSO em parametros!G"), ({"situacao": "NÃO PRECLUSO"}, "PRECLUSO em parametros!G"),
+    ({"c1": {"situacao": "FORMALIZADO"}}, "duas vezes"), ({"fator_acumulado_bruto": 1.15}, "sequência"),
+    ({"data_inicio": None}, "sequência"), ({"data_inicio": "2023-01-01"}, "sequência"),
+    ({"data_inicio": "2027-01-01"}, "sequência"), ({"c1": {"data_fim": "2024-09-30"}}, "sequência"),
+    ({"c1": {"inicio_efeito_financeiro": "2025-03-01"}}, "separam o consumo"),
+    # Sem consumo próprio, o ciclo incerto ainda está dentro do preço de C3.
+    ({"qtd": 0, "qtd_c3": 10, "situacao": ""}, "PRECLUSO em parametros!G")])
+def test_intervalo_precluso_sem_prova_fica_pendente(dados, trecho):
+    a = _precluso(**dados)
+    assert a["valor"] is None and trecho in a["mensagem"], a["mensagem"]
+
+
+def test_intervalo_precluso_comprovado():
+    assert _precluso()["valor"] == 700 and _precluso(c1={"data_fim": "2024-12-31"})["valor"] == 700
+    assert _precluso(qtd=0, qtd_c3=10)["valor"] == 210 and _precluso(qtd=0)["situacao"] == ri.ZERO
+    # Resíduo binário do produto dos fatores não é divergência.
+    assert _precluso(c3={"fator_acumulado": 1.1 * 1.1, "fator_acumulado_bruto": 1.21})["valor"] == 700
+
+
+def test_desvio_menor_que_um_centavo_que_muda_o_centavo_devido():
+    a = _avaliacao(_leitura(**{**BAIXO, "consumo": {"C1": .26}}))  # 0,00481 ou 0,0052
+    assert a["valor"] is None and "Diferença de até R$ 0,01" in a["mensagem"]
+    # Itens em lados opostos do meio centavo não se compensam.
+    def incluir(d):
+        novo = deepcopy(d["itens_consumidos_v10"]["itens"][0])
+        novo.update(item="I2", vu_original=.43)
+        novo["consumos"]["C1"]["qtd"] = .24
+        d["itens_consumidos_v10"]["itens"].append(novo)
+    assert _com(_leitura(**{**BAIXO, "consumo": {"C1": .26}}), incluir)["valor"] is None
+    # A parcela anterior ao efeito é liquidada à parte.
+    a = _avaliacao(_leitura({"C1": .05, "C2": .05}, {"C1": 0, "C2": .31}, em_apuracao={"C1", "C2"}, antes={"C2": .26},
+                            efeitos={"C2": "2025-04-01"}, vu=.37))
+    assert a["valor"] is None and "Diferença de até R$ 0,01" in a["mensagem"]
+
+
+def test_casas_do_preco_que_mudam_so_o_vta_impedem_a_formalizacao():
+    zero = _avaliacao(_leitura({"C1": .1}, {"C0": 50, "C1": 0}, em_apuracao={"C1"}))
+    assert zero["situacao"] == ri.ZERO
+    a = ri.conferir_com_planilha(zero, {"vta_sem_regra": True, "pendencias": {}})
+    assert a["situacao"] == ri.ZERO and "CONTROLE!B20" in ri.pendencia_para_formalizar({"retroativo_itens": a, **METODO})
+    assert ri.pendencia_para_formalizar({"retroativo_itens": zero, **METODO}) is None
+    a = ri.conferir_com_planilha(zero, {"vta_com_outra_regra": True, "regra": "Cortar em 2 casas"})
+    assert a["vta_com_outra_regra"] and a["regra"] == "Cortar em 2 casas"
+
+
+METODO = {"resultado_consolidado": {"metodo": {"codigo": "consumidos"}}}
 
 
 def _com_regra(regra, documento="Cláusula 8.3 (sintética)", bq=None, **k):

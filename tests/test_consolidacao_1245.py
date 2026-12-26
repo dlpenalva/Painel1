@@ -16,6 +16,7 @@ from test_continuidade_1244 import _calcular, _dados, eq, nativo, IN, O, PR
 
 E2, E3, E4 = ({("parametros", c): 0} for c in ("E3", "E4", "E5"))
 C1, C2, C3 = ("parametros", "A3"), ("parametros", "A4"), ("parametros", "A5")
+G4 = ("parametros", "G4")
 B20, G20, BQ = ("CONTROLE", "B20"), ("CONTROLE", "G20"), ("itens_Remanesc", "BQ2")
 DOC = {G20: "Cláusula 8.3 (sintética)"}
 
@@ -28,7 +29,7 @@ def caso(g8, abertas, consumo, **alt):
     fim = abertas[3] - (consumo.get(3) or 0)
     d.update({("CICLO_EM_EXECUCAO", "C13"): fim})
     # Campos que algum cenário altera: nenhum herda o anterior.
-    d.update({B20: None, G20: None, BQ: None, C1: "Nao", ("itens_Consumidos", "AR2"): None,
+    d.update({B20: None, G20: None, BQ: None, C1: "Nao", G4: "❌ PRECLUSO", ("itens_Consumidos", "AR2"): None,
               ("itens_Consumidos", "AS2"): None, ("itens_Remanesc", "BJ2"): None})
     d.update({("CONTROLE", k): v for k, v in alt.items()})
     return n, g8, d
@@ -49,10 +50,16 @@ FORMALIZADO = com(caso(108000, {3: 730}, {2: 70, 3: 30}, G15="C2"), E3)
 # C2 e C3 em apuração, com efeito de C3 em abril; 40 das 100 un. de C3 antes dele.
 # C2: 150 x 11 = 1.650. C3: 60 x 23,10 + 40 x 11 (só o reajuste de C2) = 1.826. Total 3.476.
 CONJUNTO = com(caso(108000, {2: 650, 3: 500}, {2: 150, 3: 100}, G15="C1"),
-               {C2: "Sim", ("parametros", "H5"): D(2026, 4, 1), ("itens_Consumidos", "AS2"): 40, ("itens_Remanesc", "BJ2"): 460})
+               {C2: "Sim", G4: "TEMPESTIVO", ("parametros", "H5"): D(2026, 4, 1), ("itens_Consumidos", "AS2"): 40, ("itens_Remanesc", "BJ2"): 460})
 # Só C3, 10%, 1.000 un. a R$ 10,06 -> 11,066: exato 1.006; a duas casas 1.010; corte em duas casas 1.000.
 _VU = {("itens_Remanesc", "C2"): 10.06, ("itens_Consumidos", "C2"): 10.06, ("itens_Remanesc", "B2"): 5000,
        ("itens_Consumidos", "B2"): 5000}
+# Nenhum consumo em C3, saldo de 4.000 un.: retroativo zero, mas o VTA muda (4.000 x 1,01 ou 1,006).
+SO_SALDO = lambda: com(PRECISAO, {("itens_Consumidos", "K2"): 0, ("CICLO_EM_EXECUCAO", "C13"): 4000})
+# 0,26 un. a R$ 0,37 e 5%: 0,00481 pelo fator (R$ 0,00) ou 0,0052 pelo preço de R$ 0,39 (R$ 0,01).
+CENTAVO = lambda: com(PRECISAO, {("itens_Remanesc", "C2"): .37, ("itens_Consumidos", "C2"): .37, ("CONTROLE", "G8"): .0962,
+                                 ("parametros", "E5"): .05, ("itens_Remanesc", "I2"): .26, ("itens_Consumidos", "K2"): .26,
+                                 ("CICLO_EM_EXECUCAO", "C13"): 0})
 PRECISAO = com(caso(50300, {3: 4000}, {3: 1000}, G15="C2"), E2, E3, _VU)
 # nome: (cenário, rótulo do VTA, códigos de pendência, retroativo, pede a regra)
 CASOS = {
@@ -62,6 +69,11 @@ CASOS = {
     "fora_da_apuracao_com_percentual": (com(PRECLUSO, {("parametros", "E4"): .05}), None, {2: "POSTERIOR", 3: "PRECO"}, None, False),
     "conjunto_efeitos_diferentes": (CONJUNTO, None, {}, 3476, False),
     "conjunto_sem_consumo_anterior": (com(CONJUNTO, {("itens_Consumidos", "AS2"): None}), None, {3: "ANTES"}, None, False),
+    "nao_sem_indicacao_de_preclusao": (com(PRECLUSO, {G4: "TEMPESTIVO"}), None, {2: "NEUTRO"}, None, False),
+    "so_saldo_sem_regra": (SO_SALDO(), O, {}, 0, True),
+    "so_saldo_duas_casas": (com(SO_SALDO(), {B20: "Arredondar em 2 casas"}, DOC), O, {}, 0, True),
+    "so_saldo_corte": (com(SO_SALDO(), {B20: "Cortar em 2 casas"}, DOC), PR, {}, 0, True),
+    "um_centavo": (CENTAVO(), None, {3: "PRECISAO"}, None, True),
     "precisao_sem_regra": (PRECISAO, O, {3: "PRECISAO"}, None, True),
     "precisao_sem_documento": (com(PRECISAO, {B20: "Arredondar em 2 casas"}), O, {3: "DOCUMENTO"}, None, True),
     "precisao_duas_casas": (com(PRECISAO, {B20: "Arredondar em 2 casas"}, DOC), O, {}, 1010, True),
@@ -77,6 +89,9 @@ CASOS = {
     # Preço comprovado de C2 a 122,00: C3 = 134,20; 100 x 12,20.
     "preco_comprovado": (com(caso(115800, {3: 500}, {3: 100}, G15="C2"), {BQ: 122}), O, {}, 1220, False),
 }
+
+
+SEM_REGRA_NO_VTA = ("precisao_sem_regra", "precisao_sem_documento", "so_saldo_sem_regra")
 
 
 def dados_da_coleta(efeito_em_abril):
@@ -99,8 +114,13 @@ def conferir(nome, arquivo):
     a, sit = r["retroativo_itens"], situacao_vta(r)
     xls = m["D15"].value if m["D15"].value not in ("", None) else None
     lidos = {j: m[f"{x}312"].value for j, x in enumerate("BCDE", 1) if m[f"{x}312"].value}
-    doc = Document(io.BytesIO(gerar_despacho_saneador(r)))
-    saneador = " | ".join(l.cells[1].text for t in doc.tables for l in t.rows if "etroativo" in l.cells[0].text)
+    try:
+        doc = Document(io.BytesIO(gerar_despacho_saneador(r)))
+        saneador = " | ".join(l.cells[1].text for t in doc.tables for l in t.rows if "etroativo" in l.cells[0].text)
+    except ValueError as recusa:
+        # Limite conhecido: a partir do último VTA, sem VTA calculável, o gerador ainda recusa o Saneador.
+        assert s["B8"].value.startswith("VTA INDISPONÍVEL") and valor is None, str(recusa)
+        saneador = "pendente de confirmação"
     try:
         gerar_termo_apostila(r)
         termo = True
@@ -111,7 +131,8 @@ def conferir(nome, arquivo):
           and (rotulo is None or rotulo == s["B8"].value) and s["B8"].value == rotulo_situacao_vta(r)
           and d["H14"].value == ("VALIDADO" if valor is not None else d["H14"].value) and (valor is not None or d["H14"].value != "VALIDADO")
           and ((reais in saneador) if reais else "pendente de confirmação" in saneador)
-          and termo == (valor is not None and s["B8"].value == O) == sit["formaliza"]
+          and termo == (valor is not None and s["B8"].value == O and m["B326"].value is not True) == sit["formaliza"]
+          and m["B326"].value is (nome in SEM_REGRA_NO_VTA)
           and (valor is not None or "etroativo pendente" in s["C13"].value))
     return None if ok else (
         nome, lidos, xls, a["situacao"], a["valor"], a["mensagem"][:260], s["B8"].value, rotulo_situacao_vta(r),
@@ -164,3 +185,39 @@ def test_outros_metodos_mantem_a_formula_anterior(coleta):
     m = coleta["MEMORIA_RESULTADOS"]
     for j, c in enumerate("BCDE", 11):
         assert m[f"D{j}"].value.startswith(f'=IF($B$4="Itens",{c}$314,IF(')
+
+
+def _acao_do_saneador():
+    """Executa só o card do Saneador, com as funções reais da página."""
+    import ast
+    import streamlit as st
+    from pathlib import Path
+    from _templates_documentos import gerar_despacho_saneador
+    fonte = Path(st.session_state["pagina"]).read_text(encoding="utf-8")
+    alvos = ("_render_pendencia_documento", "_render_acao_documento_upload")
+    espaco = {"st": st, "gerar_despacho_saneador": gerar_despacho_saneador}
+    for no in ast.parse(fonte).body:
+        if isinstance(no, ast.FunctionDef) and no.name in alvos:
+            exec(ast.unparse(no), espaco)
+    espaco[alvos[1]]("despacho_saneador", {"habilitado": True, "rotulo": "Disponível"}, st.session_state["resultado"])
+
+
+def test_saneador_na_web_entrega_o_arquivo_ou_diz_por_que_recusou():
+    from pathlib import Path
+    from streamlit.testing.v1 import AppTest
+    from _objeto_processo_reajuste import CHAVE_OBJETO_PROCESSO
+    from test_retroativo_itens_1244 import _leitura
+    leitura = _leitura({"C1": .1}, {"C0": 50, "C1": 100}, em_apuracao={"C1"})
+    pagina = str(Path(__file__).resolve().parents[1] / "pages" / "03_Valor_Global.py")
+
+    def card(resultado):
+        at = AppTest.from_function(_acao_do_saneador, default_timeout=60)
+        at.session_state["pagina"], at.session_state["resultado"] = pagina, resultado
+        at.run()
+        assert not at.exception
+        return [e.proto.label for e in at.get("download_button")], [b.label for b in at.button], [c.value for c in at.caption]
+    baixar, botoes, _ = card(leitura)
+    assert baixar == ["Baixar DOCX"] and not botoes
+    leitura[CHAVE_OBJETO_PROCESSO].setdefault("dados_operacionais", {})["saldo_temporal_comum"] = {"ativo": True}
+    baixar, botoes, avisos = card(leitura)
+    assert not baixar and botoes == ["Indisponível nesta Coleta"] and "aguardam homologação" in avisos[0]

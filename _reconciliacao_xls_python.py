@@ -171,7 +171,8 @@ def reconciliar_xls_python(leitura: dict[str, Any]) -> dict[str, Any]:
     # do cache; com ajuste de execução (glosa) aplicado, mantém-se a
     # comparação anterior (fail-closed).
     itens_homologado = _retro_itens_homologado(leitura, memoria, ciclos)
-    if retro_itens_py is not None and itens_homologado is not None:
+    # A pendência da avaliação não impede repetir a fórmula antiga: é ela que explica o cache de Coletas anteriores.
+    if _evid("consumidos") and itens_homologado is not None:
         # Ciclo pendente (None): sem total nos dois lados, e não um total parcial.
         retro_itens_py = (None if None in itens_homologado.values() else round(sum(itens_homologado.values()), 2))
 

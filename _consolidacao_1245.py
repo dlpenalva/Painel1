@@ -24,12 +24,17 @@ _M, _C, _P, _IC, _H = "MEMORIA_RESULTADOS!", "CONTROLE!", "parametros!", "itens_
 CICLOS = {1: "B", 2: "C", 3: "D", 4: "E"}
 CONSUMO = {0: "E", 1: "G", 2: "I", 3: "K", 4: "M"}
 L_SIM, L_A, L_ANT, L_MODO, L_CONS, L_EXATO, L_DUAS, L_DIF, L_REGRA, L_PRECO, L_COD, L_TXT, L_VALOR, L_CAMPO = range(302, 316)
-L_CORTE = 316
+L_CORTE, L_CENT = 316, 317
+# Casas do preço no VTA: podem mudar o saldo mesmo sem consumo e sem retroativo.
+VTA_MUDA, L_VTA, VTA_SEM_REGRA = "$B$324", 325, "$B$326"
 PEND, MODO_REGRA, CASAS, CAMPO, OUTRA_REGRA, MENSAGEM = (f"$B${r}" for r in range(318, 324))
 PENDENTE = "PENDENTE DE CONFIRMAÇÃO"
 
 # "#" vira a coluna do consumo anterior ao efeito.
 TEXTOS = {
+    "NEUTRO": "ciclo marcado Não e com percentual 0, posterior a reajuste em apuração e sem indicação de PRECLUSO em parametros, coluna G. Confirme se é precluso; se não for, informe o percentual e o preço vigente.",
+    "DUPLICIDADE": "há reajuste anterior marcado Sim cuja situação, em parametros, coluna G, diz que já foi formalizado. Confirme, para não contar o mesmo reajuste duas vezes.",
+    "SEQUENCIA": "as datas ou os fatores dos ciclos em parametros não formam sequência contínua. Confira início, fim, percentual e fator de cada ciclo.",
     "SITUACAO": "ciclo posterior a reajuste em apuração e sem percentual. Informe o percentual em parametros (0 quando precluso ou sem reajuste).",
     "POSTERIOR": "ciclo fora da apuração, com percentual e posterior a reajuste ainda em apuração. Informe se já foi formalizado e sobre qual preço; se precluso, use 0; se também está em análise, marque Sim.",
     "FATOR": "falta o percentual ou o fator do ciclo.",
@@ -100,24 +105,40 @@ def _instalar_ciclo(m, j: int) -> None:
     m[cel(L_MODO)] = (f"=IF(N({pct})=0,0,IF(AND(ISNUMBER({corte}),N({ef})>N({corte})),3,"
                       f"IF(AND(ISNUMBER({ini}),N({ef})>N({ini})),2,0)))")
     m[cel(L_CONS)] = f"=SUM({q})"
-    m[cel(L_EXATO)] = (f'=IFERROR(ROUND(SUMPRODUCT(({q}-{antes})*{exato})*({a}-1),2)'
-                       f'+ROUND(SUMPRODUCT({antes}*{exato})*({ant}-1),2),"")')
+    cents = lambda x: f"ROUND(ROUND({x},10),2)"
+    m[cel(L_EXATO)] = (f'=IFERROR({cents(f"SUMPRODUCT(({q}-{antes})*{exato})*({a}-1)")}'
+                       f'+{cents(f"SUMPRODUCT({antes}*{exato})*({ant}-1)")},"")')
     parcela = lambda atual, anterior, base: f"({q}-{antes})*({atual}-{base})+{antes}*({anterior}-{base})"
-    m[cel(L_DUAS)] = f'=IFERROR(ROUND(SUMPRODUCT({parcela(hist(j), hist(j - 1), base_hist)}),2),"")'
+    # Antes e depois do efeito são liquidados em parcelas separadas, em centavos.
+    liquido = lambda atual, anterior, base: (
+        f'=IFERROR({cents(f"SUMPRODUCT(({q}-{antes})*({atual}-{base}))")}'
+        f'+{cents(f"SUMPRODUCT({antes}*({anterior}-{base}))")},"")')
+    m[cel(L_DUAS)] = liquido(hist(j), hist(j - 1), base_hist)
     # Por item e em valor absoluto: desvios opostos não se compensam. O corte é o critério que mais se afasta.
     coluna = lambda x: f"${x}${TOPO + 2}:${x}${TOPO + 200}"
     cortado, base_corte = (lambda k: coluna("PQRST"[k])), coluna("P")
     desvio = lambda atual, anterior, base: (
         f"SUMPRODUCT(ABS(({q}-{antes})*({atual}-{exato}*{a})+{antes}*({anterior}-{exato}*{ant})-{q}*({base}-{exato})))")
-    m[cel(L_DIF)] = (f"=IF({fora},0,IFERROR(ROUND(MAX({desvio(hist(j), hist(j - 1), base_hist)},"
+    # Desvio menor que um centavo que ainda muda o centavo do item ou do ciclo também conta.
+    por_item = cents(f"({q}-{antes})*{exato}*({a}-1)+{antes}*{exato}*({ant}-1)")
+    difere = lambda *p: f"SUMPRODUCT(--(ABS({por_item}-{cents(parcela(*p))})>0.001))"
+    m[cel(L_CENT)] = (f"=IF({fora},0,IFERROR((ABS({cel(L_EXATO)}-{cel(L_DUAS)})>0.001)+(ABS({cel(L_EXATO)}-{cel(L_CORTE)})>0.001)"
+                      f"+{difere(hist(j), hist(j - 1), base_hist)}+{difere(cortado(j), cortado(j - 1), base_corte)},1))")
+    m[cel(L_DIF)] = (f"=IF({fora},0,IFERROR(ROUND(MAX(IF({cel(L_CENT)}>0,0.01,0),{desvio(hist(j), hist(j - 1), base_hist)},"
                      f"{desvio(cortado(j), cortado(j - 1), base_corte)}),6),1))")
-    m[cel(L_CORTE)] = f'=IFERROR(ROUND(SUMPRODUCT({parcela(cortado(j), cortado(j - 1), base_corte)}),2),"")'
+    m[cel(L_CORTE)] = liquido(cortado(j), cortado(j - 1), base_corte)
+    saldo = f'SUMIFS({_faixa("posicao_contratual", "KOSW"[j - 1])},{_faixa("posicao_contratual", "A")},{itens})'
+    # Só o efeito das casas: preço fora da cadeia é outra divergência, tratada à parte.
+    casas = lambda x, y: f"(ROUND(ABS({x}-{y}),8)<0.01)*({x}-{y})"
+    no_saldo = lambda atual, base: f"SUMPRODUCT(ABS({saldo}*({casas(atual, f'{exato}*{a}')}-{casas(base, exato)})))"
+    m[f"{c}{L_VTA}"] = (f'=IF(OR($B$4<>"Itens",N($T$20)-($BI$13=TRUE)<>{j},{a}=1),0,IFERROR(ROUND(MAX('
+                        f"{no_saldo(hist(j), base_hist)},{no_saldo(cortado(j), base_corte)}),6),1))")
     # historico_VU aceita digitação: preço diferente do calculado não é prova e não entra no valor.
     alterado = lambda x, y: f"(ABS({x}-ROUND(ROUND({y},10),2))>0.000001)"
     digitado = (f"SUMPRODUCT(({q}>0)*({alterado(hist(j), f'{exato}*{a}')}"
                 f"+({coluna('M')}=0)*($CN$2>1)*{alterado(base_hist, exato)}"
                 f"+({ant}<>1)*({antes}>0)*{alterado(hist(j - 1), f'{exato}*{ant}')}))")
-    m[cel(L_REGRA)] = f'=IFERROR(ROUND(SUMPRODUCT({parcela(regra(j), regra(j - 1), base_regra)}),2),"")'
+    m[cel(L_REGRA)] = liquido(regra(j), regra(j - 1), base_regra)
     fora_da_cadeia = lambda x, y: f"(ROUND(ABS({x}-{y}),8)>=0.01)"
     m[cel(L_PRECO)] = (
         f'=IF({fora},0,IFERROR(SUMPRODUCT(({q}>0)*({fora_da_cadeia(hist(j), f"{exato}*{a}")}'
@@ -128,15 +149,27 @@ def _instalar_ciclo(m, j: int) -> None:
     sem_data = ",".join([f"AND({com_efeito(k)},NOT(ISNUMBER({_P}$H${k + 2})))" for k in anteriores] + [
         f"AND({ant}<>1,NOT(ISNUMBER({ini})))"])
     depois = ",".join(f"AND({com_efeito(k)},N({_P}$H${k + 2})>N({ini}))" for k in anteriores)
+    posterior = f"({'+'.join(f'SUM({_faixa(_IC, CONSUMO[k])})' for k in range(j + 1, 5)) or 0})>0"
+    sit = f"{_P}$G${p}"
+    precluso = f'AND(ISNUMBER(SEARCH("PRECLUSO",{sit})),NOT(ISNUMBER(SEARCH("N?O PRECLUSO",{sit}))))'
+    repetido = ",".join(f'AND({com_efeito(k)},ISNUMBER(SEARCH("FORMALIZADO",{_P}$G${k + 2})))' for k in anteriores)
+    dias = lambda k: (f"IF(ISNUMBER({_P}$D${k + 1}),{_P}$C${k + 2}-{_P}$D${k + 1}=1,"
+                      f"ABS({_P}$C${k + 2}-{_P}$C${k + 1}-365.5)<1)")
+    continuo = ",".join(
+        f"OR({CICLOS[k]}${L_ANT}=1,IFERROR(AND(N({_P}$C${k + 2})>0,N({_P}$C${k + 1})>0,{dias(k)},"
+        f"ABS({_P}$F${k + 2}-{_P}$F${k + 1}*(1+{_P}$E${k + 2}))<0.000000001),FALSE))" for k in range(1, j + 1))
     vazios = f'COUNTIFS({itens},"<>",{q},"")'
     nada_vigora = f"AND({modo}=3,{ant}=1)"
     testes = [
         ('$B$4<>"Itens"', '""'),
         (f"AND({a}=1,OR(NOT({sim}),ISNUMBER({pct})))", '""'),
-        (f"AND(NOT({sim}),{cons}=0,OR({j}>N($T$20),AND(COUNT({q})>0,{vazios}=0,N({pct})=0)))", '""'),
+        (f"AND(NOT({sim}),{cons}=0,OR({j}>N($T$20),AND(COUNT({q})>0,{vazios}=0,ISNUMBER({pct}),N({pct})=0,NOT({posterior}))))", '""'),
         (f"AND({cons}>0,{j}>N($T$20))", '"APOS_VIGENTE"'),
         (f"AND(NOT({sim}),NOT(ISNUMBER({pct})))", '"SITUACAO"'),
         (f"AND(NOT({sim}),{pct}<>0)", '"POSTERIOR"'),
+        (f"AND(NOT({sim}),NOT({precluso}))", '"NEUTRO"'),
+        *([(f"AND(NOT({sim}),OR({repetido}))", '"DUPLICIDADE"')] if repetido else []),
+        (f"AND(NOT({sim}),OR(NOT(AND({continuo})),AND({cons}>0,ISNUMBER({corte}),N({ini})>N({corte}))))", '"SEQUENCIA"'),
         (f"OR(NOT(ISNUMBER({pct})),NOT(ISNUMBER({fator})))", '"FATOR"'),
         (f'LEFT({_IC}!$AG${p},7)="REVISAR"', '"AJUSTE"'),
         (f"AND({ajuste},{nada_vigora})", '""'),
@@ -180,7 +213,8 @@ def _instalar_situacao(m) -> None:
             L_DUAS: "A_DUAS_CASAS", L_DIF: "DIFERENCA_ABSOLUTA_POR_ITEM", L_REGRA: "PELA_REGRA_DO_CONTRATO",
             L_PRECO: "ITENS_COM_PRECO_FORA_DA_CADEIA", L_COD: "PENDENCIA", L_TXT: "TEXTO_DA_PENDENCIA", L_VALOR: "RETROATIVO",
             L_CAMPO: "REGRA_ALTERA_O_VALOR", L_CORTE: "CORTADO_A_DUAS_CASAS", 318: "RETROATIVO_PENDENTE", 319: "REGRA", 320: "CASAS", 321: "PEDIR_REGRA",
-            322: "VTA_COM_OUTRA_REGRA", 323: "MENSAGEM"}.items():
+            322: "VTA_COM_OUTRA_REGRA", 323: "MENSAGEM", L_CENT: "CENTAVOS_ALTERADOS", 324: "PRECO_ALTERA_O_VTA",
+            L_VTA: "DIFERENCA_NO_SALDO", 326: "VTA_SEM_REGRA_COMPROVADA"}.items():
         m[f"A{linha}"] = rotulo
     linha = lambda n: f"$B${n}:$E${n}"
     b20 = f"{_C}$B$20"
@@ -188,12 +222,17 @@ def _instalar_situacao(m) -> None:
                                 f'COUNTIF({_IC}!$AG$2:$AG$6,"REVISAR*")>0))')
     m["B319"] = f'=IF({b20}="Sem arredondar","E",IF(LEFT({b20},6)="Cortar","C",IF(LEFT({b20},10)="Arredondar","A","")))'
     m["B320"] = f'=IFERROR(VALUE(MID({b20},FIND(" em ",{b20})+4,1)),2)'
-    m["B321"] = f"=COUNTIF({linha(L_CAMPO)},TRUE)>0"
+    m["B321"] = f"=OR(COUNTIF({linha(L_CAMPO)},TRUE)>0,{VTA_MUDA})"
+    # Comparação numérica: critério de texto com decimal depende do idioma do Excel.
+    m["B324"] = f"=MAX({linha(L_VTA)})>=0.01"
+    m["B326"] = f'=AND({VTA_MUDA},OR({MODO_REGRA}="",TRIM({_C}$G$20)=""))'
     m["B322"] = f'=AND({CAMPO},{MODO_REGRA}<>"",{b20}<>"{REGRA_DO_VTA}",TRIM({_C}$G$20)<>"")'
     textos = "&".join(f'IF({c}${L_TXT}="","",{c}${L_TXT}&" ")' for c in CICLOS.values())
     m["B323"] = (f'=IF({PEND},"Retroativo pendente de confirmação (não altera, por si, a situação do VTA). "&{textos}'
                  f'&IF(COUNTIF({linha(L_COD)},"PRECISAO")>0,"{ORIENTACAO_REGRA[:ORIENTACAO_REGRA.index(" Até")]} ",""),"")'
-                 f'&IF({OUTRA_REGRA},"A regra do contrato para as casas do preço foi aplicada ao retroativo, mas o VTA ainda usa '
+                 f'&IF({VTA_SEM_REGRA},"As casas decimais do preço reajustado mudam o VTA: informe a regra do contrato em CONTROLE!B20 e '
+                 f'o documento em G20. Até lá, a formalização fica bloqueada. ","")'
+                 f'&IF({OUTRA_REGRA},"A regra do contrato para as casas do preço não é arredondar em duas casas, mas o VTA ainda usa '
                  f'preços a duas casas: permanece preliminar. ","")')
     m[f"N{TOPO + 1}"], m[f"O{TOPO + 1}"] = "CODIGO", "TEXTO"
     for r, (codigo, texto) in enumerate(TEXTOS.items(), TOPO + 2):
@@ -230,12 +269,12 @@ def _ligar_aos_resultados(wb) -> None:
         falta = f'AND({_P}$A${j + 2}="Sim",NOT(ISNUMBER($B${16 + j})),'
         _trocar(d["H14"], (falta, f'{falta}NOT(AND({_M}$B$4="Itens",ISNUMBER({_M}${c}${L_VALOR}))),'))
     # Painel: VTA oficial com retroativo pendente não é apuração validada.
-    s["G6"] = f'=IF(AND({pend},LEFT(STATUS_RESULTADOS,8)="VALIDADO",{_M}$CH$5="OFICIAL"),"{PENDENTE}",{s["G6"].value[1:]})'
+    s["G6"] = f'=IF(AND(OR({pend},{_M}{VTA_SEM_REGRA}),LEFT(STATUS_RESULTADOS,8)="VALIDADO",{_M}$CH$5="OFICIAL"),"{PENDENTE}",{s["G6"].value[1:]})'
     s["C13"] = f'={_M}{MENSAGEM}&({s["C13"].value[1:]})'
 
 
 def _campos(wb) -> None:
-    """CONTROLE linha 20: só aparece quando as casas do preço mudam o retroativo."""
+    """CONTROLE linha 20: só aparece quando as casas do preço mudam o retroativo ou o VTA."""
     from copy import copy
     from openpyxl.formatting.rule import FormulaRule
     from openpyxl.styles import Alignment, PatternFill, Protection
@@ -244,7 +283,7 @@ def _campos(wb) -> None:
     if any(c.cell(20, k).value is not None for k in range(1, 9)):
         raise ValueError("CONTROLE, linha 20, já ocupada.")
     pedir = _M + CAMPO
-    c["A20"] = f'=IF({pedir},"Casas decimais do preço reajustado, conforme o contrato (muda o retroativo)","")'
+    c["A20"] = f'=IF({pedir},"Casas decimais do preço reajustado, conforme o contrato (muda o valor)","")'
     c["D20"] = f'=IF({pedir},"Cláusula ou documento que comprova a regra das casas decimais","")'
     c.merge_cells("D20:F20")
     c.merge_cells("G20:H20")
@@ -295,6 +334,7 @@ def ler_consolidacao(wb) -> dict[str, Any] | None:
         comprovados = {str(ir[f"A{r}"].value): ir[f"BQ{r}"].value for r in range(2, 201)
                        if ir[f"A{r}"].value not in (None, "") and (_num(ir[f"BQ{r}"].value) or 0) > 0}
     itens = m["B4"].value == "Itens"
-    return {"aceita_regra": aceita, "vu_formalizado": comprovados,
+    return {"aceita_regra": aceita, "vta_com_outra_regra": aceita and m["B322"].value is True,
+            "vta_sem_regra": aceita and m["B326"].value is True, "vu_formalizado": comprovados,
             "regra": c["B20"].value if aceita else None, "documento": c["G20"].value if aceita else None,
             "pendencias": {f"C{j}": m[f"{x}{L_TXT}"].value or "" for j, x in CICLOS.items()} if aceita and itens else {}}
