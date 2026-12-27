@@ -729,6 +729,8 @@ comparados ao centavo. Pendência em qualquer dos lados impede o valor. A repeti
    campos: `CONTROLE!B20` (arredondar ou cortar em 2, 3 ou 4 casas, ou sem arredondar) e `G20` (cláusula ou
    documento). A regra sem documento não vale. O preço de cada ciclo é calculado direto do preço formalizado,
    como em `historico_VU`. O preço original e o comprovado em BQ não são arredondados de novo.
+   Item criado por aditivo não tem preço original: nele a diferença é medida pelo preço de ingresso, e não pela
+   cadeia desde C0. Preço digitado em `historico_VU` ou ausente no ciclo com consumo mantém o VTA preliminar.
 5. *Um só preço em toda a Coleta.* Com a regra e o documento (B20 e G20), `historico_VU` calcula o preço uma única
    vez, sem arredondamento intermediário, e retroativo, execução, saldo, VTA, memórias e documentos usam esse preço.
    A regra atual só vale para os ciclos em apuração: o preço original e o último preço formalizado (BQ) não são

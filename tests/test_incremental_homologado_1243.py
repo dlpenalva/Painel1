@@ -204,7 +204,11 @@ def test_modelo_so_zera_o_retroativo_com_consumo_zero_comprovado():
         for coluna, metodo in zip("BCD", ("Financeiro", "PCs", "Itens")):
             formula, trava = m[f"{coluna}{10 + n}"].value, f'IF(AND($CH$8=TRUE,$B$4="{metodo}",$T$20={n}),0,IF('
             if metodo == "Itens":  # 12.44: ciclo sem reajuste devido, efeito e BQ vêm antes; a trava segue por dentro
-                assert formula.startswith('=IF(OR(AND(CONTROLE!$G$17="Último VTA formalizado",$B$4="Itens",')
+                # 12.45: em Itens vale o retroativo da consolidação, que só é zero com consumo zero informado.
+                c = "ABCDE"[n]
+                assert formula.startswith(f'=IF($B$4="Itens",{c}$314,IF(OR(AND(CONTROLE!$G$17="Último VTA formalizado",$B$4="Itens",')
+                assert m[f"{c}314"].value.startswith(f'=IF({c}$312<>"","",') and f"IF({c}$306=0,0," in m[f"{c}314"].value
+                assert '"CONSUMO"' in m[f"{c}312"].value and '"VAZIOS"' in m[f"{c}312"].value
                 assert formula.count(trava) == 1
             else:
                 assert formula.startswith("=" + trava)

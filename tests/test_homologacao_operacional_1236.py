@@ -94,7 +94,10 @@ def test_coleta_homologada(hm, lidos, nome):
     erros = [k for k, v in r.items() if isinstance(v, str) and v.startswith("#")]
     assert not erros, erros
     assert "py.erro" not in r and "py.erro2" not in r, r.get("py.erro") or r.get("py.erro2")
-    assert r["py.status"] == "CONCILIADO"
+    if nome == "06_Itens_Bloqueio.xlsx":
+        _conferir_pendencia_nos_dois_lados(r)
+    else:
+        assert r["py.status"] == "CONCILIADO"
     indisponivel = r["MEMORIA_RESULTADOS!AG2"]
     if esp["vta"] is None:
         # VTA oficialmente bloqueado: nenhuma parcela intermediária vira resultado.
@@ -132,6 +135,22 @@ def test_coleta_homologada(hm, lidos, nome):
             assert _igual(round(sum(t.values()), 2), esp["vta"]), t
 
 
+def _conferir_pendencia_nos_dois_lados(r):
+    """Itens com saldo contraditório e retroativo pendente (12.44): não há valor a comparar.
+
+    Declarar CONCILIADO sem nenhum valor comparado seria aprovação indevida. Exige-se que a planilha e o
+    Python retenham todos os valores e que o motivo da pendência seja explícito.
+    """
+    from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
+    import harness
+    lido, _ = processar_coleta_oficial_runtime((harness.RUNS / "homolog_06_Itens_Bloqueio.xlsx").read_bytes())
+    conferencia = lido["reconciliacao_xls_python"]
+    assert r["py.status"] is None and conferencia["disponivel"] and not conferencia["sem_cache"]
+    assert conferencia["divergencias_relevantes"] == [] and conferencia["campos"]
+    assert [c for c in conferencia["campos"] if c["xls"] is not None or c["python"] is not None] == []
+    assert lido["retroativo_itens"]["situacao"] == "PENDENTE" and lido["retroativo_itens"]["mensagem"]
+
+
 def _conferir_situacao_rp13(r, esp):
     """Uma única situação por Coleta, declarada em ESPERADOS; fora do oficial, sem documentos."""
     if esp["vta"] is None:
@@ -146,6 +165,33 @@ def _conferir_situacao_rp13(r, esp):
     assert r["py.gerador_recusa"] is (not r["py.formaliza"])
     if situacao != "oficial":
         assert r["py.motivo"] and r["py.formaliza"] is False and r["py.formalizacao_habilitada"] == []
+
+
+def _precos(co, linha, vu):
+    for aba in ("itens_Remanesc", "itens_Consumidos"):
+        co.wb[aba][f"C{linha}"] = vu
+
+
+# Item criado por aditivo (N001, em C2) não tem preço original: a precisão dele é medida pelo preço de ingresso.
+CASAS_COM_ITEM_NOVO = {
+    "novo_quebrado": (lambda co: _precos(co, 3, 200.33), 23245.90),
+    "antigo_quebrado": (lambda co: _precos(co, 2, 100.07), 23242.26),
+    "novo_digitado": (lambda co: co.wb["historico_VU"].__setitem__("G3", 230), 23432.00),
+}
+
+
+@pytest.mark.parametrize("nome", CASAS_COM_ITEM_NOVO)
+def test_casas_do_preco_com_item_criado_por_aditivo(hm, tmp_path, nome):
+    if not OPT_IN:
+        pytest.skip("Opt-in: RUN_AUDITORIA_EXCEL=1 (Excel nativo) ou RUN_AUDITORIA_LO=1.")
+    mudar, vta = CASAS_COM_ITEM_NOVO[nome]
+    co, arquivo = hm.construir("03_Itens_Valido.xlsx"), tmp_path / f"{nome}.xlsx"
+    mudar(co)
+    co.wb.save(arquivo)
+    hm.recalcular([arquivo])
+    r = hm.ler_completo(arquivo)
+    assert r["MEMORIA_RESULTADOS!CH5"] == "PRELIMINAR" and r["py.vta"] is None
+    assert _igual(r["MEMORIA_RESULTADOS!B26"], vta) and _igual(r["py.vta_preliminar"], vta)
 
 
 def test_pago_e_nao_pago_mesmo_vta(lidos):

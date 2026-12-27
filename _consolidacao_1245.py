@@ -43,6 +43,7 @@ L_TARDIO, SEM_POSICAO = 330, "$B$334"
 FOTO, SOBRA = {2: "AH", 3: "AI", 4: "AJ"}, {2: "AK", 3: "AL", 4: "AM"}
 PEND, MODO_REGRA, CASAS, CAMPO, OUTRA_REGRA, MENSAGEM = (f"$B${r}" for r in range(318, 324))
 SO_ARREDONDAMENTO, ADITIVO_REPETIDO = "$B$335", "$B$336"
+L_CASAS_EXEC, L_CASAS_NOVO = 337, 338  # casas do preço na execução que o VTA soma; parte dos itens criados por aditivo
 REPETIDO = 338  # linha r de aditivos -> C{REPETIDO + r}
 PENDENTE = "PENDENTE DE CONFIRMAÇÃO"
 _TOLERANCIA = Decimal("0.000001")
@@ -258,6 +259,22 @@ def _instalar_ciclo(m, j: int) -> None:
     m[cel(L_DIF)] = (f"=IF({fora},0,IFERROR(ROUND(MAX(IF({cel(L_CENT)}>0,0.01,0),{desvio(duas, base_hist)},"
                      f"{desvio(cortado, base_corte)}),6),1))")
     m[cel(L_CORTE)] = liquido(cortado, base_corte)
+    # Item criado por aditivo não tem preço original: comparado à cadeia, o preço inteiro pareceria efeito das casas.
+    # Nele a medida é a do próprio preço de ingresso; preço diferente do calculado (digitado) continua pendente.
+    novo = f"({base_hist}=0)*({coluna('M')}=0)*({exato}>0)"
+    do_item = lambda x: f'SUMIFS({coluna(x)},{_faixa("itens_Remanesc", "A")},{itens})'
+    quanto = lambda k: q if k == j else (f"({antes}*{int(k == j - 1)}+({tardio(k)}>0)*{q})")
+    x10 = lambda k: f"ROUND({do_item(EXATO[k])},10)"
+    muda = lambda k, f: f"(ABS({cents(f'{quanto(k)}*{x10(k)}')}-{cents(f'{quanto(k)}*{f}({x10(k)},2)')})>0.001)"
+    do_novo = "+".join(
+        f"SUMPRODUCT({novo}*({quanto(k)}>0)*({quanto(k)}*{do_item(DESVIO[k])}+({do_item(DESVIO[k])}>0)*0.01*({muda(k, 'ROUND')}+{muda(k, 'ROUNDDOWN')})"
+        f"+(({hist(k)}<=0)+(ABS({hist(k)}-{do_item(EXATO[k])})>=0.01)>0)))" for k in range(1, j + 1))
+    na_cadeia = lambda x: x.replace("SUMPRODUCT(", f"SUMPRODUCT((1-{novo})*", 1)
+    m[cel(L_CASAS_NOVO)] = f"=IF({fora},0,IFERROR({do_novo},1))"
+    m[cel(L_CASAS_EXEC)] = (
+        f"=IF({fora},0,IFERROR(IF(SUMPRODUCT(({q}>0)*{novo})=0,{cel(L_DIF)},ROUND(MAX("
+        f"IF({na_cadeia(difere(duas, base_hist))}+{na_cadeia(difere(cortado, base_corte))}>0,0.01,0),"
+        f"{na_cadeia(desvio(duas, base_hist))},{na_cadeia(desvio(cortado, base_corte))})+{cel(L_CASAS_NOVO)},6)),1))")
     # Vale para os três métodos, pelas quantidades que o VTA multiplica pelo preço: o saldo, na reconstrução,
     # ou as quantidades elegíveis de cada ciclo, a partir do último VTA. Valores só monetários ficam fora.
     efeito = lambda qtd: f"SUMPRODUCT({qtd},{coluna(DESVIO[j])})"
@@ -376,6 +393,7 @@ def _instalar_situacao(m) -> None:
             L_VTA: "DIFERENCA_NO_VTA", 326: "VTA_SEM_REGRA_COMPROVADA", 327: "REGRA_COMPROVADA", 328: "RECUO_DO_CORTE",
             329: "CASAS_APLICADAS", 330: "PRECO_ANTERIOR_SEM_PROVA", 334: "EFEITO_SEM_POSICAO",
             335: "DECOMPOSICOES_DIFEREM_SO_NO_ARREDONDAMENTO", 336: "ADITIVO_REPETIDO",
+            L_CASAS_EXEC: "EFEITO_DAS_CASAS_NA_EXECUCAO", L_CASAS_NOVO: "EFEITO_DAS_CASAS_EM_ITEM_CRIADO_POR_ADITIVO",
             **{L_TARDIO + k: f"EFEITO_DE_C{k}_NO_CICLO (1 ANTES DO EFEITO; 2 POSICAO; 3 APOS O CORTE; 9 SEM PROVA)"
                for k in (1, 2, 3)}}.items():
         m[f"A{linha}"] = rotulo
@@ -397,7 +415,7 @@ def _instalar_situacao(m) -> None:
         f'=IF(AND({ATIVA},{_C}$G$17="{MODO}",{b20}<>"{REGRA_DO_VTA}",N($CN$2)>=2),IFERROR(ROUND(SUMPRODUCT('
         f'{_faixa("itens_Remanesc", "BK")},CHOOSE($CN$2-1,{",".join(f"${DESVIO[j]}${TOPO + 2}:${DESVIO[j]}${TOPO + 200}" for j in (1, 2, 3))})),6),1)>=0.01,FALSE)')
     # No método Itens, a precisão que muda o retroativo muda também a execução atualizada dentro do VTA.
-    casas_no_vta = f'OR({VTA_MUDA},AND($B$4="Itens",MAX({linha(L_DIF)})>=0.01))'
+    casas_no_vta = f'OR({VTA_MUDA},AND($B$4="Itens",MAX({linha(L_CASAS_EXEC)})>=0.01))'
     m["B326"] = (f'=OR(AND({casas_no_vta},NOT({ATIVA})),{ANTERIOR_SEM_PROVA},'
                  f'COUNTIF({linha(L_COD)},"REGRA_DEDUCAO")>0)')
     m["B322"] = f"=AND({ATIVA},SUM(${FORA_DA_REGRA}${TOPO + 2}:${FORA_DA_REGRA}${TOPO + 200})>0)"

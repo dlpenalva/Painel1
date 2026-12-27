@@ -1,6 +1,5 @@
 import base64
 import re
-import hashlib
 import html
 import unicodedata
 from io import BytesIO
@@ -5372,9 +5371,11 @@ def _render_diagnostico_divergencias(diagnostico):
     with st.expander("Gerar solicitação de esclarecimento ao fiscal", expanded=False):
         st.caption("Revise o texto, preencha contrato e contratada e copie pelo botão do quadro abaixo. Nada é enviado pelo Cl8us.")
         base = mensagem_ao_fiscal(d)
-        # A chave acompanha o conteúdo: outra Coleta traz outro texto, sem herdar a edição anterior.
-        texto = st.text_area("Texto da solicitação", value=base, height=320, label_visibility="collapsed",
-                             key=f"solicitacao_divergencias_{hashlib.sha256(base.encode('utf-8')).hexdigest()[:16]}")
+        # Outra Coleta traz outro texto, sem herdar a edição anterior.
+        if st.session_state.get("solicitacao_divergencias_base") != base or "solicitacao_divergencias" not in st.session_state:
+            st.session_state["solicitacao_divergencias_base"] = base
+            st.session_state["solicitacao_divergencias"] = base
+        texto = st.text_area("Texto da solicitação", height=320, label_visibility="collapsed", key="solicitacao_divergencias")
         st.code(texto, language=None, wrap_lines=True)
 
 

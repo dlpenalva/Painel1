@@ -1,13 +1,13 @@
 {
  "resumo": {
   "arquivos": 132,
-  "ocorrencias": 1102,
+  "ocorrencias": 1105,
   "por_classificacao": {
    "A": 94,
    "B": 87,
    "C": 23,
    "D": 140,
-   "E": 758
+   "E": 761
   },
   "arquivos_que_tocam_a_aba_executiva": [
    "tests/_camada_1244.py",
@@ -9115,7 +9115,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 98,
+   "linha": 101,
    "teste": "test_coleta_homologada",
    "referencia": "indisponivel = r[\"MEMORIA_RESULTADOS!AG2\"]",
    "coordenadas": [
@@ -9129,7 +9129,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 101,
+   "linha": 104,
    "teste": "test_coleta_homologada",
    "referencia": "assert r[\"MEMORIA_RESULTADOS!B26\"] in (None, \"\")",
    "coordenadas": [
@@ -9143,7 +9143,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 105,
+   "linha": 108,
    "teste": "test_coleta_homologada",
    "referencia": "assert r[f\"RESULTADOS!{c}\"] == indisponivel, c",
    "coordenadas": [
@@ -9161,7 +9161,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 109,
+   "linha": 112,
    "teste": "test_coleta_homologada",
    "referencia": "for chave in (\"MEMORIA_RESULTADOS!B26\", \"RESULTADOS!B9\", \"RESULTADOS!C20\",",
    "coordenadas": [
@@ -9177,7 +9177,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 117,
+   "linha": 120,
    "teste": "test_coleta_homologada",
    "referencia": "assert _igual(r[\"py.retro\"], esp[\"retro\"]) and _igual(r[\"RESULTADOS!C9\"], esp[\"retro\"])",
    "coordenadas": [
@@ -9191,7 +9191,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 120,
+   "linha": 123,
    "teste": "test_coleta_homologada",
    "referencia": "assert _igual(r[\"MEMORIA_RESULTADOS!BP2\"], positivo)",
    "coordenadas": [
@@ -9206,7 +9206,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 122,
+   "linha": 125,
    "teste": "test_coleta_homologada",
    "referencia": "assert _igual(r[\"RESULTADOS!D9\"], positivo)",
    "coordenadas": [
@@ -9221,7 +9221,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 124,
+   "linha": 127,
    "teste": "test_coleta_homologada",
    "referencia": "assert _igual(r[\"MEMORIA_RESULTADOS!BP4\"], contemplado)",
    "coordenadas": [
@@ -9237,7 +9237,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 125,
+   "linha": 128,
    "teste": "test_coleta_homologada",
    "referencia": "assert _igual(r[\"MEMORIA_RESULTADOS!BP5\"], adicional)",
    "coordenadas": [
@@ -9253,7 +9253,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 126,
+   "linha": 129,
    "teste": "test_coleta_homologada",
    "referencia": "assert _igual(r[\"MEMORIA_RESULTADOS!T39\"], adicional)",
    "coordenadas": [
@@ -9268,7 +9268,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 131,
+   "linha": 134,
    "teste": "test_coleta_homologada",
    "referencia": "t = {k: r[f\"MEMORIA_RESULTADOS!{k}\"] for k in (\"T21\", \"T22\", \"T50\", \"T23\", \"T39\")}",
    "coordenadas": [
@@ -9287,7 +9287,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 144,
+   "linha": 163,
    "teste": "_conferir_situacao_rp13",
    "referencia": "assert (r[\"MEMORIA_RESULTADOS!CH5\"], r[\"py.situacao\"]) == (excel, situacao), r[\"py.motivo\"]",
    "coordenadas": [
@@ -9302,7 +9302,7 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 145,
+   "linha": 164,
    "teste": "_conferir_situacao_rp13",
    "referencia": "assert r[\"RESULTADOS!B8\"] == r[\"py.rotulo\"] == rotulo",
    "coordenadas": [
@@ -9317,7 +9317,37 @@
   },
   {
    "arquivo": "tests/test_homologacao_operacional_1236.py",
-   "linha": 152,
+   "linha": 193,
+   "teste": "test_casas_do_preco_com_item_criado_por_aditivo",
+   "referencia": "assert r[\"MEMORIA_RESULTADOS!CH5\"] == \"PRELIMINAR\" and r[\"py.vta\"] is None",
+   "coordenadas": [
+    "B26",
+    "CH5"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_homologacao_operacional_1236.py",
+   "linha": 194,
+   "teste": "test_casas_do_preco_com_item_criado_por_aditivo",
+   "referencia": "assert _igual(r[\"MEMORIA_RESULTADOS!B26\"], vta) and _igual(r[\"py.vta_preliminar\"], vta)",
+   "coordenadas": [
+    "B26",
+    "CH5"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_homologacao_operacional_1236.py",
+   "linha": 198,
    "teste": "test_pago_e_nao_pago_mesmo_vta",
    "referencia": "vtas = {n: lidos[n][\"MEMORIA_RESULTADOS!B26\"] for n in NOMES if n[:2] in (\"02\", \"V1\", \"V2\", \"V3\", \"V4\")}",
    "coordenadas": [
@@ -9762,7 +9792,7 @@
   },
   {
    "arquivo": "tests/test_incremental_homologado_1243.py",
-   "linha": 211,
+   "linha": 215,
    "teste": "test_modelo_so_zera_o_retroativo_com_consumo_zero_comprovado",
    "referencia": "assert d[f\"B{16 + n}\"].value.startswith(\"=IF(AND(MEMORIA_RESULTADOS!$CH$8=TRUE,\")",
    "coordenadas": [
@@ -10792,7 +10822,22 @@
   },
   {
    "arquivo": "tests/test_precisao_alertas_1243.py",
-   "linha": 136,
+   "linha": 92,
+   "teste": "test_controle_linha_vazia_e_orientador_na_21",
+   "referencia": "assert valor.startswith(\"=IF(MEMORIA_RESULTADOS!$B$321,\") and valor.endswith(',\"\")')",
+   "coordenadas": [
+    "A20",
+    "D20"
+   ],
+   "aba": "MEMORIA_RESULTADOS",
+   "classificacao": "E",
+   "sobrevive_ao_pr1": false,
+   "atualizar_no_pr2": false,
+   "justificativa": "toca apenas MEMORIA_RESULTADOS (aba tecnica, nao a executiva)"
+  },
+  {
+   "arquivo": "tests/test_precisao_alertas_1243.py",
+   "linha": 142,
    "teste": "test_bloco_opcional_identificado_e_lido",
    "referencia": "assert ws.max_row <= 78 and ws[\"M74\"].value.startswith(\"=IF(MEMORIA_RESULTADOS!$AL$2=0\")",
    "coordenadas": [
@@ -10807,7 +10852,7 @@
   },
   {
    "arquivo": "tests/test_precisao_alertas_1243.py",
-   "linha": 210,
+   "linha": 216,
    "teste": "test_excel_saldo_invertido_fica_indisponivel_com_motivo",
    "referencia": "r, c = v[\"RESULTADOS\"], v[\"CICLO_EM_EXECUCAO\"]",
    "coordenadas": [
