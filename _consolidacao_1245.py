@@ -460,7 +460,7 @@ def _ligar_aos_resultados(wb) -> None:
         falta = f'AND({_P}$A${j + 2}="Sim",NOT(ISNUMBER($B${16 + j})),'
         _trocar(d["H14"], (falta, f'{falta}NOT(AND({_M}$B$4="Itens",ISNUMBER({_M}${c}${L_VALOR}),OR({_C}$G$17="{MODO}",N({_M}${c}${L_CONS})>0))),'))
     # Painel: VTA oficial com retroativo pendente não é apuração validada.
-    s["G6"] = (f'=IF(AND(LEFT(STATUS_RESULTADOS,8)="VALIDADO",OR({_M}{VTA_SEM_REGRA},{_M}{SEM_POSICAO},{_M}{ADITIVO_REPETIDO},AND({pend},{_M}$CH$5="OFICIAL"))),'
+    s["G6"] = (f'=IF(AND(LEFT(STATUS_RESULTADOS,8)="VALIDADO",OR({_M}{VTA_SEM_REGRA},AND({pend},{_M}$CH$5="OFICIAL"))),'
                f'"{PENDENTE}",{s["G6"].value[1:]})')
     s["C13"] = f'={_M}{MENSAGEM}&({s["C13"].value[1:]})'
 
