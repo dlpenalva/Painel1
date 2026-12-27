@@ -326,13 +326,19 @@ def _dados(n):
 def _calcular(app, origem, destino, casos):
     """Todo proxy COM vive só aqui; ao retornar, o Excel pode encerrar."""
     from tests._excel_com import com_abrir, com_metodo
+    import sys
+    lidos = {}
+    base_calculada = destino / "base_recalculada.xlsx"
     pasta = com_abrir(app, origem)
     com_metodo(app, "CalculateFullRebuild")
-    app.Calculation = -4135  # manual: recalcula uma vez por cenário
-    # Datas que algum cenário altera voltam ao valor da Coleta: nenhum cenário herda o anterior.
-    padrao, lidos = {("parametros", c): pasta.Worksheets("parametros").Range(c).Value2 for c in ("I3", "H5")}, {}
+    app.Calculation = -4135
+    pasta.SaveCopyAs(str(base_calculada.resolve()))
+    com_metodo(pasta, "Close", False)
     for nome, (n, g8, alteracoes, *_) in casos.items():
-        for (aba, cel), v in {**base(n, g8), **padrao, **alteracoes}.items():
+        # Mesma instância privada; cada cenário parte do arquivo original fechado sem salvar.
+        sys.audit("cl8us.homologacao.antes_cenario", nome)
+        pasta = com_abrir(app, base_calculada)
+        for (aba, cel), v in {**base(n, g8), **alteracoes}.items():
             w = pasta.Worksheets(aba)
             if w.ProtectContents and w.Range(cel).Locked:
                 assert (aba, cel) == ("CONTROLE", "B2"), f"{aba}!{cel} deveria ser editável"
@@ -344,8 +350,10 @@ def _calcular(app, origem, destino, casos):
             ("RESULTADOS", "G6"), ("MEMORIA_RESULTADOS", "CN51"),
             *(("itens_Consumidos", x) for x in ("H2", "J2", "L2", "P2", "Y5")), ("MEMORIA_RESULTADOS", "D33"),
             *(("RESULTADOS_DETALHE", x) for x in ("C16", "C17", "C18", "C19", "C20", "C22"))))
-        pasta.SaveCopyAs(str((destino / f"{nome}.xlsx").resolve()))
-    com_metodo(pasta, "Close", False)
+        copia = (destino / f"{nome}.xlsx").resolve()
+        pasta.SaveCopyAs(str(copia))
+        sys.audit("cl8us.homologacao.planilha_salva", str(copia))
+        com_metodo(pasta, "Close", False)
     return lidos
 
 
@@ -358,7 +366,7 @@ def test_excel_e_python_coincidem(tmp_path, n, parte):
     from tests._excel_com import excel_privado
 
     fonte = {"metodos": CEN_METODOS, "regra1": CEN_REGRA1}.get(parte, CEN)
-    # Itens primeiro: os valores de financeiro e itens_PC só são limpos pelos cenários desses métodos.
+    # Mantém a ordem histórica da parametrização e os mesmos grupos de cenários.
     do_ciclo = sorted((k for k, v in fonte.items() if v[0] == n), key=lambda k: ("CONTROLE", "B1") in fonte[k][2])
     casos = {k: fonte[k] for k in (do_ciclo[parte::3] if n == 3 and isinstance(parte, int) else do_ciclo)}
     origem, falhas = tmp_path / "base.xlsx", []
