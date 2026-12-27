@@ -921,11 +921,17 @@ def _processar_com_contexto(
     from _seguranca_documental import CHAVES_DAS_CASAS
     resultado["consolidacao_1245"] = {
         k: v for k, v in (leitura.get("consolidacao_1245") or {}).items() if k in CHAVES_DAS_CASAS}
+    # Nos três métodos e também em Coletas anteriores, pela cópia de integridade que já guardam.
+    if (leitura.get("parametros_v10") or {}).get("data_efeito_alterada"):
+        resultado["consolidacao_1245"]["data_efeito_alterada"] = True
     resultado["alertas_economicos"] = list(leitura.get("alertas_economicos") or [])
     resultado["diagnostico_divergencias"] = leitura.get("diagnostico_divergencias") or {}
     if resultado["consolidacao_1245"].get("aditivo_repetido"):
         from _retroativo_itens import MOTIVO_VTA_ADITIVO_REPETIDO
         resultado["alertas_economicos"].append(MOTIVO_VTA_ADITIVO_REPETIDO)
+    if resultado["consolidacao_1245"].get("data_efeito_alterada"):
+        from _retroativo_itens import MOTIVO_VTA_DATA_ALTERADA
+        resultado["alertas_economicos"].append(MOTIVO_VTA_DATA_ALTERADA)
     politica = avaliar_entrega_segura(leitura)
     bloqueios = list(politica.get("bloqueios") or [])
 

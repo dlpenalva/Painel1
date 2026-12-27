@@ -551,7 +551,7 @@ def _preencher_financeiro(ws, ciclos: dict[str, Any], data_corte_fallback=None, 
 
 def _registrar_inicio_efeitos_financeiros(wb, ciclos: dict[str, Any]) -> None:
     """Persiste a mesma data na fonte visivel e na copia de integridade."""
-    registros = []
+    registros, gravadas = [], {}
     ws_parametros = wb["parametros"] if "parametros" in wb.sheetnames else None
     layout_oficial = bool(
         ws_parametros is not None
@@ -572,6 +572,10 @@ def _registrar_inicio_efeitos_financeiros(wb, ciclos: dict[str, Any]) -> None:
             ws_parametros[f"H{linha}"].number_format = "mm/yyyy"
         if isinstance(inicio, date):
             registros.append(f"{nome}={inicio.isoformat()}")
+            gravadas[nome] = inicio
+    if layout_oficial:
+        from _consolidacao_1245 import registrar_efeito_gerado
+        registrar_efeito_gerado(wb, gravadas)
     anterior = str(wb.properties.keywords or "")
     anterior = ";".join(
         parte for parte in anterior.split(";")

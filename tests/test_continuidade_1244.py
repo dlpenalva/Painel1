@@ -369,10 +369,19 @@ def test_excel_e_python_coincidem(tmp_path, n, parte):
     # Mantém a ordem histórica da parametrização e os mesmos grupos de cenários.
     do_ciclo = sorted((k for k, v in fonte.items() if v[0] == n), key=lambda k: ("CONTROLE", "B1") in fonte[k][2])
     casos = {k: fonte[k] for k in (do_ciclo[parte::3] if n == 3 and isinstance(parte, int) else do_ciclo)}
-    origem, falhas = tmp_path / "base.xlsx", []
-    origem.write_bytes(gerar_coleta_oficial_preenchida(_dados(n)))
-    with excel_privado() as sessao:
-        lidos = _calcular(sessao.app, origem, tmp_path, casos)
+    falhas, lidos, por_data = [], {}, {}
+    for nome, caso in casos.items():
+        por_data.setdefault(caso[2].get(("parametros", "H5")), {})[nome] = caso
+    # A data do efeito vem da geração: alterá-la só na planilha é divergência, e não informação.
+    for k, (efeito, grupo) in enumerate(por_data.items()):
+        dados, pasta = _dados(n), tmp_path / f"efeito_{k}"
+        if efeito:
+            dados["ciclos"][2]["financeiro_inicio"] = efeito.date()
+        pasta.mkdir()
+        origem = pasta / "base.xlsx"
+        origem.write_bytes(gerar_coleta_oficial_preenchida(dados))
+        with excel_privado() as sessao:
+            lidos.update(_calcular(sessao.app, origem, tmp_path, grupo))
     for nome, (_, _, _, rotulo, valor, situacao, *conferencia) in casos.items():
         b8, b9, cn26, retro, painel, cruzada, *auxiliares = lidos[nome]
         r, _ = processar_coleta_oficial_runtime((tmp_path / f"{nome}.xlsx").read_bytes())

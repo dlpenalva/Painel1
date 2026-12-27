@@ -788,6 +788,13 @@ No Termo e no Saneador, a composição desta modalidade é base, impacto e movim
 
 Testes: `tests/test_incremental_homologado_1243.py` e `tests/test_integracao_vta_1243.py`.
 
+### Data de início do efeito alterada na planilha (12.45 / Coleta 12.26)
+
+A data de início do efeito (`parametros!H`) vem da geração da Coleta. Se a data gerada for trocada ou apagada na
+planilha, o VTA deixa de ser oficial nos três métodos, e Termo, minuta e DOU ficam bloqueados. Para corrigir a data,
+gere nova Coleta. Preencher a data de ciclo que veio vazia continua permitido. A planilha decide por
+`MEMORIA_RESULTADOS!F339`; o Python, pela cópia de integridade da geração, que Coletas anteriores também têm.
+
 ### Alteração contratual repetida (12.45 / Coleta 12.26)
 
 Mesmo item, data, tipo e quantidade em mais de uma linha de `aditivos` pode contar a quantidade contratual em

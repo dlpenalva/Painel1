@@ -45,6 +45,7 @@ PEND, MODO_REGRA, CASAS, CAMPO, OUTRA_REGRA, MENSAGEM = (f"$B${r}" for r in rang
 SO_ARREDONDAMENTO, ADITIVO_REPETIDO = "$B$335", "$B$336"
 L_CASAS_EXEC, L_CASAS_NOVO = 337, 338  # casas do preço na execução que o VTA soma; parte dos itens criados por aditivo
 REPETIDO = 338  # linha r de aditivos -> C{REPETIDO + r}
+L_EFEITO, EFEITO_ALTERADO = 339, "$F$339"  # B:E, início do efeito de C1 a C4 com que a Coleta foi gerada
 PENDENTE = "PENDENTE DE CONFIRMAÇÃO"
 _TOLERANCIA = Decimal("0.000001")
 
@@ -393,6 +394,7 @@ def _instalar_situacao(m) -> None:
             L_VTA: "DIFERENCA_NO_VTA", 326: "VTA_SEM_REGRA_COMPROVADA", 327: "REGRA_COMPROVADA", 328: "RECUO_DO_CORTE",
             329: "CASAS_APLICADAS", 330: "PRECO_ANTERIOR_SEM_PROVA", 334: "EFEITO_SEM_POSICAO",
             335: "DECOMPOSICOES_DIFEREM_SO_NO_ARREDONDAMENTO", 336: "ADITIVO_REPETIDO",
+            L_EFEITO: "INICIO_DO_EFEITO_NA_GERACAO (F: DATA ALTERADA DEPOIS)",
             L_CASAS_EXEC: "EFEITO_DAS_CASAS_NA_EXECUCAO", L_CASAS_NOVO: "EFEITO_DAS_CASAS_EM_ITEM_CRIADO_POR_ADITIVO",
             **{L_TARDIO + k: f"EFEITO_DE_C{k}_NO_CICLO (1 ANTES DO EFEITO; 2 POSICAO; 3 APOS O CORTE; 9 SEM PROVA)"
                for k in (1, 2, 3)}}.items():
@@ -432,8 +434,13 @@ def _instalar_situacao(m) -> None:
             f'=IF(OR({a}="",NOT(ISNUMBER({b})),NOT(ISNUMBER({e}))),0,SUMPRODUCT(--({ad["A"]}={a}),--(LEFT({ad["B"]},5)=LEFT({b},5)),'
             f'--({ad["D"]}={d}),--({ad["E"]}={e})))')
     m[ADITIVO_REPETIDO.replace("$", "")] = f"=MAX($C${REPETIDO + 2}:$C${REPETIDO + 200})>1"
+    # Só diverge a data que veio preenchida: completar a que veio vazia é preenchimento legítimo.
+    m[EFEITO_ALTERADO.replace("$", "")] = "=OR(" + ",".join(
+        f'AND(ISNUMBER(${c}${L_EFEITO}),N({_P}$H${j + 2})<>${c}${L_EFEITO})' for j, c in CICLOS.items()) + ")"
     textos = "&".join(f'IF({c}${L_TXT}="","",{c}${L_TXT}&" ")' for c in CICLOS.values())
-    m["B323"] = (f'=IF({PEND},"Retroativo pendente de confirmação. "&{textos}'
+    m["B323"] = (f'=IF({EFEITO_ALTERADO},"A data de início do efeito, em parametros, coluna H, foi alterada depois de gerada a '
+                 f'Coleta. Restaure a data original ou gere nova Coleta com a data correta. Até lá, o VTA não é oficial. ","")'
+                 f'&IF({PEND},"Retroativo pendente de confirmação. "&{textos}'
                  f'&IF(COUNTIF({linha(L_COD)},"PRECISAO")>0,"{ORIENTACAO_REGRA[:ORIENTACAO_REGRA.index(" Até")]} ",""),"")'
                  f'&IF({ANTERIOR_SEM_PROVA},"O último preço formalizado não está comprovado. Informe-o em itens_Remanesc, coluna BQ, com '
                  f'todas as casas do instrumento. O VTA permanece preliminar. ",IF(AND({VTA_SEM_REGRA},NOT({ATIVA})),"As casas decimais do '
@@ -472,7 +479,7 @@ def _ligar_aos_resultados(wb) -> None:
     _trocar(d["H14"], (f'NOT(ISNUMBER(SEARCH("CALCULADO",{_M}$F$16)))', f'AND(NOT({pend}),NOT(ISNUMBER(SEARCH("CALCULADO",{_M}$F$16))))'),
             ('"REVISE","VALIDADO")))', f'"REVISE",IF({pend},"{PENDENTE}","VALIDADO"))))'))
     oficial = 'OR($CN$26="INATIVO",$CN$26="OK")'
-    _trocar(m["CH5"], (oficial, f"{oficial},NOT({OUTRA_REGRA}),NOT({VTA_SEM_REGRA}),NOT({SEM_POSICAO}),NOT({ADITIVO_REPETIDO})"))
+    _trocar(m["CH5"], (oficial, f"{oficial},NOT({OUTRA_REGRA}),NOT({VTA_SEM_REGRA}),NOT({SEM_POSICAO}),NOT({ADITIVO_REPETIDO}),NOT({EFEITO_ALTERADO})"))
     # A isenção vale para ciclo com consumo; consumo zero só comprova a base na modalidade do último VTA (RP-13).
     for j, c in CICLOS.items():
         falta = f'AND({_P}$A${j + 2}="Sim",NOT(ISNUMBER($B${16 + j})),'
@@ -620,6 +627,15 @@ def instalar(wb) -> None:
     _campos(wb)
 
 
+def registrar_efeito_gerado(wb, inicios: dict[str, Any]) -> None:
+    """Copia, na geração, a data de início do efeito de C1 a C4: a planilha compara a visível com ela."""
+    m = wb["MEMORIA_RESULTADOS"] if "MEMORIA_RESULTADOS" in wb.sheetnames else None
+    if m is None or m[f"A{TOPO + 1}"].value != MARCA:
+        return
+    for j, c in CICLOS.items():
+        m[f"{c}{L_EFEITO}"] = inicios.get(f"C{j}")
+
+
 def _precos_fora_da_regra(wb) -> bool:
     """Refaz em Python o preço dos itens originais nos ciclos em apuração e o compara com historico_VU."""
     from _retroativo_itens import _pela_regra as pela_regra, ler_regra
@@ -703,6 +719,7 @@ def ler_consolidacao(wb) -> dict[str, Any] | None:
             "vta_sem_regra": aceita and m["B326"].value is True,
             "efeito_sem_posicao": aceita and m["B334"].value is True,
             "aditivo_repetido": aceita and (m["B336"].value is True or bool(linhas_de_aditivo_repetidas(wb))),
+            "data_efeito_alterada": aceita and m["F339"].value is True,
             "preco_anterior_sem_prova": aceita and m["B330"].value is True, "vu_formalizado": comprovados,
             "posicoes": _posicoes(wb) if aceita and itens else {},
             "regra": c["B20"].value if aceita else None, "documento": c["G20"].value if aceita else None,

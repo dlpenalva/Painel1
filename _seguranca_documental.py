@@ -94,12 +94,17 @@ def _fonte_incremental_em_homologacao(homologacao: set[str]) -> bool:
 
 
 CHAVES_DAS_CASAS = ("vta_com_outra_regra", "vta_sem_regra", "preco_anterior_sem_prova", "efeito_sem_posicao",
-                    "aditivo_repetido", "regra")
+                    "aditivo_repetido", "data_efeito_alterada", "regra")
 
 
 def _pendencia_do_vta(resultado: Mapping[str, Any], consolidado: Mapping[str, Any]) -> str | None:
     """Primeira evidência positiva que falta ao VTA; None quando todas existem."""
     from _sumario_executivo import _selo_vta_validado
+
+    # 0. Data do efeito trocada na planilha: é a causa, e explica melhor do que os seus reflexos no cálculo.
+    if _mapa(resultado.get("consolidacao_1245")).get("data_efeito_alterada"):
+        from _retroativo_itens import MOTIVO_VTA_DATA_ALTERADA
+        return MOTIVO_VTA_DATA_ALTERADA
 
     # 1. Nenhum bloqueio declarado, salvo o de homologação, que só alcança os documentos.
     homologacao = _bloqueios_de_homologacao(resultado)

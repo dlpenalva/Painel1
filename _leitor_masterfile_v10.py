@@ -425,13 +425,14 @@ def _ler_parametros_v10(wb) -> dict[str, Any]:
     col_proxima_data_reajuste = _col(
         mapa, "PROXIMA_DATA_REAJUSTE", "PROXIMA DATA REAJUSTE"
     )
-    from _efeitos_financeiros_pc import reconciliar_inicios_efeito
+    from _efeitos_financeiros_pc import data_efeito_alterada, reconciliar_inicios_efeito
     inicios_reconciliados, erros_inicio, tem_inicio_visivel, tem_inicio_metadado = (
         reconciliar_inicios_efeito(wb)
     )
     resultado["fonte_inicio_efeito_visivel"] = tem_inicio_visivel
     resultado["fonte_inicio_efeito_metadado"] = tem_inicio_metadado
     resultado["inicio_efeito_consistente"] = not erros_inicio
+    resultado["data_efeito_alterada"] = data_efeito_alterada(wb)
     resultado["alertas"].extend(erros_inicio)
 
     # No layout v10.2 real, FATOR_PROPRIO guarda o percentual do ciclo.

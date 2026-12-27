@@ -100,6 +100,13 @@ def reconciliar_inicios_efeito(
     return resultado, erros, tem_parametros, tem_metadado
 
 
+def data_efeito_alterada(wb) -> bool:
+    """A data que veio preenchida na geração foi trocada ou apagada em parametros."""
+    visiveis, tem_coluna = inicios_em_parametros(wb)
+    geradas, _ = inicios_em_metadado(wb)
+    return tem_coluna and any(visiveis.get(ciclo) != data for ciclo, data in geradas.items())
+
+
 def efeito_financeiro_pc(
     data_pc: Any,
     ciclo: Any,
