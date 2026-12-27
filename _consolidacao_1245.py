@@ -42,6 +42,7 @@ FORA_DA_REGRA = "AC"
 L_TARDIO, SEM_POSICAO = 330, "$B$334"
 FOTO, SOBRA = {2: "AH", 3: "AI", 4: "AJ"}, {2: "AK", 3: "AL", 4: "AM"}
 PEND, MODO_REGRA, CASAS, CAMPO, OUTRA_REGRA, MENSAGEM = (f"$B${r}" for r in range(318, 324))
+SO_ARREDONDAMENTO = "$B$335"
 PENDENTE = "PENDENTE DE CONFIRMAÇÃO"
 _TOLERANCIA = Decimal("0.000001")
 
@@ -373,6 +374,7 @@ def _instalar_situacao(m) -> None:
             322: "VTA_COM_OUTRA_REGRA", 323: "MENSAGEM", L_CENT: "CENTAVOS_ALTERADOS", 324: "PRECO_ALTERA_O_VTA",
             L_VTA: "DIFERENCA_NO_VTA", 326: "VTA_SEM_REGRA_COMPROVADA", 327: "REGRA_COMPROVADA", 328: "RECUO_DO_CORTE",
             329: "CASAS_APLICADAS", 330: "PRECO_ANTERIOR_SEM_PROVA", 334: "EFEITO_SEM_POSICAO",
+            335: "DECOMPOSICOES_DIFEREM_SO_NO_ARREDONDAMENTO",
             **{L_TARDIO + k: f"EFEITO_DE_C{k}_NO_CICLO (1 ANTES DO EFEITO; 2 POSICAO; 3 APOS O CORTE; 9 SEM PROVA)"
                for k in (1, 2, 3)}}.items():
         m[f"A{linha}"] = rotulo
@@ -497,6 +499,29 @@ def _um_preco_em_todas_as_abas(wb) -> None:
     m["D33"].value = m["D33"].value.replace(vigente, f'CHOOSE($T$20+1-AND({ATIVA},$BI$13=TRUE),{precos("CDEFG")})')
 
 
+def _diferenca_so_de_arredondamento(wb) -> None:
+    """W52: 736 x 12,72873 = 9.368,35, mas 110 x + 626 x = 9.368,34. Mesmas quantidades, mesmo preço.
+
+    Preço com mais de duas casas faz o produto ter fração de centavo, e somar uma ou duas parcelas arredondadas
+    difere. Não é tolerância: só deixa de ser divergência com a regra das casas comprovada, a mesma quantidade
+    e o mesmo preço em cada item, e quando a diferença inteira vem desses produtos.
+    """
+    m, ce, pos, ids = wb["MEMORIA_RESULTADOS"], "CICLO_EM_EXECUCAO!", "posicao_contratual", _faixa("itens_Remanesc", "A")
+    faixa = lambda c: f"{ce}${c}$13:${c}$211"
+    atual = lambda c: f'SUMIFS({faixa(c)},{faixa("A")},{ids})'
+    # Faixas diretas: SUMIFS sobre CHOOSE em matriz não é igual em todos os leitores.
+    abertura = lambda aba, colunas: "(" + "+".join(
+        f'($W$46={k})*SUMIFS({_faixa(aba, c)},{_faixa(aba, "A")},{ids})' for k, c in enumerate(colunas)) + ")"
+    difere = lambda x, y, folga: f'SUMPRODUCT(({ids}<>"")*(ABS({x}-{y})>{folga}))=0'
+    dividida = f'({atual("C")}+{atual("D")})'
+    m[SO_ARREDONDAMENTO.replace("$", "")] = (
+        f'=IFERROR(AND({ATIVA},ISNUMBER($W$51),$W$46=$T$20,'
+        f'{difere(abertura(pos, "GKOSW"), dividida, "0.0000001")},'
+        f'{difere(abertura(_H, "CDEFG"), atual("E"), "0.000000001")},'
+        f'ROUND($W$51-(SUM({faixa("F")})+SUM({faixa("G")})-SUM($AB$2:$AB$201)),2)=0),FALSE)')
+    _trocar(m["W52"], ("IF($CN$43=TRUE,", f"IF(OR($CN$43=TRUE,{SO_ARREDONDAMENTO}=TRUE),"))
+
+
 def _casas_visiveis(wb) -> None:
     """O preço aparece com as casas que tem: 11,066 não pode ser lido como 11,07."""
     formato = '"R$ "#,##0.00########'
@@ -554,6 +579,7 @@ def instalar(wb) -> None:
     _instalar_precos(m)
     _instalar_situacao(m)
     _um_preco_em_todas_as_abas(wb)
+    _diferenca_so_de_arredondamento(wb)
     _casas_visiveis(wb)
     for c in novas:
         for r in linhas:

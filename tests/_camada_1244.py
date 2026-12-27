@@ -134,6 +134,8 @@ _RAMO_DATA_1243 = ('IF(AND(ISNUMBER($CH$9),ISNUMBER($W$50),ABS(ROUND(N($W$50)-N(
 
 def sem_arredondamento_w52(formula):
     """Retira só os ramos exatos: arredondamento de preços (12.44) e data do efeito (12.43)."""
+    # 12.26: a mesma exceção também vale quando MEMORIA_RESULTADOS!B335 prova que só o arredondamento difere.
+    formula = formula.replace("IF(OR($CN$43=TRUE,$B$335=TRUE),", "IF($CN$43=TRUE,")
     formula = formula.replace(_RAMO_W52, _FIM_W52)
     if formula.count(_RAMO_DATA_1243) == 1 and formula.endswith(")"):
         formula = formula.replace(_RAMO_DATA_1243, "")[:-1]
