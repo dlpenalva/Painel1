@@ -54,7 +54,7 @@ def test_dois_pagamentos_iguais_nao_viram_duplicidade():
 
 def test_reajuste_ja_contido_no_pagamento_pede_cuidado():
     wb = _financeiro((D(2026, 1, 1), 300, None, None), (D(2026, 2, 1), 330, None, None))
-    for r, delta in ((2, None), (3, 30)):
+    for r, delta in ((2, None), (3, 33)):  # 330 = 300 x 1,10: sobra 30, e DELTA é 33
         wb["financeiro"][f"B{r}"], wb["financeiro"][f"F{r}"] = "c0", delta
     h = _diagnosticar(wb)["divergencias"][0]["hipoteses"][0]
     assert h["cuidado"] and h["evidencia"] == dg.EXATA and "contado de novo" in h["texto"]
@@ -218,3 +218,36 @@ def test_excel_e_python_impedem_vta_oficial_com_aditivo_repetido(tmp_path):
         situacao = situacao_vta(resultado)
         assert (m["B336"].value, m["CH5"].value == "OFICIAL") == (not oficial, oficial), nome
         assert situacao["oficial"] is situacao["formaliza"] is oficial, nome
+
+
+def test_pcs_a_menos_apontam_pedido_ainda_nao_somado():
+    # Consumo 600; PCs anteriores 480 (360 + 120). O de 120 já está na soma; o posterior, de 120, não.
+    d = _diagnosticar(_coleta(pcs=[(INICIO, 360), (INICIO, 120), (D(2026, 4, 20), 120)]))
+    pedidos = [h for h in d["divergencias"][0]["hipoteses"] if "PC" in h["texto"] and h["evidencia"] != dg.GERAL]
+    assert len(pedidos) == 1 and "não entrou na soma" in pedidos[0]["texto"] and pedidos[0]["onde"] == "itens_PC, linha 4"
+
+
+def test_pendente_ja_somado_na_fotografia_nao_vira_explicacao():
+    d = _diagnosticar(_financeiro((D(2026, 1, 1), 440, 80, None)))
+    assert d["divergencias"][0]["diferenca"] == 80
+    assert not any(h["onde"] == "financeiro!M2" for h in d["divergencias"][0]["hipoteses"])
+
+
+def test_consumo_no_corte_usa_quantidade_e_nao_valor():
+    wb = _financeiro((D(2026, 1, 1), 600, None, None))
+    ce = wb["CICLO_EM_EXECUCAO"] if "CICLO_EM_EXECUCAO" in wb.sheetnames else wb.create_sheet("CICLO_EM_EXECUCAO")
+    if "aditivos" not in wb.sheetnames:
+        wb.create_sheet("aditivos")
+    ce["A13"], ce["C13"], ce["D13"], ce["F13"] = wb["itens_Remanesc"]["A2"].value, 30, 10, 110
+    item, = dg._itens_no_corte(wb, True, FOTO.date())
+    assert item["consumo"] == 10
+    assert not dg._por_item([item], dg.Decimal(500), False)
+    assert dg._por_item([item], dg.Decimal(100), False)[0]["evidencia"] == dg.EXATA
+
+
+def test_ciclo_com_mesma_base_usa_o_preco_pago(monkeypatch):
+    import _mesma_base_1243
+    wb = _financeiro((D(2026, 1, 1), 600, None, None))
+    wb["MEMORIA_RESULTADOS"]["CH13"] = "MESMA_BASE_DE_PRECO"
+    monkeypatch.setattr(_mesma_base_1243, "fator_concedido", lambda *_: 1.1)
+    assert [x["preco"] for x in dg._itens(wb, 1, None)] == [dg.Decimal("11.00")]

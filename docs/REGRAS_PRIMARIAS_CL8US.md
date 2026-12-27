@@ -779,6 +779,9 @@ Campo vazio, sozinho, não é zero: o retroativo continua sem base e o VTA não 
 posição física diferente da quantidade elegível é divergência e permanece preliminar. A falta de
 consumo físico não prova a falta de PC; por isso os PCs exigem a data de conferência.
 
+Na reconstrução histórica, ciclo em apuração sem consumo continua sem base para o retroativo, e o VTA é
+preliminar, como na 12.43. A 12.45 não altera esse limite (`RESULTADOS_DETALHE!H14`).
+
 No Termo e no Saneador, a composição desta modalidade é base, impacto e movimentos.
 
 Testes: `tests/test_incremental_homologado_1243.py` e `tests/test_integracao_vta_1243.py`.

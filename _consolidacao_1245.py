@@ -43,6 +43,7 @@ L_TARDIO, SEM_POSICAO = 330, "$B$334"
 FOTO, SOBRA = {2: "AH", 3: "AI", 4: "AJ"}, {2: "AK", 3: "AL", 4: "AM"}
 PEND, MODO_REGRA, CASAS, CAMPO, OUTRA_REGRA, MENSAGEM = (f"$B${r}" for r in range(318, 324))
 SO_ARREDONDAMENTO, ADITIVO_REPETIDO = "$B$335", "$B$336"
+REPETIDO = 338  # linha r de aditivos -> C{REPETIDO + r}
 PENDENTE = "PENDENTE DE CONFIRMAÇÃO"
 _TOLERANCIA = Decimal("0.000001")
 
@@ -404,12 +405,15 @@ def _instalar_situacao(m) -> None:
     m[SEM_POSICAO.replace("$", "")] = "=OR(" + ",".join(
         f'AND(SUM({c}${L_TARDIO + 1}:{c}${L_TARDIO + 3})>0,{c}${L_COD}<>"")' for j, c in CICLOS.items() if j > 1) + ")"
     # Mesmo item, data, tipo e quantidade em duas linhas: a quantidade contratual pode estar contada em dobro.
-    # Chave em texto: COUNTIFS trataria os itens 1.1 e 1.10 como iguais.
-    itens_ad = _faixa("aditivos", "A")
-    chave = "&\"|\"&".join(_faixa("aditivos", c) for c in "ABDE")
-    m[ADITIVO_REPETIDO.replace("$", "")] = (
-        f'=IFERROR(SUMPRODUCT(({itens_ad}<>"")*ISNUMBER({_faixa("aditivos", "E")})*ISNUMBER({_faixa("aditivos", "B")})'
-        f'*(MATCH({chave},{chave},0)<ROW({itens_ad})-1))>0,FALSE)')
+    # Comparação direta por linha: critério de texto igualaria 1.1 e 1.10, e MATCH falha com chave calculada na aba vazia.
+    # LEFT tira a hora da data (série de 5 dígitos).
+    ad = {c: _faixa("aditivos", c) for c in "ABDE"}
+    for r in range(2, 201):
+        a, b, d, e = (f"aditivos!${c}${r}" for c in "ABDE")
+        m[f"C{REPETIDO + r}"] = (
+            f'=IF(OR({a}="",NOT(ISNUMBER({b})),NOT(ISNUMBER({e}))),0,SUMPRODUCT(--({ad["A"]}={a}),--(LEFT({ad["B"]},5)=LEFT({b},5)),'
+            f'--({ad["D"]}={d}),--({ad["E"]}={e})))')
+    m[ADITIVO_REPETIDO.replace("$", "")] = f"=MAX($C${REPETIDO + 2}:$C${REPETIDO + 200})>1"
     textos = "&".join(f'IF({c}${L_TXT}="","",{c}${L_TXT}&" ")' for c in CICLOS.values())
     m["B323"] = (f'=IF({PEND},"Retroativo pendente de confirmação. "&{textos}'
                  f'&IF(COUNTIF({linha(L_COD)},"PRECISAO")>0,"{ORIENTACAO_REGRA[:ORIENTACAO_REGRA.index(" Até")]} ",""),"")'
@@ -451,10 +455,10 @@ def _ligar_aos_resultados(wb) -> None:
             ('"REVISE","VALIDADO")))', f'"REVISE",IF({pend},"{PENDENTE}","VALIDADO"))))'))
     oficial = 'OR($CN$26="INATIVO",$CN$26="OK")'
     _trocar(m["CH5"], (oficial, f"{oficial},NOT({OUTRA_REGRA}),NOT({VTA_SEM_REGRA}),NOT({SEM_POSICAO}),NOT({ADITIVO_REPETIDO})"))
-    # Consumo zero declarado é informação: só falta base quando o valor do ciclo não pôde ser determinado.
+    # A isenção vale para ciclo com consumo; consumo zero só comprova a base na modalidade do último VTA (RP-13).
     for j, c in CICLOS.items():
         falta = f'AND({_P}$A${j + 2}="Sim",NOT(ISNUMBER($B${16 + j})),'
-        _trocar(d["H14"], (falta, f'{falta}NOT(AND({_M}$B$4="Itens",ISNUMBER({_M}${c}${L_VALOR}))),'))
+        _trocar(d["H14"], (falta, f'{falta}NOT(AND({_M}$B$4="Itens",ISNUMBER({_M}${c}${L_VALOR}),OR({_C}$G$17="{MODO}",N({_M}${c}${L_CONS})>0))),'))
     # Painel: VTA oficial com retroativo pendente não é apuração validada.
     s["G6"] = (f'=IF(AND(LEFT(STATUS_RESULTADOS,8)="VALIDADO",OR({_M}{VTA_SEM_REGRA},{_M}{SEM_POSICAO},{_M}{ADITIVO_REPETIDO},AND({pend},{_M}$CH$5="OFICIAL"))),'
                f'"{PENDENTE}",{s["G6"].value[1:]})')
@@ -575,7 +579,7 @@ def instalar(wb) -> None:
     from openpyxl.styles import Protection
     m = wb["MEMORIA_RESULTADOS"]
     from openpyxl.utils import get_column_letter
-    novas, linhas = [get_column_letter(c) for c in range(1, 40)], range(TOPO + 1, TOPO + 201)
+    novas, linhas = [get_column_letter(c) for c in range(1, 40)], range(TOPO + 1, REPETIDO + 201)
     if any(m[f"{c}{r}"].value is not None for c in novas for r in linhas):
         raise ValueError("Memória da consolidação já ocupada.")
     m[f"A{TOPO + 1}"] = MARCA

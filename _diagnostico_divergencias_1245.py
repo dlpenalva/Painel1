@@ -94,16 +94,26 @@ def _por_competencia(registros, valor, financeiro_maior, complementos=False) -> 
     return saida
 
 
+def _limites(wb, ciclo):
+    linha = int(ciclo[1:]) + 2
+    return tuple(_data_celula(wb["parametros"][f"{c}{linha}"].value) for c in "CD")
+
+
 def _por_reajuste(registros, valor) -> list[dict[str, Any]]:
-    """Pagamento que já contém o reajuste: a diferença reproduz a coluna DELTA de um mês ou de um ciclo."""
+    """Pagamento que já contém o reajuste: a diferença é a parcela de reajuste embutida em um mês ou ciclo.
+
+    Pago P pelo preço reajustado tem base P/fator, e a sobra é P − P/fator. DELTA é P × (fator − 1), sobre outra base.
+    """
+    def embutido(x):
+        return _moeda(x["pago"] - x["pago"] * x["pago"] / (x["pago"] + x["delta"]))
     grupos: dict[str, list] = defaultdict(list)
     for x in registros:
-        if x["delta"]:
+        if x["pago"] and x["pago"] > 0 and x["delta"] and x["delta"] > 0:
             grupos[f"da competência {x['data']:%m/%Y}"].append(x)
             grupos[f"do ciclo {x['ciclo']}"].append(x)
     achados = {}
     for nome, linhas in grupos.items():
-        if _moeda(sum(x["delta"] for x in linhas)) == valor:
+        if sum(embutido(x) for x in linhas) == valor:
             achados.setdefault(tuple(x["linha"] for x in linhas), nome)
     return _limitar([_hipotese(
         EXATA, f"A diferença é igual ao reajuste {nome}. O valor pago pode já conter o reajuste, que seria contado de novo.",
@@ -115,6 +125,10 @@ def _por_reajuste(registros, valor) -> list[dict[str, Any]]:
 def _itens(wb, ciclo: int | None, da_foto: str | None) -> list[dict[str, Any]]:
     """Consumo e saldo do item no período comparado. ``ciclo`` None: do início do contrato à fotografia ``da_foto``."""
     rem, hist, saida = wb["itens_Remanesc"], wb["historico_VU"] if "historico_VU" in wb.sheetnames else None, []
+    mesma_base, fator = ciclo is not None and wb["MEMORIA_RESULTADOS"]["CH13"].value == "MESMA_BASE_DE_PRECO", Decimal(1)
+    if mesma_base and ciclo:
+        from _mesma_base_1243 import fator_concedido
+        fator = _dec(fator_concedido(wb, ciclo))
     for r in range(2, 201):
         item = rem[f"A{r}"].value
         if item in (None, ""):
@@ -127,6 +141,8 @@ def _itens(wb, ciclo: int | None, da_foto: str | None) -> list[dict[str, Any]]:
             consumo = _dec(rem[f"{QTD_CICLO[ciclo]}{r}"].value) if ciclo in QTD_CICLO else None
             resta = _dec(rem[f"{SALDO_CICLO[ciclo]}{r}"].value) if ciclo in SALDO_CICLO else None
             preco = _dec(hist[f"{PRECO_CICLO[ciclo]}{r}"].value) if hist else original
+            if mesma_base:  # a conferência do ciclo usa o preço pago, antes dos reajustes em apuração
+                preco = _moeda(original * fator) if original and fator else None
         if preco and preco > 0:
             precos = [_dec(hist[f"{c}{r}"].value) for c in PRECO_CICLO] if hist else []
             saida.append(dict(item=str(item), linha=r, consumo=consumo, resta=resta, preco=preco, precos=precos))
@@ -146,7 +162,7 @@ def _itens_no_corte(wb, desde_abertura: bool, corte) -> list[dict[str, Any]]:
         item, preco, resta = rem[f"A{r}"].value, _dec(rem[f"C{r}"].value), _dec(ce[f"C{r + 11}"].value)
         if item in (None, "") or not preco or preco <= 0 or resta is None or ce[f"A{r + 11}"].value != item:
             continue
-        consumo = _dec(ce[f"F{r + 11}"].value) if desde_abertura else (_dec(rem[f"B{r}"].value) or 0) + movimentos[item] - resta
+        consumo = _dec(ce[f"D{r + 11}"].value) if desde_abertura else (_dec(rem[f"B{r}"].value) or 0) + movimentos[item] - resta
         saida.append(dict(item=str(item), linha=r, consumo=consumo, resta=resta, preco=_moeda(preco * fator),
                           precos=[_dec(hist[f"{c}{r}"].value) for c in PRECO_CICLO] if hist else []))
     return saida
@@ -157,7 +173,9 @@ def _diferenca_no_corte(wb, conf) -> tuple[Decimal, bool] | None:
     m = wb["MEMORIA_RESULTADOS"]
     if m["CF8"].value == "DIVERGENTE" and _dec(m["CF6"].value):
         return _dec(m["CF6"].value), m["CF2"].value != "CONTRATO"
-    if conf.get("quadro_fiscal") and _dec(conf.get("diferenca")):
+    posicao = _data_celula(wb["CICLO_EM_EXECUCAO"]["D5"].value) if "CICLO_EM_EXECUCAO" in wb.sheetnames else None
+    if conf.get("quadro_fiscal") and _dec(conf.get("diferenca")) and posicao and str(conf.get("data_referencia")) in (
+            str(posicao), str(_data_celula(wb["CONTROLE"]["B3"].value))):
         return _dec(conf["diferenca"]), False
     if str(m["CG9"].value or "").startswith("CORREÇÃO"):
         if m["CG2"].value is True:
@@ -198,12 +216,13 @@ def _por_item(itens, valor, financeiro_maior) -> list[dict[str, Any]]:
     return [*_limitar(inteiros), *_limitar(trocas), *_limitar(multiplos)]
 
 
-def _por_aditivo(wb, valor) -> list[dict[str, Any]]:
+def _por_aditivo(wb, valor, inicio=None, fim=None) -> list[dict[str, Any]]:
     if "aditivos" not in wb.sheetnames:
         return []
     ad, saida = wb["aditivos"], []
     for r in range(2, 201):
-        if ad[f"A{r}"].value in (None, ""):
+        data = _data_celula(ad[f"B{r}"].value)
+        if ad[f"A{r}"].value in (None, "") or not data or (inicio and data < inicio) or (fim and data > fim):
             continue
         if any(v is not None and _moeda(abs(v)) == valor for v in (_dec(ad[f"{c}{r}"].value) for c in "KL")):
             quando = _data_br(_data_celula(ad[f"B{r}"].value))
@@ -213,11 +232,20 @@ def _por_aditivo(wb, valor) -> list[dict[str, Any]]:
     return _limitar(saida)
 
 
-def _dos_pcs(conferencia) -> list[dict[str, Any]]:
-    """Reaproveita os candidatos que a conferência de Pedidos de Compra já produz."""
+def _dos_pcs(conferencia, pcs_maior) -> list[dict[str, Any]]:
+    """Reaproveita os candidatos que a conferência de Pedidos de Compra já produz.
+
+    PCs a mais: pedido já somado, talvez sem baixa. PCs a menos: pedido datado da posição física em diante, ainda não somado.
+    """
     d, saida = conferencia.get("diagnostico") or {}, []
-    for x in d.get("candidatos") or []:
+    for x in d.get("candidatos" if pcs_maior else "fora_da_foto") or []:
         exata = not x.get("residual")
+        if not pcs_maior:
+            saida.append(_hipotese(
+                EXATA if exata else INDICIO, f"O PC {x['numero']}, de {x['data']}, não entrou na soma por não ser anterior à posição física "
+                f"e tem valor {'igual' if exata else 'próximo'} à diferença.", f"itens_PC, linha {x['linha']}",
+                f"O fornecimento do PC {x['numero']} ocorreu antes da data da posição física?"))
+            continue
         saida.append(_hipotese(
             EXATA if exata else INDICIO, f"O PC {x['numero']}, de {x['data']}, tem valor {'igual' if exata else 'próximo'} à diferença.",
             f"itens_PC, linha {x['linha']}", f"O PC {x['numero']} foi fornecido antes da data da posição física? As quantidades foram baixadas?"))
@@ -236,17 +264,18 @@ def _ordenar(hipoteses) -> list[dict[str, Any]]:
     return sorted(hipoteses, key=lambda h: ORDEM.index(h["evidencia"]))[:MAXIMO]
 
 
-def _divergencia(wb, metodo, valor, escopo, registros, itens, conferencia, complementos=False) -> dict[str, Any]:
+def _divergencia(wb, metodo, valor, escopo, registros, itens, conferencia, complementos=False,
+                 periodo=(None, None)) -> dict[str, Any]:
     """``valor``: financeiro (ou PCs) menos consumo físico."""
     maior, modulo = valor > 0, _moeda(abs(valor))
     if metodo == "PCs":
-        hipoteses = _dos_pcs(conferencia)
+        hipoteses = _dos_pcs(conferencia, maior)
         nome = "Os Pedidos de Compra superam"
     else:
         hipoteses = _por_competencia(registros, modulo, maior, complementos)
         if maior:
             hipoteses += _por_reajuste(registros, modulo)
-        hipoteses += _por_item(itens, modulo, maior) + _por_aditivo(wb, modulo)
+        hipoteses += _por_item(itens, modulo, maior) + _por_aditivo(wb, modulo, *periodo)
         nome = "O financeiro supera"
     if not maior:
         hipoteses.append(_hipotese(
@@ -255,7 +284,8 @@ def _divergencia(wb, metodo, valor, escopo, registros, itens, conferencia, compl
             "Há serviço executado e ainda não pago, ou valor descontado do pagamento? Se houver, informe valor, competência e documento."))
     elif not hipoteses:
         hipoteses.append(_hipotese(
-            GERAL, "Nenhum lançamento, item ou alteração contratual tem valor igual à diferença.",
+            GERAL, "Nenhum lançamento, item ou alteração contratual tem valor igual à diferença." if itens and metodo != "PCs" else
+            "Nenhum registro examinado tem valor igual à diferença.",
             "itens_Remanesc e " + ("itens_PC" if metodo == "PCs" else "financeiro"),
             "As quantidades remanescentes e os valores informados são da mesma data?"))
     sentido = f"{nome} o consumo físico" if maior else (
@@ -354,22 +384,25 @@ def diagnosticar(wb, leitura: dict[str, Any]) -> dict[str, Any]:
         registros = [x for x in _competencias(wb) if (not corte or x["data"] <= corte) and (
             not foto or x["data"] >= foto or (foto.day == 1 and (x["data"].year, x["data"].month) == (foto.year, foto.month)))]
         escopo = (f"Da abertura do ciclo vigente ({_data_br(foto)})" if foto else "Do início do contrato") + f" até {_data_br(corte)}"
-        divergencias = [_divergencia(wb, metodo, valor, escopo, registros, _itens_no_corte(wb, desde_abertura, corte), conf, True)]
-    elif conf.get("status") == "PENDENTE" and valor and not conf.get("quadro_fiscal"):
+        divergencias = [_divergencia(wb, metodo, valor, escopo, registros, _itens_no_corte(wb, desde_abertura, corte),
+                                     conf, True, (foto, corte))]
+    elif conf.get("status") == "PENDENTE" and valor:
         from _conferencias_execucao import COL_FOTO_VIGENTE
         from datetime import date
         foto = date.fromisoformat(conf["data_referencia"]) if conf.get("data_referencia") else None
         registros = [x for x in _competencias(wb) if not foto or x["data"] < foto] if metodo == "Financeiro" else []
         coluna = COL_FOTO_VIGENTE.get(int(str(conf.get("ciclo") or "C0")[1:]))
         if coluna:
-            divergencias = [_divergencia(wb, metodo, valor, f"Do início do contrato até {_data_br(foto)}", registros, _itens(wb, None, coluna), conf)]
+            divergencias = [_divergencia(wb, metodo, valor, f"Do início do contrato até {_data_br(foto)}", registros, _itens(wb, None, coluna),
+                                         conf, True, (None, foto))]
     elif metodo == "Financeiro" and not conf.get("quadro_fiscal"):
         for x in leitura.get("conferencias_execucao") or []:
             valor = _dec(x.get("diferenca"))  # físico menos financeiro
             if x.get("status") == "CONFERIR" and valor:
                 registros = [y for y in _competencias(wb) if y["ciclo"] == x["ciclo"]]
                 divergencias.append(_divergencia(wb, metodo, -valor, f"Ciclo {x['ciclo']}", registros,
-                                                 _itens(wb, int(x["ciclo"][1:]), None), conf))
+                                                 _itens(wb, int(x["ciclo"][1:]), None), conf,
+                                                 periodo=_limites(wb, x["ciclo"])))
     cuidados = _cuidados(wb, metodo)
     return dict(metodo=metodo, divergencias=divergencias, cuidados=cuidados, ressalva=RESSALVA) if divergencias or cuidados else {}
 

@@ -100,3 +100,9 @@ def test_excel_do_usuario_so_e_tolerado_quando_declarado(monkeypatch, declarado,
                         lambda *_: b'"EXCEL.EXE","17","Console","1","9 K"\r\n"EXCEL.EXE","42","Console","1","9 K"\r\n')
     monkeypatch.setenv("CL8US_HOMOLOG_EXCEL_DO_USUARIO", declarado)
     assert homologar.excel_em_uso() is em_uso
+
+
+def test_pid_do_excel_do_usuario_nao_muda_a_identidade():
+    fonte = (selecao.RAIZ / "tools/homologacao/homologar.py").read_text(encoding="utf-8")
+    trecho = fonte[fonte.index("ambiente=digest("):fonte.index("def contexto")]
+    assert 'if k != "CL8US_HOMOLOG_EXCEL_DO_USUARIO"' in trecho

@@ -106,7 +106,9 @@ def identidade(repo, config, exigir_limpa=True):
                 python=[sys.executable, sys.version, platform.platform(), platform.node()],
                 pacotes=py, office=ambiente.dependencias_externas(), memoria=ambiente.configuracao_memoria(),
                 ambiente=digest({k: v for k, v in os.environ.items() if k.startswith(("PYTEST", "RUN_", "CL8US_", "AUD_"))
-                                 or k in ("PATH", "VIRTUAL_ENV", "PYTHONPATH")}))
+                                 or k in ("PATH", "VIRTUAL_ENV", "PYTHONPATH")
+                                 # PID do Excel do usuário muda a cada abertura e não afeta o que é testado.
+                                 if k != "CL8US_HOMOLOG_EXCEL_DO_USUARIO"}))
 
 
 def contexto(meta, tentativa):
@@ -331,6 +333,12 @@ def executar_lote(meta, pasta, nodes, registros, amostras):
         return "memoria"
     if worker.returncode not in (0, 1):
         print(f"Pytest encerrou com código {worker.returncode}. Consulte {local / 'pytest.log'}", flush=True)
+        return False
+    abertos = {e["teste"] for _, e in registros if e["tentativa"] == tentativa and e["evento"] == "inicio"} - {
+        e["teste"] for _, e in registros if e["tentativa"] == tentativa and e["evento"] == "fim"}
+    if worker.returncode == 1 and abertos:
+        # Processo encerrado de fora no meio de um teste: ele fica interrompido e os concluídos são preservados.
+        print(f"Pytest encerrado durante {sorted(abertos)}. Use continuar.", flush=True)
         return False
     # Código 1 sem reprovação individual pode ter origem em erro global do pytest.
     if worker.returncode == 1 and not any(
