@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -138,7 +139,9 @@ def ambiente_pytest(meta, pasta, tentativa, selecao_path):
                PYTHONIOENCODING="utf-8", PYTHONHASHSEED="0", AUD_TMP=str(local / "auditoria"),
                PYTHONPATH=os.pathsep.join((str(AQUI), repo, str(Path(repo) / "tests"))),
                RUN_EXCEL_INTEGRATION="0" if meta["config"]["python"] else "1",
-               RUN_AUDITORIA_EXCEL="0", RUN_AUDITORIA_LO="0" if meta["config"]["python"] else "1")
+               # Sem LibreOffice, RUN_AUDITORIA_EXCEL=1 recalcula os mesmos casos no Excel nativo (consta da identidade).
+               RUN_AUDITORIA_EXCEL="1" if os.environ.get("RUN_AUDITORIA_EXCEL") == "1" and not meta["config"]["python"] else "0",
+               RUN_AUDITORIA_LO="0" if meta["config"]["python"] else "1")
     for chave in ("RESULTADOS_BASELINE_REGRAVAR", "PYTEST_ADDOPTS", "PYTEST_PLUGINS"):
         env.pop(chave, None)
     Path(env["AUD_TMP"]).mkdir()
@@ -362,6 +365,15 @@ def validar_entrada(meta, repo, pasta):
         raise ValueError("A execução foi invalidada. Preserve a evidência e inicie uma nova.")
 
 
+def isolar(fonte, perfis, so_python):
+    """Processo próprio só para o teste que usa Office e não compartilha preparo com os demais do arquivo.
+
+    Preparo de módulo ou sessão (o oráculo recalcula todas as Coletas uma vez) seria refeito a cada teste.
+    """
+    compartilhado = re.search(r'scope\s*=\s*["\'](?:module|session|package|class)["\']', fonte)
+    return not so_python and not compartilhado and bool({"excel", "libreoffice"} & set(perfis))
+
+
 def executar(meta, pasta, acao):
     repo = Path(meta["entrada"]["repo"])
     validar_entrada(meta, repo, pasta)
@@ -370,12 +382,7 @@ def executar(meta, pasta, acao):
     amostras = historico(pasta)
     (pasta / "PARAR").unlink(missing_ok=True)
     (pasta / "MEMORIA").unlink(missing_ok=True)
-    fontes_excel = {}
-    for path in set(meta["catalogo"].values()):
-        fonte = Path(path).read_text(encoding="utf-8-sig")
-        fontes_excel[path] = any(t in fonte for t in (
-            "RUN_EXCEL_INTEGRATION", "RUN_AUDITORIA_LO", "_excel_com", "DispatchEx", "nativo",
-            "import uno", "recalcular", "libreoffice", "soffice"))
+    textos = {path: Path(path).read_text(encoding="utf-8-sig") for path in set(meta["catalogo"].values())}
     for etapa in selecao.ETAPAS:
         nodes_etapa = [n for n in meta["ordem"] if meta["grupos"][n] == etapa]
         if not nodes_etapa:
@@ -387,11 +394,7 @@ def executar(meta, pasta, acao):
             if (r["estado"] in ("PENDENTE", "INTERROMPIDO") and acao != "repetir") or elegivel:
                 if r["tentativas"] < MAX_TENTATIVAS:
                     fonte = meta["catalogo"][n]
-                    # Isola módulos que exercitam Office em processos e pastas privados por cenário.
-                    # Testes Python puros preservam o agrupamento por arquivo do executor original.
-                    base_privada = Path(fonte).name in {
-                        "test_integracao_vta_1243.py", "test_conferencia_mr_1243.py", "test_continuidade_1244.py"}
-                    chave = n if fontes_excel[fonte] and not base_privada and not meta["config"]["python"] else fonte
+                    chave = n if isolar(textos[fonte], meta["perfis"][n], meta["config"]["python"]) else fonte
                     lotes.setdefault(chave, []).append(n)
         for nodes in lotes.values():
             pausas = 0

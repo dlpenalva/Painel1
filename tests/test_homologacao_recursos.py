@@ -106,3 +106,24 @@ def test_pid_do_excel_do_usuario_nao_muda_a_identidade():
     fonte = (selecao.RAIZ / "tools/homologacao/homologar.py").read_text(encoding="utf-8")
     trecho = fonte[fonte.index("ambiente=digest("):fonte.index("def contexto")]
     assert 'if k != "CL8US_HOMOLOG_EXCEL_DO_USUARIO"' in trecho
+
+
+def test_preparo_compartilhado_do_oraculo_nao_e_refeito_por_teste():
+    from homologar import isolar
+    raiz = selecao.RAIZ / "tests"
+    oraculo = (raiz / "test_economia_independente_libreoffice.py").read_text(encoding="utf-8")
+    assert not isolar(oraculo, ["excel", "libreoffice"], False)
+    assert isolar("RUN_EXCEL_INTEGRATION", ["excel"], False)
+    assert not isolar("RUN_EXCEL_INTEGRATION", ["excel"], True) and not isolar("", [], False)
+
+
+@pytest.mark.parametrize("pedido,python,esperado", [("1", False, "1"), ("1", True, "0"), (None, False, "0")])
+def test_recalculo_no_excel_so_quando_pedido(monkeypatch, tmp_path, pedido, python, esperado):
+    import homologar
+    monkeypatch.delenv("RUN_AUDITORIA_EXCEL", raising=False)
+    if pedido:
+        monkeypatch.setenv("RUN_AUDITORIA_EXCEL", pedido)
+    meta = {"entrada": {"repo": str(tmp_path)}, "config": {"python": python},
+            **{k: "x" for k in ("execucao", "identidade", "sha", "cl8us", "coleta")}}
+    env = homologar.ambiente_pytest(meta, tmp_path, "t", tmp_path / "s.json")
+    assert env["RUN_AUDITORIA_EXCEL"] == esperado and env["RUN_AUDITORIA_LO"] == ("0" if python else "1")
