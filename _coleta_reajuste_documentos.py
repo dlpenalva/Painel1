@@ -922,6 +922,10 @@ def _processar_com_contexto(
     resultado["consolidacao_1245"] = {
         k: v for k, v in (leitura.get("consolidacao_1245") or {}).items() if k in CHAVES_DAS_CASAS}
     resultado["alertas_economicos"] = list(leitura.get("alertas_economicos") or [])
+    resultado["diagnostico_divergencias"] = leitura.get("diagnostico_divergencias") or {}
+    if resultado["consolidacao_1245"].get("aditivo_repetido"):
+        from _retroativo_itens import MOTIVO_VTA_ADITIVO_REPETIDO
+        resultado["alertas_economicos"].append(MOTIVO_VTA_ADITIVO_REPETIDO)
     politica = avaliar_entrega_segura(leitura)
     bloqueios = list(politica.get("bloqueios") or [])
 

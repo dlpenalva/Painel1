@@ -1,5 +1,6 @@
 import base64
 import re
+import hashlib
 import html
 import unicodedata
 from io import BytesIO
@@ -5347,6 +5348,36 @@ def _render_diagnostico_economico(conferencia):
         st.text(diagnostico["orientacao"])
 
 
+def _render_diagnostico_divergencias(diagnostico):
+    """12.45: o que pode explicar cada diferença, onde conferir e a mensagem ao fiscal."""
+    d = diagnostico if isinstance(diagnostico, dict) else {}
+    if not d.get("divergencias") and not d.get("cuidados"):
+        return
+    from _diagnostico_divergencias_1245 import mensagem_ao_fiscal
+    esc = lambda texto: str(texto).replace("$", r"\$")
+    linhas = lambda hipoteses: [{"O que pode explicar": esc(h["texto"]), "Evidência": h["evidencia"],
+                                 "Onde conferir": h["onde"]} for h in hipoteses]
+    # Nos PCs, os pedidos e itens possíveis já estão detalhados na conferência logo acima.
+    explicar = [x for x in d.get("divergencias") or [] if d.get("metodo") != "PCs"]
+    if explicar:
+        with st.expander("Possível origem da diferença", expanded=True):
+            for x in explicar:
+                valor = f": {_moeda_resultado(x['diferenca'])}" if x.get("diferenca") else ""
+                st.markdown(esc(f"**{x['escopo']}** — {x['sentido']}{valor}."))
+                st.table(linhas(x["hipoteses"]))
+            st.caption(d.get("ressalva") or "")
+    if d.get("cuidados"):
+        with st.expander("CUIDADO: pontos a revisar", expanded=True):
+            st.table(linhas(d["cuidados"]))
+    with st.expander("Gerar solicitação de esclarecimento ao fiscal", expanded=False):
+        st.caption("Revise o texto, preencha contrato e contratada e copie pelo botão do quadro abaixo. Nada é enviado pelo Cl8us.")
+        base = mensagem_ao_fiscal(d)
+        # A chave acompanha o conteúdo: outra Coleta traz outro texto, sem herdar a edição anterior.
+        texto = st.text_area("Texto da solicitação", value=base, height=320, label_visibility="collapsed",
+                             key=f"solicitacao_divergencias_{hashlib.sha256(base.encode('utf-8')).hexdigest()[:16]}")
+        st.code(texto, language=None, wrap_lines=True)
+
+
 def _render_conferencia_economica(conferencia):
     """12.38: alerta da conferência econômica, junto ao VTA e antes da composição.
 
@@ -5606,8 +5637,13 @@ def render_resultado_consolidado(resultado, diagnostico):
             st.warning(alerta)
         _render_ajuste_historico(resultado)
         _render_conferencia_cruzada(resultado)
-        _render_conferencia_economica(consolidado.get("conferencia_economica")
-                                      or resultado.get("conferencia_economica"))
+        _conferencia = consolidado.get("conferencia_economica") or resultado.get("conferencia_economica")
+        _divergencias = resultado.get("diagnostico_divergencias") or {}
+        if _divergencias.get("divergencias") and _divergencias.get("metodo") == "Financeiro" and _conferencia:
+            # As hipóteses do quadro seguinte substituem as causas genéricas do Financeiro.
+            _conferencia = {k: v for k, v in _conferencia.items() if k != "diagnostico"}
+        _render_conferencia_economica(_conferencia)
+        _render_diagnostico_divergencias(_divergencias)
         st.markdown('<div class="resultado-divisor"></div>', unsafe_allow_html=True)
         # (RESULTADOS-UX2) Aviso de revisao, espelhando o texto da aba
         # RESULTADOS. Informativo puro: sem aceite, trava ou registro de

@@ -783,6 +783,28 @@ No Termo e no Saneador, a composição desta modalidade é base, impacto e movim
 
 Testes: `tests/test_incremental_homologado_1243.py` e `tests/test_integracao_vta_1243.py`.
 
+### Alteração contratual repetida (12.45 / Coleta 12.26)
+
+Mesmo item, data, tipo e quantidade em mais de uma linha de `aditivos` pode contar a quantidade contratual em
+dobro. O VTA deixa de ser oficial nos três métodos e nenhum valor é excluído. Se forem duas alterações
+legítimas, some-as em uma linha. `MEMORIA_RESULTADOS!B336` e `linhas_de_aditivo_repetidas` decidem
+separadamente; basta uma das duas apontar a repetição.
+
+### Diagnóstico das divergências físico-financeiras (12.45)
+
+`_diagnostico_divergencias_1245.py` só lê as diferenças que as conferências já apontaram. Não altera VTA,
+retroativo, saldo nem situação. O quadro lado a lado continua só em `RESULTADOS`.
+
+- Hipótese exige valor igual ao centavo, quantidade inteira e quantidade possível para o item.
+- Itens, meses e hipóteses nunca são combinados. Duas ou três coincidências do mesmo tipo viram indício; com
+  mais de três, nenhuma é listada. No máximo quatro hipóteses por diferença.
+- Competência vazia é apontada como vazia, nunca como zero.
+- "CUIDADO" acompanha o resultado e não cria situação nova para o VTA.
+- A mensagem ao fiscal só faz perguntas, não atribui causa e não é enviada pelo Cl8us. Contrato e contratada
+  ficam para preenchimento.
+
+Testes: `tests/test_diagnostico_divergencias_1245.py`.
+
 ### Continuidade dos reajustes já formalizados (12.44 / Coleta 12.25)
 
 Autorização expressa de 25/12/2026. A fórmula continua única:

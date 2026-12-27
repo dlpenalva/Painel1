@@ -86,7 +86,7 @@ def test_homologacao_bloqueia_documentos_sem_desqualificar_o_vta(monkeypatch):
 @pytest.mark.parametrize("casas, trecho", [
     ({"vta_sem_regra": True}, "CONTROLE!B20"), ({"vta_com_outra_regra": True, "regra": "Cortar em 2 casas"}, "historico_VU"),
     ({"vta_sem_regra": True, "preco_anterior_sem_prova": True}, "itens_Remanesc!BQ"),
-    ({"efeito_sem_posicao": True}, "anterior ao efeito")])
+    ({"efeito_sem_posicao": True}, "anterior ao efeito"), ({"aditivo_repetido": True}, "aba aditivos")])
 def test_casas_do_preco_limitam_o_vta_sem_depender_do_metodo(monkeypatch, casas, trecho):
     """Financeiro e PCs não têm avaliação própria do retroativo de Itens: o limite vem da Coleta."""
     import _sumario_executivo

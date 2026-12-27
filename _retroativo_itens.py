@@ -93,6 +93,9 @@ MOTIVO_VTA_PRECO_ANTERIOR = ("O último preço formalizado não está comprovado
                              "as casas do instrumento. Até lá, o VTA permanece preliminar.")
 MOTIVO_VTA_SEM_POSICAO = ("O consumo anterior ao efeito de um reajuste em apuração ainda não foi separado, e isso altera o VTA. "
                           "Até lá, ele permanece preliminar.")
+MOTIVO_VTA_ADITIVO_REPETIDO = (
+    "Há alteração contratual repetida na aba aditivos (mesmo item, data, tipo e quantidade), que pode contar a quantidade em dobro. "
+    "Exclua a repetição ou, se forem duas alterações, some-as em uma linha. Até lá, o VTA não é oficial.")
 MOTIVO_REGRA_SEM_DOCUMENTO = ("{c}: a regra das casas do preço foi escolhida em CONTROLE!B20, mas falta em CONTROLE!G20 a "
                               "cláusula ou o documento que a comprova.")
 MOTIVO_DIGITADO = ("{c}: há preço digitado em historico_VU diferente do obtido pela regra do contrato ({regra}). Confira "

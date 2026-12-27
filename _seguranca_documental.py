@@ -93,7 +93,8 @@ def _fonte_incremental_em_homologacao(homologacao: set[str]) -> bool:
     return MENSAGEM_PREVIA_INTEGRADA in homologacao
 
 
-CHAVES_DAS_CASAS = ("vta_com_outra_regra", "vta_sem_regra", "preco_anterior_sem_prova", "efeito_sem_posicao", "regra")
+CHAVES_DAS_CASAS = ("vta_com_outra_regra", "vta_sem_regra", "preco_anterior_sem_prova", "efeito_sem_posicao",
+                    "aditivo_repetido", "regra")
 
 
 def _pendencia_do_vta(resultado: Mapping[str, Any], consolidado: Mapping[str, Any]) -> str | None:
@@ -136,6 +137,9 @@ def _pendencia_do_vta(resultado: Mapping[str, Any], consolidado: Mapping[str, An
     if casas.get("efeito_sem_posicao"):
         from _retroativo_itens import MOTIVO_VTA_SEM_POSICAO
         return MOTIVO_VTA_SEM_POSICAO
+    if casas.get("aditivo_repetido"):
+        from _retroativo_itens import MOTIVO_VTA_ADITIVO_REPETIDO
+        return MOTIVO_VTA_ADITIVO_REPETIDO
     if casas.get("vta_sem_regra"):
         from _retroativo_itens import MOTIVO_VTA_PRECO_ANTERIOR, MOTIVO_VTA_SEM_REGRA
         return MOTIVO_VTA_PRECO_ANTERIOR if casas.get("preco_anterior_sem_prova") else MOTIVO_VTA_SEM_REGRA

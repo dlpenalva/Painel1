@@ -42,7 +42,7 @@ FORA_DA_REGRA = "AC"
 L_TARDIO, SEM_POSICAO = 330, "$B$334"
 FOTO, SOBRA = {2: "AH", 3: "AI", 4: "AJ"}, {2: "AK", 3: "AL", 4: "AM"}
 PEND, MODO_REGRA, CASAS, CAMPO, OUTRA_REGRA, MENSAGEM = (f"$B${r}" for r in range(318, 324))
-SO_ARREDONDAMENTO = "$B$335"
+SO_ARREDONDAMENTO, ADITIVO_REPETIDO = "$B$335", "$B$336"
 PENDENTE = "PENDENTE DE CONFIRMAÇÃO"
 _TOLERANCIA = Decimal("0.000001")
 
@@ -374,7 +374,7 @@ def _instalar_situacao(m) -> None:
             322: "VTA_COM_OUTRA_REGRA", 323: "MENSAGEM", L_CENT: "CENTAVOS_ALTERADOS", 324: "PRECO_ALTERA_O_VTA",
             L_VTA: "DIFERENCA_NO_VTA", 326: "VTA_SEM_REGRA_COMPROVADA", 327: "REGRA_COMPROVADA", 328: "RECUO_DO_CORTE",
             329: "CASAS_APLICADAS", 330: "PRECO_ANTERIOR_SEM_PROVA", 334: "EFEITO_SEM_POSICAO",
-            335: "DECOMPOSICOES_DIFEREM_SO_NO_ARREDONDAMENTO",
+            335: "DECOMPOSICOES_DIFEREM_SO_NO_ARREDONDAMENTO", 336: "ADITIVO_REPETIDO",
             **{L_TARDIO + k: f"EFEITO_DE_C{k}_NO_CICLO (1 ANTES DO EFEITO; 2 POSICAO; 3 APOS O CORTE; 9 SEM PROVA)"
                for k in (1, 2, 3)}}.items():
         m[f"A{linha}"] = rotulo
@@ -403,6 +403,13 @@ def _instalar_situacao(m) -> None:
     # Sem separar o consumo, a execução atualizada (e o VTA que a soma) inclui reajuste ainda sem efeito.
     m[SEM_POSICAO.replace("$", "")] = "=OR(" + ",".join(
         f'AND(SUM({c}${L_TARDIO + 1}:{c}${L_TARDIO + 3})>0,{c}${L_COD}<>"")' for j, c in CICLOS.items() if j > 1) + ")"
+    # Mesmo item, data, tipo e quantidade em duas linhas: a quantidade contratual pode estar contada em dobro.
+    # Chave em texto: COUNTIFS trataria os itens 1.1 e 1.10 como iguais.
+    itens_ad = _faixa("aditivos", "A")
+    chave = "&\"|\"&".join(_faixa("aditivos", c) for c in "ABDE")
+    m[ADITIVO_REPETIDO.replace("$", "")] = (
+        f'=IFERROR(SUMPRODUCT(({itens_ad}<>"")*ISNUMBER({_faixa("aditivos", "E")})*ISNUMBER({_faixa("aditivos", "B")})'
+        f'*(MATCH({chave},{chave},0)<ROW({itens_ad})-1))>0,FALSE)')
     textos = "&".join(f'IF({c}${L_TXT}="","",{c}${L_TXT}&" ")' for c in CICLOS.values())
     m["B323"] = (f'=IF({PEND},"Retroativo pendente de confirmação. "&{textos}'
                  f'&IF(COUNTIF({linha(L_COD)},"PRECISAO")>0,"{ORIENTACAO_REGRA[:ORIENTACAO_REGRA.index(" Até")]} ",""),"")'
@@ -411,7 +418,9 @@ def _instalar_situacao(m) -> None:
                  f'preço reajustado mudam o VTA. Informe a regra do contrato em CONTROLE!B20 e o documento em G20. Até lá, o VTA é '
                  f'preliminar. ",""))'
                  f'&IF({OUTRA_REGRA},"Há preço em historico_VU diferente do obtido pela regra do contrato. Restaure a fórmula. Até lá, o '
-                 f'VTA é preliminar. ","")')
+                 f'VTA é preliminar. ","")'
+                 f'&IF({ADITIVO_REPETIDO},"Há alteração contratual repetida em aditivos (mesmo item, data, tipo e quantidade). Exclua a '
+                 f'repetição ou, se forem duas alterações, some-as em uma linha. Até lá, o VTA não é oficial. ","")')
     m[f"N{TOPO + 1}"], m[f"O{TOPO + 1}"] = "CODIGO", "TEXTO"
     for r, (codigo, texto) in enumerate(TEXTOS.items(), TOPO + 2):
         m[f"N{r}"], m[f"O{r}"] = codigo, texto
@@ -441,13 +450,13 @@ def _ligar_aos_resultados(wb) -> None:
     _trocar(d["H14"], (f'NOT(ISNUMBER(SEARCH("CALCULADO",{_M}$F$16)))', f'AND(NOT({pend}),NOT(ISNUMBER(SEARCH("CALCULADO",{_M}$F$16))))'),
             ('"REVISE","VALIDADO")))', f'"REVISE",IF({pend},"{PENDENTE}","VALIDADO"))))'))
     oficial = 'OR($CN$26="INATIVO",$CN$26="OK")'
-    _trocar(m["CH5"], (oficial, f"{oficial},NOT({OUTRA_REGRA}),NOT({VTA_SEM_REGRA}),NOT({SEM_POSICAO})"))
+    _trocar(m["CH5"], (oficial, f"{oficial},NOT({OUTRA_REGRA}),NOT({VTA_SEM_REGRA}),NOT({SEM_POSICAO}),NOT({ADITIVO_REPETIDO})"))
     # Consumo zero declarado é informação: só falta base quando o valor do ciclo não pôde ser determinado.
     for j, c in CICLOS.items():
         falta = f'AND({_P}$A${j + 2}="Sim",NOT(ISNUMBER($B${16 + j})),'
         _trocar(d["H14"], (falta, f'{falta}NOT(AND({_M}$B$4="Itens",ISNUMBER({_M}${c}${L_VALOR}))),'))
     # Painel: VTA oficial com retroativo pendente não é apuração validada.
-    s["G6"] = (f'=IF(AND(LEFT(STATUS_RESULTADOS,8)="VALIDADO",OR({_M}{VTA_SEM_REGRA},AND({pend},{_M}$CH$5="OFICIAL"))),'
+    s["G6"] = (f'=IF(AND(LEFT(STATUS_RESULTADOS,8)="VALIDADO",OR({_M}{VTA_SEM_REGRA},{_M}{SEM_POSICAO},{_M}{ADITIVO_REPETIDO},AND({pend},{_M}$CH$5="OFICIAL"))),'
                f'"{PENDENTE}",{s["G6"].value[1:]})')
     s["C13"] = f'={_M}{MENSAGEM}&({s["C13"].value[1:]})'
 
@@ -659,6 +668,7 @@ def ler_consolidacao(wb) -> dict[str, Any] | None:
     """Preço comprovado (12.25 em diante), regra das casas e pendências da planilha (12.26)."""
     if not tem_continuidade(wb):
         return None
+    from _diagnostico_divergencias_1245 import linhas_de_aditivo_repetidas
     m, c, ir = wb["MEMORIA_RESULTADOS"], wb["CONTROLE"], wb["itens_Remanesc"]
     aceita = m[f"A{TOPO + 1}"].value == MARCA
     comprovados = {}
@@ -670,6 +680,7 @@ def ler_consolidacao(wb) -> dict[str, Any] | None:
                 m["B322"].value is True or _precos_fora_da_regra(wb)),
             "vta_sem_regra": aceita and m["B326"].value is True,
             "efeito_sem_posicao": aceita and m["B334"].value is True,
+            "aditivo_repetido": aceita and (m["B336"].value is True or bool(linhas_de_aditivo_repetidas(wb))),
             "preco_anterior_sem_prova": aceita and m["B330"].value is True, "vu_formalizado": comprovados,
             "posicoes": _posicoes(wb) if aceita and itens else {},
             "regra": c["B20"].value if aceita else None, "documento": c["G20"].value if aceita else None,

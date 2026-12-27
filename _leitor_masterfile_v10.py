@@ -4612,6 +4612,14 @@ def ler_masterfile_v10(
         situar_conferencia(wb, res)
         from _posicao_fisica_1243 import situar_posicao_fisica
         situar_posicao_fisica(wb, res)
+        # 12.45: hipóteses e perguntas sobre as diferenças já apontadas acima. Só informa: uma falha
+        # aqui não pode impedir a leitura nem alterar a situação do VTA.
+        try:
+            from _diagnostico_divergencias_1245 import diagnosticar
+            res["diagnostico_divergencias"] = diagnosticar(wb, res)
+        except Exception as exc:
+            res["diagnostico_divergencias"] = {}
+            res["avisos"].append(f"Diagnóstico das diferenças indisponível: {exc}")
 
     # RFC Motor de Reconciliacao: camada paralela por ciclo, com decisoes
     # manuais vigentes carregadas do log apartado (JSONL por hash da entrada).
