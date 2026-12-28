@@ -236,7 +236,7 @@ def test_geometria_cabe_no_gate_de_upload():
     # Extensões AM:AP (12.12) e AQ:AT (12.17, E4); cabeçalhos A:AL intactos. Os limites de
     # _seguranca_xlsx não mudam: a Coleta 12.17 cabe no mesmo orçamento.
     assert wb["itens_Consumidos"].max_column == 46
-    assert wb["itens_Remanesc"].max_column == 68  # BP (12.17, E3)
+    assert wb["itens_Remanesc"].max_column == 70  # BP (12.17, E3); BQ:BR (12.44, VU formalizado)
     assert _template()["financeiro"].max_column <= 13
     assert wb["financeiro"].max_column == 18
     assert wb["financeiro"].max_row <= 78

@@ -551,7 +551,7 @@ def _preencher_financeiro(ws, ciclos: dict[str, Any], data_corte_fallback=None, 
 
 def _registrar_inicio_efeitos_financeiros(wb, ciclos: dict[str, Any]) -> None:
     """Persiste a mesma data na fonte visivel e na copia de integridade."""
-    registros = []
+    registros, gravadas = [], {}
     ws_parametros = wb["parametros"] if "parametros" in wb.sheetnames else None
     layout_oficial = bool(
         ws_parametros is not None
@@ -572,6 +572,10 @@ def _registrar_inicio_efeitos_financeiros(wb, ciclos: dict[str, Any]) -> None:
             ws_parametros[f"H{linha}"].number_format = "mm/yyyy"
         if isinstance(inicio, date):
             registros.append(f"{nome}={inicio.isoformat()}")
+            gravadas[nome] = inicio
+    if layout_oficial:
+        from _consolidacao_1245 import registrar_efeito_gerado
+        registrar_efeito_gerado(wb, gravadas)
     anterior = str(wb.properties.keywords or "")
     anterior = ";".join(
         parte for parte in anterior.split(";")
@@ -790,6 +794,17 @@ def _preencher_memoria_fator(ws_par, ciclos: dict) -> None:
     ws_par.cell(r_sum, 6).number_format = "0.00%"
 
 
+def _orientar_ultimo_ciclo(controle, dados) -> None:
+    contexto = dados.get("contexto_contratual_anterior") or {}
+    ciclo = str(contexto.get("ultimo_ciclo_concedido") or "").strip().upper()
+    if ciclo not in ("C1", "C2", "C3", "C4"):
+        return
+    for dv in controle.data_validations.dataValidation:
+        if str(dv.sqref) == "G15" and dv.prompt:
+            dv.prompt = (f"Na Calculadora foi informado {ciclo}. Confirme no instrumento qual é o último ciclo já "
+                         "somado ao valor informado. Ciclo precluso não muda a resposta. Não informe o ciclo em apuração.")
+
+
 def gerar_masterfile_preenchido(
     dados_calculadora: dict[str, Any],
     template_path: str | Path | bytes,
@@ -854,6 +869,10 @@ def gerar_masterfile_preenchido(
         _escrever_entrada(controle, "B2", dados_calculadora.get("ciclo_vigente") or "C0")
     _escrever_entrada(controle, "B3", dados_calculadora.get("data_corte"))
     ciclos = {str(c.get("ciclo", "")).upper(): c for c in dados_calculadora.get("ciclos", [])}
+
+    # 12.44: o ciclo informado na Calculadora orienta a resposta de G15, sem preenchê-la.
+    if _vnova:
+        _orientar_ultimo_ciclo(controle, dados_calculadora)
 
     # v10.5.2: pos-calculadora, preencher B7 (Indice utilizado) e B8 (Data-base
     # original) do quadro RESUMO DO REAJUSTE — antes ficavam sempre vazios.

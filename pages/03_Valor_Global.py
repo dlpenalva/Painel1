@@ -5148,6 +5148,8 @@ def _render_conferencias_candidata_1214(resultado):
             st.caption(("Base formalizada, impacto do reajuste e movimentos ainda não incorporados." if previa_vta.get("homologada") else previa_vta.get("divergencia") or "Cálculo ainda não conferido; documentos de formalização bloqueados.") if previa_vta.get("modo_integrado") else "Referência comparativa legada. Não substitui o VTA.")
             if previa_vta.get("disponivel"):
                 st.metric("Último VTA formalizado", moeda(previa_vta["base"]))
+                if previa_vta.get("ajuste"):
+                    st.metric("Redução decorrente da adequação metodológica (deduzida)", moeda(previa_vta["ajuste"]))
                 st.metric("Impacto econômico do ciclo", moeda(previa_vta["impacto"]))
                 st.metric("Novo VTA incremental" if previa_vta.get("modo_integrado") else "Novo VTA — prévia", moeda(previa_vta["valor"]))
                 st.metric("Movimentos líquidos não incorporados", moeda(previa_vta["movimentos"]))
@@ -5345,6 +5347,38 @@ def _render_diagnostico_economico(conferencia):
         st.text(diagnostico["orientacao"])
 
 
+def _render_diagnostico_divergencias(diagnostico):
+    """12.45: o que pode explicar cada diferença, onde conferir e a mensagem ao fiscal."""
+    d = diagnostico if isinstance(diagnostico, dict) else {}
+    if not d.get("divergencias") and not d.get("cuidados"):
+        return
+    from _diagnostico_divergencias_1245 import mensagem_ao_fiscal
+    esc = lambda texto: str(texto).replace("$", r"\$")
+    linhas = lambda hipoteses: [{"O que pode explicar": esc(h["texto"]), "Evidência": h["evidencia"],
+                                 "Onde conferir": h["onde"]} for h in hipoteses]
+    # Nos PCs, os pedidos e itens possíveis já estão detalhados na conferência logo acima.
+    explicar = [x for x in d.get("divergencias") or [] if d.get("metodo") != "PCs"]
+    if explicar:
+        with st.expander("Possível origem da diferença", expanded=True):
+            for x in explicar:
+                valor = f": {_moeda_resultado(x['diferenca'])}" if x.get("diferenca") else ""
+                st.markdown(esc(f"**{x['escopo']}** — {x['sentido']}{valor}."))
+                st.table(linhas(x["hipoteses"]))
+            st.caption(d.get("ressalva") or "")
+    if d.get("cuidados"):
+        with st.expander("CUIDADO: pontos a revisar", expanded=True):
+            st.table(linhas(d["cuidados"]))
+    with st.expander("Gerar solicitação de esclarecimento ao fiscal", expanded=False):
+        st.caption("Revise o texto, preencha contrato e contratada e copie pelo botão do quadro abaixo. Nada é enviado pelo Cl8us.")
+        base = mensagem_ao_fiscal(d)
+        # Outra Coleta traz outro texto, sem herdar a edição anterior.
+        if st.session_state.get("solicitacao_divergencias_base") != base or "solicitacao_divergencias" not in st.session_state:
+            st.session_state["solicitacao_divergencias_base"] = base
+            st.session_state["solicitacao_divergencias"] = base
+        texto = st.text_area("Texto da solicitação", height=320, label_visibility="collapsed", key="solicitacao_divergencias")
+        st.code(texto, language=None, wrap_lines=True)
+
+
 def _render_conferencia_economica(conferencia):
     """12.38: alerta da conferência econômica, junto ao VTA e antes da composição.
 
@@ -5431,7 +5465,9 @@ def render_resultado_consolidado(resultado, diagnostico):
                     cols = st.columns(2)
                     for i, (rotulo, valor, potencial) in enumerate(campos):
                         with cols[i % 2]:
-                            _celula_resultado(rotulo, _moeda_resultado(valor), potencial=potencial,
+                            texto = ("Pendente de confirmação" if valor is None and rotulo == "Retroativo sobre valor pago"
+                                     else _moeda_resultado(valor))
+                            _celula_resultado(rotulo, texto, potencial=potencial,
                                               deducao=isinstance(valor, (int, float)) and valor < 0)
                     st.markdown('<div class="resultado-divisor"></div>', unsafe_allow_html=True)
                 if previa.get("potencial_negativo_pendente_decisao"):
@@ -5444,7 +5480,8 @@ def render_resultado_consolidado(resultado, diagnostico):
     # Bloqueio deixou de ser status DA APURACAO e passou a ser lido do eixo
     # separado de FORMALIZACAO — por isso `status_em_conferencia` nao olha mais
     # para o status principal.
-    status = consolidado.get("status_confiabilidade") or "PENDENTE DE CONFIRMAÇÃO"
+    from _seguranca_documental import status_do_painel
+    status = status_do_painel(resultado, consolidado.get("status_confiabilidade") or "PENDENTE DE CONFIRMAÇÃO")
     formalizacao = consolidado.get("formalizacao") or {}
     status_em_conferencia = bool(formalizacao.get("bloqueada"))
     status_exibicao = status
@@ -5599,8 +5636,15 @@ def render_resultado_consolidado(resultado, diagnostico):
 
         for alerta in resultado.get("alertas_economicos") or []:
             st.warning(alerta)
-        _render_conferencia_economica(consolidado.get("conferencia_economica")
-                                      or resultado.get("conferencia_economica"))
+        _render_ajuste_historico(resultado)
+        _render_conferencia_cruzada(resultado)
+        _conferencia = consolidado.get("conferencia_economica") or resultado.get("conferencia_economica")
+        _divergencias = resultado.get("diagnostico_divergencias") or {}
+        if _divergencias.get("divergencias") and _divergencias.get("metodo") == "Financeiro" and _conferencia:
+            # As hipóteses do quadro seguinte substituem as causas genéricas do Financeiro.
+            _conferencia = {k: v for k, v in _conferencia.items() if k != "diagnostico"}
+        _render_conferencia_economica(_conferencia)
+        _render_diagnostico_divergencias(_divergencias)
         st.markdown('<div class="resultado-divisor"></div>', unsafe_allow_html=True)
         # (RESULTADOS-UX2) Aviso de revisao, espelhando o texto da aba
         # RESULTADOS. Informativo puro: sem aceite, trava ou registro de
@@ -5725,14 +5769,17 @@ def render_resultado_consolidado(resultado, diagnostico):
     if composicao.get("exibivel") and composicao.get("linhas"):
         rotulos_origem = {"posicao_fisica": "quantitativo restante"}
         linhas_ui = []
+        from _templates_documentos import _parcela_com_sinal
         for linha in composicao["linhas"]:
             fonte = linha.get("fonte") or "—"
+            # Redução com o sinal no rótulo e o valor em módulo, como no Termo e no Saneador.
+            parcela, atualizado = _parcela_com_sinal(linha.get("descricao") or "—", linha.get("valor_atualizado"))
             linhas_ui.append({
-                "Parcela": linha.get("descricao") or "—",
+                "Parcela": parcela,
                 "Ciclo ou marco": linha.get("ciclo") or linha.get("marco") or "—",
                 "Base": _moeda_resultado(linha.get("valor_base")),
                 "Fator": _fator_resultado(linha.get("fator_acumulado")),
-                "Valor atualizado": _moeda_resultado(linha.get("valor_atualizado")),
+                "Valor atualizado": _moeda_resultado(atualizado),
                 "Origem": rotulos_origem.get(fonte, fonte),
             })
         st.dataframe(pd.DataFrame(linhas_ui), hide_index=True, use_container_width=True)
@@ -5784,6 +5831,78 @@ def render_resultado_consolidado(resultado, diagnostico):
         st.caption("Há alteração contratual já refletida na posição e não somada novamente.")
 
     return consolidado
+
+
+def _render_ajuste_historico(resultado):
+    """Adequação metodológica (12.44): só aparece quando a diferença foi quantificada."""
+    from _continuidade_1244 import CORES, demonstracao, titulos_da_demonstracao
+    from _seguranca_documental import situacao_vta as _situacao, VTA_OFICIAL as _OFICIAL
+    ajuste = resultado.get("ajuste_historico") or {}
+    previa = resultado.get("previa_vta_formalizado") or {}
+    if not ajuste.get("quantificado") or not previa.get("disponivel"):
+        return
+    linhas = demonstracao(ajuste, base=previa["base"], impacto=previa["impacto"], movimentos=previa["movimentos"],
+                          valor=previa["valor"], oficial=_situacao(resultado)["situacao"] == _OFICIAL)
+    adotada = 2 if ajuste.get("aplicado") else 1 if ajuste.get("mantido") else None
+
+    def estilo(linha):
+        papel = linhas[linha.name][3]
+        # O verde fica só no resultado da metodologia adotada; o outro é comparativo.
+        return [("; ".join(([f"background-color: #{CORES[papel]}", "color: #1F2A33"]
+                            if papel and (papel != "oficial" or adotada in (None, coluna)) else [])
+                           + (["font-weight: 700"] if coluna == adotada else [])))
+                for coluna in range(3)]
+
+    st.markdown("**Adequação metodológica**")
+    quadro = pd.DataFrame(
+        [[rotulo, *("Não deduzida" if v is None else _moeda_resultado(v) for v in (a, b))] for rotulo, a, b, _ in linhas],
+        columns=titulos_da_demonstracao(ajuste))
+    st.dataframe(quadro.style.apply(estilo, axis=1), hide_index=True, use_container_width=True)
+    if ajuste.get("aplicado"):
+        legenda = ("Metodologia adotada para a proposta: aplicar a adequação metodológica. A diferença é deduzida uma "
+                   "única vez e não recebe reajuste. A aprovação ocorre na tramitação do Termo de Apostila.")
+    elif ajuste.get("mantido"):
+        legenda = ("Metodologia adotada para a proposta: manter o valor anteriormente formalizado. A diferença foi "
+                   "informada e não deduzida. A aprovação ocorre na tramitação do Termo de Apostila.")
+    elif ajuste.get("estado") == "PROPOSTO":
+        legenda = (("A escolha anterior foi feita para outros valores e perdeu a validade. " if ajuste.get("escolha_vencida")
+                    else "") + "Selecione em CONTROLE B18 a metodologia adotada para a proposta de formalização. Até a escolha, o "
+                   "VTA é preliminar e não libera documentos de formalização.")
+    else:
+        legenda = ajuste.get("motivo") or "O VTA projetado é preliminar e não libera documentos de formalização."
+    st.caption(legenda)
+
+
+def _render_conferencia_cruzada(resultado):
+    """Conferência do VTA pelos dois métodos (12.44): caixa amarela só na divergência."""
+    conferencia = (resultado.get("previa_vta_formalizado") or {}).get("conferencia_cruzada") or {}
+    if conferencia.get("estado") != "DIVERGÊNCIA IDENTIFICADA":
+        if conferencia.get("mensagem") and conferencia.get("diferenca_metodologica"):
+            # Mesmo laranja do quadro A/B: conferido, mas os dois métodos não resultam no mesmo VTA.
+            st.markdown('<div style="background:#FCE4D6;border-radius:0.5rem;color:#5C4400;padding:0.6rem 1rem;'
+                        f'margin:0.5rem 0">{html.escape(conferencia["mensagem"])}</div>', unsafe_allow_html=True)
+        elif conferencia.get("mensagem"):
+            st.caption(conferencia["mensagem"])
+        return
+    valores = "".join(
+        f"<div>{rotulo}: <strong>{html.escape(_moeda_resultado(conferencia.get(chave)))}</strong></div>"
+        for rotulo, chave in (("Pelo último VTA", "ultimo_vta"), ("Pela reconstrução", "reconstrucao"),
+                              ("Diferença", "diferenca")))
+    # A situação já diz que o VTA não é oficial; a frase final da Coleta não se repete.
+    linhas = [str(x) for x in conferencia.get("explicacao") or []
+              if not str(x).startswith("Enquanto não for esclarecida")]
+    introducao = linhas.pop(0) if linhas and linhas[0].endswith(":") else ""
+    itens = "".join(f"<li>{html.escape(x)}</li>" for x in linhas)
+    st.markdown(
+        '<div style="background:#FFF2CC;border:1px solid #C9971C;border-radius:0.5rem;color:#5C4400;'
+        'padding:0.75rem 1rem;margin:0.5rem 0">'
+        '<div style="font-weight:700;margin-bottom:0.4rem">DIVERGÊNCIA NA CONFERÊNCIA DO VTA</div>'
+        f'{valores}<div>Situação: <strong>impede o VTA oficial</strong></div>'
+        + (f'<div style="margin-top:0.4rem">{html.escape(introducao)}</div>' if introducao else "")
+        + (f'<ul style="margin:0.2rem 0 0 0">{itens}</ul>' if itens else "")
+        + "</div>",
+        unsafe_allow_html=True,
+    )
 
 
 def _render_pendencia_documento(chave, documento):
@@ -5841,6 +5960,12 @@ def _render_acao_documento_upload(chave, documento, resultado):
                     use_container_width=True,
                     key="upload_docs_despacho_saneador",
                 )
+            except ValueError as recusa:
+                # O gerador recusou: o botão não pode dizer "Disponível", e o motivo precisa aparecer.
+                # O arquivo de uma apuração anterior não pode continuar na Central.
+                st.session_state.pop("arquivo_despacho_saneador_docx", None)
+                _render_pendencia_documento(chave, {**documento, "rotulo": "Indisponível nesta Coleta"})
+                st.caption(f"{recusa} Se a Coleta for de versão anterior, gere a atual, preencha e reenvie.")
             except Exception:
                 _render_pendencia_documento(chave, documento)
         else:
@@ -6310,7 +6435,8 @@ def _retroativo_por_ciclo_para_validacao_contratada(resultado, consolidado):
                 "retroativo_potencial_negativo": bloco.get("delta_potencial_negativo"),
                 "quantidade_potencial": bloco.get("quantidade"),
             }
-    else:
+    elif (consolidado.get("metodo") or {}).get("codigo") != "consumidos":
+        # Itens: não há retroativo reconhecido por ciclo; a tabela financeira só traz zeros.
         df_fin_ciclo = resultado.get("df_financeiro_por_ciclo")
         if isinstance(df_fin_ciclo, pd.DataFrame):
             for _, row in df_fin_ciclo.iterrows():

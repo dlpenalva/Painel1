@@ -686,6 +686,86 @@ e acusava como divergência o próprio consumo do ciclo vigente. É preciso info
 ciclo vigente, o consumo do ciclo e a posição física no corte. Provada a posição, ela é também o
 remanescente oficial (`B35:D35`).
 
+**Retroativo do método Itens (correção emergencial, 26/12/2026).** Um VTA correto não comprova que o
+retroativo está correto; ele tem validação própria (`_retroativo_itens.py`). O devido é o consumo a partir
+do efeito × (preço do ciclo − último preço formalizado). O preço formalizado é o do ciclo sem os reajustes
+em apuração, nunca o preço original. Ciclo fora da apuração não gera retroativo. Consumo anterior ao efeito
+(`itens_Consumidos!AQ:AT`) só recebe o reajuste em apuração dos ciclos anteriores, se houver. Ciclos em
+apuração conjunta se encadeiam sem sobreposição. Situações: validado, zero comprovado, pendente e
+indisponível; só as duas primeiras formalizam. Sem retroativo publicável, Termo, minuta e DOU ficam
+bloqueados, o VTA oficial continua exibido e o Saneador traz a ressalva. Vazio não vira zero e o texto
+nunca diz que não há consumo quando há. `MEMORIA_RESULTADOS!D11:D14` da Coleta 12.24 não serve de prova:
+não desconta o consumo anterior ao efeito e, em ciclos conjuntos, mede só o percentual do próprio ciclo.
+
+Precisão do preço unitário (decisão de 26/12/2026). O retroativo segue o preço unitário de faturamento,
+com a regra de casas do contrato. São operações distintas: índice (duas casas oficiais), fator acumulado
+(sem arredondar), preço anterior, preço novo e total em reais (ao centavo). O valor sem arredondar o preço
+é comparado, item a item, com o valor pelos preços a duas casas. Se coincidem, nada se pede. Se divergem, o
+retroativo fica pendente, com os dois valores e a diferença. Exemplo: 1.000.000 × R$ 0,37 a 5% dá
+R$ 18.500,00 sem arredondar e R$ 20.000,00 pelo preço de R$ 0,39. Arredondar (0,39) e cortar (0,38) são
+regras diferentes; nenhuma é presumida. Preço digitado em `historico_VU` é **informado**, não comprovado:
+aparece na mensagem e não resolve a divergência. A Coleta 12.24 não tem campo que ateste a regra
+(`CONTROLE!G8:G9` identificam o último VTA, não a precisão do preço).
+
+**Consolidação do retroativo de Itens (Cl8us 12.45 / Coleta 12.26).** `_retroativo_itens.py` é a única fonte em
+Python; `MEMORIA_RESULTADOS!D11:D14` aplica a mesma regra, por `_consolidacao_1245.py`, e os dois são
+comparados ao centavo. Pendência em qualquer dos lados impede o valor. A repetição da fórmula antiga em
+`_reconciliacao_xls_python.py` serve só para provar a integridade de Coletas até a 12.25; nunca é publicada.
+
+1. *Preço formalizado.* `itens_Remanesc!BQ`, quando informado no modo "Último VTA formalizado"; senão, preço
+   original × reajustes já formalizados.
+2. *Ciclo "Não" não é sinônimo de precluso.* Só importa quando há reajuste anterior ainda em apuração. Com
+   percentual 0 (precluso ou sem reajuste), o consumo do ciclo recebe os reajustes anteriores em apuração, sem
+   índice próprio e sem marcar "Sim". Exemplo: R$ 100,00, C1 de 10% em apuração, C2 precluso, 70 un. pagas a
+   R$ 100,00 em C2: R$ 700,00, devidos por C1. Se C1 já foi formalizado e pago a R$ 110,00, zero. Com outro
+   percentual, falta saber se o ciclo foi formalizado e sobre qual preço; sem percentual, falta o percentual.
+   Consumo não informado também é pendência, e não zero. O percentual 0 só é aceito com a indicação PRECLUSO em
+   `parametros!G`, datas contínuas e fatores coerentes desde o primeiro reajuste em apuração; ciclo marcado "Sim" e
+   descrito como formalizado é indício de duplicidade.
+3. *Ciclos conjuntos.* O consumo anterior ao efeito do segundo ciclo recebe o reajuste do primeiro.
+4. *Casas do preço.* Comparam-se o valor sem arredondar, a duas casas e cortado em duas casas. Só quando a
+   diferença, item a item e sem compensação, chega a um centavo, ou muda o centavo devido por item ou por parcela
+   (antes e depois do efeito), ou muda o saldo que compõe o VTA mesmo sem retroativo, aparecem dois
+   campos: `CONTROLE!B20` (arredondar ou cortar em 2, 3 ou 4 casas, ou sem arredondar) e `G20` (cláusula ou
+   documento). A regra sem documento não vale. O preço de cada ciclo é calculado direto do preço formalizado,
+   como em `historico_VU`. O preço original e o comprovado em BQ não são arredondados de novo.
+   Item criado por aditivo não tem preço original: nele a diferença é medida pelo preço de ingresso, e não pela
+   cadeia desde C0. Preço digitado em `historico_VU` ou ausente no ciclo com consumo mantém o VTA preliminar.
+5. *Um só preço em toda a Coleta.* Com a regra e o documento (B20 e G20), `historico_VU` calcula o preço uma única
+   vez, sem arredondamento intermediário, e retroativo, execução, saldo, VTA, memórias e documentos usam esse preço.
+   A regra atual só vale para os ciclos em apuração: o preço original e o último preço formalizado (BQ) não são
+   arredondados de novo. Se o preço anterior não está comprovado e a regra não é a de duas casas, pede-se o BQ.
+   Exemplo (5.000 un., último VTA de R$ 50.300,00, R$ 10,06 com 10%, 1.000 un. consumidas): duas casas,
+   R$ 54.340,00; três casas, R$ 54.324,00; corte em duas casas, R$ 54.300,00. O retroativo já está nesses valores.
+   Sem a regra, os valores seguem como antes; se ela puder mudar o VTA, nos três métodos, ele é **preliminar**.
+   Em Financeiro e PCs a verificação só alcança quantidades multiplicadas por preço (saldo ou quantidade elegível);
+   o retroativo segue pelo fator sobre o valor pago, e nenhum quantitativo é deduzido de valor em reais.
+6. *Situações separadas.* A pendência do retroativo que não altera o VTA não muda a classificação dele (`CH5`), mas o painel
+   (`RESULTADOS!G6` e Web) mostra PENDENTE DE CONFIRMAÇÃO, `RESULTADOS!C13` diz o que falta e Termo, minuta e
+   DOU ficam bloqueados. O Saneador segue disponível para análise, com a ressalva ou com o valor validado.
+
+7. *Efeito de reajuste anterior iniciado dentro de um ciclo posterior.* O reajuste só alcança o consumo desde o próprio
+   efeito. O consumo anterior vem de informação que a Coleta já tem, nesta ordem: efeitos na mesma data, a coluna
+   "antes do efeito" de `itens_Consumidos` (AQ:AT); datas diferentes, o remanescente do ciclo em `itens_Remanesc`
+   contado na data desse efeito (a data fica em `parametros!I`), comparado com a posição no corte ou com a abertura do
+   ciclo seguinte. Exemplo (R$ 110,00; C2 e C3 de 10%; 500 un. na abertura de C3 e 400 no corte): os dois efeitos em
+   01/04, com 460 un., R$ 1.386,00; C2 em 01/04 (460) e C3 em 01/07 (430), R$ 1.023,00. AQ:AT e `BJ` medem a mesma
+   quantidade: são comparadas, nunca somadas, e a divergência deixa o ciclo pendente. Aditivo posterior à contagem é
+   somado uma vez; aditivo do ciclo até a contagem impede a conta, porque pode já estar nela. Não há rateio nem
+   presunção de consumo uniforme. Faltando a posição, pede-se só ela, com data e local. Se o efeito alcança o início
+   do ciclo seguinte, a abertura do próprio ciclo não é a quantidade nessa data, e o VTA que dependa dela não é
+   validado; o retroativo tem validação própria. A geração não produz essa situação: pela RP-7, o ciclo seguinte começa
+   12 meses depois do efeito. Ela só surge com datas alteradas à mão em `parametros`, e os dois valores do exemplo são
+   testes de cálculo, não casos de negócio. O intervalo que a RP-7 abre entre as janelas não interrompe a sequência.
+
+8. *Conferência independente em Financeiro e PCs (requisito).* O retroativo segue pelo fator (RP-5). Quando houver
+   informações físicas e financeiras suficientes e comparáveis, o valor pelos preços unitários deve ser conferido à parte.
+   Exemplo: 1.000 un., de R$ 10,06 para R$ 11,07: R$ 1.006,00 pelo fator e R$ 1.010,00 pelos preços. O valor correto depende
+   da forma contratual de remuneração e da composição comprovada do consumo; o remanescente, sozinho, não a comprova, e
+   nenhuma quantidade é deduzida de valor em reais.
+
+Testes: `tests/test_retroativo_itens_1244.py` e `tests/test_consolidacao_1245.py`.
+
 **Consumo zero no ciclo vigente (decisão de 24/12/2026).** Só nesta modalidade. Consumo
 comprovadamente zero dá retroativo zero e não impede, por si só, o VTA oficial. O saldo elegível
 continua a ser atualizado. `MEMORIA_RESULTADOS!CH8` e `_consumo_zero` decidem separadamente e
@@ -701,9 +781,162 @@ Campo vazio, sozinho, não é zero: o retroativo continua sem base e o VTA não 
 posição física diferente da quantidade elegível é divergência e permanece preliminar. A falta de
 consumo físico não prova a falta de PC; por isso os PCs exigem a data de conferência.
 
+Na reconstrução histórica, ciclo em apuração sem consumo continua sem base para o retroativo, e o VTA é
+preliminar, como na 12.43. A 12.45 não altera esse limite (`RESULTADOS_DETALHE!H14`).
+
 No Termo e no Saneador, a composição desta modalidade é base, impacto e movimentos.
 
 Testes: `tests/test_incremental_homologado_1243.py` e `tests/test_integracao_vta_1243.py`.
+
+### Data de início do efeito alterada na planilha (12.45 / Coleta 12.26)
+
+A data de início do efeito (`parametros!H`) vem da geração da Coleta. Se a data gerada for trocada ou apagada na
+planilha, o VTA deixa de ser oficial nos três métodos, e Termo, minuta e DOU ficam bloqueados. Para corrigir a data,
+gere nova Coleta. Preencher a data de ciclo que veio vazia continua permitido. A planilha decide por
+`MEMORIA_RESULTADOS!F339`; o Python, pela cópia de integridade da geração, que Coletas anteriores também têm.
+
+### Alteração contratual repetida (12.45 / Coleta 12.26)
+
+Mesmo item, data, tipo e quantidade em mais de uma linha de `aditivos` pode contar a quantidade contratual em
+dobro. O VTA deixa de ser oficial nos três métodos e nenhum valor é excluído. Se forem duas alterações
+legítimas, some-as em uma linha. `MEMORIA_RESULTADOS!B336` e `linhas_de_aditivo_repetidas` decidem
+separadamente; basta uma das duas apontar a repetição.
+
+### Diagnóstico das divergências físico-financeiras (12.45)
+
+`_diagnostico_divergencias_1245.py` só lê as diferenças que as conferências já apontaram. Não altera VTA,
+retroativo, saldo nem situação. O quadro lado a lado continua só em `RESULTADOS`.
+
+- Hipótese exige valor igual ao centavo, quantidade inteira e quantidade possível para o item.
+- Itens, meses e hipóteses nunca são combinados. Duas ou três coincidências do mesmo tipo viram indício; com
+  mais de três, nenhuma é listada. No máximo quatro hipóteses por diferença.
+- Competência vazia é apontada como vazia, nunca como zero.
+- "CUIDADO" acompanha o resultado e não cria situação nova para o VTA.
+- A mensagem ao fiscal só faz perguntas, não atribui causa e não é enviada pelo Cl8us. Contrato e contratada
+  ficam para preenchimento.
+
+Testes: `tests/test_diagnostico_divergencias_1245.py`.
+
+### Continuidade dos reajustes já formalizados (12.44 / Coleta 12.25)
+
+Autorização expressa de 25/12/2026. A fórmula continua única:
+
+`Novo VTA = último VTA formalizado − redução da adequação metodológica, se adotada + impacto dos ciclos em apuração + movimentos não incorporados`
+
+| Entrada | Regra |
+|---|---|
+| `CONTROLE!G15` | último ciclo já somado ao valor informado (`Nenhum`, `C1` a `C4`). Tem de alcançar todo reajuste anterior e nenhum em apuração. Ciclo precluso (0%) não muda a resposta. `Sim`/`Não` das Coletas antigas continuam aceitos |
+| `CONTROLE!G14` | instrumento posterior ao início do efeito só é aceito com o ciclo declarado em G15 |
+| `parametros!A` | mais de um ciclo em apuração exige a abertura comprovada de cada um; o impacto é somado por ciclo, sobre a quantidade daquele ciclo |
+| `itens_Remanesc!BQ` | preço anterior do instrumento, opcional. Quando informado, é a base do novo reajuste; a diferença para o preço calculado é mostrada, não tolerada em silêncio |
+| `aditivos!Q` | `Sim` quando o aditivo já está no último VTA. Aditivo pendente com G19 zerado, ou aditivo incluído com diferença de preço não informada, deixa o VTA preliminar |
+
+**Adequação metodológica (fluxo excepcional).** Quando a metodologia de reajustes já formalizados
+divergir da atual, o sistema preserva o valor contratual anterior, demonstra a recomposição e identifica
+em separado a diferença metodológica apurada. A redução integra o novo VTA uma única vez, depois de
+validadas a origem e a quantificação e de adotada a metodologia, sem novo reajuste sobre o excesso. Enquanto
+houver insuficiência, risco de duplicidade ou falta da escolha, o resultado é preliminar ou indisponível.
+
+- A resposta em `CONTROLE!G11` é declaração auxiliar: `Sim` não deduz nada e `Não` não afasta
+  diferença demonstrada pela conta.
+- **Duplicidade não é diferença metodológica (PD-5).** Diferença igual ao impacto dos ciclos em apuração, ou
+  dos primeiros deles, indica que o último VTA já contém o reajuste. O VTA fica preliminar e `B18` não é
+  oferecida, com ou sem histórico de consumo: mantê-la somaria o reajuste duas vezes.
+- **Contrato inteiro reajustado (decisão de 26/12/2026).** Base igual ao contrato inteiro × fator é indício e
+  deixa o VTA preliminar. O indício só cai com prova: quantidades na data de cada efeito que reproduzam a
+  base, datas comprovadas e nenhuma execução registrada antes do último reajuste. Vazio não vale zero.
+- **Sem autorização prévia (decisão expressa, Prompt 04).** O cálculo não exige repetir o valor da redução,
+  despacho nem documento. Com diferença demonstrada, o analista escolhe em `CONTROLE!B18` a "Metodologia
+  adotada para a proposta de formalização": `Manter o valor anteriormente formalizado.` (Resultado A, sem
+  dedução) ou `Aplicar a adequação metodológica.` (Resultado B). Sem diferença, a pergunta não aparece.
+- **Validade da escolha (decisão de 26/12/2026).** Cada opção de `B18` traz os valores do cálculo atual: VTA
+  resultante, último VTA e diferença (`A19:B19`, que são a própria lista). A seleção guarda esse texto. Se um
+  dos valores mudar, por ciclo, percentual, quantidade, preço, data ou aditivo, o texto deixa de coincidir, a
+  escolha perde a validade e o VTA volta a ser preliminar até nova seleção. Mudança que não altera nenhum deles
+  não exige nova escolha. Não há macro nem memória oculta; o Python refaz a comparação.
+- O VTA fica preliminar até a escolha. Depois dela, é oficial o resultado da metodologia adotada, desde que
+  as demais conferências estejam validadas. A escolha não afasta inconsistência, duplicidade ou falta de base.
+- RESULTADOS, Web e Saneador mostram os dois resultados com as mesmas parcelas; o Saneador registra a opção
+  e os fundamentos. A aprovação ocorre na tramitação do Termo: a minuta não é instrumento formalizado e
+  nenhum documento afirma aprovação que ainda não existe.
+- Recomposição acima do valor formalizado (sinal oposto) não é aumento do contrato.
+- Datas de saldo não comprovadas ou pagamentos incompatíveis com a execução impedem a dedução.
+- `CONTROLE!G9` (instrumento) é obrigatório ao usar o último VTA: sem ele, o VTA fica indisponível.
+
+**Painel.** `RESULTADOS!G6` e o selo da Web consultam a classificação do VTA: sem VTA oficial, nunca
+mostram `VALIDADO`. `RESULTADOS_DETALHE!B3` continua como conclusão técnica que alimenta a classificação.
+
+**Retroativo × impacto no VTA (decisão expressa, Prompt 04).** O retroativo reúne todos os reajustes devidos
+e ainda não pagos; o impacto de cada ciclo no VTA contém só a diferença de preço daquele ciclo. Exemplo: em
+um consumo de C4 pago a R$ 762,30 (preço de C2), com C3 (4%) e C4 (3%) em apuração, o retroativo é
+762,30 × (1,04 × 1,03 − 1) = R$ 54,28. O valor de R$ 23,78 (792,79 × 3%) é só a parcela de C4 e supõe pago o
+preço de C3; os R$ 30,49 restantes são o C3 devido sobre o mesmo consumo.
+
+**Retroativo por itens.** O consumo está ao último preço formalizado, nos dois modos de cálculo
+(`base × (F − F/E)`, E = acumulado da apuração). Com VU formalizado diferente em `itens_Remanesc!BQ`, a base
+é o consumo ao VU do instrumento. Vale igual no Excel (`itens_Consumidos!AD`, `MEMORIA_RESULTADOS!D11:D14`),
+no Python e nos documentos. Coletas anteriores à 12.25 seguem a regra com que foram geradas.
+
+O consumo anterior ao início do efeito (`itens_Consumidos!AQ:AT`) não gera retroativo, como já não gerava
+impacto no VTA. Exemplo: 100 un. consumidas em C3, 40 antes do efeito, preço de R$ 121,00 para R$ 133,10:
+retroativo de 60 × 12,10 = R$ 726,00, e não R$ 1.210,00. Efeito posterior ao corte: retroativo zero. Dedução
+com parte do consumo anterior ao efeito, ou quantidade anterior maior que a do ciclo: cálculo manual.
+
+**Consumo atualizado e Saneador, em Itens.** `RESULTADOS_DETALHE!C16:C20` e `C22` são o consumo aos preços
+aplicáveis a cada ciclo (preclusão, BQ e início do efeito); a coluna D é o retroativo do ciclo, não C − B.
+Financeiro e PCs mantêm pago + diferença. O Saneador mostra o mesmo retroativo do Termo, identificado como
+"Retroativo apurado sobre o consumo declarado": o consumo não prova o pagamento, e por isso o valor pago e o
+devido continuam a preencher.
+
+**Arredondamento de preços (decisão de 26/12/2026).** Não há tolerância por unidade que libere o VTA.
+A diferença só é explicada por arredondamento quando demonstrada:
+
+| Situação | Tratamento |
+|---|---|
+| Demonstrada | base igual, ao centavo, à recomposição com preços sem arredondamento; ou pagamento igual, ao centavo, ao consumo físico ao preço formalizado, restando exatamente o arredondamento dos preços novos |
+| Só compatível com o limite de meio centavo por unidade | aviso com o valor; VTA preliminar |
+| Sem origem demonstrada | divergência; VTA preliminar ou indisponível |
+
+Nenhum item pode ter posição física maior que a quantidade elegível, para que um não compense outro. A
+recomposição usa preços a centavos (regra homologada) e mostra, quando diferente, o valor sem
+arredondamento: o instrumento antigo pode ter usado preços com mais casas. `itens_Remanesc!BQ` guarda o
+último preço formalizado com todas as casas digitadas; preços de ciclos anteriores a ele são reconstruídos.
+
+**Regra Econômica nº 1 — equivalência (decisão expressa, Prompt 04).** Com bases suficientes, confiáveis e
+equivalentes, o VTA é o mesmo qualquer que seja a quantidade de histórico informada. Histórico adicional não
+muda o resultado, mas o erro que ele revelar é considerado. Histórico nunca é exigido só para conferir.
+Valem a mesma soma: histórico completo e último VTA + ciclos novos; C3 + C4 juntos e C3 seguido de C4.
+Por item: `Q3 (P3 − P2) + Q4 (P4 − P3) = (Q3 − Q4)(P3 − P2) + Q4 (P4 − P2)`.
+
+**Conferência cruzada.** Resultado principal: último VTA + impacto + movimentos. Conferência: execução
+registrada ao preço de cada ciclo + remanescente atualizado + movimentos. A conferência não lê o último VTA,
+o resultado principal nem execução ou saldo obtidos por diferença. Quantidade elegível e preços novos são
+comuns aos dois métodos: erro nesses dados não é revelado por ela.
+
+| Situação | Quando | Efeito |
+|---|---|---|
+| CONFERIDO | os dois métodos coincidem ao centavo, ou a diferença é demonstrada como arredondamento (em Itens, só com quantidades e remanescentes de todas as aberturas iguais ao consumo, item a item) | nenhum |
+| DIVERGÊNCIA IDENTIFICADA | bases completas e comparáveis com resultados diferentes | VTA preliminar; quadro amarelo com valores, causa provável e onde conferir |
+| CONFERÊNCIA INDISPONÍVEL | falta execução de ciclo anterior | não impede o VTA oficial e nunca aparece como CONFERIDO |
+| BASES NÃO COMPARÁVEIS | aditivo considerado em datas diferentes nos dois métodos | não impede; a diferença não é tratada como erro |
+
+São situações da conferência, não classificações do VTA. Diferença metodológica já demonstrada é histórica e
+sai da comparação. Quando ela é mantida, os dois métodos não resultam no mesmo VTA: a mensagem é "Conferência
+concluída com diferença metodológica identificada de R$ X", com o VTA adotado e o da reconstrução. Diferença
+com datas ou pagamentos contraditórios não está demonstrada e aparece como divergência.
+
+Totais auxiliares: com preço anterior comprovado em `itens_Remanesc!BQ`, o valor consumido
+(`itens_Consumidos!H, J, L, N`), a base do valor pago (`Y`) e o saldo atualizado (`MEMORIA_RESULTADOS!D33`) usam
+esse preço a partir do último ciclo formalizado. Ciclos anteriores a ele não mudam.
+
+Ciclo em apuração sem reajuste devido (fator 1, como o precluso) tem retroativo zero e não exige consumo.
+
+BASES NÃO COMPARÁVEIS trata só da conferência adicional. Dúvida sobre o aditivo no próprio cálculo principal
+(`MEMORIA_RESULTADOS!CN24`) é verificada à parte e impede o VTA oficial, qualquer que seja essa situação. Coincidência de valor é indício, não confirmação da causa. O quadro
+fica em `RESULTADOS!B13:G13`; a Web e o Saneador trazem a explicação e o Termo não a recebe.
+
+Memória: `MEMORIA_RESULTADOS!CM:CS`. O Python refaz a conta em `_continuidade_1244.py` e
+`_conferencia_cruzada_1244.py` e precisa coincidir com o Excel. Testes: `tests/test_continuidade_1244.py`.
 
 **Cobertura do gate LibreOffice (12.43): 516 → 674 casos.** A RP-13 acrescentou dois testes em cada
 um dos 79 cenários: classificação do VTA e exigência de VTA oficial nos documentos (2 × 79 = 158).

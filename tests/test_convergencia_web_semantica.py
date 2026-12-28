@@ -37,7 +37,7 @@ def _campos(vta="R$ 10.858,35", retro="R$ 358,11", linhas=None, percentual="12,4
 
 def _sem(campos, x, emitido=True, consolidado=False, texto="R$ 4.500,00"):
     anteriores: list[str] = []
-    return cw._semantica(campos, x, emitido, consolidado, texto, anteriores), anteriores
+    return cw._semantica(campos, x, emitido, consolidado, texto, anteriores, cw.ROT_VTA), anteriores
 
 
 def test_campos_associados_pelo_rotulo_convergem():

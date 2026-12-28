@@ -33,7 +33,8 @@ from docx.text.paragraph import Paragraph
 from _sumario_executivo import (
     NAO_HOUVE_PEDIDO,
     NAO_INFORMADO,
-    formatar_moeda,
+    formatar_moeda as _formatar_moeda_base,
+    formatar_preco_unitario,
     montar_dados_sumario_executivo,
     texto_percentual_fator,
     _num_ou_none,
@@ -50,10 +51,17 @@ from _reajuste_utils import (
 )
 from _sanitizacao_documental import remover_emojis_leve
 from _metodo_apuracao import normalizar_metodo
+from _retroativo_itens import MENSAGEM_AUSENTE, RETROATIVO_PENDENTE, com_divergencia
 
 # ---------------------------------------------------------------------------
 # Constantes
 # ---------------------------------------------------------------------------
+
+def formatar_moeda(valor: Any) -> str:
+    """Valor negativo com o sinal antes da moeda: −R$ 384,00."""
+    texto = _formatar_moeda_base(valor)
+    return f"−{texto[1:]}" if texto.startswith("-") else texto
+
 
 PREENCHER_TAG = "[PREENCHER: {}]"
 # Despacho Saneador: pendencias e adequacao orcamentaria (modelo aprovado).
@@ -226,6 +234,65 @@ def _texto_comparacao_valor_contratual(dados: dict, *, despacho: bool = False) -
     )
 
 
+_ORDINAIS = {"C1": "primeiro", "C2": "segundo", "C3": "terceiro", "C4": "quarto"}
+
+
+def _dados_continuidade(dados_op: dict) -> dict:
+    """Parcelas prontas da modalidade do último VTA formalizado; {} nas demais."""
+    previa = dados_op.get("previa_vta_formalizado") or {}
+    ajuste, conferencia = previa.get("ajuste_historico"), previa.get("conferencia_cruzada")
+    if not previa.get("modo_integrado") or not (ajuste or conferencia):
+        return {}
+    pct = ((dados_op.get("parametros_v10") or {}).get("por_ciclo")) or {}
+    ciclos = [c for c in previa.get("ciclos_apurados") or []
+              if _num_ou_none((pct.get(c) or {}).get("percentual_reajuste")) != 0]
+    return {"ajuste": ajuste or {}, "conferencia": conferencia or {}, "base": previa.get("base"), "ciclos": ciclos,
+            "movimentos": previa.get("movimentos"), "impacto": previa.get("impacto"), "valor": previa.get("valor")}
+
+
+def _texto_reajustes_dos_ciclos(ciclos: list[str]) -> str:
+    """'do reajuste referente ao terceiro ciclo contratual (C3)', no singular ou no plural."""
+    nomes = [f"{_ORDINAIS.get(c, c)} ciclo contratual ({c})" for c in ciclos]
+    if not nomes:
+        return "do reajuste em análise"
+    if len(nomes) == 1:
+        return f"do reajuste referente ao {nomes[0]}"
+    return "dos reajustes referentes ao " + ", ao ".join(nomes[:-1]) + f" e ao {nomes[-1]}"
+
+
+def _paragrafos_ajuste_termo(dados: dict) -> list[str]:
+    """Subitens 3.X do Termo: só com a adequação metodológica aplicada e VTA oficial."""
+    cont = dados.get("continuidade_vta") or {}
+    ajuste = cont.get("ajuste") or {}
+    vta = _num_ou_none(dados.get("vta"))
+    if dados.get("_modo_branco") or not ajuste.get("aplicado") or vta is None:
+        return []
+    if ajuste.get("sobre_valor_integral"):
+        # C0 só é citado quando o primeiro reajuste recomposto é o do C1.
+        c0 = " (C0)" if (ajuste.get("ciclos") or [""])[0] == "C1" else ""
+        metodologia = (
+            "A metodologia anterior aplicou o reajuste sobre o valor integral do contrato, inclusive "
+            f"sobre as parcelas executadas antes do início dos efeitos financeiros dos reajustes{c0}. "
+            "A metodologia atual considera, em cada ciclo, apenas as parcelas executadas a partir da "
+            "respectiva data de efeito e os quantitativos remanescentes.")
+        origem = "Em decorrência dessa adequação metodológica"
+    else:
+        metodologia = (
+            "Os reajustes anteriormente formalizados foram recompostos considerando, em cada ciclo, apenas "
+            "as parcelas executadas a partir da respectiva data de efeito e os quantitativos remanescentes.")
+        origem = "Em decorrência dessa recomposição"
+    outros = " e das alterações contratuais ainda não incorporadas" if round(cont.get("movimentos") or 0, 2) else ""
+    ligacao = ", " if outros else " e "
+    return [
+        metodologia,
+        f"{origem}, procede-se à redução de {formatar_moeda(ajuste['valor_deduzido'])} no valor global do "
+        f"contrato, conforme memória de cálculo.",
+        f"Em razão da redução mencionada no item anterior{ligacao}{_texto_reajustes_dos_ciclos(cont['ciclos'])}"
+        f"{outros}, o valor total atualizado do contrato passa de {formatar_moeda(cont['base'])} "
+        f"para {formatar_moeda(vta)}.",
+    ]
+
+
 def _set_highlight(run, cor: str = "yellow") -> None:
     rPr = run._r.get_or_add_rPr()
     highlight = OxmlElement("w:highlight")
@@ -285,20 +352,24 @@ def _titulo_quadro(
 COR_SHADING_POTENCIAL = "FFF4CC"
 
 
+def _sombrear_celula(celula, cor: str) -> None:
+    shd = OxmlElement("w:shd")
+    shd.set(qn("w:val"), "clear")
+    shd.set(qn("w:color"), "auto")
+    shd.set(qn("w:fill"), cor)
+    celula._tc.get_or_add_tcPr().append(shd)
+
+
 def _sombrear_linha(row, cor: str) -> None:
     """Aplica sombreamento suave a uma linha de tabela (somente apresentacao)."""
     for celula in row.cells:
-        shd = OxmlElement("w:shd")
-        shd.set(qn("w:val"), "clear")
-        shd.set(qn("w:color"), "auto")
-        shd.set(qn("w:fill"), cor)
-        celula._tc.get_or_add_tcPr().append(shd)
+        _sombrear_celula(celula, cor)
 
 
-def _configurar_box_discreto(paragrafo) -> None:
+def _configurar_box_discreto(paragrafo, fundo: str = "F2F2F2") -> None:
     ppr = paragrafo._p.get_or_add_pPr()
     shd = OxmlElement("w:shd")
-    shd.set(qn("w:fill"), "F2F2F2")
+    shd.set(qn("w:fill"), fundo)
     ppr.append(shd)
     bordas = OxmlElement("w:pBdr")
     for lado in ("top", "left", "bottom", "right"):
@@ -500,6 +571,39 @@ def _configurar_documento() -> Document:
     return doc
 
 
+LARGURA_REF, LARGURA_REF_TOTAL = Cm(1.3), Cm(3.4)  # a segunda, quando há "Total (A − B + C)"
+
+
+def _acabamento_de_leiaute(doc: Document) -> None:
+    """Últimos cuidados de leitura do Termo e do Saneador, sem mudar texto nem identidade visual.
+
+    "R$" nunca se separa do valor; a coluna "Ref.", de uma letra, cede largura às demais; e o
+    parágrafo que segue um quadro não fica colado nele.
+    """
+    for texto in doc.element.body.iter(qn("w:t")):
+        if texto.text and "R$ " in texto.text:
+            texto.text = texto.text.replace("R$ ", "R$\u00a0")
+    util = doc.sections[0].page_width - doc.sections[0].left_margin - doc.sections[0].right_margin
+    for tabela in doc.tables:
+        if tabela.rows[0].cells[0].text.strip() == "Ref.":
+            demais = len(tabela.columns) - 1
+            total = any(c.text.strip().startswith("Total") for c in tabela.columns[0].cells)
+            ref = LARGURA_REF_TOTAL if total else LARGURA_REF
+            livre = util - ref
+            # Quadro de três colunas: a descrição recebe a maior parte.
+            larguras = [ref] + ([int(livre * .66), int(livre * .34)] if demais == 2 else [int(livre / demais)] * demais)
+            tabela.autofit = False
+            for coluna, largura in zip(tabela.columns, larguras):
+                coluna.width = largura
+                for celula in coluna.cells:
+                    celula.width = largura
+        seguinte = tabela._tbl.getnext()
+        if seguinte is not None and seguinte.tag == qn("w:p"):
+            paragrafo = Paragraph(seguinte, doc)
+            if paragrafo.text.strip() and not paragrafo.paragraph_format.space_before:
+                paragrafo.paragraph_format.space_before = Pt(8)
+
+
 def _adicionar_id_apuracao_rodape(doc: Document, dados: dict) -> None:
     """Registra a rastreabilidade sem interferir no corpo juridico do documento.
 
@@ -565,7 +669,7 @@ def _adicionar_tabela(
             negativo = False
             try:
                 val_num = float(
-                    str(celula_texto).replace("R$ ", "").replace(".", "").replace(",", ".")
+                    str(celula_texto).replace("−", "-").replace("R$ ", "").replace(".", "").replace(",", ".")
                 )
                 negativo = val_num < 0
             except (ValueError, AttributeError):
@@ -665,12 +769,13 @@ def _extrair_dados(leitura_ou_objeto: dict, identificacao: dict | None) -> dict:
         "disponivel": True,
         **({"parcelas_candidatas":dados["parcelas_candidatas"]} if dados.get("parcelas_candidatas") else {}),
         **({"composicao_incremental": dados["composicao_incremental"]} if dados.get("composicao_incremental") else {}),
-        **({"pagamento_pendente_experimental": True}
+        **({"pagamento_pendente_experimental": dados["pagamento_pendente_experimental"]}
            if dados.get("pagamento_pendente_experimental") else {}),
         **({"pagamento_pendente_documental": dados["pagamento_pendente_documental"]}
            if dados.get("pagamento_pendente_documental") else {}),
         "id_apuracao": dados.get("id_apuracao"),
         "historico_valor_contratual": controle_operacional.get("historico_valor_contratual") or {},
+        "continuidade_vta": _dados_continuidade(dados_op),
         "ciclos": ciclos,
         "ciclos_reajuste": ciclos_reajuste,
         "ciclos_computados": ciclos_computados,
@@ -717,6 +822,8 @@ def _extrair_dados(leitura_ou_objeto: dict, identificacao: dict | None) -> dict:
         "retroativo_consumidos": _retroativo_consumidos_publicavel(
             dados, objeto_proc
         ),
+        "retroativo_itens": com_divergencia(
+            _avaliacao_retroativo_itens(objeto_proc), dados.get("campos_nao_confiaveis")),
         "campos_nao_confiaveis": list(dados.get("campos_nao_confiaveis") or ()),
         "metodo_pc": metodo_pc,
         "data_corte": (
@@ -836,9 +943,8 @@ def _consumidos_disponivel(objeto_proc: dict) -> bool:
 def _retroativo_consumidos_canonico(objeto_proc: dict) -> float | None:
     """Retroativo do metodo Itens Consumidos, da cadeia canonica do metodo.
 
-    Fonte do VALOR: `objeto["memoria_por_ciclo"]["ciclos"][*]["retroativo"]
-    ["consumidos"]["retroativo"]` — o mesmo bloco que a glosa de execucao
-    atualiza. Nao ha recalculo aqui.
+    Fonte do VALOR: `objeto["memoria_por_ciclo"]["retroativo_itens"]`, a avaliação de
+    `_retroativo_itens`. Nao ha recalculo aqui.
 
     A disponibilidade de cada ciclo e dada por `evidencias`, nunca pelo valor:
     zero COM evidencia e zero apurado; sem evidencia nao ha base. Financeiro e
@@ -846,31 +952,30 @@ def _retroativo_consumidos_canonico(objeto_proc: dict) -> float | None:
 
     O chamador so deve invocar esta funcao apos `_consumidos_disponivel`.
     """
-    ciclos = ((objeto_proc or {}).get("memoria_por_ciclo") or {}).get("ciclos")
-    total: float | None = None
-    for registro in ciclos or []:
-        bloco = ((registro or {}).get("retroativo") or {}).get("consumidos") or {}
-        if not bloco.get("evidencias"):
-            continue
-        valor = _num_ou_none(bloco.get("retroativo"))
-        if valor is None:
-            continue
-        total = round((total or 0.0) + valor, 2)
-    return total
+    # Sem avaliação não há valor: a soma por ciclo reapresentaria reajustes já concedidos.
+    return _num_ou_none(_avaliacao_retroativo_itens(objeto_proc).get("valor"))
+
+
+def _avaliacao_retroativo_itens(objeto_proc: dict) -> dict:
+    """Situação do retroativo de Itens (ver _retroativo_itens); {} em dados sem a avaliação."""
+    return ((objeto_proc or {}).get("memoria_por_ciclo") or {}).get("retroativo_itens") or {}
 
 
 def _retroativo_consumidos_publicavel(
     dados_sumario: dict, objeto_proc: dict
 ) -> float | None:
     """Valor de Consumidos apenas quando a cadeia o considera publicavel."""
-    if not _consumidos_disponivel(objeto_proc):
-        return None
     if _retroativo_nao_confiavel(dados_sumario, "d"):
         return None
     return _retroativo_consumidos_canonico(objeto_proc)
 
 
+ROTULO_RETROATIVO_ITENS = "Retroativo apurado sobre o consumo declarado"
+
+
 def _retroativo_total(dados: dict) -> float | None:
+    if dados.get("metodo") == "d":
+        return None  # Itens: dado residual de Financeiro ou PC não é fonte do retroativo
     fin = dados.get("financeiro") or {}
     t_fin = fin.get("delta_total_financeiro")
     if t_fin is not None:
@@ -1165,6 +1270,13 @@ def _paragrafo_parcela_potencial(doc: Document, dados: dict) -> None:
     _adicionar_run(p, texto)
 
 
+def _parcela_com_sinal(rotulo: str, valor: float | None) -> tuple[str, float | None]:
+    """A redução traz o sinal no rótulo e o valor em módulo, sem dupla indicação."""
+    if rotulo.startswith("Redução") and valor is not None and valor < 0:
+        return f"(−) {rotulo}", -valor
+    return rotulo, valor
+
+
 def _composicao_didatica_vta(dados: dict) -> list[tuple[str, float | None]]:
     """Agrupa as parcelas em componentes didaticos (execucao por ciclo, saldo,
     aditivos), somando por rubrica. Nunca inventa; apenas soma o que existe.
@@ -1179,8 +1291,8 @@ def _composicao_didatica_vta(dados: dict) -> list[tuple[str, float | None]]:
         return [(r["descricao"], r["valor"]) for r in comp_pendente["componentes"]]
     if dados.get("composicao_incremental"):
         # Movimento zero já está na base: a linha só aparece quando há valor.
-        return [(r["descricao"], r["valor"]) for i, r in enumerate(dados["composicao_incremental"])
-                if i < 2 or round(r["valor"], 2)]
+        return [(r["descricao"], r["valor"]) for r in dados["composicao_incremental"]
+                if not r["descricao"].startswith("Movimentos") or round(r["valor"], 2)]
     executado = _num_ou_none(dados.get("vta_execucao_atualizada"))
     saldo = _num_ou_none(dados.get("vta_saldo_remanescente_atualizado"))
     potencial = _num_ou_none(dados.get("vta_retroativo_potencial")) or 0.0
@@ -1240,7 +1352,7 @@ def montar_historico_vu_documental(dados: dict) -> dict:
         linha = [str(reg.get("item") or "")]
         for c in ciclos:
             valor = vus.get(c)
-            linha.append(formatar_moeda(valor) if valor is not None else "")
+            linha.append(formatar_preco_unitario(valor) if valor is not None else "")
         linhas.append(linha)
     return {"disponivel": True, "cabecalhos": cabecalhos, "linhas": linhas,
             "ciclo_final": hvu.get("ultimo_ciclo")}
@@ -1348,6 +1460,7 @@ def _renderizar_termo_apostila(
     _ta_assinaturas(doc, campos_manuais)
     _ta_anexo1_valores_unitarios(doc, dados)
     _adicionar_id_apuracao_rodape(doc, dados)
+    _acabamento_de_leiaute(doc)
 
     buf = BytesIO()
     doc.save(buf)
@@ -2415,7 +2528,8 @@ def _quadro_pagamento_pendente_docx(doc: Document, dados: dict) -> None:
     comp = dados["pagamento_pendente_documental"]
     for r in comp["linhas"]:
         _titulo_quadro(doc, f"Ciclo {r['ciclo']} — consumo e pagamento")
-        linhas = [[rotulo, formatar_moeda(-r[chave] if chave == "glosa" else r[chave])]
+        linhas = [[rotulo, RETROATIVO_PENDENTE if chave == "retroativo" and r[chave] is None
+                   else formatar_moeda(-r[chave] if chave == "glosa" else r[chave])]
                   for chave, rotulo in CAMPOS_PAGAMENTO_PENDENTE_DOCUMENTAL]
         destaques = {i for i,(chave, _) in enumerate(CAMPOS_PAGAMENTO_PENDENTE_DOCUMENTAL)
                      if chave in ("principal_pendente", "retroativo_potencial_apurado")}
@@ -2472,6 +2586,11 @@ def _ta_secao2_consumidos(doc: Document, dados: dict) -> None:
             "corresponde a ")
         _adicionar_run(p, formatar_moeda(retro), negrito=True)
         _adicionar_run(p, ".")
+    elif (dados.get("retroativo_itens") or {}).get("mensagem"):
+        # Há consumo, mas não há prova suficiente do valor: nunca dizer que não há consumo.
+        _adicionar_run(p, dados["retroativo_itens"]["mensagem"])
+    elif dados.get("retroativo_itens") is None and dados.get("ciclos"):
+        _adicionar_run(p, MENSAGEM_AUSENTE)
     else:
         _adicionar_run(p,
             "Não há, nesta análise, consumo declarado que permita apurar "
@@ -2538,7 +2657,9 @@ def _ta_secao3_composicao_vta(doc: Document, dados: dict) -> None:
             "O Valor Total Atualizado do Contrato parte do último valor total "
             "formalizado, que já contempla os reajustes anteriores, e acrescenta o "
             "impacto do reajuste sobre as quantidades elegíveis na data de início "
-            "dos efeitos e as alterações contratuais ainda não incorporadas, quando houver.")
+            "dos efeitos e as alterações contratuais ainda não incorporadas, quando houver."
+            + (" A redução decorrente da adequação metodológica é deduzida uma única vez."
+               if _paragrafos_ajuste_termo(dados) else ""))
     else:
         _adicionar_run(p,
             "O Valor Total Atualizado do Contrato considera a execução já "
@@ -2571,6 +2692,7 @@ def _ta_secao3_composicao_vta(doc: Document, dados: dict) -> None:
                 # Nome documental do Termo: caixa baixa, sem sufixo em caixa alta.
                 rotulo = ROTULO_POTENCIAL_TERMO
                 destaque_potencial.add(i)
+            rotulo, valor = _parcela_com_sinal(rotulo, valor)
             linhas.append([
                 _LETRAS[i] if i < len(_LETRAS) else str(i + 1),
                 rotulo,
@@ -2580,8 +2702,10 @@ def _ta_secao3_composicao_vta(doc: Document, dados: dict) -> None:
     # O rotulo do Total cita as referencias das parcelas efetivamente presentes
     # acima, sem quantidade fixa; o valor do Total nao muda.
     refs_parcelas = [linha[0] for linha in linhas]
+    # Parcela em módulo com "(−)" no rótulo é subtraída: Total (A − B + C).
+    soma = "".join((" − " if linha[1].startswith("(−)") else " + ") + linha[0] for linha in linhas)[3:]
     linhas.append([
-        f"Total ({' + '.join(refs_parcelas)})" if refs_parcelas else "Total",
+        f"Total ({soma})" if refs_parcelas else "Total",
         "Valor Total Atualizado do Contrato",
         valor_total,
     ])
@@ -2589,9 +2713,12 @@ def _ta_secao3_composicao_vta(doc: Document, dados: dict) -> None:
                       linhas_destaque=destaque_potencial,
                       destacar_placeholders=branco)
 
-    comparacao = _texto_comparacao_valor_contratual(dados)
+    ajuste_termo = _paragrafos_ajuste_termo(dados)
+    comparacao = "" if ajuste_termo else _texto_comparacao_valor_contratual(dados)
     if comparacao:
         _adicionar_run(par(), comparacao)
+    for texto in ajuste_termo:
+        _adicionar_run(par(), texto)
 
     if branco:
         p = par()
@@ -2936,13 +3063,11 @@ def gerar_despacho_saneador(
         (leitura_ou_objeto or {}).get("fotografias_economicas") or {}
         if isinstance(leitura_ou_objeto, dict) and not modo_modelo_em_branco else {}
     )
-    if dados.get("parcelas_candidatas") and not modo_modelo_em_branco:
-        raise ValueError("Emissão bloqueada: novas parcelas da candidata aguardam homologação documental.")
-    if dados.get("pagamento_pendente_experimental"):
-        raise ValueError(
-            "Emissão bloqueada: pagamento pendente experimental aguarda homologação documental."
-        )
     dados["_modo_branco"] = bool(modo_modelo_em_branco)
+    # Documento de análise: sai com ressalvas; só é recusado sem base para analisar.
+    import _ressalvas_saneador as ressalvas
+    ressalvas.exigir_base(dados)
+    ressalvas.segregar(dados)
     doc = _configurar_documento()
 
     _ds_assunto_enxuto(doc, dados, campos_manuais)
@@ -2954,6 +3079,7 @@ def gerar_despacho_saneador(
     _ds_secao6_pendencias(doc, dados, campos_manuais)
     _ds_secao7_conclusao(doc, dados, campos_manuais)
     _adicionar_id_apuracao_rodape(doc, dados)
+    _acabamento_de_leiaute(doc)
 
     buf = BytesIO()
     doc.save(buf)
@@ -3373,6 +3499,27 @@ def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
         _texto_ou_marcador(p, memoria_ref, "Referencia da memoria de calculo")
         _adicionar_run(p, ", a apuração apresentou os resultados abaixo.")
 
+    import _ressalvas_saneador as ressalvas
+    if ressalvas.ativa(dados):
+        # Modalidade não homologada: nenhum valor é apresentado como devido, a pagar ou oficial.
+        linhas = [[rotulo, formatar_moeda(valor)] for rotulo, valor in ressalvas.quadro(dados)]
+        _ds_titulo_quadro(doc, "Quadro 2 - Valores calculados, ainda não validados")
+        if linhas:
+            _adicionar_tabela(doc, ["Informação", "Valor não validado"], linhas,
+                              linhas_destaque=set(range(len(linhas))))
+            _ds_paragrafo(doc, "As linhas não se somam. Os valores não autorizam pagamento nem formalização.")
+        retroativo = _ta_retroativo_do_metodo(dados) if dados.get("metodo") == "d" else None
+        if retroativo is not None:
+            # O retroativo de Itens tem validação própria: não depende da modalidade usada no VTA.
+            _ds_paragrafo(doc, f"{ROTULO_RETROATIVO_ITENS}: {formatar_moeda(retroativo)}. Este cálculo foi "
+                          "conferido. O valor não autoriza pagamento enquanto o VTA não for validado.")
+        elif not linhas:
+            _ds_paragrafo(doc, "Os valores ainda não foram calculados. Consulte a seção 6.")
+        _ds_ajuste_historico(doc, dados)
+        _ds_conferencia_cruzada(doc, dados)
+        doc.add_paragraph()
+        return
+
     if dados.get("pagamento_pendente_documental"):
         comp = dados["pagamento_pendente_documental"]
         _ds_titulo_quadro(doc, "Quadro 2 - Composição financeira")
@@ -3399,9 +3546,16 @@ def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
     else:
         pago = _ds_total_presente(dados, "valor_pago")
         devido = _ds_total_presente(dados, "valor_atualizado")
+        # Itens: o valor segue a preencher; com pendência, a ressalva é expressa.
         retro = _retroativo_total(dados)
         rotulo_pago = "Valor pago no período analisado"
         rotulo_retro = "Retroativo a pagar"
+        if dados.get("metodo") == "d" and not dados.get("_modo_branco"):
+            # Itens: mesma fonte do Termo (2.3). O consumo não prova pagamento; por isso o valor
+            # é identificado como apurado, e não como devido. Sem apuração válida, segue a preencher.
+            retro = _ta_retroativo_do_metodo(dados)
+            if retro is not None:
+                rotulo_retro = ROTULO_RETROATIVO_ITENS
     vta = _vta_texto_doc(dados)
     rotulo_vta_doc = "Valor Total Atualizado do Contrato"
     if dados.get("vta") is None and dados.get("vta_previa") is not None:
@@ -3421,7 +3575,8 @@ def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
         [
             rotulo_retro,
             formatar_moeda(retro) if retro is not None
-            else PREENCHER_TAG.format("Valor retroativo a pagar"),
+            else (dados.get("retroativo_itens") or {}).get("mensagem")
+            or PREENCHER_TAG.format("Valor retroativo a pagar"),
         ],
     ]
     # VTA-POT-1: a parcela potencial entra ANTES do total, identificada como
@@ -3490,8 +3645,126 @@ def _ds_secao3_resultado(doc: Document, dados: dict, cm: dict) -> None:
         p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         _adicionar_run(p, TEXTO_FOTOGRAFIAS_DESPACHO)
+    _ds_ajuste_historico(doc, dados)
+    _ds_conferencia_cruzada(doc, dados)
     doc.add_paragraph()
     _adicionar_box_retroativos(doc, dados, saneador=True)
+
+
+def _ds_paragrafo(doc: Document, texto: str, titulo: str = "") -> None:
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    if titulo:
+        _adicionar_run(p, titulo, negrito=True)
+    _adicionar_run(p, texto)
+
+
+def _ds_ajuste_historico(doc: Document, dados: dict) -> None:
+    """Seção condicional do Saneador: adequação metodológica do valor contratual.
+
+    Só existe no fluxo excepcional. A causa é descrita apenas quando declarada ou
+    comprovada pela conta; sem quantificação, a seção informa só a pendência. A escolha
+    do analista integra a proposta e nunca é apresentada como aprovação.
+    """
+    cont = dados.get("continuidade_vta") or {}
+    ajuste = cont.get("ajuste") or {}
+    if dados.get("_modo_branco") or ajuste.get("estado") not in (
+            "PROPOSTO", "APLICADO", "MANTIDO", "CONTRADICAO", "INSUFICIENTE", "INDICIO", "SINAL_OPOSTO", "DUPLICIDADE"):
+        return
+    aplicado, mantido = bool(ajuste.get("aplicado")), bool(ajuste.get("mantido"))
+
+    doc.add_paragraph()
+    _titulo_secao(doc, "ADEQUAÇÃO METODOLÓGICA DO VALOR CONTRATUAL")
+    if ajuste.get("quantificado"):
+        if ajuste.get("sobre_valor_integral"):
+            _ds_paragrafo(doc, "A metodologia anteriormente adotada aplicou o percentual acumulado de reajuste sobre o "
+                          "valor integral do contrato, alcançando inclusive parcelas executadas antes do início dos "
+                          "efeitos financeiros dos respectivos reajustes.")
+        else:
+            _ds_paragrafo(doc, "O último valor formalizado supera a recomposição dos reajustes anteriores. A causa da "
+                          "diferença não está comprovada nesta base e deve ser conferida nos instrumentos.")
+        _ds_paragrafo(doc, "A metodologia atual preserva os valores das parcelas executadas anteriormente a cada data de "
+                      "efeito e aplica o reajuste exclusivamente sobre a execução elegível e os quantitativos "
+                      "remanescentes de cada ciclo.")
+        _ds_paragrafo(doc, "A recomposição dos valores resultou na diferença demonstrada abaixo, conforme memória de "
+                      "cálculo.")
+        from _continuidade_1244 import CORES, demonstracao, titulos_da_demonstracao
+        linhas = demonstracao(ajuste, base=cont.get("base"), impacto=cont.get("impacto"),
+                              movimentos=cont.get("movimentos"), valor=cont.get("valor"),
+                              oficial=_num_ou_none(dados.get("vta")) is not None)
+        _ds_titulo_quadro(doc, "Quadro 2-A - Adequação metodológica e efeito no Valor Total Atualizado")
+        tabela = _adicionar_tabela(
+            doc, titulos_da_demonstracao(ajuste),
+            [[rotulo, *("Não deduzida" if v is None else formatar_moeda(v) for v in (a, b))]
+             for rotulo, a, b, _ in linhas])
+        # Descrição mais larga e valores à direita, para comparar A e B de relance.
+        tabela.autofit = False
+        for linha in tabela.rows:
+            for coluna, largura in enumerate((Cm(6.6), Cm(4.7), Cm(4.7))):
+                linha.cells[coluna].width = largura
+                if coluna:
+                    linha.cells[coluna].paragraphs[0].alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        for coluna, largura in zip(tabela.columns, (Cm(6.6), Cm(4.7), Cm(4.7))):
+            coluna.width = largura
+        depois_do_quadro = len(doc.paragraphs)
+        adotada = 2 if aplicado else 1 if mantido else None
+        for linha, (*_, papel) in zip(tabela.rows[1:], linhas):
+            if papel == "oficial" and adotada:
+                # Verde só no resultado da metodologia adotada: o outro é comparativo.
+                _sombrear_celula(linha.cells[adotada], CORES[papel])
+            elif papel:
+                _sombrear_linha(linha, CORES[papel])
+            if adotada:
+                for run in linha.cells[adotada].paragraphs[0].runs:
+                    run.bold = True
+        cheio = _num_ou_none(ajuste.get("sem_arredondar"))
+        if cheio is not None and abs(round(cheio - ajuste["recomposto"], 2)) > 0.005:
+            _ds_paragrafo(doc, f"Com os preços anteriores sem arredondamento a centavos, o VTA recomposto seria "
+                          f"{formatar_moeda(cheio)}. A precisão dos preços deve ser confirmada no instrumento.")
+        if aplicado or mantido:
+            if aplicado:
+                fundamento = (
+                    "A adequação considera, em cada ciclo, somente as parcelas executadas a partir da data de efeito "
+                    f"e os quantitativos remanescentes. A diferença de {formatar_moeda(ajuste['valor_deduzido'])} é "
+                    "deduzida uma única vez e não recebe reajuste.")
+            else:
+                fundamento = (
+                    f"A diferença metodológica demonstrada, de {formatar_moeda(ajuste['diferenca'])}, foi informada e "
+                    "não foi deduzida: permanece na composição do valor anterior. O reajuste atual incide somente "
+                    "sobre os quantitativos remanescentes elegíveis.")
+            _ds_paragrafo(doc, f"{ajuste.get('metodologia')} {fundamento} A escolha integra a proposta; a aprovação "
+                          "ocorre na tramitação do Termo de Apostila.", "METODOLOGIA ADOTADA PARA A PROPOSTA — ")
+        else:
+            _ds_paragrafo(doc, "A diferença ainda não foi deduzida. O VTA projetado é preliminar e não permite "
+                          "a formalização.")
+        doc.paragraphs[depois_do_quadro].paragraph_format.space_before = Pt(8)
+        _ds_paragrafo(doc, "A diferença identificada refere-se à composição do valor global do contrato e, por si só, não "
+                      "caracteriza pagamento indevido à contratada. Os valores retroativos são apurados sobre as "
+                      "parcelas efetivamente executadas e elegíveis, consideradas as diferenças entre os valores "
+                      "devidos e os pagos. A execução futura observará os preços unitários reajustados e os "
+                      "quantitativos efetivamente consumidos.", "EFEITOS FINANCEIROS DA ADEQUAÇÃO METODOLÓGICA — ")
+    if not (aplicado or mantido):
+        _ds_paragrafo(doc, str(ajuste.get("motivo") or ""), "PENDÊNCIA TÉCNICA: ")
+
+
+def _ds_conferencia_cruzada(doc: Document, dados: dict) -> None:
+    """Saneador: resultado da conferência do VTA pelos dois métodos; nunca entra no Termo."""
+    conferencia = (dados.get("continuidade_vta") or {}).get("conferencia") or {}
+    if dados.get("_modo_branco") or not conferencia.get("estado"):
+        return
+    if conferencia["estado"] != "DIVERGÊNCIA IDENTIFICADA":
+        if conferencia.get("mensagem"):
+            _ds_paragrafo(doc, str(conferencia["mensagem"]), "CONFERÊNCIA DO VTA — ")
+        return
+    _titulo_secao(doc, "DIVERGÊNCIA NA CONFERÊNCIA DO VTA")
+    # A frase final da Coleta é dita uma única vez, no fecho do parágrafo.
+    explicacao = [str(x) for x in conferencia.get("explicacao") or []
+                  if not str(x).startswith("Enquanto não for esclarecida")]
+    _ds_paragrafo(doc, " ".join([
+        f"O cálculo pelo último VTA formalizado resulta em {formatar_moeda(conferencia.get('ultimo_vta'))} e a "
+        f"reconstrução pelo histórico de execução, em {formatar_moeda(conferencia.get('reconstrucao'))}: diferença de "
+        f"{formatar_moeda(conferencia.get('diferenca'))}.",
+        *explicacao, "Enquanto a divergência não for esclarecida, o VTA não é oficial."]))
 
 
 def _ds_juntar_campos(*valores: tuple[Any, str]) -> str:
@@ -3642,8 +3915,37 @@ def _ds_vta_pendente(dados: dict) -> bool:
     )
 
 
+def _ds_retroativo_pendente(dados: dict) -> str:
+    """Motivo do retroativo de Itens ainda não validado; vazio quando não há pendência."""
+    if dados.get("_modo_branco") or dados.get("metodo") != "d":
+        return ""
+    return str((dados.get("retroativo_itens") or {}).get("mensagem") or "").strip()
+
+
+def _ds_ha_ressalva(dados: dict) -> bool:
+    """Qualquer resultado sem validação: impede declarar regularidade ou ausência de pendências."""
+    import _ressalvas_saneador as ressalvas
+    conferencia = (dados.get("continuidade_vta") or {}).get("conferencia") or {}
+    return bool(ressalvas.ativa(dados) or _ds_retroativo_pendente(dados) or _ds_vta_pendente(dados)
+                or (dados.get("metodo") == "d" and (dados.get("retroativo_itens") or {}).get("vta_sem_regra"))
+                or _ds_resultados_nao_emitidos(dados)
+                or conferencia.get("estado") == "DIVERGÊNCIA IDENTIFICADA")
+
+
 def _ds_secao6_pendencias(doc: Document, dados: dict, cm: dict) -> None:
+    """Pendências em destaque; a frase de ausência de pendências nunca recebe o destaque."""
     _ds_titulo(doc, 6, "Pendências")
+    inicio = len(doc.paragraphs)
+    _ds_escrever_pendencias(doc, dados, cm)
+    if dados.get("_modo_branco"):
+        return
+    for p in doc.paragraphs[inicio:]:
+        if p.text.strip() and not p.text.startswith(FRASE_SEM_PENDENCIAS):
+            _configurar_box_discreto(p, COR_SHADING_POTENCIAL)
+
+
+def _ds_escrever_pendencias(doc: Document, dados: dict, cm: dict) -> None:
+    import _ressalvas_saneador as ressalvas
     if dados.get("_modo_branco"):
         # Modelo em branco: ainda nao ha analise que permita afirmar que existem
         # ou que nao existem pendencias. Orientacao neutra + campo; a frase
@@ -3662,7 +3964,7 @@ def _ds_secao6_pendencias(doc: Document, dados: dict, cm: dict) -> None:
     # ela nao pode conviver com uma providencia real da area gestora.
     vta_pendente = _ds_vta_pendente(dados)
     nao_emitidos = _ds_resultados_nao_emitidos(dados)
-    omitir_frase_padrao = (ha_providencia or vta_pendente or bool(nao_emitidos)
+    omitir_frase_padrao = (ha_providencia or _ds_ha_ressalva(dados)
                            or bool(dados.get("pagamento_pendente_documental")))
     if dados.get("pagamento_pendente_documental"):
         _adicionar_run(doc.add_paragraph(), "PROVIDÊNCIA DA ÁREA GESTORA: confirmar as parcelas declaradas e sua exigibilidade. O retroativo potencial não constitui reconhecimento de obrigação a pagar.")
@@ -3698,6 +4000,23 @@ def _ds_secao6_pendencias(doc: Document, dados: dict, cm: dict) -> None:
         p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         _adicionar_run(p, "PENDÊNCIA TÉCNICA: ", negrito=True)
         _adicionar_run(p, "O Valor Total Atualizado do Contrato ainda precisa ser apurado e validado.")
+        previa = _num_ou_none(dados.get("vta_previa"))
+        if previa is not None:
+            _adicionar_run(p, f" Valor calculado, ainda não validado: {formatar_moeda(previa)}.")
+
+    for informacao, motivo, providencia in ressalvas.pendencias(dados):
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        _adicionar_run(p, "VALORES NÃO VALIDADOS: ", negrito=True)
+        _adicionar_run(p, f"{informacao}. Motivo: {motivo} Providência: {providencia}")
+
+    retroativo = _ds_retroativo_pendente(dados)
+    ja_dito = " ".join([*pendencias, *(motivo for _, _, motivo in nao_emitidos)])
+    if retroativo and retroativo not in ja_dito:
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        _adicionar_run(p, "RETROATIVO NÃO VALIDADO: ", negrito=True)
+        _adicionar_run(p, retroativo)
 
     # R11 (12.37): cada resultado nao emitido, com o motivo especifico.
     for rotulo, estado, motivo in nao_emitidos:
@@ -3787,6 +4106,7 @@ def _ds_secao7_conclusao(doc: Document, dados: dict, cm: dict) -> None:
     em branco, sem pendencia impeditiva, sem pendencia tecnica listada e sem
     campo documental obrigatorio em aberto.
     """
+    import _ressalvas_saneador as ressalvas
     _ds_titulo(doc, 7, "Conclusão")
     p_marcos = doc.add_paragraph()
     p_marcos.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
@@ -3844,7 +4164,9 @@ def _ds_secao7_conclusao(doc: Document, dados: dict, cm: dict) -> None:
                 remover_emojis_leve(ciclo_referencia.get("ciclo") or "").strip(),
                 "Ciclo de referencia",
             )
-            _adicionar_run(p_marcos, " são reconhecidos a partir de ")
+            retroativo_em_aberto = _ds_retroativo_pendente(dados) or ressalvas.ativa(dados)
+            # Com o retroativo em aberto, o documento registra a data sem afirmar reconhecimento.
+            _adicionar_run(p_marcos, " têm início em " if retroativo_em_aberto else " são reconhecidos a partir de ")
             _texto_ou_marcador(
                 p_marcos,
                 _formatar_competencia(inicio_efeito) or inicio_efeito,
@@ -3897,10 +4219,17 @@ def _ds_secao7_conclusao(doc: Document, dados: dict, cm: dict) -> None:
             "A instrução deverá ser complementada quanto às pendências acima "
             "antes do prosseguimento para formalização.",
         )
+    elif ressalvas.ativa(dados):
+        _adicionar_run(
+            p,
+            "Este documento é de análise. Os valores do Quadro 2 não foram validados e não fundamentam "
+            "aprovação, formalização nem pagamento. Resolvidas as pendências da seção 6, a Coleta deverá "
+            "ser reprocessada.",
+        )
     elif dados.get("pagamento_pendente_documental"):
         _adicionar_run(p, "A geração da minuta não substitui a validação da área gestora e da GCC. Após a conferência das informações e documentos, avaliar o prosseguimento para formalização.")
     elif (_ds_pendencias_tecnicas(dados, cm) or _ds_ha_pendencia_documental(dados, cm)
-          or _ds_vta_pendente(dados)):
+          or _ds_ha_ressalva(dados)):
         _adicionar_run(
             p,
             "Após a complementação e conferência das informações documentais "
@@ -4185,7 +4514,7 @@ def _ds_par6_quadro3(doc: Document, dados: dict, cm: dict) -> None:
         doc.add_paragraph()
         return
     linhas: list[list[str]] = []
-    for desc, valor in _composicao_didatica_vta(dados):
+    for desc, valor in (_parcela_com_sinal(*x) for x in _composicao_didatica_vta(dados)):
         linhas.append([desc, formatar_moeda(valor) if valor is not None else ""])
     linhas.append(["Valor total do contrato estimado", _vta_texto_doc(dados)])
     _adicionar_tabela(doc, cabecalho, linhas)
@@ -4208,7 +4537,7 @@ def _ds_par7_composicao(doc: Document, dados: dict) -> None:
         return
     componentes = _composicao_didatica_vta(dados)
     linhas = [[desc, formatar_moeda(valor) if valor is not None else ""]
-              for desc, valor in componentes]
+              for desc, valor in (_parcela_com_sinal(*x) for x in componentes)]
     linhas.append(["Valor Total Atualizado Estimado do Contrato",
                    _vta_texto_doc(dados)])
     _adicionar_tabela(doc, cabecalho, linhas)

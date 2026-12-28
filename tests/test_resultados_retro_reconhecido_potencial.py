@@ -277,13 +277,20 @@ def test_descritor_bate_com_template_e_coleta_gerada():
                 esperado_gerado[f"E{67 + ciclo}"] = a1238.formula_situacao_referencia(ciclo)
             esperado_gerado["C13"] = c13_corte_mensal(PREFIXO_ALERTA_C13 + esperado_gerado["C13"][1:])
             esperado_gerado["D20"] = a1238.formula_data_neutra(esperado_gerado["D20"])
+            from tests._camada_1244 import NOVAS_1244, sem_continuidade, titulo_do_quadro
             from tests._extensoes_coleta_1214 import B8_1243, C14_1243, COMPARATIVO_1243, QUADRO_1243, situacao_1243
             esperado_gerado = {k: situacao_1243(k, v) for k, v in esperado_gerado.items()}
             esperado_gerado["B8"], esperado_gerado["C14"] = B8_1243, C14_1243
             formulas = {k: v for k, v in formulas.items() if k not in QUADRO_1243 | COMPARATIVO_1243}
+            # 12.44: quadro da conferência (B13) e títulos dos Resultados A e B, antes textos fixos.
+            assert not set(NOVAS_1244) & set(esperado_gerado)
+            esperado_gerado.update(NOVAS_1244)
+            esperado_gerado.update({k: titulo_do_quadro(k, _template()[ABA_RESULTADOS][k].value)
+                                    for k in ("B16", "C16", "D16")})
             assert set(formulas)==set(esperado_gerado)
             for k in alteradas:
-                assert esperado_gerado[k][1:] in formulas[k], k
+                # 12.44: o envoltório exato é conferido e retirado dos dois lados.
+                assert sem_continuidade(k, esperado_gerado[k])[1:] in sem_continuidade(k, formulas[k]), k
                 assert "AL$2" in formulas[k], k
             assert {k:v for k,v in formulas.items() if k not in alteradas}=={k:v for k,v in esperado_gerado.items() if k not in alteradas}
         else:

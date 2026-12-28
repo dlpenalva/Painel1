@@ -1259,7 +1259,7 @@ with tab_siga:
     # com potencial so existe quando ha medida de PC e retroativo potencial
     # localizado. cenario_potencial e a variavel ja calculada la em cima.
     tem_potencial = medidas_potencial and retroativo_potencial is not None
-    retroativo_txt = moeda(retroativo)
+    retroativo_txt = "não determinado" if ctx.get("retroativo_incompleto") and not retroativo else moeda(retroativo)
     diferenca_txt = (moeda(resultado_adequacao["diferenca_futura"]) if futuro_determinado
                      else "não determinada")
     complementacao_txt = moeda(complementacao)

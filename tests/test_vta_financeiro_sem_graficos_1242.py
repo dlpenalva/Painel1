@@ -195,6 +195,7 @@ def _ler(caminho):
 
 @pytest.fixture(scope="module")
 def financeiro(tmp_path_factory):
+    from tests._vta_1243 import com_regra_das_casas
     from cenarios import dados_calculadora, mundo, preencher
     from harness import coleta_base
     from _metodo_apuracao import ROTULO_CONSUMIDOS, ROTULO_PC, ROTULO_PRINCIPAL
@@ -206,6 +207,7 @@ def financeiro(tmp_path_factory):
         for variante in ("integra", "sem_previa"):
             wb = coleta_base(dados_calculadora(w))
             preencher(wb, w, ROTULO_PRINCIPAL, rot)
+            com_regra_das_casas(wb, itens=False)
             if ajuste:
                 ajuste(wb, w)
             if variante == "sem_previa":

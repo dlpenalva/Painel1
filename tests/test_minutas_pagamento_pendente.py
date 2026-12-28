@@ -44,14 +44,25 @@ def test_minutas_com_parcelas_segregadas():
     assert obj==antes
 
 
+def conferir_saneador_com_ressalvas(obj):
+    """12.45: o Saneador sai para análise, com as pendências à vista e sem declarar regularidade."""
+    documento=gerar_despacho_saneador(obj,campos_manuais=CAMPOS_SANEADOR)
+    texto=_texto(documento)
+    assert "VALORES NÃO VALIDADOS" in texto and "Motivo:" in texto and "Providência:" in texto
+    for indevido in ("SANEADO PARA FORMALIZAÇÃO","Não existem pendências","são reconhecidos a partir",
+                     "Retroativo a pagar"):
+        assert indevido not in texto
+    return texto
+
+
 @pytest.mark.parametrize("status,bloqueios", [("REVISE",[]),(None,[]),("VALIDADO",["Divergência material"])])
 def test_gate_nao_contorna_bloqueios(status,bloqueios):
     obj=_objeto(status,bloqueios)
     assert not obj["liberacao_documental_pagamento_pendente"]["liberada"]
     assert montar_dados_sumario_executivo(obj)["pagamento_pendente_experimental"]
-    for gerador in (gerar_termo_apostila,gerar_despacho_saneador):
-        with pytest.raises(ValueError,match="Emissão bloqueada"):
-            gerador(obj)
+    with pytest.raises(ValueError,match="Emissão bloqueada"):
+        gerar_termo_apostila(obj)
+    conferir_saneador_com_ressalvas(obj)
 
 
 def test_gate_recusa_ciclo_sem_evidencia_e_memoria_desatualizada():
@@ -95,6 +106,8 @@ def test_candidata_tem_quadro_informativo_e_trava_emissao_direta():
     valores={r["campo"]:r["valor"] for r in quadro["linhas"]}
     assert valores["retroativo_potencial_apurado"]==100 and valores["saldo_comprometido"]==1000
     assert gerar_sumario_executivo_pdf(dados).startswith(b"%PDF")
-    for gerador in (gerar_termo_apostila,gerar_despacho_saneador):
-        with pytest.raises(ValueError,match="Emissão bloqueada"):
-            gerador(obj)
+    with pytest.raises(ValueError,match="Emissão bloqueada"):
+        gerar_termo_apostila(obj)
+    texto=conferir_saneador_com_ressalvas(obj)
+    # Valores calculados aparecem, sempre como não validados.
+    assert "Valor não validado" in texto and "6.600,00" in texto

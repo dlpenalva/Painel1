@@ -380,6 +380,7 @@ def excel_privado(*, automation_security=None, prazo_encerramento_s=PRAZO_ENCERR
                 for falha in pendentes[1:]:
                     _anotar(principal, f"Outra falha de limpeza COM: {falha!r}")
                 _anotar(principal, f"Sessão Excel: {sessao.resumo()}")
+                principal.cl8us_encerramento_excel = True
                 raise principal
 
 
@@ -488,6 +489,7 @@ def _recalcular_e_salvar(excel, caminho: Path) -> None:
     com_metodo(pasta, "Save")
     if not pasta.Saved or not caminho.is_file():
         raise RuntimeError("Excel não confirmou o salvamento.")
+    sys.audit("cl8us.homologacao.planilha_salva", str(caminho))
     com_metodo(pasta, "Close", False)
 
 

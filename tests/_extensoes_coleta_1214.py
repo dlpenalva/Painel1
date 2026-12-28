@@ -463,7 +463,8 @@ AMBAR_1243 = 'OR($C$12="CONFERIR",$C$12="PENDENTE DE CONFIRMAÇÃO",$C$12="BASE 
 
 def situacao_1243(celula, esperado):
     from _travas_economicas_1233 import MOTIVO_PRECO
+    from tests._camada_1244 import com_continuidade  # 12.44: envoltório externo exato
     if celula not in ENVELOPES_1243:
-        return esperado
+        return com_continuidade(celula, esperado)
     prefixo, sufixo = ENVELOPES_1243[celula]
-    return prefixo.replace("{}", MOTIVO_PRECO) + esperado[1:] + sufixo
+    return com_continuidade(celula, prefixo.replace("{}", MOTIVO_PRECO) + esperado[1:] + sufixo)

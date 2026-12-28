@@ -35,10 +35,12 @@ def _abrir(gerada):
 
 # --------------------------------------------------------------- três situações
 def test_b8_c14_b20_e_d27_leem_a_mesma_situacao(gerada):
+    from tests._camada_1244 import sem_continuidade
     wb = _abrir(gerada)
     rs, m = wb["RESULTADOS"], wb["MEMORIA_RESULTADOS"]
     for celula in ("B8", "C14", "B20", "D27"):
-        assert rs[celula].value.startswith('=IF(MEMORIA_RESULTADOS!$CH$5="OFICIAL",'), celula
+        # 12.44: com ajuste histórico na composição, B20 mostra a parcela própria (camada exata).
+        assert sem_continuidade(celula, rs[celula].value).startswith('=IF(MEMORIA_RESULTADOS!$CH$5="OFICIAL",'), celula
     assert all(nome in rs["B8"].value for nome in (OFICIAL, PRELIMINAR, INDISPONIVEL))
     # CONFERIR, ESTIMADO e PENDENTE não constam da lista que valida.
     assert not re.search("CONFERIR|ESTIMADO|PENDENTE DE", m["CH5"].value)
@@ -79,6 +81,19 @@ def test_homologacao_bloqueia_documentos_sem_desqualificar_o_vta(monkeypatch):
     assert not situacao_vta(outro)["oficial"]
     sem_classificacao = {**em_homologacao, "bloqueios_documentais_classificados": []}
     assert not situacao_vta(sem_classificacao)["oficial"]
+
+
+@pytest.mark.parametrize("casas, trecho", [
+    ({"vta_sem_regra": True}, "CONTROLE!B20"), ({"vta_com_outra_regra": True, "regra": "Cortar em 2 casas"}, "historico_VU"),
+    ({"vta_sem_regra": True, "preco_anterior_sem_prova": True}, "itens_Remanesc!BQ"),
+    ({"efeito_sem_posicao": True}, "anterior ao efeito"), ({"aditivo_repetido": True}, "aba aditivos")])
+def test_casas_do_preco_limitam_o_vta_sem_depender_do_metodo(monkeypatch, casas, trecho):
+    """Financeiro e PCs não têm avaliação própria do retroativo de Itens: o limite vem da Coleta."""
+    import _sumario_executivo
+    monkeypatch.setattr(_sumario_executivo, "_selo_vta_validado", lambda _: True)
+    assert situacao_vta(_oficial(consolidacao_1245={}))["oficial"]
+    decisao = situacao_vta(_oficial(consolidacao_1245=casas))
+    assert not decisao["oficial"] and not decisao["formaliza"] and trecho in decisao["motivo"]
 
 
 @pytest.mark.parametrize("vta, preliminar, rotulo, exibido", [
@@ -189,6 +204,9 @@ def _c4_incremental(*, historico=None, **celulas):
                 None if historico is None else historico if r == 49 else 0)
     for k in range(1, 5):
         ir.cell(2, 2 * k + 3).value = None if historico is None else (8800 if k < 4 else 2400)
+    # 12.44: há reajuste anterior formalizado (C1). Nada foi consumido antes do efeito, então o
+    # contrato inteiro x 1,25 é legítimo: o remanescente de C1 demonstra isso. Só entradas.
+    c["G11"], ir["E2"] = "Não", 8800
     wb["CICLO_EM_EXECUCAO"]["C13"] = 2300
     for nome, conteudo in celulas.items():
         aba, celula = nome.split("__")
@@ -204,7 +222,8 @@ def _c4_por_ciclo(metodo, *, historico, vigente, c3=1600, **celulas):
     VTA = 1.080.000,00 + 15.000,00 = 780.000,00 + 315.000,00 = 1.095.000,00.
     ``vigente`` é a quantidade consumida em C4, já contida nas 2.400.
     """
-    wb = _c4_incremental(CONTROLE__B1=metodo, CONTROLE__G8=1080000, itens_Remanesc__K2=2400)
+    wb = _c4_incremental(CONTROLE__B1=metodo, CONTROLE__G8=1080000, itens_Remanesc__K2=2400,
+                         itens_Remanesc__E2=8000)  # 800 consumidas em C0 (12.44)
     if historico:
         for coluna, saldo in zip("EGI", (8000, 6000, 4000)):
             wb["itens_Remanesc"][f"{coluna}2"] = saldo
@@ -345,7 +364,7 @@ def test_excel_python_e_web_dizem_a_mesma_situacao(tmp_path, nome):
         from _templates_documentos import gerar_termo_apostila
         quadro = next(t for t in Document(BytesIO(gerar_termo_apostila(resultado))).tables
                       if t.rows[-1].cells[0].text.startswith("Total (A + B"))
-        numeros = [float(re.sub(r"[^0-9,-]", "", linha.cells[2].text).replace(",", ".")) for linha in quadro.rows[1:]]
+        numeros = [float(re.sub(r"[^0-9,-]", "", linha.cells[2].text.replace("−", "-")).replace(",", ".")) for linha in quadro.rows[1:]]
         assert round(sum(numeros[:-1]), 2) == numeros[-1] == valor
 
 

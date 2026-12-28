@@ -676,7 +676,9 @@ def _avaliar_e3(wb, metodo, k, corte, regs) -> dict[str, Any]:
         if q and vup is None:
             out["motivo"] = f"Item {item} sem VU do ciclo anterior para o consumo antes do efeito."
             return out
-        vup = _r2(vup) if vup is not None else Decimal(0)
+        # 12.26: historico_VU já traz o preço pela regra do contrato; não se arredonda de novo.
+        preco = (lambda x: x) if m["A301"].value == "CONSOLIDACAO_1245" else _r2
+        vup = preco(vup) if vup is not None else Decimal(0)
         if t49 or w49:
             d, e = _dec(cee.cell(r + 11, 4).value), _dec(cee.cell(r + 11, 5).value)
             if d is None or e is None or d < 0 or q > d:
@@ -688,7 +690,7 @@ def _avaliar_e3(wb, metodo, k, corte, regs) -> dict[str, Any]:
             if _id(pos.cell(r, 1).value) != item or a is None or vuk is None or q > a:
                 out["motivo"] = f"Consumo antes do efeito do item {item} excede a abertura do ciclo."
                 return out
-            total_ab += _r2(_r2(vuk) * (a - q)) + (_r2(q * vup) if q else 0)
+            total_ab += _r2(preco(vuk) * (a - q)) + (_r2(q * vup) if q else 0)
         out["itens"][item] = float(q)
     out.update(resolvido=True, ramo="posicao" if t49 else "abertura",
                execucao=float(_r2(total_exec)) if (t49 or w49) else None,

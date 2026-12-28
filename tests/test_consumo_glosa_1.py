@@ -80,7 +80,10 @@ def _leitura(
         por_ciclo[ciclo] = {
             "fator_acumulado": fatores.get(ciclo),
             "percentual_reajuste": percentuais.get(ciclo),
-            "computar_nesta_apuracao": computar.get(ciclo, "Sim"),
+            # Ciclo sem percentual está fora da apuração, como na Coleta gerada.
+            "computar_nesta_apuracao": computar.get(ciclo, "Sim" if ciclo in percentuais else "Nao"),
+            "data_inicio": f"{2023 + int(ciclo[1])}-01-01",
+            "inicio_efeito_financeiro": f"{2023 + int(ciclo[1])}-01-01",
         }
     bloco = {"itens": list(itens if itens is not None else [_ITEM])}
     if ajustes is not None:

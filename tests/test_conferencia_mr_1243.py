@@ -9,6 +9,7 @@ import io
 import os
 import re
 from datetime import date, datetime
+from functools import lru_cache
 
 import pytest
 from openpyxl import load_workbook
@@ -145,11 +146,17 @@ def _dados(n, anterior):
              situacao="TEMPESTIVO") for k in range(1, n + 1)])
 
 
+@lru_cache(maxsize=1)
+def _base_do_cenario(n, anterior):
+    """Só os bytes gerados são compartilhados. Cada cenário abre um livro novo."""
+    return gerar_coleta_oficial_preenchida(_dados(n, anterior))
+
+
 def _cenario(n=1, anterior=0., pago=2000, M=None, O=None, P=None, confirmado=None, vazios=False):
     from _metodo_apuracao import ROTULO_PRINCIPAL
     from _previa_vta_formalizado import HISTORICO
 
-    wb = load_workbook(io.BytesIO(gerar_coleta_oficial_preenchida(_dados(n, anterior))))
+    wb = load_workbook(io.BytesIO(_base_do_cenario(n, anterior)))
     c, ir, f = wb["CONTROLE"], wb["itens_Remanesc"], wb["financeiro"]
     c["B1"], c["G17"] = ROTULO_PRINCIPAL, HISTORICO
     if n > 1:

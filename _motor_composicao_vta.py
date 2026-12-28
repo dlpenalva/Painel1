@@ -477,7 +477,9 @@ def _composicao_vta_pc(
     tem_movimento = False
     for p in posc:
         item = p.get("ITEM")
-        vu = round(_tofl((vu_por_item.get(item) or {}).get(vu_key)), 2)
+        vu = _tofl((vu_por_item.get(item) or {}).get(vu_key))
+        if not (leitura.get("consolidacao_1245") or {}).get("aceita_regra"):
+            vu = round(vu, 2)  # Coletas anteriores à 12.26 repetiam o arredondamento do preço
         vu_orig = round(_tofl(p.get("VU_ORIGINAL")), 2)
         # Espelho de Y/T23: o aditivo altera a quantidade disponível, não
         # comprova consumo. Valorar a quantidade ajustada uma vez por item.

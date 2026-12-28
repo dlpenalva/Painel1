@@ -86,7 +86,7 @@ NOMES = [
 
 
 @pytest.mark.parametrize("nome", NOMES)
-def test_coleta_homologada(hm, lidos, nome):
+def test_coleta_homologada(hm, lidos, nome, tmp_path):
     r, esp = lidos[nome], hm.ESPERADOS[nome]
     if nome.startswith(("02_", "V2_")):
         # Mesma posição e teto nas duas rotas: 45 × 100 + 35 × 200.
@@ -94,7 +94,10 @@ def test_coleta_homologada(hm, lidos, nome):
     erros = [k for k, v in r.items() if isinstance(v, str) and v.startswith("#")]
     assert not erros, erros
     assert "py.erro" not in r and "py.erro2" not in r, r.get("py.erro") or r.get("py.erro2")
-    assert r["py.status"] == "CONCILIADO"
+    if nome == "06_Itens_Bloqueio.xlsx":
+        _conferir_pendencia_nos_dois_lados(r)
+    else:
+        assert r["py.status"] == "CONCILIADO"
     indisponivel = r["MEMORIA_RESULTADOS!AG2"]
     if esp["vta"] is None:
         # VTA oficialmente bloqueado: nenhuma parcela intermediária vira resultado.
@@ -130,6 +133,28 @@ def test_coleta_homologada(hm, lidos, nome):
             # Cada parcela uma única vez: T25 = execução + saldo + adicional.
             t = {k: r[f"MEMORIA_RESULTADOS!{k}"] for k in ("T21", "T22", "T50", "T23", "T39")}
             assert _igual(round(sum(t.values()), 2), esp["vta"]), t
+    # Rodam dentro destes casos para seguir no gate obrigatório, que confere o número de casos do arquivo.
+    if nome in EFEITO_ALTERADO:
+        _conferir_data_do_efeito_alterada(hm, tmp_path, nome, esp)
+    if nome == "03_Itens_Valido.xlsx":
+        for caso in CASAS_COM_ITEM_NOVO:
+            _conferir_casas_do_preco_com_item_criado_por_aditivo(hm, tmp_path, caso)
+
+
+def _conferir_pendencia_nos_dois_lados(r):
+    """Itens com saldo contraditório e retroativo pendente (12.44): não há valor a comparar.
+
+    Declarar CONCILIADO sem nenhum valor comparado seria aprovação indevida. Exige-se que a planilha e o
+    Python retenham todos os valores e que o motivo da pendência seja explícito.
+    """
+    from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
+    import harness
+    lido, _ = processar_coleta_oficial_runtime((harness.RUNS / "homolog_06_Itens_Bloqueio.xlsx").read_bytes())
+    conferencia = lido["reconciliacao_xls_python"]
+    assert r["py.status"] is None and conferencia["disponivel"] and not conferencia["sem_cache"]
+    assert conferencia["divergencias_relevantes"] == [] and conferencia["campos"]
+    assert [c for c in conferencia["campos"] if c["xls"] is not None or c["python"] is not None] == []
+    assert lido["retroativo_itens"]["situacao"] == "PENDENTE" and lido["retroativo_itens"]["mensagem"]
 
 
 def _conferir_situacao_rp13(r, esp):
@@ -146,6 +171,69 @@ def _conferir_situacao_rp13(r, esp):
     assert r["py.gerador_recusa"] is (not r["py.formaliza"])
     if situacao != "oficial":
         assert r["py.motivo"] and r["py.formaliza"] is False and r["py.formalizacao_habilitada"] == []
+
+
+def _precos(co, linha, vu):
+    for aba in ("itens_Remanesc", "itens_Consumidos"):
+        co.wb[aba][f"C{linha}"] = vu
+
+
+# Item criado por aditivo (N001, em C2) não tem preço original: a precisão dele é medida pelo preço de ingresso.
+CASAS_COM_ITEM_NOVO = {
+    "novo_quebrado": (lambda co: _precos(co, 3, 200.33), 23245.90),
+    "antigo_quebrado": (lambda co: _precos(co, 2, 100.07), 23242.26),
+    "novo_digitado": (lambda co: co.wb["historico_VU"].__setitem__("G3", 230), 23432.00),
+}
+
+
+def _conferir_casas_do_preco_com_item_criado_por_aditivo(hm, tmp_path, nome):
+    mudar, vta = CASAS_COM_ITEM_NOVO[nome]
+    co, arquivo = hm.construir("03_Itens_Valido.xlsx"), tmp_path / f"{nome}.xlsx"
+    mudar(co)
+    co.wb.save(arquivo)
+    hm.recalcular([arquivo])
+    r = hm.ler_completo(arquivo)
+    assert r["MEMORIA_RESULTADOS!CH5"] == "PRELIMINAR" and r["py.vta"] is None, nome
+    assert _igual(r["MEMORIA_RESULTADOS!B26"], vta) and _igual(r["py.vta_preliminar"], vta), nome
+
+
+# Célula de parametros com o início do efeito do ciclo em apuração, e a de um ciclo que a geração deixou vazia.
+EFEITO_ALTERADO = {"01_Financeiro_Valido.xlsx": ("H3", "H4"), "02_PCs_Valido.xlsx": ("H6", None),
+                   "03_Itens_Valido.xlsx": ("H6", None)}
+
+
+def _conferir_data_do_efeito_alterada(hm, tmp_path, nome, esp):
+    """Trocar ou apagar a data que veio da geração derruba a validação; preencher a que veio vazia, não."""
+    from datetime import date
+    from openpyxl import load_workbook
+    from _coleta_reajuste_documentos import processar_coleta_oficial_runtime
+    from _retroativo_itens import MOTIVO_VTA_DATA_ALTERADA
+    from _seguranca_documental import situacao_vta
+    cel, vazia = EFEITO_ALTERADO[nome]
+    variantes = {"trocada": (cel, date(2023, 7, 10) if cel == "H3" else date(2026, 6, 1))}
+    if vazia:
+        variantes |= {"apagada": (cel, None), "preenchida": (vazia, date(2024, 1, 1))}
+    arquivos = {}
+    for variante, (c, valor) in variantes.items():
+        co, arquivos[variante] = hm.construir(nome), tmp_path / f"efeito_{variante}.xlsx"
+        assert (co.wb["parametros"][c].value is None) is (variante == "preenchida")
+        co.wb["parametros"][c] = valor
+        co.wb.save(arquivos[variante])
+    hm.recalcular([*arquivos.values()])
+    for variante, arquivo in arquivos.items():
+        wb = load_workbook(arquivo, data_only=True)
+        s, m = wb["RESULTADOS"], wb["MEMORIA_RESULTADOS"]
+        lido, _ = processar_coleta_oficial_runtime(arquivo.read_bytes())
+        situacao = situacao_vta(lido)
+        if variante == "preenchida":
+            assert m["F339"].value is False and m["CH5"].value == "OFICIAL" and s["G6"].value == "VALIDADO"
+            assert _igual(s["B9"].value, esp["vta"]) and situacao["formaliza"] is True, situacao
+            continue
+        assert m["F339"].value is True and m["CH5"].value != "OFICIAL", variante
+        assert not str(s["G6"].value).startswith("VALIDADO") and s["C12"].value != "APURAÇÃO CONCLUÍDA", variante
+        assert "foi alterada depois de gerada a Coleta" in s["C13"].value, variante
+        assert situacao["formaliza"] is False and situacao["oficial"] is False, variante
+        assert MOTIVO_VTA_DATA_ALTERADA in situacao["motivo"], (variante, situacao)
 
 
 def test_pago_e_nao_pago_mesmo_vta(lidos):

@@ -27,7 +27,7 @@ from _politica_entrega_segura import (
 )
 from _reajuste_utils import cadeia_fatores_oficiais, fechar_percentual_na_unidade
 from _reconciliacao_xls_python import campos_nao_confiaveis_para_documentos
-from _resultado_consolidado import montar_resultado_consolidado
+from _resultado_consolidado import _normalizar_metodo, montar_resultado_consolidado
 from _compatibilidade_valores import aviso_compatibilidade_coleta_125
 from _seguranca_xlsx import (
     ErroSegurancaXlsx,
@@ -535,6 +535,9 @@ def adaptar_coleta_reajuste_para_documentos(
     if incremental and valor_total is not None:
         df_composicao=pd.DataFrame([
             {"Componente":"Último VTA formalizado","Valor":previa["base"]},
+            # 12.44: só a redução adotada integra a composição, com sinal negativo.
+            *([{"Componente":"Redução decorrente da adequação metodológica","Valor":-previa["ajuste"]}]
+              if previa.get("ajuste") else []),
             {"Componente":"Impacto elegível do reajuste","Valor":previa["impacto"]},
             {"Componente":"Movimentos líquidos adicionais","Valor":previa["movimentos"]},
             {"Componente":"Valor Total Atualizado do Contrato","Valor":valor_total}])
@@ -549,6 +552,13 @@ def adaptar_coleta_reajuste_para_documentos(
             {"Indicador": "Valor Total Atualizado do Contrato", "Valor": valor_total},
         ]
     )
+
+    # 12.44: variação contada do último valor formalizado, também na reconstrução histórica.
+    historico_formal = ((leitura or {}).get("controle") or {}).get("historico_valor_contratual") or {}
+    valor_formalizado = previa.get("base") if incremental else (
+        historico_formal["valor_formalizado_anterior"] if historico_formal.get("origem") == "informado" else valor_original)
+    variacao_liquida = (round(valor_total - valor_formalizado, 2)
+                        if valor_total is not None and valor_formalizado is not None else None)
 
     resultado_documental = {
         "ok": True,
@@ -569,10 +579,12 @@ def adaptar_coleta_reajuste_para_documentos(
         "quantidade_ciclos": len(ciclos_rows),
         "valor_original_contrato": valor_original,
         "contexto_contratual_anterior": {},
-        "valor_formalizado_anterior": previa.get("base") if incremental else valor_original,
-        "impacto_analise_atual": (previa.get("impacto") if incremental and valor_total is not None else
-            valor_total - valor_original if not incremental and valor_total is not None and valor_original is not None else None
-        ),
+        "valor_formalizado_anterior": valor_formalizado,
+        # Impacto do reajuste só existe separado na modalidade do último VTA; na
+        # reconstrução histórica o que se conhece é a variação total.
+        "impacto_analise_atual": (previa.get("impacto") if valor_total is not None else None) if incremental else variacao_liquida,
+        "variacao_liquida_ultimo_formalizado": variacao_liquida,
+        "ajuste_historico": previa.get("ajuste_historico") if incremental else None,
         "valor_pago_efetivo": pago_total,
         "total_pago_faturado": pago_total,
         "valor_teorico_calculado": devido_total,
@@ -905,7 +917,21 @@ def _processar_com_contexto(
     # 12.38: conferência econômica obrigatória (consumo físico x execução
     # financeira), consumida pelo consolidado, pela WEB e pelos documentos.
     resultado["conferencia_economica"] = leitura.get("conferencia_economica") or {}
+    # 12.26: a precisão do preço limita o VTA dos três métodos, também sem a avaliação própria de Itens.
+    from _seguranca_documental import CHAVES_DAS_CASAS
+    resultado["consolidacao_1245"] = {
+        k: v for k, v in (leitura.get("consolidacao_1245") or {}).items() if k in CHAVES_DAS_CASAS}
+    # Nos três métodos e também em Coletas anteriores, pela cópia de integridade que já guardam.
+    if (leitura.get("parametros_v10") or {}).get("data_efeito_alterada"):
+        resultado["consolidacao_1245"]["data_efeito_alterada"] = True
     resultado["alertas_economicos"] = list(leitura.get("alertas_economicos") or [])
+    resultado["diagnostico_divergencias"] = leitura.get("diagnostico_divergencias") or {}
+    if resultado["consolidacao_1245"].get("aditivo_repetido"):
+        from _retroativo_itens import MOTIVO_VTA_ADITIVO_REPETIDO
+        resultado["alertas_economicos"].append(MOTIVO_VTA_ADITIVO_REPETIDO)
+    if resultado["consolidacao_1245"].get("data_efeito_alterada"):
+        from _retroativo_itens import MOTIVO_VTA_DATA_ALTERADA
+        resultado["alertas_economicos"].append(MOTIVO_VTA_DATA_ALTERADA)
     politica = avaliar_entrega_segura(leitura)
     bloqueios = list(politica.get("bloqueios") or [])
 
@@ -920,6 +946,15 @@ def _processar_com_contexto(
     if (travas_a3n.get("travas") or {}).get("A3N") or (travas_a3n.get("cache") or {}).get("BF11") == "BLOQUEADO":
         from _itens_posicao_1214 import CAMPOS_A3N
         campos_nao_confiaveis = sorted(set(campos_nao_confiaveis) | CAMPOS_A3N)
+    from _retroativo_itens import com_divergencia
+    resultado["retroativo_itens"] = com_divergencia(
+        ((leitura.get("objeto_processo") or {}).get("memoria_por_ciclo") or {}).get("retroativo_itens"),
+        campos_nao_confiaveis)
+    if (resultado["retroativo_itens"] or {}).get("mensagem") and _normalizar_metodo(
+            ((leitura["objeto_processo"].get("memoria_por_ciclo") or {}).get("vta") or {}).get("metodo")
+    ) not in ("financeiro", "pc"):
+        # O VTA continua exibido; a pendência do retroativo aparece separada dele.
+        resultado["alertas_economicos"].append(resultado["retroativo_itens"]["mensagem"])
     diagnostico["reconciliacao_xls_python"] = reconciliacao
     diagnostico["auditoria_c4_referencia"] = leitura.get("auditoria_c4_referencia") or {}
     resultado["auditoria_c4_referencia"] = diagnostico["auditoria_c4_referencia"]

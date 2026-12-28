@@ -76,14 +76,26 @@ def campos_nao_confiaveis_para_documentos(reconciliacao: dict[str, Any] | None) 
 
 
 def _retro_itens_homologado(leitura, memoria, ciclos) -> dict[str, float] | None:
-    """Retroativo por itens, ciclo a ciclo, pela regra homologada do XLS."""
-    if (memoria.get("ajustes_execucao_resumo") or {}).get("aplicados"):
+    """Contraparte de MEMORIA_RESULTADOS!D11:D14, para conferir a planilha recebida.
+
+    Coleta 12.26: é o próprio valor de _retroativo_itens. Nas anteriores, repete a fórmula com que a
+    Coleta foi gerada: prova só que o arquivo está íntegro e nunca é publicado como retroativo.
+    """
+    # Financeiro e PCs não têm avaliação de Itens: neles a planilha mantém a fórmula anterior.
+    if (leitura.get("consolidacao_1245") or {}).get("aceita_regra") and memoria.get("retroativo_itens"):
+        return dict(memoria["retroativo_itens"].get("por_ciclo") or {}) or None
+    # 12.25: com dedução ou valor pago ("ciclos_ajustados"), vale o retroativo da memória, que já normaliza
+    # os demais ciclos. Coletas anteriores mantêm a regra com que foram geradas.
+    resumo = memoria.get("ajustes_execucao_resumo") or {}
+    if (leitura.get("continuidade_1244") and resumo.get("ciclos_ajustados")) or resumo.get("aplicados"):
         return None
     try:
-        from _objeto_processo_reajuste import _fator_novo_do_ciclo
+        from _objeto_processo_reajuste import _fator_da_apuracao, _fator_novo_do_ciclo
     except ImportError:
         return None
     por_ciclo = (leitura.get("parametros_v10") or {}).get("por_ciclo") or {}
+    from _continuidade_1244 import antes_do_efeito, retroativo_ao_vu_formalizado
+    continuidade = leitura.get("continuidade_1244")
     saida: dict[str, float] = {}
     for c in ciclos:
         bloco = (c.get("retroativo") or {}).get("consumidos") or {}
@@ -92,12 +104,17 @@ def _retro_itens_homologado(leitura, memoria, ciclos) -> dict[str, float] | None
         nome = c.get("ciclo")
         fator = _num(c.get("fator_acumulado"))
         novo = _fator_novo_do_ciclo(nome, por_ciclo) if nome else None
+        if novo and continuidade:
+            # 12.44: base no último preço formalizado, como itens_Consumidos!AD.
+            novo = _fator_da_apuracao(nome, por_ciclo) or novo
         base = _num(bloco.get("base_original"))
         if base is None or fator is None:
             return None
+        base -= antes_do_efeito(leitura, nome).get("base", 0.0)  # zero nas Coletas anteriores à 12.25
         if not novo:
             continue  # ciclo fora da apuração: o XLS também deixa vazio
-        saida[nome] = round(base * (fator - fator / novo), 2)
+        comprovado = retroativo_ao_vu_formalizado(leitura, nome, novo) if continuidade else None
+        saida[nome] = round(base * (fator - fator / novo), 2) if comprovado is None else comprovado
     return saida or None
 
 
@@ -127,7 +144,11 @@ def reconciliar_xls_python(leitura: dict[str, Any]) -> dict[str, Any]:
     memoria = (leitura.get("objeto_processo") or {}).get("memoria_por_ciclo") or {}
     ciclos = memoria.get("ciclos") or []
 
-    def _soma(metodo: str, campo: str) -> float:
+    def _soma(metodo: str, campo: str) -> float | None:
+        # Ciclo com execução e valor pendente: não há total, e um total parcial pareceria divergência.
+        if any(int(b.get("evidencias") or 0) and b.get(campo) is None
+               for b in ((c.get("retroativo") or {}).get(metodo) or {} for c in ciclos)):
+            return None
         return round(sum(
             _num(((c.get("retroativo") or {}).get(metodo) or {}).get(campo)) or 0.0
             for c in ciclos
@@ -150,8 +171,10 @@ def reconciliar_xls_python(leitura: dict[str, Any]) -> dict[str, Any]:
     # do cache; com ajuste de execução (glosa) aplicado, mantém-se a
     # comparação anterior (fail-closed).
     itens_homologado = _retro_itens_homologado(leitura, memoria, ciclos)
-    if retro_itens_py is not None and itens_homologado is not None:
-        retro_itens_py = round(sum(itens_homologado.values()), 2)
+    # A pendência da avaliação não impede repetir a fórmula antiga: é ela que explica o cache de Coletas anteriores.
+    if _evid("consumidos") and itens_homologado is not None:
+        # Ciclo pendente (None): sem total nos dois lados, e não um total parcial.
+        retro_itens_py = (None if None in itens_homologado.values() else round(sum(itens_homologado.values()), 2))
 
     # Retroativo oficial Python: por ciclo, primeiro metodo com evidencia
     # (hierarquia financeiro > pc > consumidos) — espelha a politica.
@@ -163,12 +186,14 @@ def reconciliar_xls_python(leitura: dict[str, Any]) -> dict[str, Any]:
             reg = retro.get(metodo) or {}
             if int(reg.get("evidencias") or 0) > 0:
                 if metodo == "consumidos" and itens_homologado is not None:
-                    parcelas_oficial.append(itens_homologado.get(c.get("ciclo"), 0.0))
+                    parcelas_oficial.append(itens_homologado.get(c.get("ciclo"), 0.0) or 0.0)
                 else:
                     parcelas_oficial.append(_num(reg.get("retroativo")) or 0.0)
                 break
     if parcelas_oficial:
         retro_oficial_py = round(sum(parcelas_oficial), 2)
+    if itens_homologado and None in itens_homologado.values() and not (_evid("financeiro") or _evid("pc")):
+        retro_oficial_py = None
 
     qtd_rem_py: float | None = None
     rem_base_py: float | None = None

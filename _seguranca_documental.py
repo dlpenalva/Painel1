@@ -93,9 +93,18 @@ def _fonte_incremental_em_homologacao(homologacao: set[str]) -> bool:
     return MENSAGEM_PREVIA_INTEGRADA in homologacao
 
 
+CHAVES_DAS_CASAS = ("vta_com_outra_regra", "vta_sem_regra", "preco_anterior_sem_prova", "efeito_sem_posicao",
+                    "aditivo_repetido", "data_efeito_alterada", "regra")
+
+
 def _pendencia_do_vta(resultado: Mapping[str, Any], consolidado: Mapping[str, Any]) -> str | None:
     """Primeira evidência positiva que falta ao VTA; None quando todas existem."""
     from _sumario_executivo import _selo_vta_validado
+
+    # 0. Data do efeito trocada na planilha: é a causa, e explica melhor do que os seus reflexos no cálculo.
+    if _mapa(resultado.get("consolidacao_1245")).get("data_efeito_alterada"):
+        from _retroativo_itens import MOTIVO_VTA_DATA_ALTERADA
+        return MOTIVO_VTA_DATA_ALTERADA
 
     # 1. Nenhum bloqueio declarado, salvo o de homologação, que só alcança os documentos.
     homologacao = _bloqueios_de_homologacao(resultado)
@@ -123,6 +132,22 @@ def _pendencia_do_vta(resultado: Mapping[str, Any], consolidado: Mapping[str, An
         return "O cálculo do VTA não traz o selo de validação da Coleta."
     if "VTA_FINAL" in (resultado.get("campos_nao_confiaveis_documentos") or []):
         return "O VTA diverge entre a Coleta e a apuração."
+
+    # Casas do preço: sem regra comprovada, ou com preço fora dela, o VTA dos três métodos é preliminar.
+    casas = {**_mapa(resultado.get("retroativo_itens")), **{
+        k: v for k, v in _mapa(resultado.get("consolidacao_1245")).items() if k in CHAVES_DAS_CASAS and v}}
+    if casas.get("vta_com_outra_regra"):
+        from _retroativo_itens import MOTIVO_VTA_OUTRA_REGRA
+        return MOTIVO_VTA_OUTRA_REGRA.format(regra=casas.get("regra"))
+    if casas.get("efeito_sem_posicao"):
+        from _retroativo_itens import MOTIVO_VTA_SEM_POSICAO
+        return MOTIVO_VTA_SEM_POSICAO
+    if casas.get("aditivo_repetido"):
+        from _retroativo_itens import MOTIVO_VTA_ADITIVO_REPETIDO
+        return MOTIVO_VTA_ADITIVO_REPETIDO
+    if casas.get("vta_sem_regra"):
+        from _retroativo_itens import MOTIVO_VTA_PRECO_ANTERIOR, MOTIVO_VTA_SEM_REGRA
+        return MOTIVO_VTA_PRECO_ANTERIOR if casas.get("preco_anterior_sem_prova") else MOTIVO_VTA_SEM_REGRA
 
     # 4. Suficiência demonstrada especificamente para o VTA.
     matriz = _mapa(_mapa(_mapa(resultado.get("suficiencia_resultados")).get("resultados")).get("vta"))
@@ -187,7 +212,23 @@ def situacao_vta(resultado: Mapping[str, Any] | None) -> dict[str, Any]:
         faltam = [_mapa(_mapa(suficiencia.get("resultados")).get(c)).get("rotulo") or c
                   for c in suficiencia.get("indispensaveis_bloqueados") or []]
         return {**saida, "motivo": MENSAGEM_REQUISITO + (f" Falta: {', '.join(faltam)}." if faltam else "")}
+    # O VTA correto não comprova o retroativo: no método Itens ele tem validação própria.
+    from _retroativo_itens import pendencia_para_formalizar
+    pendencia = pendencia_para_formalizar(resultado)
+    if pendencia:
+        return {**saida, "motivo": pendencia, "retroativo_pendente": True}
     return {**saida, "formaliza": True, "motivo": ""}
+
+
+def status_do_painel(resultado: Mapping[str, Any] | None, status: str) -> str:
+    """Painel e VTA dizem o mesmo: sem VTA oficial, nunca VALIDADO (igual a RESULTADOS!G6)."""
+    decisao = situacao_vta(resultado)
+    situacao = decisao["situacao"]
+    if decisao.get("retroativo_pendente") and str(status or "").startswith("VALIDADO"):
+        return "PENDENTE DE CONFIRMAÇÃO"  # o VTA é oficial, mas a apuração ainda não está validada
+    if situacao in (None, VTA_OFICIAL) or not str(status or "").startswith("VALIDADO"):
+        return status
+    return "CONFERIR" if situacao == VTA_PRELIMINAR else "BASE INSUFICIENTE"
 
 
 def rotulo_situacao_vta(resultado: Mapping[str, Any] | None) -> str:

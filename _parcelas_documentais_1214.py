@@ -17,7 +17,11 @@ def projetar_parcelas_documentais(objeto,leitura=None,campos_nc=()):
     temp=leitura.get("saldo_temporal_comum") or dados.get("saldo_temporal_comum") or {}
     comprometido=leitura.get("comprometido_comum") or dados.get("comprometido_comum") or {}
     # Incremental conferido: a composição própria (base, impacto e movimentos) basta.
-    ativa=bool(fin.get("ativo") or (inc.get("modo_integrado") and inc.get("homologada") is not True) or temp.get("ativo") or comprometido.get("ativo"))
+    # 12.44: com as conferências de continuidade, o valor calculado segue para análise como
+    # preliminar (Saneador e Sumário); o Termo continua barrado pela trava única (RP-13).
+    em_homologacao=(inc.get("modo_integrado") and inc.get("homologada") is not True
+                    and not (inc.get("continuidade") and inc.get("disponivel")))
+    ativa=bool(fin.get("ativo") or em_homologacao or temp.get("ativo") or comprometido.get("ativo"))
     if not ativa:
         return {}
     # Se faltar prova material, não publicar nem mesmo as parcelas numéricas.

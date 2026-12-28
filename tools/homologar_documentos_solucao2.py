@@ -31,7 +31,7 @@ def main():
     casos = [
         ("pago_parcial", leitura(), ["R$ 90.000,00", "R$ 10.000,00", "R$ 7.200,00", "R$ 800,00"]),
         ("misto", leitura(pago=85000, tipo=OPCOES_PENDENCIA[1], glosa=5000),
-         ["R$ 85.000,00", "R$ -5.000,00", "R$ 10.000,00", "R$ 6.800,00", "R$ 800,00"]),
+         ["R$ 85.000,00", "−R$ 5.000,00", "R$ 10.000,00", "R$ 6.800,00", "R$ 800,00"]),
         ("zero_pago", leitura(pago=0), ["R$ 0,00", "R$ 100.000,00", "R$ 8.000,00"]),
         ("invalido", leitura(pago=95000, tipo=OPCOES_PENDENCIA[1], glosa=10000),
          ["Base indisponível ou inconsistente"]),
@@ -58,7 +58,7 @@ def main():
         if nome == "pago_parcial":
             assert re.search(r"Valor da dedução\s+R\$ 0,00", texto), texto
         if nome == "potencial_negativo":
-            assert "R$ -500,00" in texto, texto
+            assert "−R$ 500,00" in texto, texto
         for gerador in (gerar_termo_apostila, gerar_despacho_saneador):
             try:
                 gerador(objeto)

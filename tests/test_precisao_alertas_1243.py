@@ -85,7 +85,13 @@ def test_coleta_anterior_mantem_a_folga_de_duas_casas():
 # ------------------------------------------------------------- CONTROLE
 def test_controle_linha_vazia_e_orientador_na_21(coleta):
     ws = coleta["CONTROLE"]
-    assert all(ws.cell(20, c).value is None for c in range(1, 9))
+    # 12.45: a linha 20 só mostra texto quando as casas do preço mudam o valor; fora disso continua vazia.
+    for c in range(1, 9):
+        valor = ws.cell(20, c).value
+        if ws.cell(20, c).coordinate in ("A20", "D20"):
+            assert valor.startswith("=IF(MEMORIA_RESULTADOS!$B$321,") and valor.endswith(',"")')
+        else:
+            assert valor is None
     assert ws["A21"].value.startswith("ORIENTADOR DA COLETA")
     assert ws["A21"].fill.fgColor.rgb != ws["A5"].fill.fgColor.rgb
     assert coordenada_controle(ws, "G29") == "G30" and coordenada_controle(ws, "B16") == "B16"
@@ -117,7 +123,7 @@ def test_itens_remanesc_protegida_com_entradas_livres(coleta):
 def test_coleta_nao_depende_de_sistema_externo(coleta):
     """PD-2: sem campo, atalho, orientação ou fórmula de saldo externo."""
     ws = coleta["itens_Remanesc"]
-    assert ws.max_column == 68 and not any(c.hyperlink for linha in ws.iter_rows() for c in linha)
+    assert ws.max_column == 70 and not any(c.hyperlink for linha in ws.iter_rows() for c in linha)
     termo = re.compile(r"\bSAP\b|outro sistema|SALDO FINANCEIRO INFORMADO", re.I)
     for aba in coleta.worksheets:
         textos = [c.value for linha in aba.iter_rows() for c in linha if isinstance(c.value, str)]
